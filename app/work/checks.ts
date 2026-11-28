@@ -276,6 +276,8 @@ export async function pruneChecks(db:Queryable):Promise<{retired:string[]}>{
  for(const r of rows){const why=checkProposalProblem({title:r.title,sql:r.sql,found:Number(r.last_count??1)},kept.map(k=>({...k})));
   if(why||kept.length>=40)retired.push(r.id);else kept.push(r);}
  if(retired.length)await db.query(`update checks set status='retired' where id = any($1::text[])`,[retired]);
+ // Work a retired check queued and nobody started is dropped with it.
+ if(retired.length)await db.query(`delete from work_tasks where status='queued' and requested_by = any($1::text[])`,[retired.map(r=>'check:'+r)]);
  return {retired};
 }
 export async function proposeCheck(db:Queryable,a:{title:string;object:string;kind:string;sql:string;why:string;severity?:number},by:string):Promise<Row>{
