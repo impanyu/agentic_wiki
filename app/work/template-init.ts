@@ -15,6 +15,10 @@ const SCHEMA={type:'object',additionalProperties:false,required:['audience','ran
  composites:{type:'array',items:{type:'object',additionalProperties:false,required:['key','label','inputs','why'],properties:{key:{type:'string'},label:{type:'string'},why:{type:'string'},
   inputs:{type:'array',items:{type:'object',additionalProperties:false,required:['metric','weight'],properties:{metric:{type:'string'},weight:{type:'number'}}}}}}},
  fields:{type:'array',items:FIELD}}};
+const TEMPLATE_FIELD={type:'object',additionalProperties:false,required:['key','kind','label','unit','order','aspect','values'],properties:{
+ key:{type:'string'},kind:{type:'string',enum:['metric','attribute']},label:{type:'string'},unit:{type:'string'},order:{type:'string',enum:['desc','asc','none']},aspect:{type:'string'},values:{type:'array',items:{type:'string'}}}};
+const TEMPLATE_SCHEMA={...SCHEMA,properties:{...SCHEMA.properties,fields:{type:'array',items:TEMPLATE_FIELD}}};
+const SOURCES_SCHEMA={type:'object',additionalProperties:false,required:['items'],properties:{items:{type:'array',items:{type:'object',additionalProperties:false,required:['key','sources','source_needed'],properties:{key:{type:'string'},sources:{type:'array',items:SRC},source_needed:{type:'boolean'}}}}}};
 const KEY=/^[a-z][a-z0-9_]{0,63}$/;
 export type Spec={audience:string;ranking_criteria:string[];composites:Row[];fields:Row[]};
 // The program's acceptance of one class's template.
@@ -58,16 +62,31 @@ export async function initTemplates(db:Queryable,{limit=200,concurrency=12,log=(
   const inheritedCounts={metrics:allM.filter(f=>!ownKeys.has(String(f.key))).length,fields:[...allM,...allA].filter(f=>!ownKeys.has(String(f.key))).length};
   const rich=c.demand>=RICH_DEMAND;const need={fields:rich?RICH_FIELDS:MIN_FIELDS,metrics:rich?RICH_METRICS:MIN_METRICS};
   const current=[...((own.metrics||[]) as Row[]).map(f=>({key:f.key,kind:'metric',label:f.label,unit:f.unit})),...((own.attributes||[]) as Row[]).map(f=>({key:f.key,kind:'attribute',label:f.label}))];
+  const textOf=(out:unknown)=>((out as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(o=>o.content||[]).map(x=>x.type==='output_text'?x.text||'':'').join('');
+  // Two short steps instead of one long answer (a single 100-field answer with sources outruns the GPU's time limit):
+  // the template first, then the sources of its fields in batches.
+  const generate=async(feedback:string):Promise<Spec>=>{
+   const t=JSON.parse(textOf(await respond({class:'agent',store:false,instructions:`You write the complete field template of one class of a public reference site of rankings and entity pages (template first, sources second). Step 1, WITHOUT regard to what data is easy to get: as the best domain expert writing the definitive reference on these entities (a statistical yearbook for places, a buyer's guide and spec sheet for products, the field's standard databases for people, organisations and works), list EVERYTHING such a reference shows about one member, every aspect (identity and codes, classification, status, dates; size and scale; specifications; performance, quality, results, awards; economy and price; people and organisation; place; popularity and reach, ratings per platform; reliability, safety, sustainability; the field's standard indices). Every field meaningful for this kind, shared by its members, wanted by readers, no duplicates or trivial variants, no restated inherited field (listed in the input), keep the class's current fields (same key) and add what is missing. Metrics are numeric and comparable (unit; order desc when higher is better, asc when lower is better, none for descriptive numbers such as years); attributes describe and filter (values for enums). snake_case keys. Also: audience (who looks these up and why), ranking_criteria (keys readers rank by, most wanted first), 1–3 composites (an overall score; inputs with weights, negative when lower is better). The class needs at least ${need.fields} fields and ${need.metrics} measures counting the ${inheritedCounts.fields} inherited ones (${inheritedCounts.metrics} measures).`,
+    input:JSON.stringify({class:c.type,label:c.label,definition:c.description,parent:c.parent,inherited:[...inherited].slice(0,400),current,...(feedback?{previous_attempt_rejected_because:feedback}:{})}),
+    text:{format:{type:'json_schema',name:'class_template',schema:TEMPLATE_SCHEMA,strict:true}},max_output_tokens:12000} as never))) as Spec;
+   const fields=(t.fields||[]).filter(f=>KEY.test(String(f.key)));
+   for(let i=0;i<fields.length;i+=30){
+    const part=fields.slice(i,i+30);
+    try{
+     const r=JSON.parse(textOf(await respond({class:'agent',store:false,instructions:'For each field of this class, name the best public sources that publish it (primary first, two where they exist): name, url, the exact field/table/column, and access (open | free key | login | paid | scrape-ok | robots-restricted). A field with no known source gets source_needed true and no sources. Keep each key exactly.',
+      input:JSON.stringify({class:c.type,label:c.label,definition:c.description,fields:part.map(f=>({key:f.key,label:f.label,unit:f.unit}))}),
+      text:{format:{type:'json_schema',name:'field_sources',schema:SOURCES_SCHEMA,strict:true}},max_output_tokens:8000} as never))) as {items:{key:string;sources:Row[];source_needed:boolean}[]};
+     const by=new Map((r.items||[]).map(x=>[x.key,x]));
+     for(const f of part){const x=by.get(String(f.key));f.sources=x?.sources||[];f.source_needed=x?!!x.source_needed||!(x.sources||[]).length:true;}
+    }catch{for(const f of part){f.sources=[];f.source_needed=true;}}
+   }
+   return {...t,fields};
+  };
   let feedback='';
   for(let attempt=0;attempt<2;attempt++){
    let spec:Spec;
-   try{
-    const out=await respond({class:'agent',store:false,instructions:`You write the complete field template of one class of a public reference site of rankings and entity pages (template first, sources second). Step 1, WITHOUT regard to what data is easy to get: as the best domain expert writing the definitive reference on these entities (a statistical yearbook for places, a buyer's guide and spec sheet for products, the field's standard databases for people, organisations and works), list EVERYTHING such a reference shows about one member, every aspect (identity and codes, classification, status, dates; size and scale; specifications; performance, quality, results, awards; economy and price; people and organisation; place; popularity and reach, ratings per platform; reliability, safety, sustainability; the field's standard indices). Every field meaningful for this kind, shared by its members, wanted by readers, no duplicates or trivial variants, no restated inherited field (listed in the input), keep the class's current fields (same key) and add what is missing. Metrics are numeric and comparable (unit; order desc when higher is better, asc when lower is better, none for descriptive numbers such as years); attributes describe and filter (values for enums). snake_case keys. Step 2: for each field the best sources (primary first, two where they exist) with url, the exact field/table and access (open | free key | login | paid | scrape-ok | robots-restricted); a field with no known source stays with source_needed true and no sources. Also: audience (who looks these up and why), ranking_criteria (keys readers rank by, most wanted first), 1–3 composites (an overall score; inputs with weights, negative when lower is better). The class needs at least ${need.fields} fields and ${need.metrics} measures counting the ${inheritedCounts.fields} inherited ones (${inheritedCounts.metrics} measures).`,
-     input:JSON.stringify({class:c.type,label:c.label,definition:c.description,parent:c.parent,inherited:[...inherited].slice(0,400),current,...(feedback?{previous_attempt_rejected_because:feedback}:{})}),
-     text:{format:{type:'json_schema',name:'class_template',schema:SCHEMA,strict:true}},max_output_tokens:32000} as never);
-    const text=((out as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(o=>o.content||[]).map(x=>x.type==='output_text'?x.text||'':'').join('');
-    spec=JSON.parse(text) as Spec;
-   }catch(e){feedback='';if(attempt)break;continue;}
+   try{spec=await generate(feedback);}
+   catch{feedback='';if(attempt)break;continue;}
    const problem=templateProblem(spec,inherited,need,inheritedCounts);
    if(problem&&attempt===0){feedback=problem;continue;}
    const fields=spec.fields.filter(f=>KEY.test(String(f.key))&&!inherited.has(String(f.key)));
