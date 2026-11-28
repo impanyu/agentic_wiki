@@ -74,3 +74,12 @@ test('a check is a kind of problem found everywhere, new, and not a query for lo
  assert.match(ck.checkProposalProblem({title:'Failed MLS data loading recipes',sql:'select 2',found:4},ex),/exists already/);
  assert.equal(ck.checkProposalProblem({title:'Measures whose sources disagree tenfold',sql:'select type target from observations',found:12},ex),null);
 });
+writeFileSync(dir+'/template-init.mjs',ts.transpile(readFileSync('app/work/template-init.ts','utf8'),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}).replace(/^import .*$/mg,''));
+const ti=await import(pathToFileURL(dir+'/template-init.mjs').href);
+test('a class template is accepted with enough sourced fields, not counting restated inherited ones',()=>{
+ const f=(key,kind='metric',src=true)=>({key,kind,sources:src?[{url:'https://x.org',name:'X',field:'f',access:'open'}]:[],source_needed:!src&&kind==='attribute'});
+ const spec={audience:'',ranking_criteria:[],composites:[],fields:[...Array.from({length:30},(_,i)=>f('m'+i)),...Array.from({length:12},(_,i)=>f('a'+i,'attribute',false)),f('population')]};
+ assert.equal(ti.templateProblem(spec,new Set(['population']),{fields:50,metrics:15},{fields:10,metrics:5}),null);
+ assert.match(ti.templateProblem(spec,new Set(['population']),{fields:80,metrics:25},{fields:10,metrics:5}),/52 fields/);
+ assert.match(ti.templateProblem({...spec,fields:[...spec.fields,f('m99','metric',false)]},new Set(),{fields:10,metrics:5},{fields:0,metrics:0}),/neither a source/);
+});

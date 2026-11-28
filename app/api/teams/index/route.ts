@@ -98,6 +98,7 @@ export async function POST(request:Request){
    const r=b as {name?:string;args?:Record<string,unknown>};const {runEntityTool}=await import('@/app/entity-db/tools');const {crawlerContext}=await import('@/app/teams/recipes');
    return Response.json(await runEntityTool(String(r.name),r.args||{},crawlerContext({type:'operator',name:'tool'})));
   }
+  if(b.action==='init_templates'){const {initTemplatesLocked}=await import('@/app/work/template-init');const o=b as {limit?:number;concurrency?:number};void initTemplatesLocked(db,{limit:Number(o.limit)||3500,concurrency:Number(o.concurrency)||16}).then(r=>console.log('[templates] run',JSON.stringify(r))).catch(e=>console.error('[templates] failed',(e as Error).message));return Response.json({started:true});}
   if(b.action==='audit_class'){const {auditClass}=await import('@/app/audit/data');return Response.json(await auditClass(db,String((b as {type?:string}).type||'')));}
   if(b.action==='queue'){const {queueState}=await import('@/app/work/queue');return Response.json(await queueState(db));}
   if(b.action==='place'){const {placeEntities}=await import('@/app/entity-db/tree-index');return Response.json(await placeEntities(db));}
