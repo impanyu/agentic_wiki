@@ -99,13 +99,13 @@ export const BASE_CATALOG:Catalog={
   // then our own.
   review:['openai:terra','pool:h200','pool:l40s','openai:luna'],
   // Short background tasks.
-  fast:['pool:rtx6000','pool:v100','gemini:gemini-3.8-flash-lite','openai:luna'],
+  fast:['pool:rtx6000','pool:l40s','pool:v100','gemini:gemini-3.8-flash-lite','openai:luna'],
   // A reader is waiting (a page's first view in a language): only models that answer in seconds. Our RTX 6000 answers
   // in 1.5-3 s at 100% success; Gemini's free tier failed 36% of these calls on 2026-11-23.
-  instant:['pool:rtx6000','gemini:gemini-3.8-flash-lite','openai:luna'],
+  instant:['pool:rtx6000','pool:l40s','gemini:gemini-3.8-flash-lite','openai:luna'],
   // Page translation (background): our smaller GPUs first (Qwen3.6 35B/27B translated as well as GPT-5.6 in our tests,
   // 2026-11-23), never the L40S first, so translation does not slow the teams.
-  translate:['pool:rtx6000','pool:v100','gemini:gemini-3.8-flash-lite','openai:luna','pool:l40s'],
+  translate:['pool:rtx6000','pool:l40s','pool:v100','gemini:gemini-3.8-flash-lite','openai:luna'],
   // Reading facts out of web pages at scale (recipes' llm_extract steps): only our own GPUs, never a paid model; the
   // smaller GPUs first so the L40S stays with the builders.
   extract:['pool:rtx6000','pool:v100','pool:l40s'],
