@@ -8,7 +8,9 @@ import type {Queryable} from '@/app/entity-db/client';
 type Row=Record<string,unknown>;
 export type UniverseCheck={source:string;url:string;listed:number;matched:number;missingSample:string;at:string;by:string};
 export const MIN_LISTS=Number(process.env.UNIVERSE_MIN_LISTS||2),MIN_MATCH=Number(process.env.UNIVERSE_MIN_MATCH||0.9);
-export const MIN_METRICS=15,MIN_FIELDS=30;
+export const MIN_METRICS=15,MIN_FIELDS=50;
+// Classes readers want most (demand ≥ 60) are described as fully as a definitive reference: 80+ fields, 25+ measures.
+export const RICH_DEMAND=60,RICH_METRICS=25,RICH_FIELDS=80;
 
 export async function recordUniverseCheck(db:Queryable,a:{type:string;source:string;url:string;listed:number;matched:number;missingSample:string;by:string}){
  if(!a.source.trim())throw Error('source: the name of the independent list.');
@@ -41,8 +43,10 @@ export async function specVerdict(db:Queryable,type:string):Promise<{complete:bo
  const own=((await db.query<{schema:Row}>('select schema from entity_types where type=$1::text',[type])).rows[0]?.schema?.metrics) as Row[]|undefined;
  const unsourced=(own||[]).filter(m=>!String(m.source||'').trim()).map(m=>String(m.key));
  const problems:string[]=[];
- if(metrics.length<MIN_METRICS)problems.push(`it declares ${metrics.length} measures (at least ${MIN_METRICS})`);
- if(metrics.length+attrs.length<MIN_FIELDS)problems.push(`it declares ${metrics.length+attrs.length} fields in all (at least ${MIN_FIELDS})`);
+ const rich=Number(((await db.query<{d:number|null}>(`select (schema->>'demand')::int d from entity_types where type=$1::text`,[type])).rows[0]?.d)??0)>=RICH_DEMAND;
+ const minM=rich?RICH_METRICS:MIN_METRICS,minF=rich?RICH_FIELDS:MIN_FIELDS;
+ if(metrics.length<minM)problems.push(`it declares ${metrics.length} measures (at least ${minM}${rich?' for a class readers want most':''})`);
+ if(metrics.length+attrs.length<minF)problems.push(`it declares ${metrics.length+attrs.length} fields in all (at least ${minF}${rich?' for a class readers want most':''})`);
  if(unsourced.length>Math.max(2,(own||[]).length*0.2))problems.push(`${unsourced.length} of its measures name no source (${unsourced.slice(0,10).join(', ')})`);
  return problems.length?{complete:false,metrics:metrics.length,fields:metrics.length+attrs.length,problem:'The class specification is not complete: '+problems.join('; ')+'. Research what exists about these entities (experts\' and buyers\' lists, the data dictionaries of every source) and declare it with set_entity_schema, each measure with its source.'}
   :{complete:true,metrics:metrics.length,fields:metrics.length+attrs.length};
