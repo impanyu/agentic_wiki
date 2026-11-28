@@ -70,16 +70,17 @@ export async function initTemplates(db:Queryable,{limit=200,concurrency=12,log=(
     input:JSON.stringify({class:c.type,label:c.label,definition:c.description,parent:c.parent,inherited:[...inherited].slice(0,400),current,...(feedback?{previous_attempt_rejected_because:feedback}:{})}),
     text:{format:{type:'json_schema',name:'class_template',schema:TEMPLATE_SCHEMA,strict:true}},max_output_tokens:12000} as never))) as Spec;
    const fields=(t.fields||[]).filter(f=>KEY.test(String(f.key)));
-   for(let i=0;i<fields.length;i+=30){
-    const part=fields.slice(i,i+30);
+   const parts:Row[][]=[];for(let i=0;i<fields.length;i+=30)parts.push(fields.slice(i,i+30));
+   // The sources of each batch in parallel, on the fast chain (the L40S nodes): short lookups, many at once.
+   await Promise.all(parts.map(async part=>{
     try{
-     const r=JSON.parse(textOf(await respond({class:'agent',store:false,instructions:'For each field of this class, name the best public sources that publish it (primary first, two where they exist): name, url, the exact field/table/column, and access (open | free key | login | paid | scrape-ok | robots-restricted). A field with no known source gets source_needed true and no sources. Keep each key exactly.',
+     const r=JSON.parse(textOf(await respond({class:'fast',store:false,instructions:'For each field of this class, name the best public sources that publish it (primary first, two where they exist): name, url, the exact field/table/column, and access (open | free key | login | paid | scrape-ok | robots-restricted). A field with no known source gets source_needed true and no sources. Keep each key exactly.',
       input:JSON.stringify({class:c.type,label:c.label,definition:c.description,fields:part.map(f=>({key:f.key,label:f.label,unit:f.unit}))}),
       text:{format:{type:'json_schema',name:'field_sources',schema:SOURCES_SCHEMA,strict:true}},max_output_tokens:8000} as never))) as {items:{key:string;sources:Row[];source_needed:boolean}[]};
      const by=new Map((r.items||[]).map(x=>[x.key,x]));
      for(const f of part){const x=by.get(String(f.key));f.sources=x?.sources||[];f.source_needed=x?!!x.source_needed||!(x.sources||[]).length:true;}
     }catch{for(const f of part){f.sources=[];f.source_needed=true;}}
-   }
+   }));
    return {...t,fields};
   };
   let feedback='';
