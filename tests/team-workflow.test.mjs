@@ -40,7 +40,8 @@ test('every workflow of the charter is a valid graph; the editor leads and prese
  assert.match(d.build.nodes.find(n=>n.id==='design').role,/editor/);
  const src=readFileSync('app/teams/charter.ts','utf8');
  assert.match(src,/Composite indices are data, built by the collector/);
- assert.match(readFileSync('app/teams/tools.ts','utf8'),/EDITOR_INDEX=\['define_metric','compute_metric'\]/);
+ // The editor reads data and presents it; derived metrics are the collector's.
+ assert.match(readFileSync('app/teams/tools.ts','utf8'),/role==='editor'\?ENTITY_READ\.includes\(t\.name\):true/);
  // Collector stages carry the index tools.
  assert.equal((src.match(/'define_metric','compute_metric','metric_sensitivity'/g)||[]).length,6);
 });
