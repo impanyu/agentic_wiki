@@ -64,7 +64,7 @@ const ROLE_TOOLS:Record<Role,string[]>={
  collector:['team_state','coverage','quality_check','audit_class','site_search','web_search','find_sources','source_status','record_sources','record_universe_check','declare_no_history','set_entity_schema','save_recipe','run_recipe','retract_observations','close_plan_items','request_access','propose_check','report_issue'],
  editor:['team_state','coverage','quality_check','set_entity_template','save_ranking','save_plan','close_plan_items','missing_pages','read_inbox','triage_queries','record_decision','view_page','preview_page','propose_subtopics','create_page','request_access','propose_check','report_issue'],
  reviewer:['team_state','coverage','quality_check','audit_class','web_search','site_search','view_page','preview_page','propose_check','report_issue'],
- manager:['team_state','coverage','preview_page','record_decision','set_topic_brief','propose_check','report_issue'],
+ manager:['team_state','coverage','audit_class','preview_page','record_decision','set_topic_brief','propose_check','report_issue'],
 };
 // Data tools without save_data (that writes Page files); the reviewer reads, never writes.
 const EXPLORE=[...publicSourceTools,...dataTools.filter(t=>t.name!=='save_data')];

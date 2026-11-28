@@ -57,3 +57,10 @@ test('Wikidata quantities are converted from their recorded unit',()=>{
  assert.equal(wu.convert('5','1','km2'),null);
  assert.equal(wu.pickStatement([{rank:'normal',mainsnak:{datavalue:{value:{amount:'1'}}}},{rank:'preferred',mainsnak:{datavalue:{value:{amount:'2'}}}}]).mainsnak.datavalue.value.amount,'2');
 });
+writeFileSync(dir+'/link-check.mjs',ts.transpile(readFileSync('app/ops/link-check.ts','utf8'),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}).replace(/^import .*$/mg,''));
+const lc=await import(pathToFileURL(dir+'/link-check.mjs').href);
+test('presentation checks: internal ids shown to readers, Rank by choices',()=>{
+ assert.deepEqual(lc.rawIds('<h1>Lakes Rankings in Q48</h1><p>Infiniti Q50 review</p><a>Q1644978</a><script>var Q12345=1</script>').sort(),['Q1644978','Q48']);
+ assert.deepEqual(lc.rawIds('<p>Sales in Q3 2025 rose</p>'),[]);
+ assert.deepEqual(lc.rankOptions('<select><option value="latest">latest</option><option value="2012">2012</option></select><select><option value="area_km2">Area</option><option value="elevation_m">E</option></select>'),['area_km2','elevation_m']);
+});
