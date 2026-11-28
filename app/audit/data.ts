@@ -48,6 +48,9 @@ export async function auditClass(db:Queryable,type:string):Promise<{type:string;
     '^(lake|lago|lac|loch|lough|laguna|mount|mt\\.?|monte|mont|river|rio|río|isla|island|cape|glacier|the) ', ''), ' (lake|river|island|mountain|reservoir|glacier|volcano|inc\\.?|ltd\\.?|corp\\.?|plc|ag|sa|gmbh)$', '') k from entities where type = any($1::text[]))
    select count(*)::int n, (array_agg(a.name||' / '||b.name))[1:5] ex from c a join c b on a.k=b.k and a.id<b.id and length(a.k)>=3 and a.wd<>b.wd`,[types])).rows[0];
   if(r?.n)add({check:'twins',severity:r.n>=10?'major':'minor',count:r.n,detail:`${r.n} pair(s) of members with the same core name, one linked to Wikidata and one not: the same thing loaded twice, or different things that need distinct names`,examples:r.ex||[]});}
+ // Names that are identifiers (Q1244908): readers see a code where a name belongs.
+ {const r=(await db.query<{n:number;ex:string[]}>(`select count(*)::int n, (array_agg(name))[1:5] ex from entities where type = any($1::text[]) and name ~ '^Q[0-9]+$'`,[types])).rows[0];
+  if(r?.n)add({check:'id-as-name',severity:r.n>=10?'blocker':'major',count:r.n,detail:`${r.n} member(s) named by an identifier instead of a name: load the label with the id (SPARQL label service, rdfs:label) — the platform resolves Wikidata labels hourly; members with no label anywhere need a name from their source`,examples:r.ex||[]});}
  // 6. Membership: what the class's definition admits (Wikidata anchors), what still exists, identity.
  {const {membershipAudit}=await import('./membership');for(const f of await membershipAudit(db,type).catch(()=>[]))add(f);}
  // 7. The top of the main ranking (for the auditor's independent check).
