@@ -34,3 +34,16 @@ test('JavaScript-built pages are recognised as shells',()=>{
  assert.equal(p.jsShell(''),false);
  p.rememberRender('https://spa.example/x');assert.equal(p.hostNeedsRender('https://spa.example/other'),true);assert.equal(p.hostNeedsRender('https://plain.example/'),false);
 });
+emit('app/sources/social.ts','social.mjs');
+const so=await import(pathToFileURL(dir+'/social.mjs').href);
+test('social follower counts: latest per platform, stale and implausible ones dropped',()=>{
+ const y=new Date().getUTCFullYear();
+ const m=so.latestFollowers([
+  {item:'Q1',n:1000,date:(y-1)+'-01-01T00:00:00Z',q:'P2002'},{item:'Q1',n:2000,date:y+'-02-01T00:00:00Z',q:'P6552'},
+  {item:'Q1',n:500,date:y+'-01-01T00:00:00Z',q:'P2003'},{item:'Q1',n:9,date:(y-10)+'-01-01T00:00:00Z',q:'P7085'},
+  {item:'Q1',n:7,date:y+'-01-01T00:00:00Z',q:null},{item:'Q2',n:5e9,date:y+'-01-01T00:00:00Z',q:'P2397'},{item:'Q2',n:12.5,date:y+'-01-01T00:00:00Z',q:'P2397'}]);
+ assert.deepEqual([...m.get('Q1').entries()].map(([p,v])=>[p,v.n]).sort(),[['instagram',500],['x',2000]]);
+ assert.equal(m.has('Q2'),false);
+ assert.equal(so.FOLLOWER_METRIC.youtube,'youtube_subscribers');
+ assert.ok(r.SOCIAL_PLATFORMS.some(p=>p.host==='graph.facebook.com')&&r.SOCIAL_PLATFORMS.every(p=>p.env.length&&p.needs));
+});

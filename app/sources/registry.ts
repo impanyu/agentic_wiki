@@ -39,6 +39,20 @@ export function statusOf(h:{calls7:number;ok7:number;denied7:number;limited7:num
  if(recipes&&failing===recipes)return 'failing';
  return c?(h.ok7?'ok':h.denied7?'blocked':'down'):'idle';
 }
+// Social platforms: only their official APIs. A platform whose credentials are not configured shows what the
+// operators must open (an account, an app review, a paid plan); none of them is scraped meanwhile.
+export const SOCIAL_PLATFORMS:{host:string;name:string;env:string[];needs:string}[]=[
+ {host:'youtube.googleapis.com',name:'YouTube Data API (subscribers, views, videos)',env:['YOUTUBE_API_KEY'],needs:'Google Cloud API key (YouTube Data API v3, free quota 10,000 units/day).'},
+ {host:'graph.facebook.com',name:'Meta Graph API (Instagram business discovery, Facebook pages)',env:['META_ACCESS_TOKEN'],needs:'Meta developer app, an Instagram business or creator account linked to a Facebook page, and app review for instagram_basic / pages_read_engagement.'},
+ {host:'api.x.com',name:'X API (followers, posts)',env:['X_BEARER_TOKEN'],needs:'X developer account on a paid plan (Basic, about 200 USD/month) for user lookups at volume.'},
+ {host:'oauth.reddit.com',name:'Reddit Data API (subreddit subscribers)',env:['REDDIT_CLIENT_ID','REDDIT_CLIENT_SECRET'],needs:'Reddit developer app (script) and acceptance of the Data API terms; non-commercial use is free.'},
+ {host:'api.twitch.tv',name:'Twitch Helix API (followers, live viewers)',env:['TWITCH_CLIENT_ID','TWITCH_CLIENT_SECRET'],needs:'Twitch developer application (client id and secret, app access token).'},
+ {host:'open.tiktokapis.com',name:'TikTok Research API (followers, likes, videos)',env:['TIKTOK_CLIENT_KEY','TIKTOK_CLIENT_SECRET'],needs:'TikTok Research API approval (non-profit or academic application); the public Display API only covers consenting users.'},
+ {host:'open.weibo.com',name:'Weibo Open Platform (followers)',env:['WEIBO_APP_KEY'],needs:'Weibo developer app (requires a verified Chinese developer identity).'},
+ {host:'open.douyin.com',name:'Douyin Open Platform (followers)',env:['DOUYIN_CLIENT_KEY'],needs:'Douyin open platform enterprise developer account; data only for authorised accounts.'},
+ {host:'xiaohongshu.com',name:'Xiaohongshu (followers)',env:['XHS_PARTNER_KEY'],needs:'No public API: a partner data agreement (Pugongying / brand partner platform) is the only route.'},
+ {host:'api.bilibili.com',name:'Bilibili (followers)',env:['BILIBILI_PARTNER_KEY'],needs:'No open public API for statistics: a partner agreement; until then Wikidata follower counts only.'},
+];
 const NEEDS:Record<string,string>={blocked:'Refuses automated access: use its official API or bulk download, a partner/affiliate feed, a licence, or a backup source.',
  limited:'Rate limited: run its rules less often, smaller pages, or an API key.',down:'Not answering: check the address; move to a backup if it stays down.',
  failing:'Its collection rules fail: repair the rule or move to a backup.'};
@@ -89,6 +103,14 @@ export async function refreshSourceRegistry(db:Queryable,{escalate=true}:{escala
    [r.host,r.name,r.access,r.status,r.classes,r.fields,r.recipes,r.failing,r.calls7,r.ok7,r.denied7,r.limited7,r.failed7,r.last_ok,r.last_error||'',JSON.stringify(backups),r.needs]);
   (r as Row).backups=backups;
  }
+ // Social platforms: always listed; without their credentials they wait for the operators.
+ for(const p of SOCIAL_PLATFORMS){
+  const ready=p.env.every(k=>!!process.env[k]);const r=rows.find(x=>x.host===p.host);
+  const status=ready?(r&&r.status!=='idle'?r.status:'ok'):'needs_account';
+  await db.query(`insert into source_registry(host,name,access,status,classes,needs,updated_at) values ($1,$2,'api',$3,$4,$5,now())
+    on conflict (host) do update set name=excluded.name, access='api', status=excluded.status, needs=excluded.needs, updated_at=now()`,
+   [p.host,p.name,status,r?.classes||[],ready?(r?.needs||''):p.needs]);
+ }
  await db.query(`delete from source_registry where updated_at<now()-interval '1 day'`);
  let escalated=0;
  if(escalate)escalated=await escalateStuck(db,rows.filter(r=>(r.status==='blocked'||r.status==='down')&&r.classes.length).sort((a,b)=>b.classes.length-a.classes.length) as unknown as Stuck[]);
@@ -126,7 +148,7 @@ async function escalateStuck(db:Queryable,stuck:Stuck[],max=10){
 export async function listSources(db:Queryable,{status='',q=''}:{status?:string;q?:string}={}){
  const rows=(await db.query(`select * from source_registry where ($1::text='' or status=$1 or ($1='stuck' and status in ('blocked','down','failing','limited')))
    and ($2::text='' or host ilike '%'||$2||'%' or name ilike '%'||$2||'%' or $2 = any(classes))
-   order by case status when 'blocked' then 0 when 'down' then 1 when 'failing' then 2 when 'limited' then 3 when 'degraded' then 4 when 'ok' then 5 else 6 end, array_length(classes,1) desc nulls last, host limit 500`,[status,q.trim().slice(0,80)])).rows;
+   order by case status when 'blocked' then 0 when 'down' then 1 when 'failing' then 2 when 'limited' then 3 when 'degraded' then 4 when 'needs_account' then 5 when 'ok' then 6 else 7 end, array_length(classes,1) desc nulls last, host limit 500`,[status,q.trim().slice(0,80)])).rows;
  const tot=(await db.query<{status:string;n:number}>(`select status, count(*)::int n from source_registry group by 1`)).rows;
  return {rows,totals:Object.fromEntries(tot.map(t=>[t.status,t.n])) as Record<string,number>};
 }

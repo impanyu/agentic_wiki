@@ -143,7 +143,7 @@ export default async function AdminPage({searchParams}:Props){
    </div>
    <p className="adm-note">Rebuilt hourly from collection rules, the fields' planned sources and every collector request of the last 7 days. A stuck source sends its classes' collectors to the backups (source review); one with no backup anywhere also opens an issue.</p>
    <form className="adm-search"><input type="hidden" name="tab" value="sources"/><input name="q" defaultValue={q} placeholder="Host, name or class"/>
-    <select name="status" defaultValue={status}><option value="">All</option><option value="stuck">Stuck</option>{['ok','degraded','limited','blocked','down','failing','idle'].map(x=><option key={x} value={x}>{x}</option>)}</select><button>Filter</button></form>
+    <select name="status" defaultValue={status}><option value="">All</option><option value="stuck">Stuck</option>{['ok','degraded','limited','blocked','down','failing','needs_account','idle'].map(x=><option key={x} value={x}>{x}</option>)}</select><button>Filter</button></form>
    <Table rows={rows as Record<string,unknown>[]} cols={[
     ['host','Source',(v,r)=><span title={String(r.name||'')}>{String(v)}{r.name?<small className="adm-muted"> {String(r.name).slice(0,40)}</small>:null}</span>],
     ['status','Status',(v)=><span className={v==='ok'?'':v==='degraded'||v==='idle'?'adm-muted':'adm-bad'}>{String(v)}</span>],

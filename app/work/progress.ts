@@ -11,7 +11,7 @@ export async function refreshClassProgress(db:Queryable,{limit=600}:{limit?:numb
      order by r.scope->>'type', (r.config ? 'main') desc, r.updated_at desc),
    populated as (select distinct type from entities)
    select et.type, coalesce(et.label,'') label, main.slug ranking from entity_types et left join main on main.type=et.type
-   where et.schema->>'kind'='class' and coalesce(et.schema->>'retiredInto','')='' and (main.slug is not null or et.type in (select type from populated))`)).rows;
+   where coalesce(et.schema->>'retiredInto','')='' and (main.slug is not null or (et.schema->>'kind'='class' and et.type in (select type from populated)))`)).rows;
  // Classes that were dropped (retired, emptied) leave the view.
  await db.query(`delete from class_progress where not (type = any($1::text[]))`,[classes.map(c=>c.type)]);
  const done=new Map((await db.query<{type:string;at:string}>(`select type, updated_at::text at from class_progress`)).rows.map(r=>[r.type,r.at]));
