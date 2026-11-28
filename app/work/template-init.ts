@@ -31,16 +31,26 @@ export function templateProblem(spec:Spec,inherited:Set<string>,need:{fields:num
 export async function initTemplates(db:Queryable,{limit=200,concurrency=12,log=(e:Row)=>console.log('[templates]',JSON.stringify(e))}:{limit?:number;concurrency?:number;log?:(e:Row)=>void}={}):Promise<{done:number;failed:number;left:number}>{
  const {specVerdict,RICH_DEMAND,RICH_FIELDS,RICH_METRICS,MIN_FIELDS,MIN_METRICS}=await import('./completeness');
  const {effectiveType}=await import('@/app/entity-db/inherit');const {importClassSpecs}=await import('@/app/entity-db/class-specs');const {respond}=await import('@/app/llm');
- const cand=(await db.query<{type:string;label:string;description:string;parent:string|null;demand:number}>(`select type, coalesce(label,type) label, left(coalesce(description,''),400) description, schema->>'extends' parent,
-   coalesce((schema->>'demand')::int,30) demand from entity_types c where schema->>'kind'='class' and coalesce(schema->>'retiredInto','')='' and coalesce(schema->>'templateInitAt','')=''
-   -- top down: a class waits until its parent's template is done (the root's children start)
-   and (coalesce(schema->>'extends','thing')='thing' or exists (select 1 from entity_types p where p.type=c.schema->>'extends' and coalesce(p.schema->>'templateInitAt','')<>''))
-   order by coalesce((schema->>'demand')::int,30) desc, type limit $1`,[limit*3])).rows;
- const todo:typeof cand=[];
- for(const c of cand){if(todo.length>=limit)break;const v=await specVerdict(db,c.type).catch(()=>null);if(v&&!v.complete)todo.push(c);
-  else await db.query(`update entity_types set schema = schema || jsonb_build_object('templateInitAt',now()) where type=$1`,[c.type]);}
- let done=0,failed=0,i=0;
- const one=async(c:typeof cand[number])=>{
+ type Cand={type:string;label:string;description:string;parent:string|null;demand:number};
+ // Pull: each worker takes the next eligible class (its parent's template done; highest demand first), so a level's
+ // subclasses start as soon as their parent is finished; classes already meeting the standard are marked and skipped.
+ const inFlight=new Set<string>();let taken=0;
+ const next=async():Promise<Cand|null>=>{
+  for(let guard=0;guard<50;guard++){
+   const rows=(await db.query<Cand>(`select type, coalesce(label,type) label, left(coalesce(description,''),400) description, schema->>'extends' parent,
+     coalesce((schema->>'demand')::int,30) demand from entity_types c where schema->>'kind'='class' and coalesce(schema->>'retiredInto','')='' and coalesce(schema->>'templateInitAt','')=''
+     and (coalesce(schema->>'extends','thing')='thing' or exists (select 1 from entity_types p where p.type=c.schema->>'extends' and coalesce(p.schema->>'templateInitAt','')<>''))
+     and not (type = any($1::text[])) order by coalesce((schema->>'demand')::int,30) desc, type limit 20`,[[...inFlight]])).rows;
+   if(!rows.length)return null;
+   for(const c of rows){if(inFlight.has(c.type))continue;inFlight.add(c.type);
+    const v=await specVerdict(db,c.type).catch(()=>null);
+    if(v&&!v.complete)return c;
+    await db.query(`update entity_types set schema = schema || jsonb_build_object('templateInitAt',now()) where type=$1`,[c.type]);inFlight.delete(c.type);}
+  }
+  return null;
+ };
+ let done=0,failed=0;
+ const one=async(c:Cand)=>{
   const eff=await effectiveType(db,c.type).catch(()=>null);const own=(await db.query<{schema:Row}>(`select schema from entity_types where type=$1`,[c.type])).rows[0]?.schema||{};
   const ownKeys=new Set([...((own.metrics||[]) as Row[]),...((own.attributes||[]) as Row[])].map(f=>String(f.key)));
   const allM=((eff?.schema?.metrics||[]) as Row[]),allA=((eff?.schema?.attributes||[]) as Row[]);
@@ -70,7 +80,16 @@ export async function initTemplates(db:Queryable,{limit=200,concurrency=12,log=(
   }
   failed++;log({event:'failed',type:c.type});
  };
- await Promise.all(Array.from({length:Math.min(concurrency,todo.length)},async()=>{while(i<todo.length){const c=todo[i++];await one(c).catch(e=>{failed++;log({event:'error',type:c.type,error:String((e as Error).message).slice(0,200)});});}}));
+ await Promise.all(Array.from({length:concurrency},async()=>{
+  for(let idle=0;taken<limit&&idle<30;){
+   const c=await next();
+   if(!c){if(!inFlight.size)break;idle++;await new Promise(r=>setTimeout(r,20_000));continue;}// parents still in flight: their children follow
+   idle=0;taken++;
+   await one(c).catch(e=>{failed++;log({event:'error',type:c.type,error:String((e as Error).message).slice(0,200)});});
+   // A class that failed both attempts is marked too, so its subclasses are not held back (the class_spec check retries it).
+   await db.query(`update entity_types set schema = schema || jsonb_build_object('templateInitAt',now()) where type=$1 and coalesce(schema->>'templateInitAt','')=''`,[c.type]);
+   inFlight.delete(c.type);
+  }}));
  const left=Number((await db.query<{n:number}>(`select count(*)::int n from entity_types where schema->>'kind'='class' and coalesce(schema->>'retiredInto','')='' and coalesce(schema->>'templateInitAt','')=''`)).rows[0]?.n||0);
  return {done,failed,left};
 }
