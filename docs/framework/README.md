@@ -35,3 +35,15 @@ Loop: the manager plans with the user; collectors and editors set the standards 
 | Orchestrator | manager pool; `app/work/queue.ts`, `runner.ts`, `triggers.ts`; planning imports `site-map.ts`, `class-specs.ts`; methods in `docs/framework/planner/` |
 
 See `playbook.md` for the lessons each project turns into rules.
+
+## Who fixes what
+- **Agents** (collectors, editors, reviewers/Auditor, manager) fix instances inside the framework with its tools:
+  a wrong value, a missing member, a page defect. Their loop: work → audit → rework until accepted.
+- **Framework designers** (operators) fix patterns the agents cannot fix from inside: a missing tool, a standard or
+  check the framework lacks, a generator bug, the platform (workers, deploys, memory). They do not fight fires one by
+  one; every intervention changes the framework or the workflow so the kind cannot recur.
+- **The channel between them** is admin → issues: `framework` (hourly, `app/ops/framework-signals.ts`: a task kind
+  failing ≥25 %, an audit check failing in ≥5 classes, repeated interruptions) and `escape` (defects readers found that
+  no check caught). Agents' capability gaps arrive through `report_issue` / `request_access`.
+- **Agents do not write code.** They compose fixed tools into recipes (declarative, re-runnable, audited). A missing
+  capability becomes a new built-in tool, built by the framework designers.
