@@ -60,7 +60,7 @@ export const BASE_CATALOG:Catalog={
   // V100 ×2 per job (HCC ltarunl, ours): Qwen3.6-27B Q8 on llama.cpp — slower (~90 s); 16k per request until the
   // jobs restart with 32k (v100.slurm CTX=131072, PAR=4).
   m('pool:v100','pool','v100','local',chat({context:16384,maxOutput:8192}),{concurrency:8},{timeoutMs:300000,chatExtra:{chat_template_kwargs:{enable_thinking:false}}}),
-  m('deepseek:v4-flash','deepseek','deepseek-v4-flash','deepseek',chat({context:131072,maxOutput:32768}),{concurrency:64},{timeoutMs:120000}),
+  m('deepseek:v4-flash','deepseek','deepseek-v4-flash','deepseek',chat({context:131072,maxOutput:32768,jsonSchema:false}),{concurrency:64},{timeoutMs:120000}),
   m('nrp:deepseek-v4-flash','nrp','deepseek-v4-flash','deepseek',chat({context:131072,maxOutput:32768}),{concurrency:12},{timeoutMs:120000}),
   m('nrp:glm-5','nrp','glm-5','glm',chat({context:131072,maxOutput:32768,thinkTags:true}),{concurrency:2},{timeoutMs:120000}),
   m('nrp:kimi','nrp','kimi','kimi',chat({context:131072,maxOutput:32768}),{concurrency:2},{timeoutMs:120000}),

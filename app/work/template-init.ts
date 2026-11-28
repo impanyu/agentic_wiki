@@ -15,8 +15,9 @@ const SCHEMA={type:'object',additionalProperties:false,required:['audience','ran
  composites:{type:'array',items:{type:'object',additionalProperties:false,required:['key','label','inputs','why'],properties:{key:{type:'string'},label:{type:'string'},why:{type:'string'},
   inputs:{type:'array',items:{type:'object',additionalProperties:false,required:['metric','weight'],properties:{metric:{type:'string'},weight:{type:'number'}}}}}}},
  fields:{type:'array',items:FIELD}}};
-const TEMPLATE_FIELD={type:'object',additionalProperties:false,required:['key','kind','label','unit','order','aspect','values'],properties:{
- key:{type:'string'},kind:{type:'string',enum:['metric','attribute']},label:{type:'string'},unit:{type:'string'},order:{type:'string',enum:['desc','asc','none']},aspect:{type:'string'},values:{type:'array',items:{type:'string'}}}};
+// Compact: the label comes from the key when not given (readers' wording is refined later), enum values only where needed.
+const TEMPLATE_FIELD={type:'object',additionalProperties:false,required:['key','kind','unit','order','aspect','values'],properties:{
+ key:{type:'string'},kind:{type:'string',enum:['metric','attribute']},unit:{type:'string'},order:{type:'string',enum:['desc','asc','none']},aspect:{type:'string'},values:{type:'array',items:{type:'string'}}}};
 const TEMPLATE_SCHEMA={...SCHEMA,properties:{...SCHEMA.properties,fields:{type:'array',items:TEMPLATE_FIELD}}};
 const SOURCES_SCHEMA={type:'object',additionalProperties:false,required:['items'],properties:{items:{type:'array',items:{type:'object',additionalProperties:false,required:['key','sources','source_needed'],properties:{key:{type:'string'},sources:{type:'array',items:SRC},source_needed:{type:'boolean'}}}}}};
 const KEY=/^[a-z][a-z0-9_]{0,63}$/;
@@ -68,8 +69,8 @@ export async function initTemplates(db:Queryable,{limit=200,concurrency=12,log=(
   const generate=async(feedback:string):Promise<Spec>=>{
    const t=JSON.parse(textOf(await respond({class:'agent',store:false,instructions:`You write the complete field template of one class of a public reference site of rankings and entity pages (template first, sources second). Step 1, WITHOUT regard to what data is easy to get: as the best domain expert writing the definitive reference on these entities (a statistical yearbook for places, a buyer's guide and spec sheet for products, the field's standard databases for people, organisations and works), list EVERYTHING such a reference shows about one member, every aspect (identity and codes, classification, status, dates; size and scale; specifications; performance, quality, results, awards; economy and price; people and organisation; place; popularity and reach, ratings per platform; reliability, safety, sustainability; the field's standard indices). Every field meaningful for this kind, shared by its members, wanted by readers, no duplicates or trivial variants, no restated inherited field (listed in the input), keep the class's current fields (same key) and add what is missing. Metrics are numeric and comparable (unit; order desc when higher is better, asc when lower is better, none for descriptive numbers such as years); attributes describe and filter (values for enums). snake_case keys. Also: audience (who looks these up and why), ranking_criteria (keys readers rank by, most wanted first), 1–3 composites (an overall score; inputs with weights, negative when lower is better). The class needs at least ${need.fields} fields and ${need.metrics} measures counting the ${inheritedCounts.fields} inherited ones (${inheritedCounts.metrics} measures).`,
     input:JSON.stringify({class:c.type,label:c.label,definition:c.description,parent:c.parent,inherited:[...inherited].slice(0,400),current,...(feedback?{previous_attempt_rejected_because:feedback}:{})}),
-    text:{format:{type:'json_schema',name:'class_template',schema:TEMPLATE_SCHEMA,strict:true}},max_output_tokens:12000} as never))) as Spec;
-   const fields=(t.fields||[]).filter(f=>KEY.test(String(f.key)));
+    text:{format:{type:'json_schema',name:'class_template',schema:TEMPLATE_SCHEMA,strict:true}},max_output_tokens:9000} as never))) as Spec;
+   const fields=(t.fields||[]).filter(f=>KEY.test(String(f.key))).map(f=>({...f,label:String(f.key).replace(/_/g,' ').replace(/^./,x=>x.toUpperCase())}));
    const parts:Row[][]=[];for(let i=0;i<fields.length;i+=30)parts.push(fields.slice(i,i+30));
    // The sources of each batch in parallel, on the fast chain (the L40S nodes): short lookups, many at once.
    await Promise.all(parts.map(async part=>{
