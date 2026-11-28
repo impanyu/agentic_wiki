@@ -8,6 +8,12 @@ export const INSTANCE=process.env.RANKWIKI_INSTANCE||(process.env.RANKWIKI_ROLE|
 
 export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string}):Promise<{id:string;created:boolean}>{
  const payload=t.payload||{};
+ // Template first: a class is collected only once its template is complete; until then its collection becomes the
+ // template work, and the collection follows it (class_spec → payload.then).
+ if((t.kind==='class_members'||t.kind==='class_fields')&&!payload.auditIssues){
+  const v=await import('./completeness').then(m=>m.specVerdict(db,t.target)).catch(()=>null);
+  if(v&&!v.complete)return enqueue(db,{...t,kind:'class_spec',pool:'collector',payload:{...payload,then:t.kind,why:'template first: '+(v.problem||'').slice(0,300)}});
+ }
  const r=await db.query<{id:string}>(`insert into work_tasks(kind,pool,target,priority,payload,parent_id,requested_by) values ($1,$2,$3,$4,$5::jsonb,$6::uuid,$7)
   on conflict (kind, target) where status in ('queued','running') do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger']);
  if(r.rows[0])return {id:r.rows[0].id,created:true};
