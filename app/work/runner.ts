@@ -13,7 +13,11 @@ const RESULT={type:'object',additionalProperties:false,required:['summary','requ
  verdict:{type:'object',additionalProperties:false,required:['approved','issues'],properties:{approved:{type:'boolean'},
   issues:{type:'array',items:{type:'object',additionalProperties:false,required:['owner','target','problem','fix'],properties:{owner:{type:'string',enum:['editor','collector']},target:{type:'string'},problem:{type:'string'},fix:{type:'string'}}}}}}}};
 const sizes=():Record<Pool,number>=>{const out:Record<Pool,number>={collector:2,editor:1,reviewer:1,manager:1};
- for(const p of String(process.env.WORK_POOLS||'').split(',')){const [k,v]=p.split(':');if(k in out&&Number.isFinite(Number(v)))out[k as Pool]=Math.max(0,Number(v));}return out;};
+ for(const p of String(process.env.WORK_POOLS||'').split(',')){const [k,v]=p.split(':');if(k in out&&Number.isFinite(Number(v)))out[k as Pool]=Math.max(0,Number(v));}
+ // The pools are shared by WORK_INSTANCES worker processes (rankwiki-teams@1..N): each runs its share, so one process
+ // failing (out of memory) interrupts a fraction of the running work, not all of it.
+ const n=Math.max(1,Number(process.env.WORK_INSTANCES||1));if(n>1)for(const k of Object.keys(out) as Pool[])out[k]=out[k]?Math.max(1,Math.ceil(out[k]/n)):0;
+ return out;};
 
 // A deploy does not cut running tasks short (an agent's hours of work would start over): it leaves a drain mark
 // (DATA_DIR/drain-teams); this process then takes no new tasks and, once its running ones finish (at most 3 hours
