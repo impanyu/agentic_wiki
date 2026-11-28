@@ -28,7 +28,7 @@ async function drainMark():Promise<number>{
   const m=(await stat(join(process.env.DATA_DIR||'./data','drain-teams'))).mtimeMs;return m>BOOT?m:0;}catch{return 0;}
 }
 // Kinds whose output is collected data: each is followed by an acceptance audit.
-const AUDITED=new Set(['class_members','class_fields','class_attribute','source_repair','data_verify','class_spec']);
+const AUDITED=new Set(['class_members','class_fields','class_attribute','class_index','source_repair','data_verify','class_spec']);
 export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.stringify(e))):Promise<string[]>{
  const db=await entityDb();await renew(db,[...running.keys()]);
  const mark=await drainMark();

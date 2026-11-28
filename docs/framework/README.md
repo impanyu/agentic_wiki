@@ -15,7 +15,7 @@ what is project-specific (class tree, templates, site map, look) is configuratio
 | Part | Kind | Does |
 |---|---|---|
 | **Sources** | layer | Pre-wired channels: public APIs (keys managed centrally), search, own site index, web extraction, open data dumps. |
-| **Data** | layer | Collect, store, index. Owns the data standards (templates, member admission, units, identity, sources per class). Zones: raw → curated → derived; every value has source, period and retrieval time. |
+| **Data** | layer (collectors: collection, processing, analysis, derived data incl. composite indices) | Collect, store, index. Owns the data standards (templates, member admission, units, identity, sources per class). Zones: raw → curated → derived; every value has source, period and retrieval time. |
 | **Refinery** | layer | Curation and analysis with native and third-party tools: entity merging, unit and definition normalisation, enrichment, relations, derived measures and composite indices (formula, inputs, version), recomputed when inputs change. Writes back to Data. |
 | **Presentation** | layer | Editors design what readers see: rankings as stored queries, levels of narrowing down, entity pages, comparisons, new views. Owns the presentation standards. |
 | **Auditor** | module across layers | One engine with data, refinery and presentation checkers. Only enforces the layers' standards: continuous checks, publication gates, patrols, reviewer agents. Hands problems to the Orchestrator. |
