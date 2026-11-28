@@ -210,6 +210,7 @@ const poolSizes=():Record<string,number>=>{const out:Record<string,number>={coll
 export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[work:checks]',JSON.stringify(e))):Promise<Row>{
  const {KINDS}=await import('./kinds');
  await syncBuiltins(db);
+ {const {retired}=await pruneChecks(db).catch(()=>({retired:[] as string[]}));if(retired.length)log({event:'checks_retired',retired});}
  // Heavy checks (fn:unitJumps compares every observation with the entity's previous one) run once a week.
  const checks=(await db.query<Check>(`select id, object, kind, title, severity, cooldown_days, sql, status, created_by from checks where status in ('active','trial')
   and not (sql in ('fn:unitJumps','fn:outliers') and last_run > now() - interval '7 days') and not (sql in ('fn:sourceScales') and last_run > now() - interval '3 days') order by id`)).rows;
@@ -252,12 +253,39 @@ export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[
 }
 
 // An agent adds a check: validated, tried on the data, put on trial, and a reviewer asked to confirm its findings.
+// What makes a check a check: it finds a kind of problem everywhere (not one class's issue — that is a task), it finds
+// something now, it is not a query for looking around (test, list, get), it is not already there, and the agents'
+// checks stay few (40): a new one replaces an old one. The same rules prune the existing agent checks.
+const STOP=new Set(['a','an','the','of','for','with','in','to','and','or','that','are','is','be','check','checks','must','have','has','no','not','entity','entities','class','classes','types','type','rankings','ranking']);
+const words=(t:string)=>new Set(t.toLowerCase().replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(w=>w.length>2&&!STOP.has(w)));
+export const similar=(a:string,b:string)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return 0;let n=0;for(const w of x)if(y.has(w))n++;return n/Math.min(x.size,y.size);};
+const normSql=(q:string)=>q.toLowerCase().replace(/\s+/g,' ').replace(/limit \d+/,'').trim();
+export function checkProposalProblem(c:{title:string;sql:string;found:number},existing:{id:string;title:string;sql:string;created_by:string}[]):string|null{
+ if(/\b(test|testing|list all|list of|get all|get full|get the|understand|explore|debug|confirm|trial|specific)\b/i.test(c.title)||/^(get|remove|confirm|refine|verify|list|show|count|find out)\b/i.test(c.title.trim()))return 'A check finds a kind of problem; this looks like a query for looking around (test, list, get). Use query_data for that.';
+ if(/\b(type|scope->>'type'|target|slug|et\.type|e\.type|r\.slug|t\.slug)\s*(=|in\s*\()\s*'[a-z0-9_ -]+'/i.test(c.sql))return 'The query names one class or page: a problem of one class is a task for it (request it), not a check. A check finds its kind of problem in every class or page.';
+ if(c.found===0)return 'The query finds nothing now: a check must catch a problem that exists (propose it when you see the problem).';
+ const n=normSql(c.sql);const dup=existing.find(e=>normSql(e.sql)===n||similar(e.title,c.title)>=0.6);
+ if(dup)return `A check for this exists already: ${dup.id} ("${dup.title}"). Improve the problem it finds through its owner rather than adding a twin.`;
+ if(existing.filter(e=>e.created_by!=='system').length>=40)return 'The agents\' checks are at their limit (40): a new check replaces one that no longer finds real problems.';
+ return null;
+}
+// Agent checks that break the rules above (made before them) are retired; of near-twins the one finding more stays.
+export async function pruneChecks(db:Queryable):Promise<{retired:string[]}>{
+ const rows=(await db.query<{id:string;title:string;sql:string;created_by:string;last_count:number|null}>(`select id, title, sql, created_by, last_count from checks where status in ('active','trial') and created_by<>'system' order by coalesce(last_count,0) desc, id`)).rows;
+ const kept:typeof rows=[];const retired:string[]=[];
+ for(const r of rows){const why=checkProposalProblem({title:r.title,sql:r.sql,found:Number(r.last_count??1)},kept.map(k=>({...k})));
+  if(why||kept.length>=40)retired.push(r.id);else kept.push(r);}
+ if(retired.length)await db.query(`update checks set status='retired' where id = any($1::text[])`,[retired]);
+ return {retired};
+}
 export async function proposeCheck(db:Queryable,a:{title:string;object:string;kind:string;sql:string;why:string;severity?:number},by:string):Promise<Row>{
  const {KINDS}=await import('./kinds');
  const object=a.object==='page'?'page':a.object==='class'?'class':'';if(!object)throw Error('object must be "class" or "page".');
  const def=KINDS[a.kind];if(!def||def.target!==object)throw Error(`kind must be a task kind on a ${object} (one of: ${Object.entries(KINDS).filter(([,k])=>k.target===object).map(([n])=>n).join(', ')}).`);
  const p=checkSqlProblem(a.sql);if(p)throw Error(p);
  const sample=await runSql(db,a.sql,2000);
+ const existing=(await db.query<{id:string;title:string;sql:string;created_by:string}>(`select id, title, sql, created_by from checks where status in ('active','trial')`)).rows;
+ const why=checkProposalProblem({title:a.title,sql:a.sql,found:sample.length},existing);if(why)throw Error(why);
  const id='agent-'+String(a.title).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50);
  const severity=Math.max(0,Math.min(60,Math.round(Number(a.severity)||30)));
  const r=(await db.query<{id:string}>(`insert into checks(id, object, kind, title, severity, cooldown_days, sql, status, created_by, why, last_count, sample) values ($1,$2,$3,$4,$5,14,$6,'trial',$7,$8,$9,$10::jsonb)

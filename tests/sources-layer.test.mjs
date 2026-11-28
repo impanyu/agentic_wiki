@@ -64,3 +64,13 @@ test('presentation checks: internal ids shown to readers, Rank by choices',()=>{
  assert.deepEqual(lc.rawIds('<p>Sales in Q3 2025 rose</p>'),[]);
  assert.deepEqual(lc.rankOptions('<select><option value="latest">latest</option><option value="2012">2012</option></select><select><option value="area_km2">Area</option><option value="elevation_m">E</option></select>'),['area_km2','elevation_m']);
 });
+writeFileSync(dir+'/checks.mjs',ts.transpile(readFileSync('app/work/checks.ts','utf8'),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}).replace(/^import .*$/mg,''));
+const ck=await import(pathToFileURL(dir+'/checks.mjs').href);
+test('a check is a kind of problem found everywhere, new, and not a query for looking around',()=>{
+ const ex=[{id:'agent-failed-data-loading-recipes',title:'Failed data loading recipes',sql:'select type target from recipes where status=\'failed\'',created_by:'agent:collector'}];
+ assert.match(ck.checkProposalProblem({title:'List all rankings with their type',sql:'select 1',found:3},ex),/looking around/);
+ assert.match(ck.checkProposalProblem({title:'City population missing',sql:"select id target from entities where type = 'city'",found:3},ex),/one class/);
+ assert.match(ck.checkProposalProblem({title:'Rankings with empty criteria',sql:'select slug target from rankings',found:0},ex),/finds nothing/);
+ assert.match(ck.checkProposalProblem({title:'Failed MLS data loading recipes',sql:'select 2',found:4},ex),/exists already/);
+ assert.equal(ck.checkProposalProblem({title:'Measures whose sources disagree tenfold',sql:'select type target from observations',found:12},ex),null);
+});
