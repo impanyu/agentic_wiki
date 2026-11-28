@@ -47,3 +47,20 @@ See `playbook.md` for the lessons each project turns into rules.
   no check caught). Agents' capability gaps arrive through `report_issue` / `request_access`.
 - **Agents do not write code.** They compose fixed tools into recipes (declarative, re-runnable, audited). A missing
   capability becomes a new built-in tool, built by the framework designers.
+
+## How many agents build one large structure
+The class tree and the site map are each built by many collectors and editors at once. They never negotiate with
+each other directly; they coordinate through four rules:
+1. **One owner per unit at a time.** The unit is a class (collectors) or a page (editors). The work queue holds at
+   most one open task per kind and unit; a second request joins it. Writes to one class's data are serialized.
+2. **Top down.** A class's template builds on its parent's (inherited fields first, its own added); the queue sends
+   a subclass's template work to its parent first and the subclass follows. Pages hang under the page of their
+   nearest ancestor class, so the site map grows with the tree.
+3. **Shared structure changes by proposal.** Splitting, merging or moving classes (class_evolution) and adding pages
+   (create_page under a parent) follow the program's rules (one attribute per split, complete and non-overlapping
+   subclasses, one main ranking per class); disputes go to the manager.
+4. **Hand-offs are requests.** An editor needing data or an index requests it (class_fields, class_index); the
+   Auditor returns issues to their owners; finished work queues its follow-up (template → collection → audit → page
+   review). The manager orders all of it by reader demand.
+The shared state — class schemas, site map nodes, the source register, the queue — is the only channel; every agent
+reads the current state before it works (team_state).
