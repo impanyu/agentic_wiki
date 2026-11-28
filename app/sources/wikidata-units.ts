@@ -50,7 +50,7 @@ export async function fixWikidataUnits(db:EntityDb,{batch=Number(process.env.WD_
  const have=new Map<string,number[]>();for(const s of stored){const k=s.entity_id+'|'+s.metric;const l=have.get(k)||[];l.push(Number(s.value));have.set(k,l);}
  let fixed=0,removed=0,errors=0;const qs=[...byQ.keys()];
  for(let i=0;i<qs.length;i+=50){
-  let j:any;try{j=await h.json('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetentities',ids:qs.slice(i,i+50).join('|'),props:'claims',format:'json',maxlag:'5'}),{noCache:true,retries:2,timeoutMs:60_000});}
+  let j:any;try{j={entities:await (await import('./wikidata-entities')).wdClaims(h,qs.slice(i,i+50))};}
   catch(e){errors++;if(errors>=3)throw e;continue;}
   for(const [q,e] of Object.entries<any>(j?.entities||{}))for(const id of byQ.get(q)||[])for(const [metric,def] of Object.entries(UNIT_METRICS)){
    const vals=have.get(id+'|'+metric);if(!vals)continue;

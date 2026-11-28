@@ -55,7 +55,7 @@ export async function refreshSocial(db:EntityDb,{batch=Number(process.env.SOCIAL
  // Wikidata entity API (50 entities a call): account ids and P8687 follower statements with their qualifiers.
  for(let i=0;i<qids.length;i+=50){
   try{
-   const j=await h.json('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetentities',ids:qids.slice(i,i+50).join('|'),props:'claims',format:'json',maxlag:'5'}),{noCache:true,retries:2,timeoutMs:60_000});
+   const j={entities:await (await import('./wikidata-entities')).wdClaims(h,qids.slice(i,i+50))};
    const fol:{item:string;n:number;date:string|null;q:string|null}[]=[];
    for(const [q,e] of Object.entries<any>(j?.entities||{})){
     const claims=e?.claims||{};const ids=byQid.get(q)||[];
