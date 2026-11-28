@@ -132,7 +132,11 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
    const issues=[...(v.issues||[]),...blockers.map(b=>({owner:'collector',target:t.target,problem:b.detail+' e.g. '+b.examples.slice(0,3).join('; '),fix:'correct the unit, parsing or matching in the recipe or rule that loaded these values, then retract or replace the wrong ones'}))];
    if(round>=3)await enqueue(db,{kind:'arbitrate',pool:'manager',target:'class:'+t.target,priority:t.priority+10,parentId:t.id,payload:{why:'data failed its audit 3 times',issues:issues.slice(0,20)}});
    else{const after=String((t.payload as Row)?.after||'data_verify');const kind=KINDS[after]&&KINDS[after].pool==='collector'?after:'data_verify';
-    await enqueue(db,{kind,pool:'collector',target:t.target,priority:Math.min(99,t.priority+5),parentId:t.id,requestedBy:'auditor',payload:{why:'rework: the data failed its audit',auditIssues:issues.slice(0,20),auditRound:round}});}
+    // Each issue to its owner: the data back to the collectors (the audit repeats), the pages to the editor.
+    const data=issues.filter(i=>i.owner!=='editor'),pages=issues.filter(i=>i.owner==='editor');
+    if(data.length)await enqueue(db,{kind,pool:'collector',target:t.target,priority:Math.min(99,t.priority+5),parentId:t.id,requestedBy:'auditor',payload:{why:'rework: the data failed its audit',auditIssues:data.slice(0,20),auditRound:round}});
+    const slug=pages.length?(await db.query<{slug:string}>(`select t.slug from entity_types et join topics t on t.id=et.topic_id where et.type=$1 limit 1`,[t.target])).rows[0]?.slug:'';
+    if(slug)await enqueue(db,{kind:'page_fix',pool:'editor',target:slug,priority:t.priority,parentId:t.id,requestedBy:'auditor',payload:{issues:pages.slice(0,20)}});}
   }
   result={...result,programFindings:prog?.findings||[],accepted:approved};
  }

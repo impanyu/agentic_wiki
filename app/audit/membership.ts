@@ -50,7 +50,10 @@ export async function membershipAudit(db:Queryable,type:string,{sample=1500}:{sa
    else if(allowed&&p31.length&&!p31.some(t=>allowed.has(t)))wrong.push(`${m.name} (${p31.slice(0,3).join(', ')})`);}
  }
  const scale=members.length<(tot.wd||0)?` (in a sample of ${checked} of ${tot.wd})`:'';
- if(wrong.length)out.push({check:'not-a-member',severity:wrong.length>=3&&wrong.length>=0.01*checked?'blocker':'major',count:wrong.length,detail:`${wrong.length} member(s)${scale} whose Wikidata class is none of the class's anchors (${anchors.join(', ')}) or their subclasses: move each to the class it belongs to, or widen the anchors if the definition admits it`,examples:wrong.slice(0,8)});
+ // Most of a class outside its anchors is the anchors' fault (books are "literary works" in Wikidata): the definition
+ // is widened (class_spec), the members stay.
+ if(wrong.length>0.3*checked)out.push({check:'anchors-too-narrow',severity:'major',count:wrong.length,detail:`${wrong.length} of ${checked} checked members are outside the class's Wikidata anchors (${anchors.join(', ')}): the anchors are too narrow for what the class admits (or the class mixes two kinds). Add the classes these members are instances of to universe.wikidataClasses when the definition admits them, or split the class.`,examples:wrong.slice(0,8)});
+ else if(wrong.length)out.push({check:'not-a-member',severity:wrong.length>=3&&wrong.length>=0.01*checked?'blocker':'major',count:wrong.length,detail:`${wrong.length} member(s)${scale} whose Wikidata class is none of the class's anchors (${anchors.join(', ')}) or their subclasses: move each to the class it belongs to, or widen the anchors if the definition admits it`,examples:wrong.slice(0,8)});
  if(gone.length)out.push({check:'no-longer-exists',severity:gone.length>=3?'blocker':'major',count:gone.length,detail:`${gone.length} member(s)${scale} that no longer exist (dissolved, ended, former or prehistoric): a ranking of the class ranks what exists — move them to a class of former things or mark them`,examples:gone.slice(0,8)});
  return out;
 }
