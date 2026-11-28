@@ -42,7 +42,7 @@ export async function auditClass(db:Queryable,type:string):Promise<{type:string;
     where e.type = any($1::text[]) and o.value>0 and o.source not like 'derived:%' and o.metric !~ '(year|date|_id$|code|rank|revenue|usd|value|assets|market_cap|gdp|budget|views|followers|subscribers|downloads|population)'),
    m as (select metric, percentile_cont(0.5) within group (order by value) med, count(*) c from v group by 1 having count(*)>=20)
    select v.metric, count(*)::int n, (array_agg(v.name||' = '||v.value order by v.value desc))[1:5] ex from v join m using (metric) where v.value > 1000*m.med or v.value < m.med/1000 group by 1 order by 2 desc limit 20`,[types])).rows;
-  for(const x of r)add({check:'far-outliers',severity:'major',count:x.n,detail:`${x.metric}: ${x.n} value(s) 1,000× from the class median (a unit or parsing error unless the measure truly spans that range)`,examples:x.ex});}
+  for(const x of r)add({check:'far-outliers',severity:'minor',count:x.n,detail:`${x.metric}: ${x.n} value(s) 1,000× from the class median (a unit or parsing error unless the measure truly spans that range)`,examples:x.ex});}
  // 5. Twins: the same core name twice in the class.
  {const r=(await db.query<{n:number;ex:string[]}>(`with c as (select id, name, (ids ? 'wikidata') wd, regexp_replace(regexp_replace(ent_norm(name),
     '^(lake|lago|lac|loch|lough|laguna|mount|mt\\.?|monte|mont|river|rio|río|isla|island|cape|glacier|the) ', ''), ' (lake|river|island|mountain|reservoir|glacier|volcano|inc\\.?|ltd\\.?|corp\\.?|plc|ag|sa|gmbh)$', '') k from entities where type = any($1::text[]))

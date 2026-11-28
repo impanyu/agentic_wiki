@@ -205,6 +205,7 @@ export const PHYSICAL:{re:RegExp;min?:number;max?:number;what:string}[]=[
  {re:/(^|_)(length|range_length|width|shore_length)_km$/,min:0,max:40100,what:'a length above the Earth\'s circumference'},
  {re:/(^|_)share(_pct)?$|_share_of_[a-z_]+$/,min:0,max:100,what:'a share outside 0…100 %'},
  {re:/(^|_)population$/,min:0,max:8.3e9,what:'a population above the world\'s'},
+ {re:/(^|_)volume_km3$/,min:0,max:1.4e9,what:'a volume above the world\'s oceans (1.4 billion km³)'},
  {re:/(_followers|_subscribers)$/,min:0,max:1.5e9,what:'more followers than any account has'},
 ];
 export function physicalLimit(metric:string){

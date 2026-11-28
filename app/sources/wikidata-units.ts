@@ -5,19 +5,22 @@ import type {EntityDb} from '@/app/entity-db/client';
 // corrects the stored observations from Wikidata sources. Entities of ranked classes first, a few thousand an hour.
 type Row=Record<string,unknown>;
 // metric → Wikidata property and the metric's unit.
-export const UNIT_METRICS:Record<string,{prop:string;unit:'km2'|'m'|'km'}>={
+export const UNIT_METRICS:Record<string,{prop:string;unit:'km2'|'m'|'km'|'km3'}>={
  area_km2:{prop:'P2046',unit:'km2'},surface_area_km2:{prop:'P2046',unit:'km2'},basin_area_km2:{prop:'P2053',unit:'km2'},
  elevation_m:{prop:'P2044',unit:'m'},max_elevation_m:{prop:'P2044',unit:'m'},prominence_m:{prop:'P2660',unit:'m'},
  length_km:{prop:'P2043',unit:'km'},range_length_km:{prop:'P2043',unit:'km'},width_km:{prop:'P2049',unit:'km'},
+ shore_length_km:{prop:'P2547',unit:'km'},volume_km3:{prop:'P2234',unit:'km3'},
  max_depth_m:{prop:'P4511',unit:'m'},depth_max_m:{prop:'P4511',unit:'m'},dam_height_m:{prop:'P2048',unit:'m'},
 };
 // Wikidata unit item → factor to square metres (areas) or metres (lengths).
 const AREA:Record<string,number>={Q712226:1e6,Q25343:1,Q35852:1e4,Q81292:4046.8564224,Q232291:2589988.110336,Q23931040:1e4,Q2737347:1e-6,Q857027:0.09290304};
+const VOLUME:Record<string,number>={Q25517:1,Q4243638:1e9,Q11582:0.001,Q1060445:1233.48183754752};
 const LENGTH:Record<string,number>={Q11573:1,Q828224:1000,Q3710:0.3048,Q253276:1609.344,Q174789:0.001,Q174728:0.01,Q482798:0.9144,Q93318:1852};
 // One statement's amount in the metric's unit, or null when its unit is unknown (or missing).
-export function convert(amount:string|number,unitUri:string,to:'km2'|'m'|'km'):number|null{
+export function convert(amount:string|number,unitUri:string,to:'km2'|'m'|'km'|'km3'):number|null{
  const v=Number(amount);if(!Number.isFinite(v))return null;const u=/Q\d+$/.exec(unitUri||'')?.[0]||'';
  if(to==='km2'){const f=AREA[u];return f==null?null:v*f/1e6;}
+ if(to==='km3'){const f=VOLUME[u];return f==null?null:v*f/1e9;}
  const f=LENGTH[u];if(f==null)return null;return to==='km'?v*f/1000:v*f;
 }
 // The statement readers would take: preferred rank first, else the first normal one.

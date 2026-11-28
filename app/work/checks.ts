@@ -19,6 +19,10 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
  {id:'class-empty',object:'class',kind:'class_members',title:'A class has no members',severity:40,cooldown_days:30,
   sql:`select et.type target, 'the class has no members' detail from entity_types et where et.schema->>'kind'='class' and ${LEAF}
    and not exists (select 1 from entities e where e.type=et.type) order by (et.topic_id is not null) desc, coalesce((et.schema->'universe'->>'expectedCount')::numeric,0) desc`},
+ {id:'class-audit-due',object:'class',kind:'data_audit',title:'Ranked data not audited for 30 days',severity:60,cooldown_days:30,
+  sql:`select distinct r.scope->>'type' target, 'acceptance audit of the data behind a published ranking' detail from rankings r join entity_types et on et.type=r.scope->>'type'
+   where r.status='published' and coalesce(r.scope->'filters','{}'::jsonb)='{}'::jsonb and coalesce(et.schema->>'retiredInto','')=''
+   and not exists (select 1 from work_tasks w where w.kind='data_audit' and w.target=r.scope->>'type' and w.created_at > now() - interval '30 days')`},
  {id:'class-no-page',object:'class',kind:'page_build',title:'A class has members and no page',severity:45,cooldown_days:30,
   sql:`select 'class:'||et.type target, count(*)||' members, no page' detail from entity_types et join entities e on e.type=et.type
    where et.schema->>'kind'='class' and et.topic_id is null group by et.type having count(*) >= 10 order by count(*) desc`},
