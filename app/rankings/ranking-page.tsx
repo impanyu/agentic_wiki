@@ -62,18 +62,20 @@ async function view(props:Props){
  const [{slug},q]=await Promise.all([props.params,props.searchParams]);
  let data=await load(decode(slug));if(!data)return null;
  // A criterion of another theme: the page of that theme's criteria.
+ // The plain address is the main criterion of the main view; a theme's first criterion keeps its ?rank= address.
+ const mainDefault=data.block.defaultKey;
  {const r=one(q.rank);const m=r?(data.input.more||[]).find(x=>x.key===r):null;if(m){const d=await load(decode(slug),m.theme||'\u0000');if(d)data=d;}}
  const {model,block,state}=data;
  const rank=one(q.rank),c=model.criteria.length?rankCriterion([block],rank):null;
  const year=one(q.year),period=year&&blockPeriods(block,state).includes(year)?year:undefined;
- const criterion=c&&c.key!==block.defaultKey?c:null;
+ const criterion=c&&c.key!==mainDefault?c:null;
  const maps=await pathMaps(await entityDb());
  const internal=rankingPath(data.input.def.slug),base=canonicalPath(internal,maps);
- const titleFor=(key:string,label:string)=>key===block.defaultKey?model.title:`${model.title} by ${label}`;
+ const titleFor=(key:string,label:string)=>key===mainDefault?model.title:`${model.title} by ${label}`;
  const titles=Object.fromEntries(model.criteria.map(x=>[x.key,titleFor(x.key,x.label)]));
  const name=(criterion?titleFor(criterion.key,criterion.label):model.title)+(period?` (${period})`:'');
  const params=[criterion?'rank='+encodeURIComponent(criterion.key):'',period?'year='+encodeURIComponent(period):''].filter(Boolean).join('&');
- return {...data,slug:decode(slug),rank,criterion,year,period,base,internal,maps,path:params?base+'?'+params:base,name,titles};
+ return {...data,mainDefault,slug:decode(slug),rank,criterion,year,period,base,internal,maps,path:params?base+'?'+params:base,name,titles};
 }
 export async function generateMetadata(props:Props):Promise<Metadata>{
  const v=await view(props).catch(()=>null);if(!v)return {title:SITE_NAME,robots:{index:false}};
@@ -122,7 +124,7 @@ export async function RankingPage(props:Props){
 {loc.about.length>0&&<section aria-labelledby="about-ranking"><h2 id="about-ranking">{t('About this ranking')}</h2><ul>{loc.about.map((x,i)=><li key={i}>{linkParts(x).map((p,j)=>p.href?<a key={j} href={p.href} target="_blank" rel="noopener noreferrer" className="ext">{p.text}</a>:<span key={j}>{p.text}</span>)}</li>)}</ul></section>}
   </>}>
    {base!==internal&&<Breadcrumbs trail={L(loc.trail)} current={loc.current.name}/>}
-   <RankingBody slug={input.def.slug} kicker={t('Ranking')+(input.def.status==='draft'?' · '+t('Draft'):'')} subsets={L(loc.subsets)} title={name} baseTitle={loc.baseTitle} titles={titles} basePath={localizeLinks(base,locale)} defaultRank={block.defaultKey} rank={criterion?.key} period={period} charts={charts} props={L({...rprops,rows:packRows(rprops.rows as Record<string,unknown>[])})} lead={loc.lead}/>
+   <RankingBody slug={input.def.slug} kicker={t('Ranking')+(input.def.status==='draft'?' · '+t('Draft'):'')} subsets={L(loc.subsets)} title={name} baseTitle={loc.baseTitle} titles={titles} basePath={localizeLinks(base,locale)} defaultRank={v.mainDefault} rank={criterion?.key} period={period} charts={charts} props={L({...rprops,rows:packRows(rprops.rows as Record<string,unknown>[])})} lead={loc.lead}/>
    <p className="data-twin-files"><a href={internal+'/data.csv'} download>{t('Download the data (CSV)')}</a></p>
    <ReportProblem labels={{open:t('Report a problem with this page'),placeholder:t('What is wrong or missing? (a value, a missing entry, a wrong link…)'),send:t('Send'),sent:t('Thank you — we will check it.'),takedown:t('This is a request to remove content'),failed:t('Could not send; try again later.')}}/>
 

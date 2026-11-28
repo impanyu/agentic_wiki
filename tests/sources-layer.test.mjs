@@ -47,3 +47,13 @@ test('social follower counts: latest per platform, stale and implausible ones dr
  assert.equal(so.FOLLOWER_METRIC.youtube,'youtube_subscribers');
  assert.ok(r.SOCIAL_PLATFORMS.some(p=>p.host==='graph.facebook.com')&&r.SOCIAL_PLATFORMS.every(p=>p.env.length&&p.needs));
 });
+emit('app/sources/wikidata-units.ts','wikidata-units.mjs');
+const wu=await import(pathToFileURL(dir+'/wikidata-units.mjs').href);
+test('Wikidata quantities are converted from their recorded unit',()=>{
+ assert.equal(wu.convert('+3240','http://www.wikidata.org/entity/Q35852','km2'),32.4);// hectares
+ assert.equal(wu.convert('82350','http://www.wikidata.org/entity/Q712226','km2'),82350);
+ assert.equal(Math.round(wu.convert('1000','http://www.wikidata.org/entity/Q3710','m')),305);// feet
+ assert.equal(wu.convert('5','http://www.wikidata.org/entity/Q828224','km'),5);
+ assert.equal(wu.convert('5','1','km2'),null);
+ assert.equal(wu.pickStatement([{rank:'normal',mainsnak:{datavalue:{value:{amount:'1'}}}},{rank:'preferred',mainsnak:{datavalue:{value:{amount:'2'}}}}]).mainsnak.datavalue.value.amount,'2');
+});

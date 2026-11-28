@@ -31,11 +31,6 @@ async function http(){
  const {createFetcher}=await import('@/app/public-data/fetcher');const {httpsTransport}=await import('@/app/public-data/transport');
  return createFetcher({transport:httpsTransport,cacheMs:0});
 }
-const qid=(uri:string)=>/Q\d+$/.exec(uri)?.[0]||'';
-async function sparql(h:{json:(u:string,o?:Row)=>Promise<any>},query:string):Promise<Row[]>{
- const j=await h.json('https://query.wikidata.org/sparql?'+new URLSearchParams({query,format:'json'}),{headers:{Accept:'application/sparql-results+json'},timeoutMs:65_000,retries:1,noCache:true});
- return (j?.results?.bindings||[]).map((b:Record<string,{value:string}>)=>Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v.value])));
-}
 async function targetTypes(db:Queryable):Promise<string[]>{
  return (await db.query<{type:string}>(`with recursive t(type) as (select unnest($1::text[]) union select et.type from entity_types et join t on et.schema->>'extends'=t.type) select type from t`,[ROOTS])).rows.map(r=>r.type);
 }
@@ -57,16 +52,20 @@ export async function refreshSocial(db:EntityDb,{batch=Number(process.env.SOCIAL
  for(const e of ents)if(e.yt)addChannel(e.yt,e.id);
  const obs:{entityId:string;metric:string;value:number;period:string;source:string}[]=[];const accounts=new Map<string,Row>();
  let wdErrors=0;const qids=[...byQid.keys()];
- for(let i=0;i<qids.length;i+=150){
-  const values=qids.slice(i,i+150).map(q=>'wd:'+q).join(' ');
+ // Wikidata entity API (50 entities a call): account ids and P8687 follower statements with their qualifiers.
+ for(let i=0;i<qids.length;i+=50){
   try{
-   const acc=await sparql(h,`SELECT ?item ?p ?v WHERE { VALUES ?item { ${values} } VALUES ?p { ${Object.keys(ACCOUNT_PROPS).map(p=>'wdt:'+p).join(' ')} } ?item ?p ?v. }`);
-   for(const r of acc){const ids=byQid.get(qid(String(r.item)))||[];const prop=/P\d+$/.exec(String(r.p))?.[0]||'';const key=ACCOUNT_PROPS[prop];const v=String(r.v||'').slice(0,120);if(!key||!v)continue;
-    for(const id of ids){const a=accounts.get(id)||{};if(!a[key])a[key]=v;accounts.set(id,a);if(prop==='P2397')addChannel(v,id);}}
-   const fol=await sparql(h,`SELECT ?item ?n ?date ?q WHERE { VALUES ?item { ${values} } ?item p:P8687 ?st. ?st ps:P8687 ?n. FILTER NOT EXISTS { ?st wikibase:rank wikibase:DeprecatedRank }
-     OPTIONAL { ?st pq:P585 ?date } OPTIONAL { VALUES ?qp { ${Object.keys(PLATFORM_QUALIFIER).map(p=>'pq:'+p).join(' ')} } ?st ?qp ?qv. BIND(STRAFTER(STR(?qp), "qualifier/") AS ?q) } }`);
-   const latest=latestFollowers(fol.map(r=>({item:qid(String(r.item)),n:Number(r.n),date:r.date?String(r.date):null,q:r.q?String(r.q):null})));
-   for(const [q,m] of latest)for(const id of byQid.get(q)||[])for(const [p,v] of m)obs.push({entityId:id,metric:FOLLOWER_METRIC[p],value:v.n,period:String(v.year),source:'Wikidata (P8687)'});
+   const j=await h.json('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetentities',ids:qids.slice(i,i+50).join('|'),props:'claims',format:'json',maxlag:'5'}),{noCache:true,retries:2,timeoutMs:60_000});
+   const fol:{item:string;n:number;date:string|null;q:string|null}[]=[];
+   for(const [q,e] of Object.entries<any>(j?.entities||{})){
+    const claims=e?.claims||{};const ids=byQid.get(q)||[];
+    for(const [prop,key] of Object.entries(ACCOUNT_PROPS)){const st=(claims[prop]||[]).find((c:any)=>c.rank!=='deprecated'&&typeof c.mainsnak?.datavalue?.value==='string');if(!st)continue;
+     const v=String(st.mainsnak.datavalue.value).slice(0,120);for(const id of ids){const a=accounts.get(id)||{};if(!a[key])a[key]=v;accounts.set(id,a);if(prop==='P2397')addChannel(v,id);}}
+    for(const st of claims.P8687||[]){if(st.rank==='deprecated')continue;const n=Number(st.mainsnak?.datavalue?.value?.amount);
+     const date=st.qualifiers?.P585?.[0]?.datavalue?.value?.time;const qual=Object.keys(st.qualifiers||{}).find(k=>PLATFORM_QUALIFIER[k])||null;
+     fol.push({item:q,n,date:typeof date==='string'?date.replace(/^\+/,''):null,q:qual});}
+   }
+   for(const [q,m] of latestFollowers(fol))for(const id of byQid.get(q)||[])for(const [p,v] of m)obs.push({entityId:id,metric:FOLLOWER_METRIC[p],value:v.n,period:String(v.year),source:'Wikidata (P8687)'});
   }catch(e){wdErrors++;if(wdErrors>=3)throw e;}
  }
  // YouTube Data API: subscribers (unless hidden), total views and videos of every channel, 50 per call.

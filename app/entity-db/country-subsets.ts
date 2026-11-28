@@ -25,6 +25,10 @@ export async function normalizeCountries(db:Queryable):Promise<number>{
 // /…/national-parks/canada. Created and kept by the platform (config.auto); an editor's own country subsets of the
 // same class are folded into them.
 const MIN=Number(process.env.COUNTRY_SUBSET_MIN||5);
+// A country's continent as readers name it: Wikidata ids (Q46…) and variants map to the site's continent names.
+const CONTINENT_NAMES:Record<string,string>={Q46:'Europe',Q48:'Asia',Q15:'Africa',Q49:'Americas',Q18:'Americas',Q828:'Americas',Q538:'Oceania',Q55643:'Oceania',Q3960:'Oceania',Q51:'Antarctica',
+ 'north america':'Americas','south america':'Americas','central america':'Americas','latin america':'Americas','caribbean':'Americas','australia':'Oceania','australia and oceania':'Oceania'};
+export const continentName=(v:string)=>{const t=v.trim();return CONTINENT_NAMES[t]||CONTINENT_NAMES[t.toLowerCase()]||(/^Q\d+$/.test(t)?'':t);};
 const CONTINENT_LEVEL=Number(process.env.CONTINENT_LEVEL_OVER||12);
 export async function countrySubsets(db:Queryable):Promise<{created:number}>{
  const mains=(await db.query<{slug:string;title:string;topic_id:string;type:string;criteria:string[];config:Record<string,unknown>}>(`select slug, title, topic_id, scope->>'type' type, criteria, config from rankings r
@@ -44,7 +48,7 @@ export async function countrySubsets(db:Queryable):Promise<{created:number}>{
   // step by step instead of facing a hundred links. An editor's own continent ranking of the class is that level.
   const under=new Map<string,string>();
   if(per.length>CONTINENT_LEVEL){
-   const byCont=new Map<string,typeof per>();for(const c of per)if(c.continent){const l=byCont.get(c.continent)??[];l.push(c);byCont.set(c.continent,l);}
+   const byCont=new Map<string,typeof per>();for(const c of per){c.continent=continentName(c.continent);if(!c.continent)continue;const l=byCont.get(c.continent)??[];l.push(c);byCont.set(c.continent,l);}
    for(const [cont,list] of byCont){
     if(list.length<2)continue;
     const own=(await db.query<{slug:string}>(`select slug from rankings where status='published' and slug is not null and scope->>'type'=$1::text and coalesce(config->>'auto','')=''
@@ -67,7 +71,7 @@ export async function countrySubsets(db:Queryable):Promise<{created:number}>{
    const title=n?n.plural.split(' ').map((w,i)=>i&&/^(or|and|of|in|the|for|by|to)$/.test(w)?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' ')+' Rankings':`${label} Rankings in ${c.name}`;
    const crit=n?[...new Set([...(Array.isArray(n.crit)?n.crit.map(String):[]),...m.criteria])].slice(0,40):m.criteria;
    const scope=n?{type:n.type,filters:{}}:{type:m.type,filters:{country_iso3:c.iso3}};
-   const cfg={...m.config,main:undefined,auto:'country',segment:c.name,...(c.continent?{navGroup:c.continent}:{}),...(under.has(c.iso3)?{under:under.get(c.iso3)}:{}),about:[`${label} in ${c.name}.`]};delete (cfg as Record<string,unknown>).main;
+   const cfg={...m.config,main:undefined,auto:'country',segment:c.name,...(continentName(c.continent)?{navGroup:continentName(c.continent)}:{}),...(under.has(c.iso3)?{under:under.get(c.iso3)}:{}),about:[`${label} in ${c.name}.`]};delete (cfg as Record<string,unknown>).main;
    if(!under.has(c.iso3))delete (cfg as Record<string,unknown>).under;
    const r=await db.query(`insert into rankings(slug,title,topic_id,scope,criteria,config,status) values ($1::text,$2::text,$3::uuid,$4::jsonb,$5::text[],$6::jsonb,'published')
      on conflict (slug) where slug is not null do update set criteria=excluded.criteria, config=excluded.config, topic_id=excluded.topic_id, title=excluded.title, scope=excluded.scope,

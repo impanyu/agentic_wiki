@@ -223,6 +223,12 @@ export function yearsOf(rows:unknown,o:{nameKey:string;periodKey:string;key:stri
 }
 export function defaultYear(rows:unknown,o:{nameKey:string;periodKey:string;key:string}):string|null{
  const {years,counts,fallback}=yearsOf(rows,o);if(!years.length)return fallback;
+ // A measure most entities have for one period only (an area, a height: each source's snapshot year) is no time
+ // series: the view opens on each entity's latest value, so no entity is left out for its source's year.
+ const per=new Map<string,Set<string>>();
+ for(const r of Array.isArray(rows)?rows:[]){if(!isObj(r))continue;const n=text(r[o.nameKey]),p=periodText(r[o.periodKey]);if(!n||!p||parseNumber(r[o.key])==null)continue;let s=per.get(n);if(!s){s=new Set();per.set(n,s);}s.add(p);}
+ const series=[...per.values()].filter(s=>s.size>=2).length;
+ if(per.size&&series<per.size*0.5)return null;
  const best=Math.max(...years.map(y=>counts.get(y)!));
  return years.find(y=>counts.get(y)!>=best*0.5)??years[0];
 }
