@@ -97,7 +97,7 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
   return;
  }
  // Requests to other pools (only what this pool may ask), at most 8.
- for(const r of ((result.requests as Row[])||[]).slice(0,8)){
+ for(const r of ((result.requests as Row[])||[]).slice(0,t.kind==='manager_plan'?25:8)){
   const k=String(r.kind),target=String(r.target||'').trim();
   if(!MAY_REQUEST[def.pool].includes(k)||!KINDS[k]||!target)continue;
   await enqueue(db,{kind:k,pool:KINDS[k].pool,target,priority:t.priority,parentId:t.id,requestedBy:def.pool+':'+t.kind,payload:{why:String(r.why||''),details:String(r.details||''),fromTask:t.id,...(def.pool==='editor'&&page?{page:page.slug}:{})}});

@@ -6,7 +6,7 @@ import {enqueue} from './queue';
 type Row=Record<string,unknown>;
 // Fields that describe an entity (when it began, how old it is) and do not compare it.
 export const DESCRIPTIVE=/(^|_)(year|years|date|founded|established|opened|launch|launched|release|released|since|inception|start|end|age)($|_)/;
-const recently=async(db:Queryable,kind:string,target:string,days:number)=>(await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - make_interval(days => $3::int) limit 1`,[kind,target,days])).rows.length>0;
+const recently=async(db:Queryable,kind:string,target:string,days:number)=>(await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - $3::float8 * interval '1 day' limit 1`,[kind,target,days])).rows.length>0;
 
 // The page (topic slug) a site path belongs to.
 export async function pageOfPath(db:Queryable,path:string):Promise<string>{
@@ -49,6 +49,9 @@ export async function runTriggers(db:Queryable,log:(e:Row)=>void=e=>console.log(
  // 6. Spending: near the month's cap → the operators and the manager decide what waits.
  {const {llmSpend}=await import('@/app/llm');const s=await llmSpend().catch(()=>null);const cap=Number(process.env.TEAM_MONTHLY_BUDGET_USD||200);
   if(s&&s.spentUsd>=cap*0.9&&!await recently(db,'arbitrate','budget',7)){await enqueue(db,{kind:'arbitrate',pool:'manager',target:'budget',priority:80,payload:{why:`model spending ${s.spentUsd.toFixed(0)} of ${cap} USD this month: decide what waits`}});add('budget');}}
+ // 7. The manager's planning cycle: every 6 hours, with the digest of the whole build.
+ if(!await recently(db,'manager_plan','build',0.25)){const {planDigest}=await import('./plan');const digest=await planDigest(db).catch(()=>null);
+  if(digest&&(await enqueue(db,{kind:'manager_plan',pool:'manager',target:'build',priority:85,payload:{digest}})).created)add('manager_plan');}
  if(Object.keys(made).length)log({event:'triggered',...made});
  const {runChecks}=await import('./checks');const checked=await runChecks(db).catch(e=>{log({event:'checks_failed',error:String((e as Error).message).slice(0,300)});return {};});
  return {...made,...checked};

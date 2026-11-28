@@ -64,3 +64,15 @@ each other directly; they coordinate through four rules:
    review). The manager orders all of it by reader demand.
 The shared state — class schemas, site map nodes, the source register, the queue — is the only channel; every agent
 reads the current state before it works (team_state).
+
+## Building from scratch: the manager is the hub, with lateral links
+- **Hub.** Every finished task reports (its summary) to the manager; every 6 hours the manager gets the digest of the
+  whole build (`app/work/plan.ts`: classes per lifecycle stage, idle high-demand classes, queues, the last day's done /
+  returned / failed, framework issues) and assigns work to any pool (`manager_plan`, up to 25 requests).
+- **Lateral links.** Collectors, editors and the Auditor also give each other work directly (MAY_REQUEST): an editor
+  asks a collector for data or an index, the Auditor returns issues to their owners, a collector asks an editor to
+  refresh a page. The manager does not sit in every hand-off; it watches the flow and fixes what is stuck.
+- **Lifecycle of every class:** template → members → fields → audit → page → live. **Growth of the tree:** from the
+  root down — a class whose template is done and that is broad or large is split by one attribute into subclasses
+  (class_evolution, manager approves); each new class enters the lifecycle, its template building on its parent's;
+  its page hangs under its parent's page. The manager orders all of it by reader demand.
