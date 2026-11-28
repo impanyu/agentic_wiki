@@ -188,10 +188,11 @@ export async function classGapsOf(db:Queryable,type:string){
 // How much readers would gain: a class or page readers see, and how much it is read.
 async function impact(db:Queryable,object:'class'|'page',targets:string[]):Promise<Map<string,number>>{
  const keys=targets.map(t=>t.startsWith('class:')?t.slice(6):t);
- const rows=(await db.query<{k:string;seen:boolean;views:number}>(object==='class'
-  ?`select et.type k, et.topic_id is not null seen, coalesce((select sum(v.n) from rankings r join ranking_views v on v.slug=r.slug where r.topic_id=et.topic_id and v.day > current_date - 30),0)::int views from entity_types et where et.type = any($1::text[])`
-  :`select t.slug k, exists (select 1 from rankings r where r.topic_id=t.id and r.status='published') seen, coalesce((select sum(v.n) from rankings r join ranking_views v on v.slug=r.slug where r.topic_id=t.id and v.day > current_date - 30),0)::int views from topics t where t.slug = any($1::text[])`,[keys])).rows;
- const m=new Map(rows.map(r=>[r.k,(r.seen?10:0)+Math.min(20,Math.round(6*Math.log10(1+Number(r.views||0))))]));
+ const rows=(await db.query<{k:string;seen:boolean;views:number;demand:number}>(object==='class'
+  ?`select et.type k, et.topic_id is not null seen, coalesce((select sum(v.n) from rankings r join ranking_views v on v.slug=r.slug where r.topic_id=et.topic_id and v.day > current_date - 30),0)::int views, coalesce((et.schema->>'demand')::int,30) demand from entity_types et where et.type = any($1::text[])`
+  :`select t.slug k, exists (select 1 from rankings r where r.topic_id=t.id and r.status='published') seen, coalesce((select sum(v.n) from rankings r join ranking_views v on v.slug=r.slug where r.topic_id=t.id and v.day > current_date - 30),0)::int views, coalesce((select max((et.schema->>'demand')::int) from entity_types et where et.topic_id=t.id),30) demand from topics t where t.slug = any($1::text[])`,[keys])).rows;
+ // Reader demand first (what people search and buy: up to 35 points), then the site's own traffic, then a page already seen.
+ const m=new Map(rows.map(r=>[r.k,Math.round(0.35*Number(r.demand??30))+(r.seen?10:0)+Math.min(20,Math.round(6*Math.log10(1+Number(r.views||0))))]));
  return new Map(targets.map((t,i)=>[t,m.get(keys[i])||0]));
 }
 
