@@ -14,6 +14,15 @@ export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:strin
   const v=await import('./completeness').then(m=>m.specVerdict(db,t.target)).catch(()=>null);
   if(v&&!v.complete)return enqueue(db,{...t,kind:'class_spec',pool:'collector',payload:{...payload,then:t.kind,why:'template first: '+(v.problem||'').slice(0,300)}});
  }
+ // Top down: a class's template builds on its parent's (it inherits those fields and adds its own), so the parent's
+ // template is completed first; the child's work waits in the parent's task (payload.children) and follows it.
+ if(t.kind==='class_spec'){
+  const parent=(await db.query<{p:string|null;done:string|null}>(`select c.schema->>'extends' p, p.schema->>'templateInitAt' done from entity_types c left join entity_types p on p.type=c.schema->>'extends' where c.type=$1`,[t.target]).catch(()=>({rows:[]}))).rows[0];
+  if(parent?.p&&parent.p!=='thing'&&!parent.done){
+   const pv=await import('./completeness').then(m=>m.specVerdict(db,parent.p!)).catch(()=>null);
+   if(pv&&!pv.complete)return enqueue(db,{...t,target:parent.p,payload:{why:'parent first: its subclass '+t.target+' waits for this template',children:[t.target]}});
+  }
+ }
  const r=await db.query<{id:string}>(`insert into work_tasks(kind,pool,target,priority,payload,parent_id,requested_by) values ($1,$2,$3,$4,$5::jsonb,$6::uuid,$7)
   on conflict (kind, target) where status in ('queued','running') do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger']);
  if(r.rows[0])return {id:r.rows[0].id,created:true};

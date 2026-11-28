@@ -32,7 +32,9 @@ export async function initTemplates(db:Queryable,{limit=200,concurrency=12,log=(
  const {specVerdict,RICH_DEMAND,RICH_FIELDS,RICH_METRICS,MIN_FIELDS,MIN_METRICS}=await import('./completeness');
  const {effectiveType}=await import('@/app/entity-db/inherit');const {importClassSpecs}=await import('@/app/entity-db/class-specs');const {respond}=await import('@/app/llm');
  const cand=(await db.query<{type:string;label:string;description:string;parent:string|null;demand:number}>(`select type, coalesce(label,type) label, left(coalesce(description,''),400) description, schema->>'extends' parent,
-   coalesce((schema->>'demand')::int,30) demand from entity_types where schema->>'kind'='class' and coalesce(schema->>'retiredInto','')='' and coalesce(schema->>'templateInitAt','')=''
+   coalesce((schema->>'demand')::int,30) demand from entity_types c where schema->>'kind'='class' and coalesce(schema->>'retiredInto','')='' and coalesce(schema->>'templateInitAt','')=''
+   -- top down: a class waits until its parent's template is done (the root's children start)
+   and (coalesce(schema->>'extends','thing')='thing' or exists (select 1 from entity_types p where p.type=c.schema->>'extends' and coalesce(p.schema->>'templateInitAt','')<>''))
    order by coalesce((schema->>'demand')::int,30) desc, type limit $1`,[limit*3])).rows;
  const todo:typeof cand=[];
  for(const c of cand){if(todo.length>=limit)break;const v=await specVerdict(db,c.type).catch(()=>null);if(v&&!v.complete)todo.push(c);
