@@ -30,3 +30,16 @@ export async function resolveIdNames(db:Queryable,{batch=Number(process.env.WD_L
  }
  return {named,left:rows.length-named};
 }
+
+// Labels of Wikidata items (50 per call), for loads whose names are ids: the name is resolved before the entity exists.
+export async function labelsFor(qids:string[]):Promise<Map<string,string>>{
+ const out=new Map<string,string>();const all=[...new Set(qids.filter(q=>/^Q\d+$/.test(q)))].slice(0,20000);if(!all.length)return out;
+ const {createFetcher}=await import('@/app/public-data/fetcher');const {httpsTransport}=await import('@/app/public-data/transport');
+ const h=createFetcher({transport:httpsTransport,cacheMs:3600_000});
+ for(let i=0;i<all.length;i+=50){let list=all.slice(i,i+50);
+  for(let t=0;t<10&&list.length;t++){
+   const j=await h.json('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetentities',ids:list.join('|'),props:'labels',format:'json'}),{retries:2,timeoutMs:60_000}).catch(()=>null);
+   if(j?.error?.code==='no-such-entity'&&j.error.id){list=list.filter(q=>q!==j.error.id);continue;}
+   for(const [q,e] of Object.entries<any>(j?.entities||{})){const l=pickLabel(e?.labels);if(l&&!/^Q\d+$/.test(l))out.set(q,l);}break;}}
+ return out;
+}

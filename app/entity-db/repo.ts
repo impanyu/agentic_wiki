@@ -152,6 +152,14 @@ export async function upsertEntities(db:EntityDb,rows:Row[],mapping:EntityMappin
   const t=r.type?normalizeType(r.type):undefined,by=(r.by||'name').trim().toLowerCase();
   return {column,predicate:normalizePredicate(r.predicate),type:t,by,create:r.create??(!!t&&by==='name'),period:r.period||''};});
  if(metricCols.length)await ensureObservedMetrics(db,metricCols.map(m=>({key:m.key,unit:m.unit})));
+ // An entity is named by what readers call it: names that are Wikidata ids (a query without its label) are resolved to
+ // their labels before anything is written, and the id is kept as the entity's Wikidata link.
+ {const idName=(v:unknown)=>{const t=cellText(v);const m=/^(?:https?:\/\/www\.wikidata\.org\/(?:entity|wiki)\/)?(Q\d+)$/.exec(t);return m?m[1]:'';};
+  const qs=rows.map(r=>idName(r[mapping.nameColumn])).filter(Boolean);
+  if(qs.length){const {labelsFor}=await import('@/app/sources/wikidata-labels');const labels=await labelsFor(qs).catch(()=>new Map<string,string>());
+   const wdCol=mapping.idColumns?.wikidata;const col=wdCol||'__wikidata';
+   rows=rows.map(r=>{const q=idName(r[mapping.nameColumn]);if(!q)return r;const l=labels.get(q);return {...r,...(l?{[mapping.nameColumn]:l}:{}),...(wdCol?{}:{[col]:q})};});
+   if(!wdCol)mapping={...mapping,idColumns:{...(mapping.idColumns||{}),wikidata:col}};}}
  for(let start=0;start<rows.length;start+=250){
   await db.tx(async q=>{
    // One load per class at a time (two loads of one class would insert the same new entity twice); loads of
