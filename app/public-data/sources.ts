@@ -65,6 +65,8 @@ async function wdLabels(http:Http,ids:string[],language:string){
  }
  return labels;
 }
+// Wikidata properties holding physical quantities with units (area, elevation, length, depth, height, mass, volume, speed, power …).
+const WD_QUANTITY_PROPS=new Set(['P2046','P2044','P2043','P2049','P2048','P2053','P2660','P4511','P2067','P2120','P2386','P2047','P2073','P2052','P2234','P2225','P2230','P2109','P2050','P3157','P2547','P2793','P2610']);
 const wikidata:ProviderDef={id:'wikidata',name:'Wikidata',description:'Structured facts on ~110M entities; SPARQL ranks every entity of a kind by any property (population, height, founding date…).',tools:[
  tool('sparql','Run a read-only SPARQL query on the Wikidata Query Service and get rows of plain values (entity URIs become QIDs like "Q142", numbers become numbers, midnight dates become YYYY-MM-DD, images become Commons URLs). Use SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } and select ?xLabel for names. Prefixes wd:, wdt:, p:, ps:, pq:, wikibase:, schema: are predefined. Keep queries simple (the service times out after 60 s): filter with wdt: paths, avoid huge joins, aggregate with GROUP BY + SAMPLE/MAX to get one row per entity. A LIMIT (default 1000, max 5000) is appended when missing. Example, every sovereign state with population and area: '+WIKIDATA_SPARQL_EXAMPLE,{query:str('SPARQL SELECT or ASK query.',8000),limit:opt(int('Row limit appended when the query has none (default 1000).',1,5000))},async(a,{http})=>{
   const query=sparqlWithLimit(a.query,a.limit||1000);
@@ -74,7 +76,10 @@ const wikidata:ProviderDef={id:'wikidata',name:'Wikidata',description:'Structure
    if(e instanceof PublicHttpError&&e.status>=500)throw Error('The Wikidata query timed out or failed ('+e.status+'). Simplify it: fewer joins, a narrower class, LIMIT, no OPTIONAL on large sets.');
    throw e;});
   const {columns,rows}=flattenSparql(json);
-  return {title:'Wikidata query',source:'https://query.wikidata.org/',columns,rows};
+  // Quantities read with wdt: are amounts in whatever unit each item was recorded in (hectares, square miles,
+  // feet next to km² and metres): a column of them is not one unit. The normalized value (SI) is the safe read.
+  const raw=[...new Set([...query.matchAll(/wdt:(P\d+)/g)].map(m=>m[1]).filter(p=>WD_QUANTITY_PROPS.has(p)))];
+  return {title:'Wikidata query',source:'https://query.wikidata.org/',columns,rows,...(raw.length?{unitWarning:`${raw.join(', ')} read with wdt: are raw amounts in each item's own unit (hectares, square miles, feet …), not one unit: do not record them as a unit-named measure. Read p:${raw[0]}/psn:${raw[0]}/wikibase:quantityAmount instead (normalized to SI: m², m, kg — divide m² by 1e6 for km²), or bind wikibase:quantityUnit and convert.`}:{})};
  }),
  tool('entity','Read one Wikidata entity by QID ("Q90") or by name (the best search match; other matches are listed). Returns label, description, aliases, Wikipedia URL, image (Commons URL) and key claims with labels resolved (quantities with units and point-in-time, dates, linked entities as {id,label}).',{id:opt(str('QID such as "Q90".',20,/^Q\d+$/)),search:opt(str('Name to search when the QID is unknown.',200)),language:lang,properties:opt(list('Only these property ids (e.g. ["P1082","P2046"]); default: key properties plus other non-identifier properties (max 60).',60,10))},async(a,{http})=>{
   const language=a.language||'en';

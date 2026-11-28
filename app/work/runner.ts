@@ -23,6 +23,8 @@ async function drainMark():Promise<number>{
  try{const {stat}=await import('node:fs/promises');const {join}=await import('node:path');
   const m=(await stat(join(process.env.DATA_DIR||'./data','drain-teams'))).mtimeMs;return m>BOOT?m:0;}catch{return 0;}
 }
+// Kinds whose output is collected data: each is followed by an acceptance audit.
+const AUDITED=new Set(['class_members','class_fields','class_attribute','source_repair','data_verify','class_spec']);
 export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.stringify(e))):Promise<string[]>{
  const db=await entityDb();await renew(db,[...running.keys()]);
  const mark=await drainMark();
@@ -109,6 +111,27 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
    if(returns>=2)await enqueue(db,{kind:'arbitrate',pool:'manager',target:'page:'+page.slug,priority:t.priority+10,payload:{why:'returned 3 times',issues:v.issues}});
   }
  }
+ // The Auditor: accepted data goes on to a reader's review of its page; rejected data goes back to the collectors
+ // with the findings (the work that loaded it, again), as many rounds as needed; the third failure goes to the manager.
+ // The program's blockers overrule an agent's approval.
+ if(t.kind==='data_audit'){
+  const v=(result.verdict as {approved:boolean;issues:Row[]})||{approved:false,issues:[]};
+  const {auditClass}=await import('@/app/audit/data');const prog=await auditClass(db,t.target).catch(()=>null);
+  const blockers=(prog?.findings||[]).filter(f=>f.severity==='blocker');
+  const approved=v.approved&&!blockers.length;
+  const round=Number((t.payload as Row)?.round||1);
+  if(approved){
+   const slug=(await db.query<{slug:string}>(`select t.slug from entity_types et join topics t on t.id=et.topic_id where et.type=$1 limit 1`,[t.target])).rows[0]?.slug;
+   if(slug)await enqueue(db,{kind:'page_review',pool:'reviewer',target:slug,priority:t.priority,parentId:t.id,requestedBy:'auditor',payload:{why:'data accepted by the audit: review the page readers see'}});
+  }else{
+   status='returned';
+   const issues=[...(v.issues||[]),...blockers.map(b=>({owner:'collector',target:t.target,problem:b.detail+' e.g. '+b.examples.slice(0,3).join('; '),fix:'correct the unit, parsing or matching in the recipe or rule that loaded these values, then retract or replace the wrong ones'}))];
+   if(round>=3)await enqueue(db,{kind:'arbitrate',pool:'manager',target:'class:'+t.target,priority:t.priority+10,parentId:t.id,payload:{why:'data failed its audit 3 times',issues:issues.slice(0,20)}});
+   else{const after=String((t.payload as Row)?.after||'data_verify');const kind=KINDS[after]&&KINDS[after].pool==='collector'?after:'data_verify';
+    await enqueue(db,{kind,pool:'collector',target:t.target,priority:Math.min(99,t.priority+5),parentId:t.id,requestedBy:'auditor',payload:{why:'rework: the data failed its audit',auditIssues:issues.slice(0,20),auditRound:round}});}
+  }
+  result={...result,programFindings:prog?.findings||[],accepted:approved};
+ }
  // A check on trial: confirmed → it runs site-wide; rejected → retired.
  if(t.kind==='check_trial'&&t.target.startsWith('check:')){
   const v=(result.verdict as {approved:boolean;issues:unknown[]})||{approved:false,issues:[]};
@@ -116,6 +139,12 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
   if(!v.approved)status='returned';
  }
  await finish(db,t.id,status,result);
+ // Collected data is never accepted on the collector's word: every loading task ends in an audit (rework rounds carry
+ // their round number on).
+ if(status==='done'&&AUDITED.has(t.kind)&&def.target==='class'&&t.target){
+  const round=Number((t.payload as Row)?.auditRound||0)+1;
+  await enqueue(db,{kind:'data_audit',pool:'reviewer',target:t.target,priority:t.priority,parentId:t.id,requestedBy:'audit:'+t.kind,payload:{after:t.kind,round}});
+ }
  if(status==='done')for(const n of def.next?await def.next(db,t,result):[])await enqueue(db,{kind:n.kind,pool:KINDS[n.kind].pool,target:n.target,priority:n.priority??t.priority,payload:n.payload||{},parentId:t.id,requestedBy:'next:'+t.kind});
  log({event:'task_finished',id:t.id,kind:t.kind,target:t.target,status});
 }

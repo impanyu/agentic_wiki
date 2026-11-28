@@ -196,13 +196,38 @@ export async function upsertEntities(db:EntityDb,rows:Row[],mapping:EntityMappin
 }
 
 // ───────────── observations ─────────────
+// Limits no real entity can pass, by metric name: an area larger than the Earth's surface, a height above Everest,
+// a depth below the Mariana Trench, a length beyond the Earth's circumference, a share above 100 %.
+export const PHYSICAL:{re:RegExp;min?:number;max?:number;what:string}[]=[
+ {re:/(^|_)area_km2$|_area_km2$|^area_km2/,min:0,max:5.1e8,what:'an area above the Earth\'s surface (510 million km²)'},
+ {re:/(^|_)(elevation|altitude|height_above_sea|summit)_?m$|^elevation_m$|max_elevation_m$|prominence_m$/,min:-11000,max:8849,what:'an elevation outside −11,000…8,849 m'},
+ {re:/(^|_)(depth|max_depth|mean_depth|depth_max)_?m$/,min:0,max:11000,what:'a depth outside 0…11,000 m'},
+ {re:/(^|_)(length|range_length|width|shore_length)_km$/,min:0,max:40100,what:'a length above the Earth\'s circumference'},
+ {re:/(^|_)share(_pct)?$|_share_of_[a-z_]+$/,min:0,max:100,what:'a share outside 0…100 %'},
+ {re:/(^|_)population$/,min:0,max:8.3e9,what:'a population above the world\'s'},
+ {re:/(_followers|_subscribers)$/,min:0,max:1.5e9,what:'more followers than any account has'},
+];
+export function physicalLimit(metric:string){
+ for(const p of PHYSICAL)if(p.re.test(metric))return p;
+ return null;
+}
+export function outOfBounds(metric:string,value:number):string|null{
+ const p=physicalLimit(metric);if(!p||!Number.isFinite(value))return null;
+ if(p.min!=null&&value<p.min||p.max!=null&&value>p.max)return p.what;
+ return null;
+}
+
+
 export type ObservationInput={entityId:string;metric:string;value:number;period?:string;source?:string;retrievedAt?:string|Date;metricVersion?:number};
 async function writeObservations(q:Queryable,list:ObservationInput[]):Promise<number>{
- const byKey=new Map<string,ObservationInput>();// last one wins inside a batch
+ const byKey=new Map<string,ObservationInput>();let refused=0;// last one wins inside a batch
  // A percentage measure holding a count (a source's estimate column mapped to its percent column) is not written:
  // no share or rate reaches 10,000 % (inflation, interest and other changes can: hyperinflation).
  for(const o of list){if(!UUID.test(o.entityId)||!Number.isFinite(o.value))continue;const key=parseMetricRef(o.metric).key;
-  if(/_pct$/.test(key)&&!/inflation|deflator|interest|growth|change|return|yield/.test(key)&&Math.abs(o.value)>1e4)continue;byKey.set([o.entityId,key,o.period||'',o.source||''].join('\u0000'),{...o,metric:key});}
+  if(/_pct$/.test(key)&&!/inflation|deflator|interest|growth|change|return|yield/.test(key)&&Math.abs(o.value)>1e4)continue;
+  // Values no real thing can have (an area beyond the Earth's, a height above Everest) are refused at the door.
+  if(outOfBounds(key,o.value)){refused++;continue;}byKey.set([o.entityId,key,o.period||'',o.source||''].join('\u0000'),{...o,metric:key});}
+ if(refused)console.warn('[observations] refused',refused,'physically impossible value(s)');
  const rows=[...byKey.values()];if(!rows.length)return 0;
  await q.query(`insert into observations(entity_id,metric,metric_version,value,period,source,retrieved_at)
   select u.e, u.m, u.v, u.x, u.p, u.s, u.t from unnest($1::uuid[], $2::text[], $3::int[], $4::float8[], $5::text[], $6::text[], $7::timestamptz[]) u(e,m,v,x,p,s,t)

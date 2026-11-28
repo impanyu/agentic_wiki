@@ -670,3 +670,10 @@ test('a mislabelled id column (a number where the stored code is letters) does n
  const c=await db.tx(q=>repo.upsertEntity(q,{type:'research_univ',name:'Shape Test State',ids:{usps:'AK'}}));
  assert.notEqual(c.id,a.id,'a different code of the same shape is a different thing');
 });
+test('physically impossible values are refused and named',()=>{
+ assert.equal(repo.outOfBounds('area_km2',645578374),'an area above the Earth\'s surface (510 million km²)');
+ assert.equal(repo.outOfBounds('area_km2',82350),null);
+ assert.equal(repo.outOfBounds('elevation_m',9100)!==null,true);assert.equal(repo.outOfBounds('elevation_m',-430),null);
+ assert.equal(repo.outOfBounds('debt_pct_gdp',250),null);assert.equal(repo.outOfBounds('market_share',140)!==null,true);
+ assert.equal(repo.outOfBounds('population',9e9)!==null,true);assert.equal(repo.outOfBounds('refresh_rate_hz',240),null);
+});
