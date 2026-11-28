@@ -27,3 +27,14 @@
 | Deploys restarted agents mid-task; a day of collection lost | Orchestrator: workers drain and run from their own release copy |
 | Unmet gate at budget end marked the task failed and escalated to a costlier model | Orchestrator: partial result kept, continuation queued |
 | National subclass took territories, islands and city rows | Admission rule per class checked on move (e.g. 50 states + DC) |
+| Wikidata areas read raw: hectares and m² stored as km² (Big Trout Lake 645 million km²); a weekly outlier check measured against a class already full of wrong values | Auditor: every loading task ends in an acceptance audit (`data_audit`): program checks that do not trust the class's own distribution (sources 3× apart, physical bounds, declared field ranges, 1,000× the median, twins) + an independent check of the ranking's top and random members; failed data goes back to the collectors with the findings, up to 3 rounds, then the manager. Data: physically impossible values refused at write. Sources: Wikidata quantity reads warn and the unit job re-reads values with their unit |
+| A snapshot measure (lake area) opened on one source's year (2012), hiding the Caspian Sea | Presentation: a measure most members have for one period only opens on each member's latest value |
+| Same lake from HydroLAKES ("Victoria") and Wikidata ("Lake Victoria") | Refinery: one class, same core name, one Wikidata-linked side, a measure within 15 % → merged (hourly) |
+| Countries' continent stored as a Wikidata id → "Lakes in Q48" pages; World Bank aggregates ("World", "Euro area") typed as countries | Data: continents by name only; aggregates are `country_group`, never members of `country` |
+| A metric's methodology written for one class (national parks) shown on every class's ranking (lakes) | Data: a shared measure's description stays general; class notes belong to the ranking |
+
+## The acceptance loop (Auditor)
+collect (collector task) → `data_audit` (reviewer pool, the Auditor) → pass: `page_review` of the class's page → readers.
+fail: the same kind of task again with `auditIssues` (fix at the cause, run `audit_class` until clean) → audited again;
+the third failure goes to the manager (`arbitrate`). The program's blockers overrule an agent's approval. Models are
+cheap compared with wrong data reaching readers: rework is the default, not the exception.
