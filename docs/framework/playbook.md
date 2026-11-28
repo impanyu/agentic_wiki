@@ -38,3 +38,15 @@ collect (collector task) → `data_audit` (reviewer pool, the Auditor) → pass:
 fail: the same kind of task again with `auditIssues` (fix at the cause, run `audit_class` until clean) → audited again;
 the third failure goes to the manager (`arbitrate`). The program's blockers overrule an agent's approval. Models are
 cheap compared with wrong data reaching readers: rework is the default, not the exception.
+
+## Running without people (the look-ahead rule)
+Early on the owner and the gatekeeper intervene; the platform must end up keeping quality on its own. So every
+intervention is converted, not just done:
+- **Escape review** (`escape_review`, manager): a defect found outside the checks — by a reader report, the owner or
+  the gatekeeper — goes to the manager, who names its kind, finds why nothing caught it, and adds a check
+  (`propose_check`, confirmed on trial by a reviewer) or a standard that catches the whole kind from then on. Reader
+  reports open one automatically.
+- **Presentation checks run as a reader** (hourly link check): every link opens; every Rank by choice opens its own
+  view (no fallback to the default); no internal ids (Q48) where names belong.
+- A manual data fix is never the end: the cause (the rule, recipe or generator) is fixed, and the check that would have
+  found it is added.
