@@ -48,7 +48,9 @@ export async function auditClass(db:Queryable,type:string):Promise<{type:string;
     '^(lake|lago|lac|loch|lough|laguna|mount|mt\\.?|monte|mont|river|rio|río|isla|island|cape|glacier|the) ', ''), ' (lake|river|island|mountain|reservoir|glacier|volcano|inc\\.?|ltd\\.?|corp\\.?|plc|ag|sa|gmbh)$', '') k from entities where type = any($1::text[]))
    select count(*)::int n, (array_agg(a.name||' / '||b.name))[1:5] ex from c a join c b on a.k=b.k and a.id<b.id and length(a.k)>=3 and a.wd<>b.wd`,[types])).rows[0];
   if(r?.n)add({check:'twins',severity:r.n>=10?'major':'minor',count:r.n,detail:`${r.n} pair(s) of members with the same core name, one linked to Wikidata and one not: the same thing loaded twice, or different things that need distinct names`,examples:r.ex||[]});}
- // 6. The top of the main ranking (for the auditor's independent check).
+ // 6. Membership: what the class's definition admits (Wikidata anchors), what still exists, identity.
+ {const {membershipAudit}=await import('./membership');for(const f of await membershipAudit(db,type).catch(()=>[]))add(f);}
+ // 7. The top of the main ranking (for the auditor's independent check).
  const main=(await db.query<{slug:string;criteria:string[]}>(`select slug, criteria from rankings where status='published' and scope->>'type'=$1 and coalesce(scope->'filters','{}'::jsonb)='{}'::jsonb and coalesce(config->>'auto','')='' order by (config ? 'main') desc limit 1`,[type])).rows[0];
  let top:Row[]=[];
  if(main?.criteria?.[0]){const m=main.criteria[0].split('@')[0];

@@ -37,8 +37,9 @@ export async function runTriggers(db:Queryable,log:(e:Row)=>void=e=>console.log(
    if(r.kind==='takedown'){const {raiseIssue}=await import('@/app/ops/issues');await raiseIssue(db,{source:'reader',severity:'blocker',title:'Takedown request: '+r.path,detail:r.text.slice(0,2000),fingerprint:'takedown:'+r.id}).catch(()=>{});}
    else if(r.class)await enqueue(db,{kind:'data_verify',pool:'collector',target:r.class,priority:70,payload:{report:r.text.slice(0,1500),path:r.path}});
    else if(r.page)await enqueue(db,{kind:'page_fix',pool:'editor',target:r.page,priority:70,payload:{report:r.text.slice(0,1500),path:r.path}});
-   // A reader found what no check did: the manager closes the gap (once per page a week).
-   if(r.kind!=='takedown'&&!await recently(db,'escape_review','reader:'+r.path,7))await enqueue(db,{kind:'escape_review',pool:'manager',target:'reader:'+r.path,priority:65,payload:{defect:r.text.slice(0,1500),where:r.path,foundBy:'reader'}});
+   // A reader found what no check did: the instance goes to its owner (above); the gap in the framework goes to the
+   // operators, who change the framework so the kind cannot recur (the agents work inside it and cannot close it).
+   if(r.kind!=='takedown'){const {raiseIssue}=await import('@/app/ops/issues');await raiseIssue(db,{source:'escape',severity:'major',title:'Escaped defect (reader): '+r.path,detail:r.text.slice(0,2000)+'\n\nNo check caught this. Close the gap in the framework (a program check, a standard, a generator fix), not only this instance.',fingerprint:'escape:'+r.id}).catch(()=>{});}
    await db.query(`update reader_reports set status='queued' where id=$1`,[r.id]);add('reader_report');}}
  // 5. Dated events in the calendar (platform_state "calendar": [{date, page, what}]) two weeks ahead.
  {const cal=(await db.query<{value:Row}>(`select value from platform_state where key='calendar'`)).rows[0]?.value;

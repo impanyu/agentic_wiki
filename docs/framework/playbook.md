@@ -31,7 +31,8 @@
 | A snapshot measure (lake area) opened on one source's year (2012), hiding the Caspian Sea | Presentation: a measure most members have for one period only opens on each member's latest value |
 | Same lake from HydroLAKES ("Victoria") and Wikidata ("Lake Victoria") | Refinery: one class, same core name, one Wikidata-linked side, a measure within 15 % → merged (hourly) |
 | Countries' continent stored as a Wikidata id → "Lakes in Q48" pages; World Bank aggregates ("World", "Euro area") typed as countries | Data: continents by name only; aggregates are `country_group`, never members of `country` |
-| A metric's methodology written for one class (national parks) shown on every class's ranking (lakes) | Data: a shared measure's description stays general; class notes belong to the ranking |
+| A metric's methodology written for one class (national parks) shown on every class's ranking (lakes) | Presentation: a ranking shows the method from its class's field template (`field.methodology`); a shared measure's own method only when one class declares it |
+| Non-members in classes: a lagoon and a prehistoric lake among lakes, natural lakes among reservoirs, World Bank aggregates among countries | Data/Auditor: membership audit — members must be instances of the class's Wikidata anchors or their subclasses, must still exist, and in a class almost fully linked to Wikidata an unlinked member is suspect |
 
 ## The acceptance loop (Auditor)
 collect (collector task) → `data_audit` (reviewer pool, the Auditor) → pass: `page_review` of the class's page → readers.
@@ -42,10 +43,10 @@ cheap compared with wrong data reaching readers: rework is the default, not the 
 ## Running without people (the look-ahead rule)
 Early on the owner and the gatekeeper intervene; the platform must end up keeping quality on its own. So every
 intervention is converted, not just done:
-- **Escape review** (`escape_review`, manager): a defect found outside the checks — by a reader report, the owner or
-  the gatekeeper — goes to the manager, who names its kind, finds why nothing caught it, and adds a check
-  (`propose_check`, confirmed on trial by a reviewer) or a standard that catches the whole kind from then on. Reader
-  reports open one automatically.
+- **Escapes are framework work, not agent work.** A defect found outside the checks (a reader report, the owner, the
+  gatekeeper) has its instance fixed by its owner agent, and its gap closed by the operators *in the framework*: a
+  program check, a data standard, a generator fix. The agents work inside the framework with its tools; a gap the
+  framework did not foresee cannot be closed from inside it. Reader reports raise an `escape` issue for the operators.
 - **Presentation checks run as a reader** (hourly link check): every link opens; every Rank by choice opens its own
   view (no fallback to the default); no internal ids (Q48) where names belong.
 - A manual data fix is never the end: the cause (the rule, recipe or generator) is fixed, and the check that would have

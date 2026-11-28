@@ -117,6 +117,14 @@ export async function buildRankingPage(db:Queryable,slug:string,preview=false,th
  const more=rest.map(c=>{const d=restDefs[c.split('@')[0]];return {key:c.replace('@','_v'),label:d?.label||c,theme:themeOf(def,c)};});
  const type=def.scope.type?await getEntityType(db,def.scope.type):{type:'',label:'entity',plural:'entities',description:'',template:null,schema:{}};
  const defs=await metricInfos(db,criteria.map(c=>c.split('@')[0]));
+ // A measure shared by several classes (area of lakes, parks, countries) carries one definition; how it is measured is
+ // per class: the class's field template says it (field.methodology). A shared measure's own methodology is shown only
+ // when one class declares it, so a method written for national parks never appears on lakes.
+ {const fields=new Map(((Array.isArray(type.schema?.metrics)?type.schema.metrics:[]) as Row[]).map(f=>[String(f.key),f]));
+  const shared=new Map((await db.query<{key:string;n:number}>(`select m->>'key' key, count(*)::int n from entity_types et, jsonb_array_elements(case when jsonb_typeof(et.schema->'metrics')='array' then et.schema->'metrics' else '[]'::jsonb end) m
+    where m->>'key' = any($1::text[]) group by 1`,[Object.keys(defs)])).rows.map(r=>[r.key,r.n]));
+  for(const [k,d] of Object.entries(defs)){const own=fields.get(k);const m=typeof own?.methodology==='string'&&own.methodology.trim()?own.methodology.trim():'';
+   if(m)d.methodology=m;else if((shared.get(k)||0)>1)d.methodology='';}}
  const period=typeof def.config.period==='string'&&def.config.period?def.config.period:'all';
  const table=criteria.length?await metricTable(db,{type:def.scope.type,filters:def.scope.filters,metrics:criteria,period}):{metrics:[],rows:[],period};
  const ids=[...new Set(table.rows.map(r=>String(r.entity_id)))];
