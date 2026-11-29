@@ -1,5 +1,5 @@
 // Internal request/response shape: the subset of the OpenAI Responses API this app uses.
-export type TaskClass='premium'|'agent'|'fast'|'vision'|'translate'|'instant'|'review'|'extract'|'extract-test'|'bulk'|'embed'|'site-embed';
+export type TaskClass='premium'|'agent'|'fast'|'vision'|'translate'|'instant'|'review'|'extract'|'extract-test'|'embed'|'site-embed';
 export type ReasoningEffort='none'|'minimal'|'low'|'medium'|'high'|'xhigh'|'max';
 export type ContentPart={type:string;text?:string;image_url?:string;detail?:string;annotations?:Annotation[];[key:string]:unknown};
 export type InputItem=
@@ -17,7 +17,9 @@ export type ResponsesBody={
  text?:{format?:TextFormat;[key:string]:unknown};reasoning?:{effort?:ReasoningEffort;[key:string]:unknown};
  max_output_tokens?:number;store?:boolean;include?:string[];[key:string]:unknown;
 };
-export type LLMRequest=ResponsesBody&{class:TaskClass;avoidModel?:string};
+export type LLMRequest=ResponsesBody&{class:TaskClass;avoidModel?:string;
+ // Operators' probe: this catalog model only (no chain, no fallback).
+ onlyModel?:string};
 export type Annotation={type:string;url:string;title?:string};
 export type WebSearchAction={type:string;query?:string;queries?:string[];url?:string;pattern?:string;sources?:{type?:string;url:string;title?:string}[]};
 export type OutputItem={

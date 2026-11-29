@@ -99,6 +99,18 @@ export async function POST(request:Request){
    return Response.json(await runEntityTool(String(r.name),r.args||{},crawlerContext({type:'operator',name:'tool'})));
   }
   if(b.action==='init_templates'){const {initTemplatesLocked}=await import('@/app/work/template-init');const o=b as {limit?:number;concurrency?:number};void initTemplatesLocked(db,{limit:Number(o.limit)||3500,concurrency:Number(o.concurrency)||16}).then(r=>console.log('[templates] run',JSON.stringify(r))).catch(e=>console.error('[templates] failed',(e as Error).message));return Response.json({started:true});}
+  if(b.action==='llm_probe'){
+   // Every chat model of the catalog, one tiny call each: answers, latency, or the error.
+   const {loadCatalog}=await import('@/app/llm/catalog');const {respond}=await import('@/app/llm');
+   const c=loadCatalog(process.env.LLM_CATALOG_OVERRIDES);
+   const ids=Object.values(c.models as Record<string,{id:string;embed?:unknown}>).filter(m=>!m.embed&&m.id!=='openai').map(m=>m.id);
+   const out=await Promise.all(ids.map(async id=>{const t=Date.now();
+    try{const r=await respond({class:'fast',onlyModel:id,store:false,input:'Reply with the single word OK.',max_output_tokens:20} as never);
+     const text=((r as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(o=>o.content||[]).map(x=>x.text||'').join('').trim();
+     return {id,ok:true,ms:Date.now()-t,reply:text.slice(0,20)};}
+    catch(e){return {id,ok:false,ms:Date.now()-t,error:String((e as Error).message).slice(0,160)};}}));
+   return Response.json(out);
+  }
   if(b.action==='audit_class'){const {auditClass}=await import('@/app/audit/data');return Response.json(await auditClass(db,String((b as {type?:string}).type||'')));}
   if(b.action==='queue'){const {queueState}=await import('@/app/work/queue');return Response.json(await queueState(db));}
   if(b.action==='place'){const {placeEntities}=await import('@/app/entity-db/tree-index');return Response.json(await placeEntities(db));}

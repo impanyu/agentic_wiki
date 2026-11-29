@@ -94,8 +94,6 @@ export const BASE_CATALOG:Catalog={
   premium:['openai:terra'],
   // Builders (team editors and collectors): Qwen3.5-122B on our L40S, GPT-5.6 Luna, DeepSeek V4 Flash.
   agent:['pool:h200','pool:l40s','openai:luna','deepseek:v4-flash'],
-  // One-off bulk planning runs (template initialization): DeepSeek's API first (many at once, within its daily cap), then our GPUs.
-  bulk:['deepseek:v4-flash','pool:h200','pool:l40s'],
   // The team's reviewer: a model family other than the builder's where possible (an independent check).
   // The reviewer is the quality gate's judgement: the strongest affordable model first (within OpenAI's daily cap),
   // then our own.

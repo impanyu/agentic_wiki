@@ -20,7 +20,7 @@ import type {LLMRequest,LLMResponse,OutputItem,StreamHandlers,TaskClass,InputIte
 export type UsageRow={createdAt:string;month:string;class:TaskClass;provider:string;model:string;status:string;latencyMs:number;inputTokens:number;cachedTokens:number;outputTokens:number;costUsd:number;webSearches:number;fallbackReason:string|null};
 export type UsageStore={record(row:UsageRow):Promise<void>;monthSpend(month:string):Promise<number>;daySpend?(day:string,provider:string):Promise<number>};
 export type Deps={
- pool?:{available(model:string):boolean;slots?(model:string):number|undefined;run(model:string,body:Record<string,unknown>,timeoutMs:number,signal?:AbortSignal,queueWaitMs?:number,priority?:number):Promise<any>};
+ pool?:{available(model:string):boolean;slots?(model:string):number|undefined;headroom?(model:string):number|undefined;run(model:string,body:Record<string,unknown>,timeoutMs:number,signal?:AbortSignal,queueWaitMs?:number,priority?:number):Promise<any>};
  env:(name:string)=>string|undefined;fetch:typeof fetch;usage:UsageStore;now?:()=>number;
  openaiDefaults?:(body:Record<string,any>)=>Record<string,unknown>;
  readEvents?:(stream:ReadableStream<Uint8Array>)=>AsyncIterable<Record<string,unknown>>;
@@ -70,11 +70,12 @@ export function createLLM(deps:Deps){
  }
  function chain(request:LLMRequest):ModelEntry[]{
   const c=catalog(),cls=request.class,need=requirements(request),ids:string[]=[];
+  if(request.onlyModel){const e=c.models[request.onlyModel];return e?[e]:[];}
   if(cls==='premium')ids.push(...c.chains.premium,...c.chains[c.premiumFallback]);
   else if(cls==='review'){
    const avoid=familyOf(request.avoidModel),base=c.chains.review;
    ids.push(...base.filter(id=>c.models[id]&&c.models[id].family!==avoid),...base);
-  }else if(cls==='agent'||cls==='bulk'||cls==='fast'||cls==='vision'||cls==='translate'||cls==='instant'||cls==='extract'||cls==='extract-test')ids.push(...c.chains[cls]);
+  }else if(cls==='agent'||cls==='fast'||cls==='vision'||cls==='translate'||cls==='instant'||cls==='extract'||cls==='extract-test')ids.push(...c.chains[cls]);
   else throw Error('LLM_CLASS_INVALID: '+cls);
   // Images in a non-vision class: try the vision chain's free models too.
   if(need.vision&&cls!=='vision')ids.push(...c.chains.vision);
@@ -226,7 +227,19 @@ export function createLLM(deps:Deps){
    }
    // The first of its models with a free slot; the slot is taken at once so no one else gets it.
    const take=(e:ModelEntry)=>{const r=tracker.acquire(e,tokens);let done=false;return (t?:number)=>{if(done)return;done=true;r(t);pump();};};
-   const pick=()=>{for(const e of open){if(failed.has(e.id))continue;if(!tracker.blocked(limited(e),tokens))return {entry:e,release:take(e)};}return null;};
+   // Resources are a queue too, by priority: free capacity before paid, quality before load. In chain order (the
+   // quality order), the first free model with a quarter of its slots open; else the free model with most room;
+   // paid models (OpenAI, DeepSeek within their caps) only when no free one has room. Our GPUs' room is read
+   // globally (every process's calls), so no one process floods the first model of a chain.
+   const pick=()=>{
+    const ready=open.filter(e=>!failed.has(e.id)&&!tracker.blocked(limited(e),tokens));
+    const room=(e:ModelEntry)=>e.provider==='pool'?(deps.pool?.headroom?.(e.model)??1):1;
+    const paid=(x:ModelEntry)=>PAID.has(x.provider)||x.provider==='openai';
+    // A chain that starts with a paid model (premium, review) asks for that quality first: its order stands.
+    if(entries[0]&&paid(entries[0])){const f=ready[0];return f?{entry:f,release:take(f)}:null;}
+    const free=ready.filter(x=>!paid(x));
+    const e=free.find(x=>room(x)>=0.25)||free.filter(x=>room(x)>0).sort((a,b)=>room(b)-room(a))[0]||ready.find(x=>paid(x));
+    return e?{entry:e,release:take(e)}:null;};
    // First come, first served: a newcomer does not overtake requests already waiting at its priority or above.
    let got=waiters.some(w=>w.prio>=prio)?null:pick();
    if(!got){
