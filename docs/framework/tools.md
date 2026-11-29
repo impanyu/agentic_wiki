@@ -1,0 +1,99 @@
+# Tools by layer — the framework's toolkit
+
+Every layer offers a toolkit; the layer above works by calling it. Agents never write free code: a role's work is a
+*rule* (a collection rule, a page rule, a check) that composes tools of the layers it may use. Rules are declarative,
+re-runnable, audited and reusable across projects.
+
+## The contract every tool follows
+- **name** `layer.verb_object` (e.g. `source.fetch`, `store.write`, `present.ranking`), one purpose.
+- **parameters** with a JSON schema; queries, filters and selectors are parameters (SQL, JSONata, SPARQL, a URL template's
+  values), never code.
+- **effect** declared: `read` or `write`; a write names the store and namespace it touches.
+- **result** a handle (a dataset id, an entity id, a page path) plus a short summary — large data stays in the layer.
+- **provenance** every write carries source, period and retrieval time; the Auditor's checks run at the layer's door.
+- **idempotent** running a rule twice gives the same state (upserts by identity, not appends).
+
+## Who may call what
+| Role | Sources layer | Data layer | Presentation layer | Writes |
+|---|---|---|---|---|
+| Collector | read | read + write | — | collection rules (recipes), templates, mappings, derived data |
+| Editor | — | read | read + write | page rules, rankings, the site map |
+| Auditor | read | read | read | checks, verdicts |
+| Manager | — | read | read | plans, task assignments |
+| Platform (system jobs) | write (profiles, onboarding) | write (refinery jobs) | write (page builds) | — |
+
+## 1. Sources layer (the platform's, shared by every project)
+**Granularity: tools per access protocol, sources as configurations.** A source is a *profile* (which protocol tool,
+which parameters, what it provides, its native fields, a verified sample), not a tool of its own. A new source is a new
+profile, no code. Dedicated connectors only for large, complex sources.
+
+| Tool | What | Now |
+|---|---|---|
+| `source.fetch` | JSON / CSV / TSV / XML / JSONL from a URL, paging, selection | `fetch_data` |
+| `source.tables` | HTML tables of a page (rendered when built by JavaScript) | `extract_tables` |
+| `source.page` | a page as a reader sees it (rendered), its facts | `browse_page`, `inspect_page`, `page_facts` |
+| `source.crawl` | many pages of a site by pattern | `crawl_pages` |
+| `source.fields` | fields from pages by rules; by a model when rules cannot | `extract_fields`, `llm_extract` |
+| `source.bulk` | large downloads (zip, gz, xlsx) straight into the data layer | `bulk_import` (fetch part) |
+| `source.archive` | archived copies (Wayback, Common Crawl) | `wayback_fetch`, `commoncrawl_index` |
+| `source.sdmx` | SDMX statistics APIs (UN, OECD, Eurostat, IMF, ECB, many offices) | to build |
+| `source.pxweb` | PX-Web statistics APIs (Nordic offices, Switzerland …) | to build |
+| `source.ckan` / `source.socrata` | open-data portals' catalogues and datasets | to build |
+| `source.sparql` | SPARQL endpoints (Wikidata and others) | `wikidata.sparql` |
+| `source.arcgis` | ArcGIS feature services | `arcgis.*` |
+| `source.call` | the dedicated connectors (World Bank, Wikidata, OpenAlex, YouTube, GBIF, MusicBrainz, Steam, App Store …) | `call_public_source` (18 providers) |
+| `source.from` | a profiled source by name and parameters (the profile says which tool and how) | `from_source` |
+| `source.profile` / `source.find` / `source.status` | read the catalogue: a source's profile, search by subject/country/kind, health | `source_profile`, `find_sources`, `source_status` |
+| `source.search` | discover sources: the web, inside one site | `web_search`, `site_search` |
+
+## 2. Data layer (a project's database: many stores, one toolkit)
+**Each project has its own namespace** (RankWiki is one); the tools are the same for every project. Stores:
+
+| Store | Holds | Now |
+|---|---|---|
+| `table` | entities (identity, names, ids, attributes) | `entities` |
+| `series` | measured values over time with source and period | `observations` |
+| `graph` | relations between entities (subject, predicate, object) | `relations` |
+| `vector` | embeddings for semantic search | pgvector columns |
+| `doc` | JSON documents (built pages, snapshots, notes) | `page_data` |
+| `file` | raw files and fetched datasets | datasets in object storage |
+| `schema` | class templates, the class tree, metric definitions | `entity_types`, `metrics` |
+
+One CRUD toolkit over them, queries as parameters:
+
+| Tool | What | Now |
+|---|---|---|
+| `store.write` | upsert into a store (entities with their values and relations; documents; files) with provenance | `entity_upsert`, `bulk_import` (load part), `save_data` |
+| `store.read` | get by identity | `entity_get`, `team_state` |
+| `store.query` | query a store: a metric table, a filtered set, SQL over datasets, a graph pattern, a vector search | `metric_table`, `entity_search`, `query_data`, `describe_data` |
+| `store.delete` | retract values (by metric, source), retire entities (merge, move) | `retract_observations` |
+| `store.schema` | define or extend a class template, the tree, a metric | `set_entity_schema`, `define_metric`, `promote_attribute` |
+| `store.derive` | derived data: composite indices, analyses | `define_metric` (derived), `compute_metric`, `metric_sensitivity` |
+| `store.map` | a mapping from a source's native fields to the template (units, keys) | inside recipes; to make explicit |
+
+At the door of every write: identity resolution, units to the template's unit, physical bounds, provenance (already in
+place for `series`; to extend to every store).
+
+## 3. Presentation layer (pages readers see)
+| Tool | What | Now |
+|---|---|---|
+| `present.ranking` | a ranking: class, filters, criteria, default, views | `save_ranking` |
+| `present.page` | a page in the site map (under a parent, showing a class or a view) | `create_page`, `propose_subtopics` |
+| `present.entity` | the entity page template (sections and components) | `set_entity_template` |
+| `present.group` | cross-cutting groups and tags (interfaces) | `define_interface`, `set_interfaces`, `tag_entities` |
+| `present.view` | open a page as a reader or crawler sees it | `view_page`, `preview_page` |
+| components | ranking table, ranking chart and map, entity charts, compare, criteria picker, media, diagrams | `app/workflows/viz/*` |
+
+A page rule binds components to `store.query` calls (read-only).
+
+## Across layers
+- **Auditor:** `audit.class`, `audit.page`, `audit.propose_check` (now `audit_class`, `quality_check`, `propose_check`, the link check).
+- **Orchestrator:** `plan.state`, `plan.coverage`, `plan.decide`, `plan.request` (now `coverage`, `record_decision`, `save_plan`, `request_access`, `report_issue`).
+
+## Migration (in order)
+1. This inventory and contract (done here).
+2. Sources: protocol tools (SDMX, PX-Web, CKAN/Socrata) so most "no data found" sources become profiles; profiles as
+   protocol + parameters.
+3. Data: one `store.*` toolkit over the existing stores, project namespaces, the write door for every store.
+4. Presentation: page rules (components bound to queries) as the editors' unit of work.
+Old tool names stay as aliases until every rule uses the new ones.

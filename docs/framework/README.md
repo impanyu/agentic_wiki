@@ -34,7 +34,7 @@ Loop: the manager plans with the user; collectors and editors set the standards 
 | Auditor | `app/work/checks.ts`, `completeness.ts`, gates in `app/work/kinds.ts`, reviewer pool |
 | Orchestrator | manager pool; `app/work/queue.ts`, `runner.ts`, `triggers.ts`; planning imports `site-map.ts`, `class-specs.ts`; methods in `docs/framework/planner/` |
 
-See `playbook.md` for the lessons each project turns into rules.
+See `playbook.md` for the lessons each project turns into rules, and `tools.md` for every layer's toolkit and the contract its tools follow.
 
 ## Who fixes what
 - **Agents** (collectors, editors, reviewers/Auditor, manager) fix instances inside the framework with its tools:
