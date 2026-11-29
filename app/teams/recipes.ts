@@ -8,7 +8,7 @@ import {recordRecipeRun,type Recipe} from './config';
 // model. "$<step id>" in an argument is replaced by that step's dataset id (or the step's value at a
 // path: "$src.dataset.datasetId"). Only collection tools may run: public sources, fetching and
 // table tools, and loading into the entity database.
-export const RECIPE_TOOLS=['from_source','call_public_source','fetch_data','extract_tables','query_data','describe_data','crawl_pages','browse_page','extract_fields','llm_extract','entity_upsert','bulk_import','define_metric','compute_metric'] as const;
+export const RECIPE_TOOLS=['source_get','from_source','call_public_source','fetch_data','extract_tables','query_data','describe_data','crawl_pages','browse_page','extract_fields','llm_extract','entity_upsert','bulk_import','define_metric','compute_metric'] as const;
 type Step={id:string;tool:string;args:Record<string,unknown>};
 export type StepResult={id:string;tool:string;ok:boolean;ms:number;summary?:unknown;error?:string};
 
@@ -26,7 +26,7 @@ export function parseSteps(raw:unknown):Step[]{
 }
 // A recipe must be complete: every fetched dataset is used by a later step (cleaned, joined or loaded), and the
 // recipe ends by loading into the entity database. Otherwise it would fetch data that never reaches readers.
-const FETCHERS=['from_source','call_public_source','fetch_data','extract_tables','crawl_pages','browse_page','extract_fields','llm_extract','query_data'];
+const FETCHERS=['source_get','from_source','call_public_source','fetch_data','extract_tables','crawl_pages','browse_page','extract_fields','llm_extract','query_data'];
 export function checkRecipe(steps:Step[]):string[]{
  const problems:string[]=[];
  const refs=(v:unknown,out:Set<string>)=>{if(typeof v==='string'){for(const m of v.matchAll(/\$([a-z][a-z0-9_]*)/gi))out.add(m[1]);}
@@ -73,7 +73,12 @@ export async function runSteps(stepsRaw:unknown,ctx:AgentContext,signal?:AbortSi
    const args=resolveArgs(s.args,out) as Record<string,unknown>;let data:unknown;
    // A source the platform profiled: the rule names it, the profile says how to fetch it (decoupled: when the source
    // changes, its profile changes and every rule using it follows). Extra arguments (select, tableIndex, pages) narrow it.
-   if(s.tool==='from_source'){
+   // The Sources layer's interface: one call for any source (see app/sources/get.ts).
+   if(s.tool==='source_get'){const {sourceGet}=await import('@/app/sources/get');
+    const params=(args.params&&typeof args.params==='object'?args.params:typeof args.paramsJson==='string'&&args.paramsJson?JSON.parse(args.paramsJson):{}) as Record<string,unknown>;
+    const r=await sourceGet({source:String(args.source||''),operation:String(args.operation||''),params,select:String(args.select||'')},ctx,signal);
+    data=r.datasetId?{...r,dataset:{datasetId:r.datasetId,rowCount:r.rowCount}}:r;
+   }else if(s.tool==='from_source'){
     const url=String(args.source??args.url??'');
     const p=(await ctx_db()).query<{method:Record<string,unknown>;status:string}>(`select method, status from source_profiles where url=$1`,[url]);
     const prof=(await p).rows[0];
