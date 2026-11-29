@@ -50,6 +50,12 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
  if(r.kind==='connector'){
   const c=r.connector as Row&{id:string;mcp?:string};adapter=c.mcp?'mcp':'connector';
   if(!a.operation)throw Error('Give the operation: describe the source (source_describe) for its operations and their parameters.');
+  // Parameters the operation does not take are an error, not silently dropped (they would widen the request).
+  const op=(await describeSource(c.id,signal)).operations.find(o=>o.name===a.operation);
+  if(!op)throw Error('Unknown operation '+a.operation+' of '+c.id+'; its operations: '+(await describeSource(c.id,signal)).operations.map(o=>o.name).join(', ')+'.');
+  const allowed=Object.keys(((op.params as Row).properties as Row)||op.params||{});
+  const unknown=Object.keys(params).filter(k=>allowed.length&&!allowed.includes(k));
+  if(unknown.length)throw Error('Operation '+a.operation+' of '+c.id+' takes no parameter '+unknown.join(', ')+'; its parameters: '+allowed.join(', ')+'.');
   const {callPublicSource}=await import('@/app/public-data/service');const {saveDataset,datasetScope}=await import('@/app/data-tools/datasets');
   const out=await callPublicSource(c.id,a.operation,params,ctx,signal) as Row;
   if(out&&typeof out==='object'&&(out.dataset||out.datasetId))fromSummary(out);
