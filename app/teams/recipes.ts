@@ -77,7 +77,10 @@ export async function runSteps(stepsRaw:unknown,ctx:AgentContext,signal?:AbortSi
    if(s.tool==='source_get'){const {sourceGet}=await import('@/app/sources/get');
     const params=(args.params&&typeof args.params==='object'?args.params:typeof args.paramsJson==='string'&&args.paramsJson?JSON.parse(args.paramsJson):{}) as Record<string,unknown>;
     const r=await sourceGet({source:String(args.source||''),operation:String(args.operation||''),params,select:String(args.select||'')},ctx,signal);
-    data=r.datasetId?{...r,dataset:{datasetId:r.datasetId,rowCount:r.rowCount}}:r;
+    // Later steps load it by "$<step id>": the dataset when the content is large, else the records saved now.
+    let ds=r.ref?.dataset;
+    if(!ds&&r.shape==='records'&&Array.isArray(r.data)){const {saveDataset,datasetScope}=await import('@/app/data-tools/datasets');ds=(await saveDataset(datasetScope(ctx),{title:String(args.source||'source'),source:String(args.source||''),rows:r.data})).datasetId;}
+    data=ds?{...r,datasetId:ds,dataset:{datasetId:ds,rowCount:r.count}}:r;
    }else if(s.tool==='from_source'){
     const url=String(args.source??args.url??'');
     const p=(await ctx_db()).query<{method:Record<string,unknown>;status:string}>(`select method, status from source_profiles where url=$1`,[url]);

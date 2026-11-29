@@ -25,8 +25,8 @@ re-runnable, audited and reusable across projects.
 ## 1. Sources layer (the platform's, shared by every project)
 **The interface to the Data layer** (`app/sources/get.ts`): `source_describe {source}` lists a source's operations
 and their parameters; `source_get {source, operation, params, select}` runs one and returns one envelope for every kind of
-source: a *shape* (records — objects of any nesting, a table being flat records; a document; a graph; files; text), its
-content (a dataset handle, an inline document or text, file references), a *schema* that can describe any nesting
+source, as **one JSON object**: `{shape, data, ref, count, schema, columns, provenance, paging}` — a *shape* (records — objects of any nesting, a table being flat records; a document; a graph; files; text), its
+content in `data` when small (any JSON) or a sample with `ref` to the dataset or file holding all of it (large or binary), a *schema* that can describe any nesting
 (object, array, types, units, meanings), provenance {source, adapter, operation, params, url, retrievedAt} and paging
 (complete, next). Not only RankWiki's tables: every project's data fits. A source is a built-in connector, an MCP server (its tools are its operations) or a
 profiled source of the catalogue (its address template's parameters). Parameters an operation does not take are an error.

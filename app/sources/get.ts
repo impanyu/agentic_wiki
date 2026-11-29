@@ -14,9 +14,11 @@ export type Schema={type:'string'|'number'|'integer'|'boolean'|'null'|'object'|'
 // The shape of what came back: records (objects, any nesting; a table is flat records), one document, a graph of
 // relations, files (raw: PDF, images, spreadsheets, archives, geodata) or text.
 export type Shape='records'|'document'|'graph'|'files'|'text';
-export type SourceResult={shape:Shape;datasetId:string|null;rowCount:number;columns:Column[];schema?:Schema;
- document?:unknown;text?:string;files?:{name:string;mime:string;bytes:number;key?:string;url?:string}[];edges?:number;
- provenance:{source:string;adapter:string;operation:string;params:Row;url?:string;retrievedAt:string};complete:boolean;next?:unknown;note?:string};
+// One JSON object for every source: the content itself in data when it is small (any JSON: records, a document, a
+// text), a reference in ref when it is large or binary (a dataset of records, a stored file) with a sample in data.
+export type SourceResult={shape:Shape;data?:unknown;ref?:{dataset?:string;file?:{key:string;mime:string;bytes:number;name?:string}};count?:number;
+ schema?:Schema;columns?:Column[];provenance:{source:string;adapter:string;operation:string;params:Row;url?:string;retrievedAt:string};
+ paging:{complete:boolean;next?:unknown};note?:string};
 // The structure of any JSON value, merged over a sample (types widen to "mixed" when they disagree).
 export function inferSchema(v:unknown,depth=0):Schema{
  if(v===null||v===undefined)return {type:'null'};
@@ -112,6 +114,9 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
   if(content&&txt){try{document=JSON.parse(txt);shape='document';schema=inferSchema(document);}catch{shape='text';text=txt.slice(0,20000);}}
   else{shape='document';document=data;schema=inferSchema(data);}
  }
- return {shape,datasetId,rowCount,columns,...(schema?{schema}:{}),...(document!==undefined?{document}:{}),...(text!==undefined?{text}:{}),
-  provenance:{source:a.source,adapter,operation:a.operation||'get',params,...(url?{url}:{}),retrievedAt:at},complete:true,...(note?{note}:{})};
+ const INLINE=25;let content:unknown=document!==undefined?document:text;
+ if(datasetId){try{const {loadDataset,datasetScope}=await import('@/app/data-tools/datasets');const d=await loadDataset(datasetScope(ctx),datasetId);content=(d.rows as unknown[]).slice(0,INLINE);}catch{}}
+ return {shape,...(content!==undefined?{data:content}:{}),...(datasetId?{ref:{dataset:datasetId}}:{}),...(datasetId?{count:rowCount}:{}),
+  ...(schema?{schema}:{}),...(columns.length?{columns}:{}),
+  provenance:{source:a.source,adapter,operation:a.operation||'get',params,...(url?{url}:{}),retrievedAt:at},paging:{complete:true},...(note?{note}:{})};
 }
