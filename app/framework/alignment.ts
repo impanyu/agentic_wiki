@@ -6,6 +6,7 @@ import type {EntityMapping} from '@/app/entity-db/repo';
 // column and applied mechanically afterwards; a model's decision that passes the value check becomes a match word.
 // The write door (alignMapping) lets in only template fields: a column that maps to none is not stored.
 type Row=Record<string,unknown>;
+const CORE=new Set(['name','label','description','image','ids','aliases','type','id']);
 export type Field={key:string;kind:'attribute'|'metric';type?:string;unit?:string;label?:string;means?:string;match?:string[];exclude?:string[]};
 export type Decision={field:string;kind:'attribute'|'metric'|'';by:'template'|'program'|'stored'|'model'|'none';score?:number};
 
@@ -62,7 +63,12 @@ export async function classFields(db:Queryable,type:string):Promise<Field[]>{
   .map(f=>({key:String(f.key),kind:k==='metrics'?'metric' as const:'attribute' as const,type:typeof f.type==='string'?f.type:undefined,unit:typeof f.unit==='string'?f.unit:undefined,
    label:typeof f.label==='string'?f.label:undefined,means:typeof f.means==='string'?f.means:typeof f.description==='string'?f.description:undefined,
    match:Array.isArray(f.match)?f.match.map(String):undefined,exclude:Array.isArray(f.exclude)?f.exclude.map(String):undefined}));
- const fields=[...list('metrics'),...list('attributes')];cache.set(type,{at:Date.now(),fields});return fields;
+ // Core columns (name, description, image, identifiers, aliases) are mapped by the writer, never aligned to. A field the
+ // framework defines keeps the framework's definition and match rules, whatever a class's own copy says.
+ const {COMMON_CLASSES}=await import('./common-classes');
+ const framework=new Map(Object.values(COMMON_CLASSES).flatMap(c=>c.fields).map(f=>[f.key,f]));
+ const fields=[...list('metrics'),...list('attributes')].filter(f=>!CORE.has(f.key)).map(f=>{const d=framework.get(f.key);return d?{...f,kind:d.kind,type:d.type,unit:d.unit,means:d.means,match:d.match,exclude:d.exclude}:f;});
+ cache.set(type,{at:Date.now(),fields});return fields;
 }
 async function learnedWords(db:Queryable,keys:string[]):Promise<Map<string,string[]>>{
  const m=new Map<string,string[]>();

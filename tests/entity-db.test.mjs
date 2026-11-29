@@ -16,7 +16,8 @@ for(const f of ['client','schema','metrics','embeddings','units','reserved','rep
  writeFileSync(new URL(f+'.mjs',out),js);
 }
 {let js=ts.transpileModule(readFileSync(new URL('../app/framework/alignment.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
- js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`).replace(/(['"])@\/app\/llm\1/g,"'./stub-llm.mjs'");writeFileSync(new URL('alignment.mjs',out),js);
+ js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`).replace(/(['"])@\/app\/llm\1/g,"'./stub-llm.mjs'").replace(/(['"])\.\/common-classes\1/g,"'./common-classes.mjs'");writeFileSync(new URL('alignment.mjs',out),js);
+ writeFileSync(new URL('common-classes.mjs',out),ts.transpileModule(readFileSync(new URL('../app/framework/common-classes.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
  writeFileSync(new URL('stub-llm.mjs',out),`export async function respond(){throw Error('no model in tests');}`);}
 {let js=ts.transpileModule(readFileSync(new URL('../app/teams/trunk.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`);writeFileSync(new URL('trunk.mjs',out),js);}
