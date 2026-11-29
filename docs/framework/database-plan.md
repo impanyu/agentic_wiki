@@ -53,6 +53,56 @@ The Auditor checks a design before it is accepted:
 The manager sees designs waiting and gaps. I (the platform) only change the fixed part when a pattern of findings
 shows the framework is missing something.
 
+## The products it must serve (AI Soup)
+
+The design is checked against every product planned on aisoup.net. RankWiki is Entity Wiki.
+
+| Product | Main things | What it needs beyond entities with values |
+|---|---|---|
+| Entity Wiki (RankWiki) | entities, attributes, relations | measures over time, rankings |
+| Event Wiki | happenings, participants, places, connections | **events**: a time span, a place, participants with roles, causes and consequences |
+| Geo Wiki | places, buildings, roads, features | **geometry** at scale (millions of features), spatial queries, map tiles |
+| Niche Wiki | market segments, needs, opportunities | derived scores, **evidence**: passages from posts and reviews linked to a need |
+| Video Wiki | videos and segments across platforms | **media** referenced on its platform, **segments** (time ranges) with transcripts and vectors, recomposition |
+| Course Wiki | courses, concepts, learning materials | **documents** split into parts, a concept graph (prerequisites), materials |
+| Trading Wiki | stock events, price movements | **dense time series** (daily to tick prices, billions of points), events aligned to them |
+| Device Wiki | devices, interfaces, specifications, procedures | specifications as fields, manuals as documents, **procedures** as ordered steps |
+
+Five general constructs cover all of them. They are added to the core once, not per product.
+
+1. **Events are entities of event classes.** An event has:
+   - a time span (start, end, precision);
+   - a place (a relation to a place entity, or a geometry);
+   - participants: relations with a role qualifier, e.g. "acquirer", "speaker", "affected".
+
+   Causes and consequences are relations between events. Any number of participants is supported through the event itself, with no special tables. Serves Event Wiki and Trading Wiki.
+2. **Parts with anchors.** A segment of a video, a section of a course, a step of a procedure, a passage of a review or a page of a manual is an entity of its own. It has:
+   - a `part_of` relation to its whole;
+   - an order;
+   - an **anchor**: where it is inside the whole's content.
+
+   The anchor is a selector on the reference: a time range for media, a character or page range for text, a region for images.
+
+   A part has its own fields: transcript, summary, vectors, the concepts it teaches, the needs it shows. So search finds the exact minute of a video or the exact step of a manual. Serves Video, Course, Device and Niche Wiki.
+3. **References carry a selector.** A reference looks like:
+
+   `{store | external, key or url, selector?, mime, bytes, checksum}`
+
+   Content stays where it is (a platform video, a publisher's PDF), and we keep only the reference and our derived fields. Serves Video Wiki under any budget.
+4. **Dense series is a store of its own.** Measures with many points per entity (prices, sensor readings) go to the dense-series store through its adapter: a time-series or column engine, partitioned by time. Ordinary measures (a yearly value) stay in `observations`. The field kind `measure` gets a density, `sparse` or `dense`, which picks the store. Serves Trading Wiki.
+5. **Geometry is a field kind backed by the spatial store.** Features (buildings, roads) are entities with a `shape` field. The spatial store is PostGIS, with simplified levels and tiles for maps. A project with millions of features switches it on in its profile. Serves Geo Wiki, and maps everywhere.
+
+Everything else is shared by all products:
+
+- the class tree and templates;
+- identifiers;
+- relations;
+- vectors;
+- lineage;
+- the query language;
+- the curator's tasks;
+- the Auditor's checks.
+
 ## 1. Principles
 
 1. **One system of record.** The main database holds the project's information and is the only entry point. Other
@@ -154,13 +204,15 @@ are never part of the data plan or its budget.
 
 | Field kind | Stored in | Notes |
 |---|---|---|
-| measure | `observations` | numeric, with unit, period, source; comparable and rankable |
+| measure | `observations` (sparse) or the dense-series store (dense) | numeric, with unit, period, source; comparable and rankable |
 | attribute | `entities.attributes` (current), `attribute_history` | values from the template's allowed list where one exists |
 | relation | `relations` | the object is another entity; the predicate comes from the template |
 | identifier | `entity_ids` | unique per scheme |
 | text | inline when short; else `contents` → text in the file store | |
 | file | `contents` → the file store, or an external URL (per the project profile) | |
 | shape | `contents` → the spatial store (PostGIS) when switched on | |
+| part | an entity with `part_of` its whole, an order and an anchor (selector on the whole's content) | segments, sections, steps, passages |
+| event span | start, end, precision on an event entity; participants as relations with a role | |
 
 **A reference** in `contents` has this form:
 

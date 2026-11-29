@@ -71,20 +71,57 @@ profile, no code. Dedicated connectors only for large, complex sources.
 | `file` | raw files and fetched datasets | datasets in object storage |
 | `schema` | class templates, the class tree, metric definitions | `entity_types`, `metrics` |
 
-One CRUD toolkit over them, queries as parameters:
+Every store is a tool. The curator uses the tools directly in tasks and as steps in recipes (`RECIPE_TOOLS`). Each tool
+is a create, read, update or delete operation behind the store's adapter, scoped to the project's namespace and checked
+against its profile and budget. Nobody writes SQL or table definitions: the schema is data, and the framework turns it
+into storage.
 
-| Tool | What | Now |
+**Schema (the plan): create and change the database**
+
+| Tool | Operation |
+|---|---|
+| `schema.domain` | create, rename, retire a domain |
+| `schema.class` | create a class under a parent; rename, split, merge, retire (with successor) |
+| `schema.field` | add, change, retire a field: kind (measure sparse/dense, attribute, relation, identifier, text, file, shape, part, event span), unit, order, allowed values, store |
+| `schema.dimension` | register units, code lists, place levels the project uses |
+| `schema.question` | declare a question the project must answer fast; the framework derives the index |
+| `schema.describe` | the plan as it stands: classes, fields, stores, sizes, open design issues |
+
+**Data: create, read, update, delete in every store**
+
+| Tool | Operation | Store |
 |---|---|---|
-| `store.write` | upsert into a store (entities with their values and relations; documents; files) with provenance | `entity_upsert`, `bulk_import` (load part), `save_data` |
-| `store.read` | get by identity | `entity_get`, `team_state` |
-| `store.query` | query a store: a metric table, a filtered set, SQL over datasets, a graph pattern, a vector search | `metric_table`, `entity_search`, `query_data`, `describe_data` |
-| `store.delete` | retract values (by metric, source), retire entities (merge, move) | `retract_observations` |
-| `store.schema` | define or extend a class template, the tree, a metric | `set_entity_schema`, `define_metric`, `promote_attribute` |
-| `store.derive` | derived data: composite indices, analyses | `define_metric` (derived), `compute_metric`, `metric_sensitivity` |
-| `store.map` | a mapping from a source's native fields to the template (units, keys) | inside recipes; to make explicit |
+| `entity.upsert` / `entity.get` / `entity.retire` / `entity.merge` | identity, names, identifiers, attributes (history kept) | table |
+| `value.write` / `value.retract` | measured values with unit, period, source, run (sparse) | series |
+| `series.write` / `series.read` / `series.delete` | dense points by entity, measure, time range | dense series |
+| `relation.add` / `relation.remove` | subject, predicate, object, period, role qualifiers | graph |
+| `part.add` / `part.update` / `part.remove` | a part of a whole, with order and anchor | table + graph |
+| `content.put` / `content.get` / `content.link` / `content.unlink` | files and long texts: store (deduplicated by checksum) or reference externally; attach to an entity's field; detach (cleanup follows) | files |
+| `shape.put` / `shape.get` / `shape.near` / `shape.within` | geometries and spatial queries | spatial |
+| `vector.embed` / `vector.search` | vectors for entities and parts; nearest neighbours | vectors |
+| `data_query` | the query language over all of it (find, fields, where, period, related, like, search) | all |
+| `derive.metric` / `derive.compute` | derived measures: composite indices, aggregates | series |
 
-At the door of every write: identity resolution, units to the template's unit, physical bounds, provenance (already in
-place for `series`; to extend to every store).
+**At the door of every write:**
+
+- identity resolution;
+- units converted to the field's unit;
+- physical bounds and allowed values;
+- the field's kind and store, per the plan;
+- the budget;
+- provenance (source and run).
+
+A write that fails a check is refused with the reason.
+
+**Today's tools map onto these:**
+
+| Today | Becomes |
+|---|---|
+| `entity_upsert`, `bulk_import` | `entity.upsert` + `value.write` + `relation.add` |
+| `retract_observations` | `value.retract` |
+| `set_entity_schema`, `define_metric`, `promote_attribute` | `schema.*` |
+| `compute_metric` | `derive.compute` |
+| datasets in object storage | `content.put` |
 
 ## 3. Presentation layer (pages readers see)
 | Tool | What | Now |
