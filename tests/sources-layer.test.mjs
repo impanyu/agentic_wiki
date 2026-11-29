@@ -83,3 +83,8 @@ test('a class template is accepted with enough sourced fields, not counting rest
  assert.match(ti.templateProblem(spec,new Set(['population']),{fields:80,metrics:25},{fields:10,metrics:5}),/52 fields/);
  assert.match(ti.templateProblem({...spec,fields:[...spec.fields,f('m99','metric',false)]},new Set(),{fields:10,metrics:5},{fields:0,metrics:0}),/neither a source/);
 });
+test('a template field written as one line is read back',()=>{
+ assert.deepEqual(ti.parseFieldLine('median_age|metric|years|none|demography'),{key:'median_age',kind:'metric',unit:'years',order:'none',aspect:'demography',values:[]});
+ assert.equal(ti.parseFieldLine('governor_party|attribute|||politics').kind,'attribute');
+ assert.equal(ti.parseFieldLine('Bad Key|metric'),null);
+});

@@ -93,7 +93,7 @@ export const BASE_CATALOG:Catalog={
   // Escalation: a task the agent chain failed (or a caller asking for the best model).
   premium:['openai:terra'],
   // Builders (team editors and collectors): Qwen3.5-122B on our L40S, GPT-5.6 Luna, DeepSeek V4 Flash.
-  agent:['pool:h200','pool:l40s','openrouter:nemotron-3-ultra','groq:gpt-oss-120b','openai:luna','deepseek:v4-flash'],
+  agent:['pool:h200','pool:l40s','openrouter:nemotron-3-ultra','openai:luna','deepseek:v4-flash'],
   // The team's reviewer: a model family other than the builder's where possible (an independent check).
   // The reviewer is the quality gate's judgement: the strongest affordable model first (within OpenAI's daily cap),
   // then our own.
