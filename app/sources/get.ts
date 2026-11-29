@@ -38,6 +38,20 @@ export function mergeSchema(a:Schema,b:Schema):Schema{
 export type Operation={name:string;description:string;params:Row};
 export type Described={source:string;name:string;adapter:string;operations:Operation[];provides?:unknown;native_fields?:unknown;status?:string;note?:string};
 
+// Files are brought onto our servers: the Sources layer downloads them into the platform's file store and hands back the
+// stored file, never an outside address (the Data layer's next step works on what is here).
+const MAX_FILE=200*1024*1024;
+export async function downloadToStore(url:string,signal?:AbortSignal):Promise<{key:string;mime:string;bytes:number;name:string}>{
+ const {fetchSource}=await import('@/app/url-content/fetch');
+ const r=await fetchSource(new URL(url),signal||AbortSignal.timeout(300_000),{maxBytes:MAX_FILE,allowType:()=>true} as never) as unknown as {bytes:Uint8Array;type?:string;url?:string};
+ const {env}=await import('@/server/runtime');const files=(env as unknown as {FILES?:{put(k:string,v:Uint8Array,o:unknown):Promise<unknown>}}).FILES;
+ if(!files)throw Error('File storage is unavailable.');
+ const name=decodeURIComponent(new URL(String(r.url||url)).pathname.split('/').pop()||'file').slice(0,200)||'file';
+ const mime=String(r.type||'application/octet-stream');const key='sources/'+crypto.randomUUID()+'/'+name.replace(/[^\w.-]+/g,'_');
+ await files.put(key,r.bytes,{httpMetadata:{contentType:mime}});
+ return {key,mime,bytes:r.bytes.byteLength,name};
+}
+const BINARY=/\.(pdf|zip|gz|tgz|7z|xlsx?|ods|docx?|pptx?|png|jpe?g|gif|webp|tiff?|geojson|shp|kmz?|parquet|sqlite|db)(\?|$)/i;
 const ADAPTER_OF:Record<string,string>={fetch_data:'http',extract_tables:'page',browse_page:'page',crawl_pages:'crawl',extract_fields:'crawl',llm_extract:'crawl'};
 
 // The source behind a name: a dedicated connector (a built-in source or an MCP server) or a profiled source of the
@@ -53,7 +67,11 @@ async function resolve(source:string){
  return p?{kind:'profile' as const,profile:p}:null;
 }
 
+const DOWNLOAD:Operation={name:'download',description:'Download one file of this source (its own site: a PDF, spreadsheet, archive, image, geodata) onto our servers; returns the stored file.',params:{url:{type:'string',description:'the file\'s address on the source\'s site'}}};
 export async function describeSource(source:string,signal?:AbortSignal):Promise<Described>{
+ const d=await describeSourceRaw(source,signal);return d.adapter?{...d,operations:[...d.operations,DOWNLOAD]}:d;
+}
+async function describeSourceRaw(source:string,signal?:AbortSignal):Promise<Described>{
  const r=await resolve(source);
  if(!r)return {source,name:'',adapter:'',operations:[],note:'Unknown source: search the catalogue (source_profile with q) or give a source address.'};
  if(r.kind==='connector'){const c=r.connector as Row&{id:string;name:string;tools?:{name:string;description:string;args:Record<string,{json:unknown;optional?:boolean}>}[];mcp?:string};
@@ -69,6 +87,14 @@ export async function describeSource(source:string,signal?:AbortSignal):Promise<
 export async function sourceGet(a:{source:string;operation?:string;params?:Row;select?:string},ctx:AgentContext,signal?:AbortSignal):Promise<SourceResult>{
  const r=await resolve(a.source);if(!r)throw Error('Unknown source '+a.source+': search the catalogue (source_profile with q) or give a source address.');
  const params=a.params&&typeof a.params==='object'?a.params:{};const at=new Date().toISOString();
+ // Every source offers "download": a file of that source (its site only) stored on our servers.
+ const fileUrl=a.operation==='download'?String(params.url||''):(r.kind==='profile'&&BINARY.test(String(((r.profile.method||{}) as Row).url||r.profile.url))&&!a.operation?String(((r.profile.method||{}) as Row).url||r.profile.url):'');
+ if(fileUrl){
+  const home=r.kind==='profile'?String(r.profile.url):'';const hostOf=(u:string)=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch{return '';}};
+  if(a.operation==='download'&&home&&hostOf(fileUrl).split('.').slice(-2).join('.')!==hostOf(home).split('.').slice(-2).join('.'))throw Error('download takes files of this source\'s own site ('+hostOf(home)+').');
+  const f=await downloadToStore(fileUrl,signal);
+  return {shape:'files',data:[f],ref:{file:f},count:1,provenance:{source:a.source,adapter:'file',operation:'download',params,url:fileUrl,retrievedAt:at},paging:{complete:true}};
+ }
  let datasetId:string|null=null,rowCount=0,columns:Column[]=[],url:string|undefined,adapter='',data:unknown,note:string|undefined;
  const fromSummary=(d:Row)=>{const ds=(d.dataset||d) as Row;datasetId=(ds.datasetId as string)||null;rowCount=Number(ds.rowCount??d.rowCount??0);
   columns=((ds.columns||[]) as Row[]).map(c=>typeof c==='string'?{name:c,type:''}:{name:String(c.name),type:String(c.type||''),...(c.example!==undefined?{example:c.example}:{})});};

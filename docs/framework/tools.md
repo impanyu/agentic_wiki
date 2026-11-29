@@ -28,7 +28,11 @@ and their parameters; `source_get {source, operation, params, select}` runs one 
 source, as **one JSON object**: `{shape, data, ref, count, schema, columns, provenance, paging}` — a *shape* (records — objects of any nesting, a table being flat records; a document; a graph; files; text), its
 content in `data` when small (any JSON) or a sample with `ref` to the dataset or file holding all of it (large or binary), a *schema* that can describe any nesting
 (object, array, types, units, meanings), provenance {source, adapter, operation, params, url, retrievedAt} and paging
-(complete, next). Not only RankWiki's tables: every project's data fits. A source is a built-in connector, an MCP server (its tools are its operations) or a
+(complete, next). Not only RankWiki's tables: every project's data fits.
+**Everything returned is already on our servers:** `ref.dataset` is a dataset in our store, `ref.file` a file
+downloaded into our file store (`download` on any source, its own site only); paging is done inside the layer (what
+could not be fetched within limits is said, never left as an outside address). `provenance.url` only records origin.
+The Data layer then decides, with its own tools (stores, file system), how our copy is organised. A source is a built-in connector, an MCP server (its tools are its operations) or a
 profiled source of the catalogue (its address template's parameters). Parameters an operation does not take are an error.
 **Granularity: tools per access protocol, sources as configurations.** A source is a *profile* (which protocol tool,
 which parameters, what it provides, its native fields, a verified sample), not a tool of its own. A new source is a new
