@@ -99,8 +99,9 @@ test('chain falls back on 429 (honoring Retry-After), retries a 5xx once, and sk
  // deepseek is cooling down for 30s: not even tried.
  h.calls.length=0;await h.llm.respond({class:'agent',input:'again'});assert.deepEqual(h.calls.map(c=>c.body.model),['glm-5']);
  h.advance(31000);mode='5xx';h.calls.length=0;
- await h.llm.respond({class:'agent',input:'x'});assert.deepEqual(h.calls.map(c=>c.body.model),['deepseek-v4-flash','deepseek-v4-flash','glm-5']);
- assert.ok(h.rows.some(r=>r.status==='error:server:503'));
+ // After its cooldown the model that failed carries a long measured service time: the healthy, faster one is chosen
+ // (earliest expected completion), as a scheduler gives less work to a processor that keeps falling behind.
+ await h.llm.respond({class:'agent',input:'x'});assert.deepEqual(h.calls.map(c=>c.body.model),['glm-5']);
  // Daily quota: Gemini flash-lite allows 1000/day; exhaust it and fast skips to the next model.
  const g=harness({LLM_CATALOG_OVERRIDES:OLD_CHAINS,GEMINI_API_KEY:'g',NRP_LLM_TOKEN:'n'},(url,body)=>reply(200,textReply(body.model)));
  const lite=g.llm.catalog().models['gemini:gemini-3.8-flash-lite'];

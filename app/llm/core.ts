@@ -184,8 +184,15 @@ export function createLLM(deps:Deps){
  const PRIORITY:Partial<Record<string,number>>={instant:9,review:6,premium:6,vision:5,agent:4,fast:3,extract:2,'extract-test':2,translate:1};
  type Waiter={prio:number;at:number;pick:()=>{entry:ModelEntry;release:(t?:number)=>void}|null;wake:(p:{entry:ModelEntry;release:(t?:number)=>void})=>void};
  const waiters:Waiter[]=[];let pumpTimer:ReturnType<typeof setTimeout>|null=null;
+ // Aging (as in an operating system's scheduler): a waiting request gains one priority level per 2 minutes waited
+ // (up to +6), so background work is never starved by a steady stream of higher-priority work.
+ const effective=(w:{prio:number;at:number})=>w.prio+Math.min(6,Math.floor((now()-w.at)/120_000));
+ // Each model's measured service time (a moving average of its real calls; a timeout counts as its full time limit):
+ // what earliest-expected-completion scheduling reads to compare fast and slow processors.
+ const serviceMs=new Map<string,number>();
+ const observe=(id:string,ms:number)=>{const p=serviceMs.get(id);serviceMs.set(id,p==null?ms:p*0.8+ms*0.2);};
  function pump(){
-  waiters.sort((a,b)=>b.prio-a.prio||a.at-b.at);
+  waiters.sort((a,b)=>effective(b)-effective(a)||a.at-b.at);
   for(let k=0;k<waiters.length;){const w=waiters[k],got=w.pick();if(got){waiters.splice(k,1);w.wake(got);}else k++;}
   // Slots also free up elsewhere (our GPUs serve the other process too; rate windows slide): look again shortly.
   if(waiters.length&&!pumpTimer){pumpTimer=setTimeout(()=>{pumpTimer=null;pump();},500);(pumpTimer as {unref?:()=>void}).unref?.();}
@@ -237,11 +244,15 @@ export function createLLM(deps:Deps){
     const paid=(x:ModelEntry)=>PAID.has(x.provider)||x.provider==='openai';
     // A chain that starts with a paid model (premium, review) asks for that quality first: its order stands.
     if(entries[0]&&paid(entries[0])){const f=ready[0];return f?{entry:f,release:take(f)}:null;}
-    const free=ready.filter(x=>!paid(x));
-    const e=free.find(x=>room(x)>=0.25)||free.filter(x=>room(x)>0).sort((a,b)=>room(b)-room(a))[0]||ready.find(x=>paid(x));
+    // Earliest expected completion among the free models with room: (work ahead ÷ capacity + 1) × measured service
+    // time, with a small handicap per step down the chain's quality order, so the better model wins when close.
+    const ect=(x:ModelEntry)=>{const t=serviceMs.get(x.id)??(x.provider==='pool'?30_000:10_000);const r=room(x);
+     return t*(1+(1-r)*4)*(1+0.15*entries.indexOf(x));};
+    const free=ready.filter(x=>!paid(x)&&room(x)>0).sort((a,b)=>ect(a)-ect(b));
+    const e=free[0]||ready.find(x=>paid(x));
     return e?{entry:e,release:take(e)}:null;};
    // First come, first served: a newcomer does not overtake requests already waiting at its priority or above.
-   let got=waiters.some(w=>w.prio>=prio)?null:pick();
+   let got=waiters.some(w=>effective(w)>=prio)?null:pick();
    if(!got){
     const left=queueLimitMs(cls)-(now()-started);
     if(left<=0){for(const e of open){const b=tracker.blocked(limited(e),tokens);if(b&&!fallbacks.some(f=>f.model===e.id&&f.reason===b.reason))fallbacks.push({model:e.id,reason:b.reason});}throw Error('AI_LIMIT');}
@@ -260,13 +271,13 @@ export function createLLM(deps:Deps){
      if(attempt>0){release=take(entry);t0=now();}
      try{
       const {result,info,usage}=await run(entry,fallbacks);
-      release(usage?.total_tokens);
+      release(usage?.total_tokens);observe(entry.id,now()-t0);
       const call:CallInfo={...info,class:cls,fallbacks:[...fallbacks]};
       await record({class:cls,provider:info.provider,model:info.model,status:'ok',latencyMs:info.latencyMs,inputTokens:usage?.input_tokens||0,cachedTokens:usage?.input_tokens_details?.cached_tokens||0,outputTokens:usage?.output_tokens||0,costUsd:info.costUsd,webSearches:info.webSearches,fallbackReason:fallbacks.length?fallbacks.map(f=>f.model+':'+f.reason).join(', ').slice(0,500):null});
       if(result&&typeof result==='object'&&!Array.isArray(result))(result as any).llm=call;
       return result;
      }catch(error){
-      release();
+      release();if(!signal?.aborted)observe(entry.id,Math.max(now()-t0,(entry.timeoutMs||65_000)*(String((error as Error)?.message||'').match(/timeout|took the request/i)?1:0.5)));
       if(signal?.aborted)throw error;
       const e=error instanceof ProviderError?error:new ProviderError('server',error instanceof Error?error.message:String(error));
       lastKind=e.kind;
