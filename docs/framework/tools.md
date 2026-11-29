@@ -98,6 +98,18 @@ place for `series`; to extend to every store).
 
 A page rule binds components to `store.query` calls (read-only).
 
+## One query language, two interpreters
+
+A query says what is wanted, never where: `{find, fields, where, period, sort, limit, related, like}` (`app/framework/query.ts`).
+
+- **Data layer** (`data_query`, `app/framework/data-interpreter.ts`): answers from our own stores.
+- **Sources layer** (`source_query`, `app/framework/source-interpreter.ts`): answers from the outside world in two steps.
+  1. *Find*: the data map (`source_index`: every connector operation, verified profile and statistics-agency dataflow) ranks the sources that offer it.
+  2. *Get*: a model fills the chosen operation's parameters from the query; the first plan that returns data answers.
+- Both return the same envelope: shape, data, ref, count, schema, provenance, paging. The Sources layer's answer is already on our servers and also lists `candidates` and `tried`.
+- The data map is rebuilt after each onboarding run that verifies sources.
+- Statistics agencies whose site address does not reveal their SDMX service are listed in `SDMX_ENDPOINTS` (each checked to list its dataflows).
+
 ## Across layers
 - **Auditor:** `audit.class`, `audit.page`, `audit.propose_check` (now `audit_class`, `quality_check`, `propose_check`, the link check).
 - **Orchestrator:** `plan.state`, `plan.coverage`, `plan.decide`, `plan.request` (now `coverage`, `record_decision`, `save_plan`, `request_access`, `report_issue`).

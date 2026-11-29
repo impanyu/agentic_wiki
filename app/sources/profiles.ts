@@ -57,7 +57,8 @@ export async function profileSource(db:Queryable,url:string,classes:string[]=[],
  // A site the directory says speaks a data protocol is profiled as that protocol first (its listing, e.g. an SDMX
  // agency's dataflows, would otherwise be read as ordinary rows and lose its parameters).
  if(depth===0){const hint=(await db.query<{notes:string;format:string}>(`select notes, format from source_profiles where url=$1`,[url])).rows[0];
-  if(hint&&/sdmx|ckan|socrata/i.test(hint.notes+' '+hint.format+' '+url)){const r=await profileProtocol(db,url,url,host,classes,signal).catch(()=>null);if(r)return r;}}
+  const {knownSdmx}=await import('./protocols');
+  if(knownSdmx(url)||hint&&/sdmx|ckan|socrata/i.test(hint.notes+' '+hint.format+' '+url)){const r=await profileProtocol(db,url,url,host,classes,signal).catch(()=>null);if(r)return r;}}
  let text='',type='',finalUrl=url,access='page';
  try{const {fetchText}=await import('@/app/data-tools/net');const r=await fetchText(url,signal,{anyType:true,maxBytes:8*1024*1024});text=r.text;type=r.type||'';finalUrl=String(r.url||url);}
  catch(e){if(depth===0)await save(db,{url,host,status:'failed',error:String((e as Error).message).slice(0,500),classes});return {url,status:'failed'};}

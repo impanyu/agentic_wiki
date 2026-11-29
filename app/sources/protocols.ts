@@ -48,9 +48,20 @@ export async function socrataQuery(a:{domain:string;dataset:string;where?:string
  }
  return rows;
 }
+// Where the major statistics agencies serve SDMX (their sites' own addresses rarely reveal it). Each checked to list its dataflows.
+export const SDMX_ENDPOINTS:Record<string,string>={
+ 'oecd.org':'https://sdmx.oecd.org/public/rest','ec.europa.eu':'https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1',
+ 'ecb.europa.eu':'https://data-api.ecb.europa.eu/service','imf.org':'https://api.imf.org/external/sdmx/2.1',
+ 'ilo.org':'https://sdmx.ilo.org/rest','bis.org':'https://stats.bis.org/api/v1','unicef.org':'https://sdmx.data.unicef.org/ws/public/sdmxapi/rest','pacificdata.org':'https://stats-sdmx-disseminate.pacificdata.org/rest',
+ 'insee.fr':'https://bdm.insee.fr/series/sdmx','stats.govt.nz':'https://api.data.stats.govt.nz/rest','fao.org':'https://nsi-release-ro-statsuite.fao.org/rest',
+};
+export function knownSdmx(url:string):string{let h='';try{h=new URL(url).hostname;}catch{return '';}
+ for(const [d,e] of Object.entries(SDMX_ENDPOINTS))if(e&&(h===d||h.endsWith('.'+d)))return e;return '';}
 // Which protocol a site speaks (for onboarding): SDMX, CKAN or Socrata, tried in that order on the address given.
 export async function detectProtocol(url:string,signal:AbortSignal):Promise<{protocol:'sdmx'|'ckan'|'socrata';endpoint:string;offers:number}|null>{
- const u=new URL(url);const cands=[tail(url),u.origin+'/rest',u.origin+'/sdmx/rest',u.origin+'/ws/rest',u.origin+'/api/v1/sdmx'];
+ const u=new URL(url);const known=knownSdmx(url);
+ if(known){try{const f=await sdmxFlows(known,signal);if(f.length)return {protocol:'sdmx',endpoint:known,offers:f.length};}catch{}}
+ const cands=[tail(url),u.origin+'/rest',u.origin+'/sdmx/rest',u.origin+'/ws/rest',u.origin+'/api/v1/sdmx'];
  if(/sdmx|\/rest\b|dataflow/i.test(url))for(const c of [...new Set(cands)]){try{const f=await sdmxFlows(c.replace(/\/dataflow.*$/,''),signal);if(f.length)return {protocol:'sdmx',endpoint:c.replace(/\/dataflow.*$/,''),offers:f.length};}catch{}}
  try{const r=await get(u.origin+'/api/3/action/package_search?rows=0',signal,'application/json');const j=JSON.parse(r.text) as {success?:boolean;result?:{count?:number}};
   if(j.success)return {protocol:'ckan',endpoint:u.origin,offers:Number(j.result?.count||0)};}catch{}

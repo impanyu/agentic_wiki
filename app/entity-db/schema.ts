@@ -422,6 +422,13 @@ export const MIGRATIONS:Migration[]=[
   `alter table source_profiles add column if not exists catalog_id text, add column if not exists kind text not null default '',
     add column if not exists topics text[] not null default '{}', add column if not exists countries text[] not null default '{}', add column if not exists notes text not null default ''`,
  ]},
+ // The Sources layer's data map: one row per thing a source offers (a connector operation, a profiled source, each
+ // dataflow of a statistics agency), searched by what it is about.
+ {version:36,name:'source index',statements:()=>[
+  `create table if not exists source_index(source text not null, item text not null default '', name text not null, operation text not null default 'get',
+    params jsonb not null default '{}'::jsonb, kind text not null default '', countries text[] not null default '{}', updated_at timestamptz not null default now(), primary key(source,item))`,
+  `create index if not exists source_index_text on source_index using gin(to_tsvector('simple', name))`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
