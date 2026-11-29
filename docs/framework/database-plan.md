@@ -106,29 +106,38 @@ Template line:
 
 If the store column is empty, the default for the field kind applies.
 
-## 4. Across paradigms: one address, one links table, one search index
+## 4. The main database is the entry point; other stores serve it
 
-- **Address.** Everything stored has an address of the form `kind:id`. Examples:
-  - `entity:…`
-  - `obs:…`
-  - `dataset:…`
-  - `doc:…` (an article is `doc:page/…`)
-  - `file:…`
-  - `shape:…`
-  - `ranking:…`
-- **Links table.** One table: `(from, relation, to, source, at)`.
-  - It joins any two addresses across stores. Examples:
-    - an article is about an entity;
-    - an entity has a file;
-    - a value comes from a dataset;
-    - a dataset is derived from a file.
-  - The relations among entities themselves stay in the graph.
-  - The links table is the bridge between the graph and everything that is not an entity.
-- **Search index.** One index over every address: `(address, kind, domain, title, text, keyword vector, meaning vector, updated)`.
-  - Search runs by keyword, by meaning, or both at once.
-  - It is fed automatically whenever anything is written: entities, articles (and their passages), documents, datasets (title, columns, description), files (description), rankings.
-  - The per-table indexes stay for their own fast paths. This one makes "find anything about X" a single query.
-- **Lineage.** Every curated or derived item links to what it came from: the raw dataset or file, and the recipe. So any number on a page traces back to the source's own data.
+The stores are not peers. The **main database** holds the project's entries and is where every lookup starts. Its own
+indexes are enough to find anything:
+
+- keyword (full text);
+- meaning (vectors);
+- identifiers;
+- attributes;
+- periods.
+
+All other storage serves the main database.
+
+- **Every entry lives in the main database.** This covers entities, measured values, relations, rankings, and the records of articles, documents, datasets and files. A record holds what is needed to find and use the item:
+  - title;
+  - description;
+  - kind;
+  - what it is about;
+  - period and place;
+  - size, checksum and retrieval time;
+  - its text vector;
+  - **a reference to where the content is.**
+- **A reference points to one of three places:**
+  1. inside the main database itself (small content: attributes, values, short texts);
+  2. a store of the Data layer: local file storage for files, raw tables and article bodies when large, plus any engine a project's profile adds;
+  3. an external address: the source's own URL, for content not kept (RankWiki's large files, images).
+- **No separate global index.** Search runs on the main database's own indexes over its entries. A store only answers "give me the content at this reference".
+- **Links between entries** are rows in the main database:
+  - relations among entities (the graph);
+  - and `(from, relation, to)` for the rest. Examples: an article is about an entity; an entity has a file; a value comes from a dataset.
+- **References are checked.** A local reference must exist. An external one is rechecked on a schedule; when it breaks, the fingerprint (source, parameters, checksum) says how to fetch it again.
+- **Lineage.** Every curated or derived entry links to the raw entry it came from and the recipe that made it. Any number on a page traces back to the source's own data.
 
 ## 5. Zones: how far data has been processed
 
@@ -137,7 +146,7 @@ If the store column is empty, the default for the field kind applies.
 | Raw | Tables, files, texts as the source returned them; never edited | Sources layer | Small items always. Large items until the next verified version. Raw datasets are no longer temporary. |
 | Curated | Data fitted to the plan, in its stores | Curator's recipes | Always, with history |
 | Derived | Composites, aggregates, rankings, vectors | Curator's recipes | Recomputed when inputs change |
-| Published | Page data, search index | Presentation layer / automatic | Rebuilt |
+| Published | Page data | Presentation layer | Rebuilt |
 
 ## 6. Shared dimensions
 
@@ -182,17 +191,18 @@ The data query (`find, fields, where, period, sort, limit, related, like`) reach
 - `fields` of kind file, text or shape return references (addresses on our servers).
 - `related` follows the graph and the links table.
 - `like` searches by meaning.
-- `search` (added) searches the unified index by keyword.
+- `search` (added) searches the main database's entries by keyword.
+- File, text and shape fields come back as references. The asker reads the content through the reference only when needed.
 
 ## 11. Getting there (in order)
 
 1. Keep the raw zone within the size budget (the project profile, section 0): small items permanent, large ones as a fingerprint after curation. All of them become catalog items, not 24-hour scratch.
-2. Add the links table and the unified search index. Backfill them from what exists: articles, entities, rankings, source files.
+2. Give every stored item a record in the main database, with a reference to its content (local store or external address), plus the links rows. Backfill from what exists: articles, source files, raw datasets.
 3. Link knowledge articles to their entities. Split articles into passages with vectors.
 4. Turn the class directory into the catalog: domains, the entry kinds above, stores per field. Fill stores for the current templates by field kind.
 5. Add the shared dimension registries: units (exists in code; move to data), places, periods, categories.
 6. (Later) PostGIS and simplified place shapes.
-7. Extend both interpreters to the new entry kinds, the links and the search index.
+7. Extend both interpreters to the new entry kinds, the links and references.
 8. Initialize the plan top-down for the project. It is complete when the Auditor accepts it and every entry has:
    - a template;
    - a store for each field;
