@@ -88,6 +88,29 @@ fixed. It is never done record by record by a model.
    program decides more by itself over time.
 7. **Change.** A source whose columns change is mapped again.
 
+**Keyed by shape, not by source name.** The Data layer asks the Sources layer by query and may not choose the source.
+Every answer from the Sources layer still carries its provenance (source, operation, parameters) and its schema
+(columns and types). A mapping is keyed by:
+
+- the provenance (source and operation, plus the parameters that carry meaning, such as a statistics dataflow or
+  indicator: there the meaning is in the query, and the value column is only "value");
+- the class;
+- the shape fingerprint (the columns and their types).
+
+The Sources layer's contract is a stable shape per source and operation. It reduces protocol formats to a few standard
+shapes (a statistics flow becomes long form: place, period, value, unit), and its health checks report shape changes.
+
+The flow:
+
+1. **Design time.** For each class, the curator pulls a sample through the Sources layer, aligns it (program first,
+   model for the rest), reviews it, and saves the mapping as a recipe step.
+2. **Runs.** The program pulls, checks the fingerprint, and applies the mapping mechanically.
+3. **A new shape** (a changed source, or a source the interpreter chose for the first time) is aligned once, by program
+   then model, and checked (values fit, agreement with other sources). If it passes, it is saved and used. If it fails,
+   the batch is held, not guessed, and the curator gets a task.
+
+A model never aligns batch by batch. Its cost grows with the number of distinct shapes, not with the data.
+
 A column that maps to no field is not stored under an improvised name. The curator either maps it to an existing field
 or adds a defined field to the template, and the Auditor checks the addition.
 
