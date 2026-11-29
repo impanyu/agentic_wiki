@@ -38,3 +38,8 @@ test('template cleanup plans: style keys, own fields meaning an inherited one, o
  const p=planClass(own,inh).map(m=>m.from+'→'+m.to+':'+m.why).sort();
  assert.deepEqual(p,['acquisitions_count_5y→acquisition_count_5y:own','annualVisitors→annual_visitors:style','total_population→population:inherited']);
 });
+test('REST parameters become a query: where with operators and lists, sort direction, paging',async()=>{
+ const {parseListParams}=await import('../app/api/v1/[...path]/route.ts');
+ const q=parseListParams(new URLSearchParams('fields=gdp,population&sort=-gdp&where[continent]=Asia&where[population][gt]=1000000&where[region]=East,South&limit=500&offset=20&q=island'));
+ assert.deepEqual(q,{fields:['gdp','population'],sort:'gdp desc',where:{continent:'Asia',population:{'>':1000000},region:['East','South']},search:'island',limit:200,offset:20});
+});

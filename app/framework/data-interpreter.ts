@@ -54,7 +54,7 @@ export async function answerFromStore(db:Queryable,q:DataQuery):Promise<Row>{
  const type=q.find&&q.find!=='*'?await classOf(db,q.find):null;
  if(q.find&&q.find!=='*'&&!type)return {shape:'records',data:[],count:0,provenance:prov,paging:{complete:true},plan:[],note:'No class matches "'+q.find+'".'};
  const {withSubtypes}=await import('@/app/entity-db/inherit');const types=type?await withSubtypes(db,type):null;
- const limit=Math.min(1000,Math.max(1,Number(q.limit)||100));
+ const limit=Math.min(1000,Math.max(1,Number(q.limit)||100));const offset=Math.max(0,Math.floor(Number(q.offset)||0));
  const fields=(q.fields||[]).map(f=>f.trim()).filter(Boolean);
  const known=new Map((await db.query<{key:string;unit:string}>(`select distinct on (key) key, unit from metrics where key = any($1::text[]) order by key, version desc`,[fields])).rows.map(r=>[r.key,r]));
  const where={...(q.where||{})} as Row;const name=typeof where.name==='string'?String(where.name):'';delete where.name;
@@ -81,7 +81,7 @@ export async function answerFromStore(db:Queryable,q:DataQuery):Promise<Row>{
  //    core fields (table). A sort on a measure needs every member's value, so all are read before cutting.
  const sortKey=q.sort?String(q.sort).split(' ')[0]:'';const desc=/desc/i.test(String(q.sort||''));
  const metrics=fields.filter(f=>known.has(f));if(sortKey&&known.has(sortKey)&&!metrics.includes(sortKey))metrics.push(sortKey);
- const readIds=sortKey?ids.slice(0,CAP):ids.slice(0,limit);
+ const readIds=sortKey?ids.slice(0,CAP):ids.slice(offset,offset+limit);
  const values=new Map<string,Row>();
  if(metrics.length&&readIds.length){
   const per=q.period&&q.period!=='latest'&&q.period!=='all'?String(q.period):'';
@@ -97,13 +97,13 @@ export async function answerFromStore(db:Queryable,q:DataQuery):Promise<Row>{
   return o;}).filter(Boolean) as Row[];
  if(sortKey){const v=(r:Row)=>{const x=r[sortKey];return x&&typeof x==='object'&&'value' in (x as Row)?(x as Row).value:x;};
   rows.sort((a,b)=>{const x=v(a),y=v(b);if(x==null)return 1;if(y==null)return -1;const c=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y));return desc?-c:c;});}
- rows=rows.slice(0,limit);
+ rows=sortKey?rows.slice(offset,offset+limit):rows.slice(0,limit);
 
  const {inferSchema,mergeSchema}=await import('@/app/sources/get');
  const schema=rows.slice(0,100).map(r=>inferSchema(r)).reduce(mergeSchema,{type:'null'} as never);
  const attrs=fields.filter(f=>!known.has(f)&&!CORE.has(f));
  return {shape:'records',data:rows,count,schema,class:type,provenance:prov,
   plan:plan.map(h=>({index:h.index,condition:h.condition,found:h.ids.length})),
-  paging:{complete:count<=limit,...(count>limit?{next:{limit,offset:limit}}:{})},
+  paging:{complete:offset+limit>=count,...(offset+limit<count?{next:{limit,offset:offset+limit}}:{})},
   ...(attrs.length&&rows.length&&!rows.some(r=>attrs.some(a=>r[a]!==undefined))?{note:'No member has '+attrs.join(', ')+' (not a measure or attribute of this class).'}:{})};
 }
