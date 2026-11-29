@@ -1,155 +1,170 @@
-# The database plan — one plan for everything a project stores
+# The database plan: how the Data layer stores everything
 
-The class directory and class templates were one part of this plan: the part for entities. A project's database also
-holds raw tables, documents, files, shapes and derived data, in several kinds of store. Like the site map, the database
-plan is data, initialized completely, top-down, before collection starts.
+This plan covers the whole store of a project: every kind of storage (paradigm) and every schema. It also covers how
+they reference each other, and how one query reaches all of them. The class directory and class templates are one
+part of it.
 
-The curator owns the plan, the Auditor checks it, and the manager sees its gaps.
+Like the site map, the plan is data, initialized completely and top-down. The curator owns it, the Auditor checks it,
+and the manager sees its gaps.
 
-## 1. Zones: how far the data has been processed
+## 1. The storage paradigms: what each holds, where it lives today, what is missing
 
-| Zone | Holds | Written by | Kept |
+| Paradigm | Holds | Today | Missing |
 |---|---|---|---|
-| Raw | What sources returned, as returned: tables, files, documents. Never edited. | Sources layer (on a request) | Small items always. Large items until the newer version is verified. |
-| Curated | Data fitted to the plan: entities, measured values (unit, period, source), attributes, relations, documents, files, shapes. | Curator's recipes | Always, with history (periods, versions). |
-| Derived | Computed from curated data: composite indices, aggregates, rankings, embeddings. | Curator's recipes | Recomputed when inputs change. |
-| Published | Precomputed for readers: page data, search index. | Presentation layer | Rebuilt from derived and curated data. |
+| **Relational** | Entities (name, identifiers, attributes); the class directory and templates; rankings and their members; recipes; source profiles | Postgres: `entities`, `entity_types`, `rankings`, `ranking_members`, `recipes`, `source_profiles` | Datasets kept as tables (they are files today) |
+| **Time series** | Measured values: value, unit, period, source | Postgres: `observations`, `metrics` | Partitioning by period once volume requires it |
+| **Knowledge graph** | Relations between entities (member of, located in, made by); external identifiers | Postgres: `relations`, `entities.ids` | Relations to non-entities (documents, files, datasets) |
+| **Documents / knowledge base** | Knowledge articles; their versions and links; notes on papers and sources; future: laws, manuals, reports as text | SQLite page database: `pages`, `page_versions`, `page_revisions`, `internal_links`, `page_aliases`, `paper_notes`, `source_notes` | Links from articles to the entities they are about; passages for search; documents that are not pages |
+| **Files** | Raw tables a source returned; downloaded files; page files; images | File storage (`FILES`): `datasets/…`, `sources/…`, page files | Raw datasets expire after 24 hours (the raw zone is not kept); no catalog of files |
+| **Vector index** | Meaning of entities, topics, rankings, ranking passages | pgvector (HNSW) on `entities`, `topics`, `rankings`, `ranking_vectors` | Articles, document passages, datasets, files |
+| **Keyword index** | Full-text search over entities, other sites' pages, the data map | Postgres full text on `entities.tsv`, `site_pages.tsv`, `source_index` | Articles, documents, datasets — one index over everything |
+| **Spatial** | Boundaries, points, tracks, raster scenes | None of our own (ArcGIS, Earth Engine outside) | Shapes for places; raster as files with a footprint |
+| **Precomputed** | What readers get: page data, rendered caches | Postgres: `page_data`; `extract_cache` | — |
+| **Operations** (not project data) | Work queue, model jobs, checks, issues, usage | Postgres: `work_tasks`, `llm_jobs`, `checks`, `issues`; SQLite: agent state | Kept apart from the data plan |
 
-Every item records where it came from: what in the zone before it, and which recipe, source and parameters produced it.
-Any number on a page traces back to the raw table or file it came from.
+So there are three physical stores today:
 
-## 2. Domains: the top division of the plan
+- Postgres: relational, series, graph, vectors and keyword index;
+- SQLite: knowledge articles;
+- file storage: files.
 
-The plan is divided into domains. Examples:
+Each paradigm is a logical store. It moves to a dedicated engine only when measured load requires it. The catalog and
+the interpreters hide where data lives, so moving a store changes no caller.
 
-- places
-- economy and society
-- people
-- organizations
-- products
-- works and media
-- sports
-- nature and science
-- technology
-- health
-- transport
-- …
+## 2. One catalog over all paradigms
 
-A domain is three things:
+The catalog lists everything the project stores, by domain. Domains are the top division and the unit of ownership,
+priority and coverage. Examples: places, economy and society, people, organizations, products, works and media,
+sports, nature and science, technology, health, transport.
 
-- the unit of ownership (a curator works in a domain);
-- the unit of priority (reader demand, summed);
-- the unit of coverage (which sources serve it, by region).
+Every catalog entry is one of these kinds:
 
-Each domain holds the catalog entries below. The class tree hangs under the domains.
+| Entry kind | Example | Template describes | Primary store |
+|---|---|---|---|
+| Class | country, lake, smartphone | fields (section 3) | relational + series + graph |
+| Dataset | ILO unemployment by sex and age | columns: meaning, unit, dimensions | files (raw) → relational table (curated) |
+| Document set | knowledge articles, laws, manuals | parts of a document; which entities it is about | documents |
+| File set | satellite scenes, annual reports, product images | format, coverage (place, time), what a file shows | files |
+| Shape set | country boundaries, river courses | geometry type, accuracy, period | spatial |
+| Ranking / view | "largest lakes", a composite index | criteria, members' class, filters | relational (derived) |
 
-## 3. Catalog entries: four kinds
-
-| Kind | Example | Its template describes |
-|---|---|---|
-| Class (entities) | country, lake, smartphone | fields (below) |
-| Dataset | ILO unemployment by sex and age, a city's crime records | columns with meaning, unit, dimensions |
-| Document set | laws, product manuals, paper abstracts | the parts of a document, the entities it is about |
-| File set | satellite scenes, annual-report PDFs, product images | format, coverage (place, time), what each file shows |
-
-Every entry states seven things:
+Every entry states these things:
 
 - what it is;
 - its template;
-- where it is stored;
+- its stores;
 - its sources;
 - its recipe and refresh schedule;
 - its quality status;
-- the entries it links to.
+- its links to other entries.
 
-## 4. Fields say where they live
-
-Each template field has a kind, and each kind has a default store. The curator overrides the default only when needed.
+## 3. Fields say where they live
 
 | Field kind | Store |
 |---|---|
-| measure (numeric, comparable) | series: value, unit, period, source |
-| attribute (describes, filters) | relational: the entity's row |
-| relation (member of, located in, made by) | graph |
-| text (long descriptions, full texts) | documents |
-| file (images, scenes, reports) | file system, plus its catalog entry |
-| shape (boundary, track, point) | spatial |
-| similarity | vectors |
+| measure | series (value, unit, period, source) |
+| attribute | relational (the entity's row) |
+| relation | graph |
+| text | documents |
+| file | files, plus its own catalog entry |
+| shape | spatial |
+| identifier | graph (external identifiers) |
 
-The template line therefore gets one more column:
+Template line:
 
 `key|kind|unit|order|aspect|store`
 
-When the store column is empty, the field kind's default applies.
+If the store column is empty, the default for the field kind applies.
 
-## 5. Identity and links across stores
+## 4. Across paradigms: one address, one links table, one search index
 
-- **One address for everything stored:** `kind:id`. Examples:
+- **Address.** Everything stored has an address of the form `kind:id`. Examples:
   - `entity:…`
+  - `obs:…`
   - `dataset:…`
-  - `doc:…`
+  - `doc:…` (an article is `doc:page/…`)
   - `file:…`
   - `shape:…`
-  - `obs:…`
-- **One links table:** `(from, relation, to, source, at)`. Examples:
-  - Germany has file "annual report 2024".
-  - This value comes from dataset "ILO DF_UNE…".
-  - This law is about Germany.
+  - `ranking:…`
+- **Links table.** One table: `(from, relation, to, source, at)`.
+  - It joins any two addresses across stores. Examples:
+    - an article is about an entity;
+    - an entity has a file;
+    - a value comes from a dataset;
+    - a dataset is derived from a file.
+  - The relations among entities themselves stay in the graph.
+  - The links table is the bridge between the graph and everything that is not an entity.
+- **Search index.** One index over every address: `(address, kind, domain, title, text, keyword vector, meaning vector, updated)`.
+  - Search runs by keyword, by meaning, or both at once.
+  - It is fed automatically whenever anything is written: entities, articles (and their passages), documents, datasets (title, columns, description), files (description), rankings.
+  - The per-table indexes stay for their own fast paths. This one makes "find anything about X" a single query.
+- **Lineage.** Every curated or derived item links to what it came from: the raw dataset or file, and the recipe. So any number on a page traces back to the source's own data.
 
-  Lineage (section 1) uses the same table. So does every cross-store question: start anywhere, follow the links.
-- **External identifiers** stay on entities. They are how outside data joins ours: Wikidata, ISO codes, registry numbers.
+## 5. Zones: how far data has been processed
 
-## 6. Shared dimensions: every entry uses the same reference data
+| Zone | Holds | Written by | Kept |
+|---|---|---|---|
+| Raw | Tables, files, texts as the source returned them; never edited | Sources layer | Small items always. Large items until the next verified version. Raw datasets are no longer temporary. |
+| Curated | Data fitted to the plan, in its stores | Curator's recipes | Always, with history |
+| Derived | Composites, aggregates, rankings, vectors | Curator's recipes | Recomputed when inputs change |
+| Published | Page data, search index | Presentation layer / automatic | Rebuilt |
 
-Data from many sources only combines when they agree on these:
+## 6. Shared dimensions
 
 | Dimension | Standard |
 |---|---|
-| Time | Period notation: year, quarter, month, day, a range. "Latest" means the newest period per entity. |
-| Place | Countries (ISO 3166), regions (ISO 3166-2, statistical regions), cities (Wikidata/GeoNames), continents. Aggregates such as "World" or "High income" are kept apart from countries. |
-| Units | One unit registry: canonical unit per quantity, conversions, physical bounds. |
-| Currency | ISO 4217. The conversion year is stated for money values. |
-| Categories | Each attribute with fixed values lists them in the template. Common lists are shared, e.g. sex, age groups, industry (ISIC), products (HS). |
+| Time | period notation (year, quarter, month, day, range); "latest" per entity |
+| Place | ISO 3166 countries and subdivisions, Wikidata/GeoNames for cities, continents; aggregates ("World", "High income") kept apart |
+| Units | one registry: canonical unit per quantity, conversions, physical bounds |
+| Currency | ISO 4217, with the conversion year |
+| Categories | fixed value lists in templates; shared lists such as sex, age groups, ISIC, HS |
 
 Recipes map a source's codes to these on the way from raw to curated. A value that cannot be mapped is not curated.
 
-## 7. Storage: separate logically, few engines physically
+## 7. Namespaces
 
-- Logical stores: relational, series, graph, vectors, documents, spatial, files.
-- Today they map to one database plus object storage. The database already does relational, series, graph (link tables), vectors, documents (JSON) and spatial.
-- A store moves to a dedicated engine only when measured load requires it. The catalog and the two interpreters hide where data lives, so callers never change.
-- Each project has its own namespace in every store. The raw zone of public sources is shared by all projects.
+- Each project has its own namespace in every store.
+- The raw zone of public sources is shared by all projects: the same file is fetched once.
+- Operations data (queues, jobs, checks) is kept apart from project data.
 
 ## 8. Lifecycle and quality
 
-- **Refresh:** each entry's schedule follows its sources' update rhythm (yearly statistics, daily prices).
-- **History:** measured values keep every period. Attributes keep their previous value and the time it changed.
-- **Retirement:** an entry or class that is merged or retired points to its successor. Nothing referenced is deleted.
-- **Quality:** each entry is audited until it passes. Checks cover completeness, bounds, agreement between sources, membership and links. Its status shows in the catalog.
+- **Refresh:** schedules follow the sources' rhythm.
+- **History:** measures keep every period. Attributes keep their previous value and when it changed. Articles keep versions.
+- **Retirement:** a retired or merged item points to its successor. Nothing that is referenced is deleted.
+- **Quality:** each entry is audited until it passes. Checks cover completeness, bounds, sources agreeing, membership, links and lineage. Status shows in the catalog.
 
 ## 9. Who writes where
 
 | Role | Writes |
 |---|---|
-| Source maintainer | source configurations, the data map (raw zone through source requests) |
-| Curator | the plan (catalog, templates, stores, links), curated and derived zones (through recipes) |
-| Editor | published zone (pages); reads everything else through the data query |
+| Source maintainer | source configurations, the data map; the raw zone (through source requests) |
+| Curator | the plan (catalog, templates, stores, links); curated and derived zones (through recipes) |
+| Editor | published zone and knowledge articles; reads everything through the data query |
 | Auditor | quality status, issues |
 | Manager | priorities, assignments |
 
-## 10. Initialization (top-down, like the site map)
+## 10. One query over all of it
 
-1. Domains, with reader demand and owners.
-2. Catalog entries per domain: the class tree (exists), plus datasets, document sets and file sets wanted by the classes' fields and pages.
-3. Templates with stores. Current class templates get stores by field kind automatically.
-4. Shared dimensions: units, places, periods and categories registered once.
-5. Sources per entry, from the data map. Gaps go to the source maintainer.
-6. Recipes and schedules.
-7. Collection begins, highest demand first.
+The data query (`find, fields, where, period, sort, limit, related, like`) reaches every paradigm:
 
-The plan is complete when every entry has these, and the Auditor accepts it:
+- `find` may name a class, a dataset, a document set, a file set or a ranking.
+- `fields` of kind file, text or shape return references (addresses on our servers).
+- `related` follows the graph and the links table.
+- `like` searches by meaning.
+- `search` (added) searches the unified index by keyword.
 
-- a template;
-- a store for each field;
-- a source for each field, or a recorded "no source";
-- a recipe and a schedule.
+## 11. Getting there (in order)
+
+1. Keep the raw zone: stored datasets and source files become permanent catalog items, not 24-hour scratch.
+2. Add the links table and the unified search index. Backfill them from what exists: articles, entities, rankings, source files.
+3. Link knowledge articles to their entities. Split articles into passages with vectors.
+4. Turn the class directory into the catalog: domains, the entry kinds above, stores per field. Fill stores for the current templates by field kind.
+5. Add the shared dimension registries: units (exists in code; move to data), places, periods, categories.
+6. Add spatial shapes for places.
+7. Extend both interpreters to the new entry kinds, the links and the search index.
+8. Initialize the plan top-down for the project. It is complete when the Auditor accepts it and every entry has:
+   - a template;
+   - a store for each field;
+   - sources, or a recorded "no source";
+   - a recipe and a schedule.
