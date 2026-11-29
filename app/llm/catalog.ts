@@ -93,19 +93,19 @@ export const BASE_CATALOG:Catalog={
   // Escalation: a task the agent chain failed (or a caller asking for the best model).
   premium:['openai:terra'],
   // Builders (team editors and collectors): Qwen3.5-122B on our L40S, GPT-5.6 Luna, DeepSeek V4 Flash.
-  agent:['pool:h200','pool:l40s','openai:luna','deepseek:v4-flash'],
+  agent:['pool:h200','pool:l40s','openrouter:nemotron-3-ultra','groq:gpt-oss-120b','openai:luna','deepseek:v4-flash'],
   // The team's reviewer: a model family other than the builder's where possible (an independent check).
   // The reviewer is the quality gate's judgement: the strongest affordable model first (within OpenAI's daily cap),
   // then our own.
   review:['openai:terra','pool:h200','pool:l40s','openai:luna'],
   // Short background tasks.
-  fast:['pool:rtx6000','pool:l40s','pool:v100','gemini:gemini-3.8-flash-lite','openai:luna'],
+  fast:['pool:rtx6000','pool:l40s','pool:v100','groq:gpt-oss-120b','openrouter:nemotron-3-ultra','gemini:gemini-3.8-flash-lite','openai:luna'],
   // A reader is waiting (a page's first view in a language): only models that answer in seconds. Our RTX 6000 answers
   // in 1.5-3 s at 100% success; Gemini's free tier failed 36% of these calls on 2026-11-23.
-  instant:['pool:rtx6000','pool:l40s','gemini:gemini-3.8-flash-lite','openai:luna'],
+  instant:['pool:rtx6000','pool:l40s','groq:gpt-oss-120b','gemini:gemini-3.8-flash-lite','openai:luna'],
   // Page translation (background): our smaller GPUs first (Qwen3.6 35B/27B translated as well as GPT-5.6 in our tests,
   // 2026-11-23), never the L40S first, so translation does not slow the teams.
-  translate:['pool:rtx6000','pool:l40s','pool:v100','gemini:gemini-3.8-flash-lite','openai:luna'],
+  translate:['pool:rtx6000','pool:l40s','pool:v100','groq:gpt-oss-120b','openrouter:nemotron-3-ultra','gemini:gemini-3.8-flash-lite','openai:luna'],
   // Reading facts out of web pages at scale (recipes' llm_extract steps): only our own GPUs, never a paid model; the
   // smaller GPUs first so the L40S stays with the builders.
   extract:['pool:rtx6000','pool:v100','pool:l40s'],
