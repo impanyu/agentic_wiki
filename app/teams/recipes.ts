@@ -8,7 +8,7 @@ import {recordRecipeRun,type Recipe} from './config';
 // model. "$<step id>" in an argument is replaced by that step's dataset id (or the step's value at a
 // path: "$src.dataset.datasetId"). Only collection tools may run: public sources, fetching and
 // table tools, and loading into the entity database.
-export const RECIPE_TOOLS=['call_public_source','fetch_data','extract_tables','query_data','describe_data','crawl_pages','browse_page','extract_fields','llm_extract','entity_upsert','bulk_import','define_metric','compute_metric'] as const;
+export const RECIPE_TOOLS=['from_source','call_public_source','fetch_data','extract_tables','query_data','describe_data','crawl_pages','browse_page','extract_fields','llm_extract','entity_upsert','bulk_import','define_metric','compute_metric'] as const;
 type Step={id:string;tool:string;args:Record<string,unknown>};
 export type StepResult={id:string;tool:string;ok:boolean;ms:number;summary?:unknown;error?:string};
 
@@ -26,7 +26,7 @@ export function parseSteps(raw:unknown):Step[]{
 }
 // A recipe must be complete: every fetched dataset is used by a later step (cleaned, joined or loaded), and the
 // recipe ends by loading into the entity database. Otherwise it would fetch data that never reaches readers.
-const FETCHERS=['call_public_source','fetch_data','extract_tables','crawl_pages','browse_page','extract_fields','llm_extract','query_data'];
+const FETCHERS=['from_source','call_public_source','fetch_data','extract_tables','crawl_pages','browse_page','extract_fields','llm_extract','query_data'];
 export function checkRecipe(steps:Step[]):string[]{
  const problems:string[]=[];
  const refs=(v:unknown,out:Set<string>)=>{if(typeof v==='string'){for(const m of v.matchAll(/\$([a-z][a-z0-9_]*)/gi))out.add(m[1]);}
@@ -64,13 +64,24 @@ function summary(tool:string,data:unknown):unknown{
  if(tool==='llm_extract')return {datasetId:datasetOf(o),rowCount:o.rowCount,pages:o.pages,fillRates:o.fillRates,rejected:o.rejected,modelCalls:o.modelCalls,cachedReads:o.cachedReads,models:o.models,errors:o.errors};
  return {datasetId:datasetOf(o),rowCount:d.rowCount??o.rowCount,columns:Array.isArray(d.columns)?(d.columns as {name:string}[]).map(c=>c.name??c).slice(0,30):undefined,note:typeof o.note==='string'?undefined:o.note,title:d.title??o.title};
 }
+const ctx_db=async()=>(await import('@/app/entity-db/client')).entityDb();
 export async function runSteps(stepsRaw:unknown,ctx:AgentContext,signal?:AbortSignal):Promise<{ok:boolean;steps:StepResult[]}>{
  const steps=parseSteps(stepsRaw),out=new Map<string,unknown>(),results:StepResult[]=[];
  for(const s of steps){
   signal?.throwIfAborted();const t0=Date.now();
   try{
    const args=resolveArgs(s.args,out) as Record<string,unknown>;let data:unknown;
-   if(s.tool==='call_public_source'){
+   // A source the platform profiled: the rule names it, the profile says how to fetch it (decoupled: when the source
+   // changes, its profile changes and every rule using it follows). Extra arguments (select, tableIndex, pages) narrow it.
+   if(s.tool==='from_source'){
+    const url=String(args.source??args.url??'');
+    const p=(await ctx_db()).query<{method:Record<string,unknown>;status:string}>(`select method, status from source_profiles where url=$1`,[url]);
+    const prof=(await p).rows[0];
+    if(!prof||prof.status!=='verified')throw Error('No verified profile for '+url+(prof?' ('+prof.status+')':'')+': the platform onboards the sources classes use; until then use fetch_data or extract_tables on it.');
+    const m=prof.method||{};const tool=String(m.tool||'fetch_data');const {source:_s,url:_u,...extra}=args;
+    const margs:Record<string,unknown>=tool==='extract_tables'?{url:m.url||url,render:!!m.render,...extra}:{url:m.url||url,format:m.format||'auto',select:'',tableIndex:0,pages:1,nextPage:'',title:'',...extra};
+    data=(await runDataTool(tool,Object.fromEntries(Object.entries(margs).map(([k,v])=>[k,v&&typeof v==='object'?JSON.stringify(v):v])),ctx,signal)).data;
+   }else if(s.tool==='call_public_source'){
     const source=String(args.source??args.sourceId??''),tool=String(args.action??args.tool??'');
     const params=args.params??args.arguments??(typeof args.argumentsJson==='string'?JSON.parse(args.argumentsJson):{});
     data=await callPublicSource(source,tool,params,ctx,signal);
