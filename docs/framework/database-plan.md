@@ -61,6 +61,36 @@ Every write goes through one door, which checks it against the class's template:
 The fill rate of each field in each class is counted. Missing fields become the curator's collection tasks, and the
 Auditor uses the fill rates to decide whether a class is ready to publish.
 
+## 2a. Aligning outside data to the template
+
+Outside sources name and shape their fields their own way. Alignment is done once per source, by a program, and
+fixed. It is never done record by record by a model.
+
+1. **Field definitions with match rules.** For each template field, the curator writes in advance:
+   - its meaning (one or two sentences);
+   - its type, unit and range;
+   - match words: names and phrases that mean this field;
+   - exclusion words that block a false match ("population density" is not "population");
+   - one or two example values.
+2. **Program matching.** When a source is onboarded, the program matches each source column against the class's
+   fields by these checks:
+   - match words, with the longest match winning and exclusion words applied;
+   - unit compatibility;
+   - whether the values look like the field's values (type and range).
+3. **Model fallback.** Only the columns the program cannot decide go to a model, once per source, with the field
+   definitions.
+4. **Validation.** A mapping passes the Auditor before use:
+   - sample values match the field's type and range;
+   - values for entities that other sources already cover agree.
+5. **Fixed mapping.** The mapping (column → field, plus conversions of units, codes and names) is stored with the
+   source's recipe. Every later fetch applies it mechanically.
+6. **Learning.** Each confirmed decision made by the model adds the column's name to the field's match words, so the
+   program decides more by itself over time.
+7. **Change.** A source whose columns change is mapped again.
+
+A column that maps to no field is not stored under an improvised name. The curator either maps it to an existing field
+or adds a defined field to the template, and the Auditor checks the addition.
+
 ## 3. The main database
 
 All data points of all classes live in one main database: Postgres by default, or a document database if a product
