@@ -33,15 +33,21 @@ export async function fixWikidataUnits(db:EntityDb,{batch=Number(process.env.WD_
  if(!(batch>0))return {skipped:true};
  const {getState,setState}=await import('@/app/teams/manager');
  const st=(await getState(db,'wd-units.cursor'))||{};
- if(st.doneAt&&Date.now()-Date.parse(String(st.doneAt))<30*86400_000)return {waiting:true};
+ const passWaiting=!!st.doneAt&&Date.now()-Date.parse(String(st.doneAt))<30*86400_000;
  const metrics=Object.keys(UNIT_METRICS);
  // Ranked classes first (phase 0), then the rest (phase 1); within a phase by entity id.
  const phase=Number(st.phase||0);const after=String(st.after||'00000000-0000-0000-0000-000000000000');
- const ents=(await db.query<{id:string;wd:string}>(`select e.id, e.ids->>'wikidata' wd from entities e
+ // Values written again by a rule since the last hour (a recipe that reads Wikidata's raw amounts reintroduces them):
+ // those entities first, every hour, before the 30-day pass goes on.
+ const fresh=(await db.query<{id:string;wd:string}>(`select distinct e.id, e.ids->>'wikidata' wd from observations o join entities e on e.id=o.entity_id
+   where o.retrieved_at > now()-interval '2 hours' and o.metric = any($1::text[]) and o.source ilike '%wikidata%' and e.ids ? 'wikidata' limit $2`,[metrics,batch])).rows;
+ const passEnts=fresh.length>=batch||passWaiting?[]:(await db.query<{id:string;wd:string}>(`select e.id, e.ids->>'wikidata' wd from entities e
    where e.ids ? 'wikidata' and e.id > $2::uuid and (e.type in (select scope->>'type' from rankings where status='published')) = ($3::int=0)
    and exists (select 1 from observations o where o.entity_id=e.id and o.metric = any($1::text[]) and o.source ilike '%wikidata%')
-   order by e.id limit $4`,[metrics,after,phase,batch])).rows;
- if(!ents.length){
+   order by e.id limit $4`,[metrics,after,phase,batch-fresh.length])).rows;
+ const ents=[...fresh,...passEnts.filter(e=>!fresh.some(f=>f.id===e.id))];
+ if(!passEnts.length&&!fresh.length){
+  if(passWaiting)return {waiting:true};
   if(phase===0){await setState(db,'wd-units.cursor',{phase:1,after:null});return {phaseDone:0};}
   await setState(db,'wd-units.cursor',{phase:0,after:null,doneAt:new Date().toISOString()});return {passDone:true};
  }
@@ -69,6 +75,6 @@ export async function fixWikidataUnits(db:EntityDb,{batch=Number(process.env.WD_
   }
  }
  if(fixed||removed){const {syncLatest}=await import('@/app/entity-db/repo');await syncLatest(db,ents.map(e=>e.id),metrics.map(key=>({key,version:0}))).catch(()=>{});}
- await setState(db,'wd-units.cursor',{phase,after:ents[ents.length-1].id});
+ if(passEnts.length)await setState(db,'wd-units.cursor',{phase,after:passEnts[passEnts.length-1].id});
  return {entities:ents.length,fixed,removed,errors,phase};
 }
