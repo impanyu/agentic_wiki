@@ -429,6 +429,13 @@ export const MIGRATIONS:Migration[]=[
     params jsonb not null default '{}'::jsonb, kind text not null default '', countries text[] not null default '{}', updated_at timestamptz not null default now(), primary key(source,item))`,
   `create index if not exists source_index_text on source_index using gin(to_tsvector('simple', name))`,
  ]},
+ // Alignment of outside data to the templates (app/framework/alignment.ts): the fixed decision per source, class and
+ // column ('' = no field: not stored), and the match words learned from confirmed decisions.
+ {version:37,name:'field alignment',statements:()=>[
+  `create table if not exists field_mappings(source text not null, type text not null, column_name text not null, field text not null default '',
+    decided_by text not null default '', updated_at timestamptz not null default now(), primary key(source,type,column_name))`,
+  `create table if not exists field_words(field text not null, word text not null, created_at timestamptz not null default now(), primary key(field,word))`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

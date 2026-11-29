@@ -3,7 +3,7 @@ process.env.RANKS_SYNC='1';import test from 'node:test';import assert from 'node
 // The TS modules are transpiled into node_modules/.cache so their package imports (pglite, zod) resolve;
 // '@/…' imports are replaced by small stubs.
 const out=new URL('../node_modules/.cache/entity-db-test/',import.meta.url);mkdirSync(out,{recursive:true});
-const stubs={'@/app/data-tools/datasets':'./stub-datasets.mjs','@/app/work/queue':'./work-queue.mjs','@/app/data-tools/args':'./args.mjs'};
+const stubs={'@/app/data-tools/datasets':'./stub-datasets.mjs','@/app/work/queue':'./work-queue.mjs','@/app/data-tools/args':'./args.mjs','@/app/framework/alignment':'./alignment.mjs'};
 writeFileSync(new URL('args.mjs',out),ts.transpileModule(readFileSync(new URL('../app/data-tools/args.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 writeFileSync(new URL('stub-datasets.mjs',out),`export const store=new Map();let n=0;
 export const datasetScope=ctx=>ctx.agent?.id||ctx.userId||'anonymous';
@@ -15,6 +15,9 @@ for(const f of ['client','schema','metrics','embeddings','units','reserved','rep
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
 }
+{let js=ts.transpileModule(readFileSync(new URL('../app/framework/alignment.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`).replace(/(['"])@\/app\/llm\1/g,"'./stub-llm.mjs'");writeFileSync(new URL('alignment.mjs',out),js);
+ writeFileSync(new URL('stub-llm.mjs',out),`export async function respond(){throw Error('no model in tests');}`);}
 {let js=ts.transpileModule(readFileSync(new URL('../app/teams/trunk.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`);writeFileSync(new URL('trunk.mjs',out),js);}
 {let js=ts.transpileModule(readFileSync(new URL('../app/work/queue.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;writeFileSync(new URL('work-queue.mjs',out),js);}
@@ -676,4 +679,19 @@ test('physically impossible values are refused and named',()=>{
  assert.equal(repo.outOfBounds('elevation_m',9100)!==null,true);assert.equal(repo.outOfBounds('elevation_m',-430),null);
  assert.equal(repo.outOfBounds('debt_pct_gdp',250),null);assert.equal(repo.outOfBounds('market_share',140)!==null,true);
  assert.equal(repo.outOfBounds('population',9e9)!==null,true);assert.equal(repo.outOfBounds('refresh_rate_hz',240),null);
+});
+
+test('the write door: columns land on template fields (synonyms aligned by match words) or are not stored',async()=>{
+ const ctx={userId:'u1',language:'en',ownerId:'u1',visibility:'public',agent:{id:'editor-1'}};
+ await db.query(`insert into entity_types(type,label,plural,description,schema) values ('volcano','Volcano','Volcanoes','',$1::jsonb) on conflict (type) do update set schema=excluded.schema`,
+  [JSON.stringify({kind:'class',attributes:[{key:'country',label:'Country',match:['country','nation']},{key:'latitude',type:'number',match:['lat','latitude']}],metrics:[{key:'elevation',unit:'m',match:['elevation','altitude'],exclude:['max']}]})]);
+ const ds=await datasets.saveDataset('editor-1',{title:'Volcanoes',source:'https://example.org/volcanoes',rows:[
+  {V:'Mount X',nation:'Chile',lat:'-23.1',Altitude:5100,dbXrefs:'abc'},{V:'Mount Y',nation:'Peru',lat:'-15.7',Altitude:4800,dbXrefs:'def'}]});
+ const up=await tools.runEntityTool('entity_upsert',{datasetId:ds.datasetId,type:'volcano',nameColumn:'V',idColumns:'',aliasColumns:'',descriptionColumn:'',attributeColumns:'nation,lat,dbXrefs',metricColumns:'{"Altitude":{"metric":"altitude_m","unit":"m"}}',relationColumns:'',source:'',topicId:''},ctx);
+ assert.equal(up.data.inserted,2);
+ assert.deepEqual(up.data.notStored,['dbXrefs']);
+ assert.deepEqual(up.data.alignedToTemplate.map(a=>a.from+'→'+a.to).sort(),['altitude_m→elevation','lat→latitude','nation→country']);
+ const e=(await db.query(`select attributes from entities where type='volcano' and name='Mount X'`)).rows[0];
+ assert.deepEqual(Object.keys(e.attributes).sort(),['country','latitude']);
+ const m=(await db.query(`select count(*)::int n from field_mappings where type='volcano'`)).rows[0];assert.equal(m.n,4);
 });
