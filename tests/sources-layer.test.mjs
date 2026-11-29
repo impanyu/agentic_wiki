@@ -93,3 +93,11 @@ test('a source as a tool: its address template filled from parameters',async()=>
  const pr=await import(pathToFileURL(dir+'/profiles.mjs').href);
  assert.equal(pr.fillTemplate('https://api.worldbank.org/v2/country/{country}/indicator/{indicator}?date={year}&format=json',{country:'CHN',indicator:'SP.POP.TOTL',year:'2023'}),'https://api.worldbank.org/v2/country/CHN/indicator/SP.POP.TOTL?date=2023&format=json');
 });
+test('the Sources layer describes any structure, nested or not',async()=>{
+ writeFileSync(dir+'/get.mjs',ts.transpile(readFileSync('app/sources/get.ts','utf8'),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}).replace(/^import .*$/mg,''));
+ const g=await import(pathToFileURL(dir+'/get.mjs').href);
+ const s=[{name:'A',price:{amount:5,currency:'USD'},tags:['x']},{name:'B',price:{amount:7.5,currency:'EUR'},tags:[]},{name:'C',price:null}].map(r=>g.inferSchema(r)).reduce(g.mergeSchema);
+ assert.equal(s.type,'object');assert.equal(s.properties.price.type,'object');assert.equal(s.properties.price.properties.amount.type,'number');
+ assert.equal(s.properties.tags.type,'array');assert.equal(s.properties.tags.items.type,'string');
+ assert.equal(g.mergeSchema({type:'string'},{type:'number'}).type,'mixed');
+});

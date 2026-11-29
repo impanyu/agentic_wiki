@@ -8,8 +8,31 @@ import type {AgentContext} from '@/app/components-registry/registry';
 // a template and writes them. Behind the interface, one adapter per protocol: it lists the source's operations and
 // runs one of them. Keys, rate limits, retries, health records and the crawling rules live in the adapters' tools.
 type Row=Record<string,unknown>;
-export type Column={name:string;type:string;example?:unknown;unit?:string;meaning?:string};
-export type SourceResult={datasetId:string|null;rowCount:number;columns:Column[];provenance:{source:string;adapter:string;operation:string;params:Row;url?:string;retrievedAt:string};complete:boolean;next?:unknown;note?:string;data?:unknown};
+export type Column={name:string;type:string;example?:unknown;unit?:string;meaning?:string;schema?:Schema};
+// A structure description that can say anything (nested objects and lists), not only flat columns.
+export type Schema={type:'string'|'number'|'integer'|'boolean'|'null'|'object'|'array'|'mixed';properties?:Record<string,Schema>;items?:Schema;example?:unknown;unit?:string;meaning?:string};
+// The shape of what came back: records (objects, any nesting; a table is flat records), one document, a graph of
+// relations, files (raw: PDF, images, spreadsheets, archives, geodata) or text.
+export type Shape='records'|'document'|'graph'|'files'|'text';
+export type SourceResult={shape:Shape;datasetId:string|null;rowCount:number;columns:Column[];schema?:Schema;
+ document?:unknown;text?:string;files?:{name:string;mime:string;bytes:number;key?:string;url?:string}[];edges?:number;
+ provenance:{source:string;adapter:string;operation:string;params:Row;url?:string;retrievedAt:string};complete:boolean;next?:unknown;note?:string};
+// The structure of any JSON value, merged over a sample (types widen to "mixed" when they disagree).
+export function inferSchema(v:unknown,depth=0):Schema{
+ if(v===null||v===undefined)return {type:'null'};
+ if(Array.isArray(v)){const items=v.slice(0,50).map(x=>inferSchema(x,depth+1));return {type:'array',...(items.length?{items:items.reduce(mergeSchema)}:{})};}
+ if(typeof v==='object'){if(depth>6)return {type:'object'};const o=v as Row;return {type:'object',properties:Object.fromEntries(Object.keys(o).slice(0,200).map(k=>[k,inferSchema(o[k],depth+1)]))};}
+ if(typeof v==='number')return {type:Number.isInteger(v)?'integer':'number',example:v};
+ if(typeof v==='boolean')return {type:'boolean',example:v};
+ return {type:'string',example:String(v).slice(0,80)};
+}
+export function mergeSchema(a:Schema,b:Schema):Schema{
+ if(a.type==='null')return b;if(b.type==='null')return a;
+ if(a.type!==b.type)return (a.type==='integer'&&b.type==='number')||(a.type==='number'&&b.type==='integer')?{type:'number',example:a.example??b.example}:{type:'mixed'};
+ if(a.type==='object'){const props={...(a.properties||{})};for(const [k,v] of Object.entries(b.properties||{}))props[k]=props[k]?mergeSchema(props[k],v):v;return {type:'object',properties:props};}
+ if(a.type==='array')return {type:'array',...(a.items&&b.items?{items:mergeSchema(a.items,b.items)}:a.items||b.items?{items:(a.items||b.items)!}:{})};
+ return a;
+}
 export type Operation={name:string;description:string;params:Row};
 export type Described={source:string;name:string;adapter:string;operations:Operation[];provides?:unknown;native_fields?:unknown;status?:string;note?:string};
 
@@ -61,7 +84,7 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
   if(out&&typeof out==='object'&&(out.dataset||out.datasetId))fromSummary(out);
   else{const rows=Array.isArray(out)?out:Array.isArray(out?.rows)?out.rows as unknown[]:null;
    if(rows&&rows.length){const d=await saveDataset(datasetScope(ctx),{title:String(c.id)+' '+a.operation,source:String(out?.source||c.id),rows});fromSummary(d as unknown as Row);}
-   else data=out;}// a single record or a message: returned as it is
+   else data=out;}// a single document, a text or a message
  }else{
   const p=r.profile;const m={...((p.method||{}) as Row)};const tool=String(m.tool||'fetch_data');adapter=ADAPTER_OF[tool]||'http';
   if(p.status!=='verified')throw Error('The source '+a.source+' is not verified yet ('+p.status+'): the platform onboards it; meanwhile fetch it with fetch_data or extract_tables.');
@@ -77,5 +100,18 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
   const known=new Map(((p.native_fields||[]) as Row[]).map(f=>[String(f.name),f]));
   columns=columns.map(c=>{const k=known.get(c.name);return k?{...c,unit:String(k.unit||'')||undefined,meaning:String(k.meaning||'')||undefined}:c;});
  }
- return {datasetId,rowCount,columns,provenance:{source:a.source,adapter,operation:a.operation||'get',params,...(url?{url}:{}),retrievedAt:at},complete:true,...(note?{note}:{}),...(data!==undefined?{data}:{})};
+ // The shape and structure of what came back.
+ let shape:Shape='records';let schema:Schema|undefined;let document:unknown,text:string|undefined;
+ if(datasetId){try{const {loadDataset,datasetScope}=await import('@/app/data-tools/datasets');const d=await loadDataset(datasetScope(ctx),datasetId);
+   const rows=(d.rows as unknown[]).slice(0,200);schema=rows.map(r=>inferSchema(r)).reduce(mergeSchema,{type:'null'} as Schema);
+   columns=columns.map(c=>{const sc=schema?.properties?.[c.name];return sc&&(sc.type==='object'||sc.type==='array')?{...c,type:sc.type,schema:sc}:c;});}catch{}}
+ else if(typeof data==='string'){shape='text';text=data.slice(0,20000);}
+ else if(data&&typeof data==='object'){
+  const o=data as Row;const content=Array.isArray(o.content)?o.content as Row[]:null;// MCP results: content parts
+  const txt=content?content.filter(x=>x.type==='text').map(x=>String(x.text||'')).join('\n'):'';
+  if(content&&txt){try{document=JSON.parse(txt);shape='document';schema=inferSchema(document);}catch{shape='text';text=txt.slice(0,20000);}}
+  else{shape='document';document=data;schema=inferSchema(data);}
+ }
+ return {shape,datasetId,rowCount,columns,...(schema?{schema}:{}),...(document!==undefined?{document}:{}),...(text!==undefined?{text}:{}),
+  provenance:{source:a.source,adapter,operation:a.operation||'get',params,...(url?{url}:{}),retrievedAt:at},complete:true,...(note?{note}:{})};
 }
