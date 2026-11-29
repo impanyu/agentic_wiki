@@ -11,6 +11,8 @@ export type Field={key:string;kind:'attribute'|'metric';type?:string;unit?:strin
 export type Decision={field:string;kind:'attribute'|'metric'|'';by:'template'|'program'|'stored'|'model'|'none';score?:number};
 
 export const norm=(s:string)=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().replace(/[_\-./:]+/g,' ').replace(/[^\p{L}\p{N}% ]+/gu,' ').replace(/\s+/g,' ').trim();
+const FILLER=new Set(['total','number','of','no','num','count','value','the','a','in','km2','km','sq','mi','m','mm','cm','kg','g','t','usd','eur','pct','percent','%','people','persons','name','label','code','current','latest','amount','level','est','estimated','approx','official']);
+const sing=(s:string)=>s.split(' ').map(w=>w.length>3&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w).join(' ');
 const contains=(hay:string,needle:string)=>!!needle&&(' '+hay+' ').includes(' '+needle+' ');
 // Unit hint written in a column name, as a family: money, percent, area, length, mass, count.
 function unitFamily(s:string):string{const t=' '+norm(s)+' ';
@@ -43,8 +45,11 @@ export function matchColumn(column:string,samples:unknown[],fields:Field[],learn
   const phrases=[f.key,f.label||'',...(f.match||[]),...(learned.get(f.key)||[])].map(norm).filter(Boolean);
   let s=0;
   for(const p of phrases){
-   if(c===p){s=1;break;}
-   if(contains(c,p))s=Math.max(s,0.5+0.4*p.split(' ').length/Math.max(1,c.split(' ').length));
+   if(c===p||sing(c)===sing(p)){s=1;break;}
+   // A phrase inside the column decides only when the other words are units or filler ("area km2", "total population");
+   // a qualifier ("beam width", "max depth") makes it another field, left to the model.
+   if(contains(c,p)){const extra=c.split(' ').filter(w=>!p.split(' ').includes(w));
+    s=Math.max(s,extra.every(w=>FILLER.has(w))?0.9:0.6);}
   }
   if(s>0&&!valuesFit(f,samples))s=0;
   if(s>0)out.push({field:f,score:s});

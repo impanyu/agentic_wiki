@@ -436,6 +436,11 @@ export const MIGRATIONS:Migration[]=[
     decided_by text not null default '', updated_at timestamptz not null default now(), primary key(source,type,column_name))`,
   `create table if not exists field_words(field text not null, word text not null, created_at timestamptz not null default now(), primary key(field,word))`,
  ]},
+ // Template cleanup's record: a class's field merged into another, or renamed to the standard spelling.
+ {version:38,name:'field renames',statements:()=>[
+  `create table if not exists field_renames(type text not null, from_key text not null, to_key text not null, kind text not null default '', why text not null default '',
+    at timestamptz not null default now(), primary key(type,from_key))`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

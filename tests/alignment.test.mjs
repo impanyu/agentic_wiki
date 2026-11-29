@@ -29,3 +29,12 @@ test('Sources layer tidies SDMX: standard names, the value named after the flow,
  assert.deepEqual(t.rows[0],{place:'DEU',sex:'SEX_T',period:'2023',unemployment_rate_by_sex_and_age:2.978,unit:'PT',status:null});
  assert.equal(t.columns.find(c=>c.name==='unemployment_rate_by_sex_and_age').unit,'PT');
 });
+test('template cleanup plans: style keys, own fields meaning an inherited one, own duplicates; qualified fields stay',async()=>{
+ const {readFileSync,writeFileSync,mkdirSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {pathToFileURL}=await import('node:url');const dir=pathToFileURL(tmpdir()+'/align-test/');mkdirSync(dir,{recursive:true});
+ writeFileSync(new URL('template-clean.ts',dir),readFileSync(new URL('../app/framework/template-clean.ts',import.meta.url),'utf8').replace("from './alignment'","from '"+new URL('../app/framework/alignment.ts',import.meta.url).href+"'"));
+ const {planClass}=await import(new URL('template-clean.ts',dir).href);
+ const inh=[{key:'population',kind:'metric',unit:'people',match:['population']},{key:'width_mm',kind:'metric',unit:'mm'},{key:'country',kind:'attribute'}];
+ const own=[{key:'annualVisitors',kind:'metric'},{key:'total_population',kind:'metric'},{key:'beam_width_mm',kind:'metric'},{key:'acquisition_count_5y',kind:'metric'},{key:'acquisitions_count_5y',kind:'metric'},{key:'country',kind:'attribute'},{key:'country_count',kind:'metric'}];
+ const p=planClass(own,inh).map(m=>m.from+'→'+m.to+':'+m.why).sort();
+ assert.deepEqual(p,['acquisitions_count_5y→acquisition_count_5y:own','annualVisitors→annual_visitors:style','total_population→population:inherited']);
+});
