@@ -35,7 +35,10 @@ const INDEXES={
  async meaning(db:Queryable,like:string,types:string[]|null,limit:number){
   // Nearest to a named entity's vector, else to the text's own vector.
   let vec=(await db.query<{v:string}>(`select embedding::text v from entities where name_keys && ent_keys($1::text,'{}'::text[]) and embedding is not null order by (ids ? 'wikidata') desc limit 1`,[like])).rows[0]?.v||'';
-  if(!vec){const {siteEmbed}=await import('@/app/llm');const [e]=await siteEmbed([like]).catch(()=>[[]] as number[][]);if(e?.length)vec='['+e.join(',')+']';}
+  // The text is embedded by the same model as the stored vectors (the entity embedder, not the site's search model).
+  if(!vec){const {getEmbedder,setEmbedder}=await import('@/app/entity-db/embeddings');
+   if(!getEmbedder()){const {embedder}=await import('@/app/llm');setEmbedder(t=>embedder()(t));}
+   const e=await getEmbedder()!([like]).then(v=>v[0]).catch(()=>[] as number[]);if(e?.length)vec='['+e.join(',')+']';}
   if(!vec)return {ids:[],scores:new Map<string,number>()};
   const r=(await db.query<{id:string;d:number}>(`select id, embedding <=> $1::vector d from entities where embedding is not null and ent_norm(name) <> ent_norm($2)
     and ($3::text[] is null or type = any($3::text[]) or also_types && $3::text[]) order by embedding <=> $1::vector limit $4`,[vec,like,types,Math.min(2000,limit*5)])).rows;
