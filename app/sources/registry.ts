@@ -113,7 +113,7 @@ export async function refreshSourceRegistry(db:Queryable,{escalate=true}:{escala
  }
  await db.query(`delete from source_registry where updated_at<now()-interval '1 day'`);
  // A source that stopped answering or refuses access has its profiles re-onboarded (the site may have moved or changed).
- await db.query(`update source_profiles set status='changed', updated_at=now()-interval '8 days' where status='verified' and host in (select host from source_registry where status in ('blocked','down'))`).catch(()=>{});
+ await db.query(`update source_profiles set status='changed', updated_at=now() where status='verified' and host in (select host from source_registry where status in ('blocked','down'))`).catch(()=>{});
  let escalated=0;
  if(escalate)escalated=await escalateStuck(db,rows.filter(r=>(r.status==='blocked'||r.status==='down')&&r.classes.length).sort((a,b)=>b.classes.length-a.classes.length) as unknown as Stuck[]);
  return {sources:rows.length,stuck:rows.filter(r=>stuck.has(r.status)).length,escalated};

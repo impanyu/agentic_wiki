@@ -25,7 +25,10 @@ export async function onboardingCandidates(db:Queryable,limit:number):Promise<{u
    select st->'args'->>'url', r.type from recipes r, lateral jsonb_array_elements(case when jsonb_typeof(r.steps)='array' then r.steps else '[]'::jsonb end) st
    where st->'args'->>'url' ~ '^https?://')
   select s.url, array_agg(distinct s.type) classes from s left join source_profiles p on p.url=s.url
-  where p.url is null or (p.status in ('failed','changed') and p.updated_at < now()-interval '7 days')
+  -- Each source is profiled once; a verified profile is checked again every 90 days, a failed one retried after 30 days,
+  -- and a source the health monitor finds blocked or down is re-profiled at once (status changed).
+  where p.url is null or p.status='changed' or (p.status='failed' and p.updated_at < now()-interval '30 days')
+   or (p.status='verified' and p.verified_at < now()-interval '90 days')
   group by s.url order by count(distinct s.type) desc limit $1`,[limit])).rows;
 }
 
@@ -67,7 +70,8 @@ async function save(db:Queryable,p:Row){
     sample=excluded.sample, classes=excluded.classes, status=excluded.status, error=excluded.error, verified_at=coalesce(excluded.verified_at,source_profiles.verified_at), updated_at=now()`,
   [p.url,p.host,p.name||'',p.access||'page',p.format||'',JSON.stringify(p.method||{}),JSON.stringify(p.native_fields||[]),Number(p.rows_seen||0),p.coverage||'',p.updates||'',p.terms||'',JSON.stringify(p.sample||[]),p.classes||[],p.status,p.error||'']);
 }
-// Hourly: the next most used sources, a few at a time per host (one request per site at once).
+// Hourly tick: only sources without a current profile (new ones, changed ones, the 90-day check), most used first,
+// one request per site at a time.
 export async function onboardSources(db:Queryable,{limit=Number(process.env.SOURCE_ONBOARD_PER_RUN||120),concurrency=8}:{limit?:number;concurrency?:number}={}):Promise<Row>{
  const cand=await onboardingCandidates(db,limit);let verified=0,failed=0,i=0;const busy=new Set<string>();
  await Promise.all(Array.from({length:concurrency},async()=>{
