@@ -63,7 +63,11 @@ export async function profileSource(db:Queryable,url:string,classes:string[]=[],
  let rows:Row[]=[],format='',tables:unknown[]=[];
  try{const p=await parseResponse(text,type,finalUrl,'auto','',0);rows=p.rows as Row[];format=p.format;tables=(p.tables||[]) as unknown[];
   if(format!=='html_table')access=/\.(csv|tsv|zip|gz|xlsx?|jsonl)(\?|$)/i.test(finalUrl)?'bulk':'api';}
- catch(e){if(depth===0)await save(db,{url,host,status:'failed',error:String((e as Error).message).slice(0,500),classes,format:format||(/html/.test(type)?'html':'')});return {url,status:'failed'};}
+ catch(e){
+  // A page with no data table (a portal, a documentation page) is explored for its data below; other errors fail.
+  const msg=String((e as Error).message);
+  if(!/No data tables were found|no data|not valid JSON/i.test(msg)||depth>0){if(depth===0)await save(db,{url,host,status:'failed',error:msg.slice(0,500),classes,format:format||(/html/.test(type)?'html':'')});return {url,status:'failed'};}
+  rows=[];format=format||'html';}
  // An API's root or a portal's front page holds no data rows: find its data. The model reads the directory's notes and
  // the page's links and proposes concrete data addresses (an endpoint with its parameters, a download); each is fetched
  // and the first that returns rows becomes the profile's method.
