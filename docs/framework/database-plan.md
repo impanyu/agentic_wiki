@@ -105,7 +105,14 @@ That choice comes from the project profile.
   - long texts and article bodies;
   - the raw tables a value was curated from;
   - shapes.
-- They have no entries and no indexes of their own. A file needs no record of its own: whoever needs it reaches it through the entry that references it.
+- They have no entries in the main database. A file needs no record there: whoever needs it reaches it through the entry that references it.
+- **A store may keep its own index, separate from the main database, for its own work.** Example: the file store indexes path, type, size, checksum, time and how many references point to each file. The store uses it to:
+  - find a file directly;
+  - spot duplicates (same checksum, stored once);
+  - report its size against the budget;
+  - clean up.
+
+  That index belongs to the store and is never written into the main database.
 - **A reference** is one of:
   - a local address in a store of the Data layer (file storage by default, or any engine a project's profile adds);
   - an external address (the source's URL, for content not kept).
