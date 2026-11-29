@@ -176,3 +176,24 @@ Recipes call them as steps. The query language is read by one interpreter, which
    and the owner is told.
 
 RankWiki's current design, and patterns for other products, are in `planner/rankwiki-data-design.md`.
+
+## The Presentation layer works the same way
+
+What readers see is stored the same way as the data: as classes, templates and instances, in the same main database,
+behind the same write door.
+
+- **Page classes** are system classes. Each has one fixed page template: its parts, and which query fills each part.
+  For RankWiki:
+  - category: its subcategories and an overview of their members;
+  - ranking: the members of a class, ordered by a measure;
+  - entity: everything about one member;
+  - article: a knowledge article;
+  - answer: a reader's question and its answer.
+- **A page is an instance of a page class.** It fixes its own query in the query language. For example, "GDP of Asian
+  countries" is class country, where continent = Asia, sort GDP descending.
+- **One entity template for every class.** The data templates are uniform, so the entity page template lays out any
+  member from its class's fields. No class needs a page template of its own.
+- **Rendering.** A page is rendered by running its query through the Data layer's interpreter and filling the page
+  class's template. Prebuilt page data is a cache, rebuilt from the query at any time, like an index.
+- **The editor's job** mirrors the curator's: design the page classes and their templates for the product, create the
+  pages with their queries, and keep them current. Each step passes the Auditor.
