@@ -21,14 +21,22 @@ and each class's template.
 
 There are two tiers of classes:
 
-- **System classes**, defined by the framework and the same in every product. They describe the framework's own work:
-  - where data comes from: source, dataset, file;
-  - how it was produced: recipe, run, task, audit;
-  - the structure itself: class, field, measure definition;
-  - what is shown: page, ranking, translation, snapshot;
-  - who uses it: user, question.
+- **System classes**, defined by the framework and the same in every project (`app/framework/system-classes.ts`).
+  Their templates are fixed: a project never changes them. Each one names its storage (its own table, whose columns
+  the database enforces), and a storage check reports any table that drifts from its class.
 
-  The framework's tools depend on these classes, so a curator may add fields to them but never remove or change one.
+  | Group | Classes |
+  |---|---|
+  | Structure | class, field, measure, mapping |
+  | Sources | source, dataset, file |
+  | Production | recipe, run, task |
+  | Audit | check, issue |
+  | Presentation | page, translation |
+  | Usage | question, reader report, user |
+
+- **Common domain classes**, also from the framework (`app/framework/common-classes.ts`): thing, place,
+  organization, person, event, product and creative work, after schema.org. Their fields are fixed and carry meanings
+  and match rules. A project's classes may extend them.
 - **Domain classes**, designed by the curator for each product. Examples: country, lake, phone, video segment, event, trade.
 
 The class catalog is itself data. Classes and fields are data points of the system classes "class" and "field", so the

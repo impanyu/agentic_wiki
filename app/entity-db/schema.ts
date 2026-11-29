@@ -509,6 +509,14 @@ export const MIGRATIONS:Migration[]=[
   'drop trigger if exists observations_template_insert on observations',
   'create trigger observations_template_insert after insert on observations referencing new table as changed for each statement execute function template_check_observations()',
  ]},
+ // System classes' records that had none: fetched datasets and stored files (app/framework/system-classes.ts).
+ {version:41,name:'datasets and files',statements:()=>[
+  `create table if not exists datasets(id text primary key, title text not null default '', source text not null default '', columns jsonb not null default '[]'::jsonb,
+    row_count integer not null default 0, bytes bigint not null default 0, storage_key text not null default '', created_at timestamptz not null default now(), expires_at timestamptz)`,
+  'create index if not exists datasets_created on datasets(created_at)',
+  `create table if not exists files(key text primary key, name text not null default '', mime text not null default '', bytes bigint not null default 0, sha256 text not null default '',
+    source_url text not null default '', created_at timestamptz not null default now(), kept_until timestamptz)`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

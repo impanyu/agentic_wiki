@@ -49,6 +49,9 @@ export async function downloadToStore(url:string,signal?:AbortSignal):Promise<{k
  const name=decodeURIComponent(new URL(String(r.url||url)).pathname.split('/').pop()||'file').slice(0,200)||'file';
  const mime=String(r.type||'application/octet-stream');const key='sources/'+crypto.randomUUID()+'/'+name.replace(/[^\w.-]+/g,'_');
  await files.put(key,r.bytes,{httpMetadata:{contentType:mime}});
+ // The file's record (system class "file"), with its checksum and origin.
+ const sha256=Buffer.from(await crypto.subtle.digest('SHA-256',r.bytes as unknown as ArrayBuffer)).toString('hex');
+ void import('@/app/framework/system-classes').then(m=>m.recordFile({key,name,mime,bytes:r.bytes.byteLength,sha256,sourceUrl:String(r.url||url)})).catch(()=>{});
  return {key,mime,bytes:r.bytes.byteLength,name};
 }
 const BINARY=/\.(pdf|zip|gz|tgz|7z|xlsx?|ods|docx?|pptx?|png|jpe?g|gif|webp|tiff?|geojson|shp|kmz?|parquet|sqlite|db)(\?|$)/i;

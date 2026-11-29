@@ -31,6 +31,8 @@ export async function saveDataset(scope:string,input:{title:string;source:string
  const d:Dataset={id:'ds_'+crypto.randomUUID().replace(/-/g,'').slice(0,16),title:String(input.title||'Dataset').slice(0,200),source:String(input.source||'').slice(0,2000),columns:input.columns?.length?input.columns:columnsOf(rows),rows,createdAt:new Date().toISOString(),...input.notes?{notes:input.notes.slice(0,2000)}:{}};
  const text=JSON.stringify(d);if(text.length>DATASET_LIMITS.bytes)throw Error('The dataset is larger than 30 MB; select fewer columns or rows.');
  await bucket().put(key(scope,d.id),text);
+ // The dataset's record (system class "dataset"), best effort.
+ void import('@/app/framework/system-classes').then(m=>m.recordDataset({id:d.id,title:d.title,source:d.source,columns:d.columns,rowCount:rows.length,bytes:text.length,storageKey:key(scope,d.id),ttlMs:DATASET_LIMITS.ttlMs})).catch(()=>{});
  return summarize(d);
 }
 export async function loadDataset(scope:string,id:string):Promise<Dataset>{
