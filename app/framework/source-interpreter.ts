@@ -44,10 +44,16 @@ export async function sourceFind(db:Queryable,q:DataQuery,limit=12):Promise<Row[
  if(!fieldQ&&!findQ)return [];
  const place=Object.entries(q.where||{}).filter(([k])=>/country|region|place|location|nation/i.test(k)).flatMap(([,v])=>Array.isArray(v)?v:[v]).map(String);
  const main=fieldQ||findQ,extra=findQ||fieldQ;
- return (await db.query<Row>(`select source, item, name, operation, params, kind, countries,
-   2*ts_rank(to_tsvector('simple', name), to_tsquery('simple', $1)) + ts_rank(to_tsvector('simple', name), to_tsquery('simple', $4))
-    + case when $2::text[] <> '{}' and countries && $2::text[] then 0.3 else 0 end score
-   from source_index where to_tsvector('simple', name) @@ to_tsquery('simple', $1) order by score desc limit $3`,[main,place,limit,extra])).rows;
+ // Reliability counts: a source whose host failed every call in the last two weeks goes down, one that answers goes up.
+ return (await db.query<Row>(`with h as (select host, sum(calls) calls, sum(ok) ok from source_health where day > current_date - 14 group by host),
+   c as (select source, item, name, operation, params, kind, countries,
+    2*ts_rank(to_tsvector('simple', name), to_tsquery('simple', $1)) + ts_rank(to_tsvector('simple', name), to_tsquery('simple', $4))
+    + case when $2::text[] <> '{}' and countries && $2::text[] then 0.3 else 0 end score,
+    regexp_replace(lower(source),'^https?://(www[.])?([^/:]+).*$','\\2') host
+    from source_index where to_tsvector('simple', name) @@ to_tsquery('simple', $1) order by score desc limit $3*4)
+   select c.source, c.item, c.name, c.operation, c.params, c.kind, c.countries,
+    c.score + case when h.calls >= 3 and h.ok = 0 then -1 when h.calls >= 3 then 0.3*h.ok::float/h.calls else 0 end score
+   from c left join h on h.host = c.host order by 8 desc limit $3`,[main,place,limit,extra])).rows;
 }
 
 // The query's conditions and period applied to the rows a source returned (sources rarely filter the way asked): a
@@ -81,6 +87,8 @@ export async function answerFromSources(db:Queryable,q:DataQuery,ctx:AgentContex
    input:JSON.stringify({query:q,candidates:described}),text:{format:{type:'json_object'}},max_output_tokens:1500} as never)));
   plans=((j.plans||[]) as {i:number;operation:string;params:Row}[]).filter(p=>cands[p.i]).slice(0,3);}catch(e){return empty('Planning failed: '+(e as Error).message);}
  const tried:Row[]=[];
+ // Each try counts in the source's health record, which ranks the next query's candidates.
+ const note=(src:string,o:'ok'|'failed',error='')=>{void import('@/app/sources/health').then(h=>h.noteFetch(/^https?:/.test(src)?src:'https://'+src,o,{error:error.slice(0,200)})).catch(()=>{});};
  // A statistics dataflow is fetched whole for the period (dimension keys differ by agency and are easy to get wrong);
  // the conditions narrow it here.
  for(const p of plans){const c=cands[p.i];
@@ -88,11 +96,12 @@ export async function answerFromSources(db:Queryable,q:DataQuery,ctx:AgentContex
    if((r.count||0)>0||r.data){
     if(r.ref?.dataset){const {loadDataset,datasetScope}=await import('@/app/data-tools/datasets');
      const all=(await loadDataset(datasetScope(ctx),r.ref.dataset).catch(()=>null))?.rows as Row[]|undefined;const kept=all?await narrow(db,all,q):null;
+     note(String(c.source),'ok');
      if(kept){if(!kept.length){tried.push({source:c.source,operation:p.operation,params:p.params,error:'no rows match the conditions ('+(all?.length||0)+' rows returned)'});continue;}
       return {...r,data:kept.slice(0,Math.min(1000,Number(q.limit)||1000)),count:kept.length,note:'Narrowed here to the query\'s conditions and period from the '+all!.length+' rows the source returned (all of them: ref.dataset).',query:q,tried,candidates:cands.map(brief)};}}
     return {...r,query:q,tried,candidates:cands.map(brief)};}
    tried.push({source:c.source,operation:p.operation,params:p.params,error:'no data'});}
-  catch(e){tried.push({source:c.source,operation:p.operation,params:p.params,error:String((e as Error).message).slice(0,300)});}}
+  catch(e){note(String(c.source),'failed',String((e as Error).message));tried.push({source:c.source,operation:p.operation,params:p.params,error:String((e as Error).message).slice(0,300)});}}
  return {...empty('No plan returned data.'),tried};
 }
 const brief=(c:Row)=>({source:c.source,item:c.item,about:String(c.name).slice(0,160),kind:c.kind});
