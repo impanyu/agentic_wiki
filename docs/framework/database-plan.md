@@ -7,17 +7,35 @@ part of it.
 Like the site map, the plan is data, initialized completely and top-down. The curator owns it, the Auditor checks it,
 and the manager sees its gaps.
 
-## 0. Size budget (RankWiki, decided 2026-11-29)
+## 0. General framework, per-project configuration
 
-RankWiki is about rankings, so it stores small data only. The server disk is shared and 85% full.
+The framework supports every paradigm in full, big data included: rasters, large files, very large series, dedicated
+engines. A project only chooses what it switches on and how much it may store. Nothing in the framework assumes small
+data.
 
-- **Raw zone.** Items up to 5 MB are kept. A larger item is kept only until its curated values are verified. After that only its fingerprint remains: source, operation, parameters, size, checksum, retrieval time. The lineage still points to it and it can be fetched again.
-- **No rasters.** No satellite scenes, elevation grids or land cover. Values derived from them come in as ordinary measures from sources that publish them.
-- **Spatial.** Later, and then only simplified vector shapes for places, for maps. PostGIS goes into the existing Postgres (local) when that step comes.
-- **Files.** Images and documents are referenced by their source address. A file is stored only when it is small and a page needs it.
-- **Watched.** Each store's size is watched. Growth beyond the budget is reported to the owner, never solved by deleting curated data.
+- **Store adapters.** Each paradigm is reached through one adapter contract: write, read, query, delete, size, describe.
+  - The relational, series, graph, document, vector, keyword and spatial adapters have a default engine: Postgres with pgvector and PostGIS.
+  - The file adapter defaults to local disk.
+  - Another engine plugs in behind the same contract, with no change for callers. Examples: object storage for files, a column store for huge series, a graph or search engine, a raster store.
+- **Project profile.** Each project declares:
+  - its stores and engines;
+  - its namespace;
+  - its budget: total, per store, and per raw item;
+  - its retention: how long raw items are kept, and fingerprint or full copy;
+  - which paradigms are switched on.
 
-Other projects on the framework set their own budget.
+  Agents and recipes read the profile. A write beyond the budget is refused with the reason, and the owner is told.
+- **Raw zone policy is a parameter.** Keep everything, keep up to N MB, or keep fingerprints only. Lineage works in every case, because a fingerprint keeps the source, parameters and checksum.
+
+### RankWiki's profile (decided 2026-11-29)
+
+RankWiki is about rankings, so it switches on small data only. The server disk is shared and 85% full.
+
+- **Raw zone.** Items up to 5 MB are kept. A larger item is kept until its curated values are verified, then only its fingerprint remains.
+- **Rasters.** Off. No satellite scenes, elevation grids or land cover. Values derived from them come in as ordinary measures from sources that publish them.
+- **Spatial.** Off for now. Later: simplified vector shapes for places, for maps.
+- **Files.** Referenced by source address. A file is stored only when it is small and a page needs it.
+- **Size watch.** Each store's size is watched. Growth beyond the budget goes to the owner, never solved by deleting curated data.
 
 ## 1. The storage paradigms: what each holds, where it lives today, what is missing
 
@@ -168,7 +186,7 @@ The data query (`find, fields, where, period, sort, limit, related, like`) reach
 
 ## 11. Getting there (in order)
 
-1. Keep the raw zone within the size budget (section 0): small items permanent, large ones as a fingerprint after curation. All of them become catalog items, not 24-hour scratch.
+1. Keep the raw zone within the size budget (the project profile, section 0): small items permanent, large ones as a fingerprint after curation. All of them become catalog items, not 24-hour scratch.
 2. Add the links table and the unified search index. Backfill them from what exists: articles, entities, rankings, source files.
 3. Link knowledge articles to their entities. Split articles into passages with vectors.
 4. Turn the class directory into the catalog: domains, the entry kinds above, stores per field. Fill stores for the current templates by field kind.
