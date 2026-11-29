@@ -76,3 +76,14 @@ reads the current state before it works (team_state).
   root down — a class whose template is done and that is broad or large is split by one attribute into subclasses
   (class_evolution, manager approves); each new class enters the lifecycle, its template building on its parent's;
   its page hangs under its parent's page. The manager orders all of it by reader demand.
+
+## Sources and data are decoupled
+- **Sources layer (the platform's, shared by every project):** one *source profile* per source — how to reach it
+  (api, bulk download, page, rendered page; key, rate limits, terms), how to fetch it (the steps, paging), what it
+  holds in its own terms (its native fields with types and units, coverage, update frequency) and a verified sample.
+  Profiles are made once by the platform's onboarding (it fetches a real sample and checks it), kept current by the
+  source health monitor (a change or block re-onboards the source), and reused by every project.
+- **Data layer (the collectors'):** which sources each class and field uses (choice and order), the class template
+  (what our data looks like: fields, units, definitions), and the *mapping* between them (source field → our field,
+  unit conversion). A collection rule is a profile plus a mapping, not hand-written fetching.
+- A source that changes is fixed once in its profile; a template that changes only touches mappings.

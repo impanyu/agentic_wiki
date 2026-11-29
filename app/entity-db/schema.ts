@@ -406,6 +406,17 @@ export const MIGRATIONS:Migration[]=[
     limited7 integer not null default 0, failed7 integer not null default 0, last_ok_at timestamptz, last_error text not null default '',
     backups jsonb not null default '[]'::jsonb, needs text not null default '', note text not null default '', updated_at timestamptz not null default now())`,
  ]},
+ // Sources layer: one profile per source (a page, an API endpoint, a download): how to reach and fetch it, what it holds
+ // in its own terms (native fields), a verified sample. Made once by the platform's onboarding, reused by every project.
+ {version:34,name:'source profiles',statements:()=>[
+  `create table if not exists source_profiles(url text primary key, host text not null, name text not null default '', access text not null default 'page',
+    format text not null default '', method jsonb not null default '{}'::jsonb, native_fields jsonb not null default '[]'::jsonb, rows_seen integer not null default 0,
+    coverage text not null default '', updates text not null default '', terms text not null default '', sample jsonb not null default '[]'::jsonb,
+    classes text[] not null default '{}', status text not null default 'pending', error text not null default '', verified_at timestamptz,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now())`,
+  'create index if not exists source_profiles_host on source_profiles(host)',
+  'create index if not exists source_profiles_status on source_profiles(status)',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
