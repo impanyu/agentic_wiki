@@ -37,12 +37,30 @@ export async function buildSourceIndex(db:Queryable):Promise<Row>{
 // Step 1: which sources offer it. Ranked by how well the entry's description matches what is asked; a place named
 // in the conditions favours sources covering it.
 export async function sourceFind(db:Queryable,q:DataQuery,limit=12):Promise<Row[]>{
- const words=[q.find,...(q.fields||[])].join(' ').toLowerCase().replace(/[_\-]/g,' ').split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2).slice(0,24);
- if(!words.length)return [];
+ const words=(t:string)=>t.toLowerCase().replace(/[_\-]/g,' ').split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2).slice(0,8);
+ // The fields carry the meaning (every word of a field), the kind of thing only refines it.
+ const fieldQ=(q.fields||[]).map(f=>words(f)).filter(w=>w.length).map(w=>'('+w.join(' & ')+')').join(' | ');
+ const findQ=words(q.find).join(' | ');
+ if(!fieldQ&&!findQ)return [];
  const place=Object.entries(q.where||{}).filter(([k])=>/country|region|place|location|nation/i.test(k)).flatMap(([,v])=>Array.isArray(v)?v:[v]).map(String);
+ const main=fieldQ||findQ,extra=findQ||fieldQ;
  return (await db.query<Row>(`select source, item, name, operation, params, kind, countries,
-   ts_rank(to_tsvector('simple', name), to_tsquery('simple', $1)) + case when $2::text[] <> '{}' and countries && $2::text[] then 0.5 else 0 end score
-   from source_index where to_tsvector('simple', name) @@ to_tsquery('simple', $1) order by score desc limit $3`,[[...new Set(words)].join(' | '),place,limit])).rows;
+   2*ts_rank(to_tsvector('simple', name), to_tsquery('simple', $1)) + ts_rank(to_tsvector('simple', name), to_tsquery('simple', $4))
+    + case when $2::text[] <> '{}' and countries && $2::text[] then 0.3 else 0 end score
+   from source_index where to_tsvector('simple', name) @@ to_tsquery('simple', $1) order by score desc limit $3`,[main,place,limit,extra])).rows;
+}
+
+// The query's conditions and period applied to the rows a source returned (sources rarely filter the way asked): a
+// condition matches a cell equal to the value or to one of its codes (a country's ISO codes).
+async function narrow(db:Queryable,rows:Row[],q:DataQuery):Promise<Row[]|null>{
+ const conds=Object.values(q.where||{}).map(v=>(Array.isArray(v)?v:[v]).filter(x=>typeof x==='string'||typeof x==='number').map(String)).filter(v=>v.length);
+ const year=/^\d{4}$/.test(String(q.period||''))?String(q.period):'';
+ if(!conds.length&&!year)return null;
+ const sets=await Promise.all(conds.map(async vals=>{const codes=(await db.query<{c:string}>(`select distinct lower(v) c from entities e, jsonb_each_text(e.ids) x(k,v)
+   where lower(e.name) = any($1::text[]) and k in ('iso2','iso3','ioc_code','wikidata')`,[vals.map(v=>v.toLowerCase())])).rows.map(r=>r.c);
+  return new Set([...vals.map(v=>v.toLowerCase()),...codes]);}));
+ const timeCol=(r:Row)=>Object.keys(r).find(k=>/^(time_period|period|year|date|time)$/i.test(k));
+ return rows.filter(r=>sets.every(s=>Object.values(r).some(v=>v!=null&&s.has(String(v).toLowerCase())))&&(!year||(()=>{const k=timeCol(r);return !k||String(r[k]).startsWith(year);})()));
 }
 
 // Step 2: the model reads the candidates with their operations and fills one request per plan; the first plan that
@@ -65,7 +83,12 @@ export async function answerFromSources(db:Queryable,q:DataQuery,ctx:AgentContex
  const tried:Row[]=[];
  for(const p of plans){const c=cands[p.i];
   try{const r=await sourceGet({source:String(c.source),operation:p.operation||String(c.operation||''),params:{...(c.params as Row),...(p.params||{})}},ctx,AbortSignal.timeout(180_000));
-   if((r.count||0)>0||r.data)return {...r,query:q,tried,candidates:cands.map(brief)};
+   if((r.count||0)>0||r.data){
+    if(r.ref?.dataset){const {loadDataset,datasetScope}=await import('@/app/data-tools/datasets');
+     const all=(await loadDataset(datasetScope(ctx),r.ref.dataset).catch(()=>null))?.rows as Row[]|undefined;const kept=all?await narrow(db,all,q):null;
+     if(kept){if(!kept.length){tried.push({source:c.source,operation:p.operation,params:p.params,error:'no rows match the conditions ('+(all?.length||0)+' rows returned)'});continue;}
+      return {...r,data:kept.slice(0,Math.min(1000,Number(q.limit)||1000)),count:kept.length,note:'Narrowed here to the query\'s conditions and period from the '+all!.length+' rows the source returned (all of them: ref.dataset).',query:q,tried,candidates:cands.map(brief)};}}
+    return {...r,query:q,tried,candidates:cands.map(brief)};}
    tried.push({source:c.source,operation:p.operation,params:p.params,error:'no data'});}
   catch(e){tried.push({source:c.source,operation:p.operation,params:p.params,error:String((e as Error).message).slice(0,300)});}}
  return {...empty('No plan returned data.'),tried};
