@@ -83,6 +83,15 @@ reads the current state before it works (team_state).
   holds in its own terms (its native fields with types and units, coverage, update frequency) and a verified sample.
   Profiles are made once by the platform's onboarding (it fetches a real sample and checks it), kept current by the
   source health monitor (a change or block re-onboards the source), and reused by every project.
+  The Sources layer also does the first tidy-up of what it returns, so the Data layer receives clean, named data in a
+  stable shape:
+  - every column has a name that says what it is, with its meaning and its unit;
+  - a bare value column is named after what it measures (a statistics agency's "OBS_VALUE" takes the dataset's name);
+  - standard columns get standard names: `place` for an area code, `period` for a time;
+  - numbers are numbers, empty cells are empty, and constant bookkeeping columns are dropped;
+  - one source and operation always returns the same shape.
+
+  It does not align to any project's template. That is the Data layer's mapping.
 - **Data layer (the collectors'):** which sources each class and field uses (choice and order), the class template
   (what our data looks like: fields, units, definitions), and the *mapping* between them (source field → our field,
   unit conversion). A collection rule is a profile plus a mapping, not hand-written fetching.

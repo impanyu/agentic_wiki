@@ -126,9 +126,12 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
   const out=(await runDataTool(tool,Object.fromEntries(Object.entries(args).map(([k,v])=>[k,v&&typeof v==='object'?JSON.stringify(v):v])),ctx,signal)).data as Row;
   if(Array.isArray(out?.tables)&&!out.datasetId){const first=(out.tables as Row[]).find(t=>t.datasetId)||(out.tables as Row[])[0];if(first)fromSummary(first);note='The page has '+(out.tables as unknown[]).length+' tables; the first is returned (pick another with select).';}
   else fromSummary(out);
+  // Meanings the adapter's tidy-up gave (a statistics flow's value column named after what it measures).
+  if(Array.isArray(out?.columnMeanings)){const cm=new Map((out.columnMeanings as Row[]).map(c=>[String(c.name),c]));
+   columns=columns.map(c=>{const k=cm.get(c.name);return k?{...c,meaning:String(k.meaning||''),...(k.unit?{unit:String(k.unit)}:{})}:c;});}
   // Columns described with what the profile knows (meaning, unit).
   const known=new Map(((p.native_fields||[]) as Row[]).map(f=>[String(f.name),f]));
-  columns=columns.map(c=>{const k=known.get(c.name);return k?{...c,unit:String(k.unit||'')||undefined,meaning:String(k.meaning||'')||undefined}:c;});
+  columns=columns.map(c=>{const k=known.get(c.name);return k?{...c,unit:String(k.unit||'')||c.unit,meaning:String(k.meaning||'')||c.meaning}:c;});
  }
  // The shape and structure of what came back.
  let shape:Shape='records';let schema:Schema|undefined;let document:unknown,text:string|undefined;

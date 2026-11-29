@@ -60,8 +60,10 @@ export async function runDataTool(name:string,args:Record<string,unknown>,ctx:Ag
   case 'describe_data':{const {describeData}=await import('./save');return {data:await describeData({datasetId:str(args.datasetId,60),rows:str(args.rows,40),columns:str(args.columns,4000)},scope)};}
   case 'sdmx_flows':{const {sdmxFlows}=await import('@/app/sources/protocols');const f=await sdmxFlows(str(args.endpoint,500),sig,str(args.q,200));return {data:{count:f.length,flows:f.slice(0,300)}};}
   case 'sdmx_data':{const {sdmxData}=await import('@/app/sources/protocols');const {saveDataset}=await import('./datasets');
-   const rows=await sdmxData({endpoint:str(args.endpoint,500),flow:str(args.flow,200),key:str(args.key,500),start:str(args.start,20),end:str(args.end,20)},sig);
-   return {data:await saveDataset(scope,{title:'SDMX '+str(args.flow,200),source:str(args.endpoint,500),rows})};}
+   const raw=await sdmxData({endpoint:str(args.endpoint,500),flow:str(args.flow,200),key:str(args.key,500),start:str(args.start,20),end:str(args.end,20)},sig);
+   const {tidySdmx,sdmxFlowName}=await import('@/app/sources/protocols');const name=await sdmxFlowName(str(args.endpoint,500),str(args.flow,200),sig).catch(()=>'');
+   const t=tidySdmx(raw,str(args.flow,200),name);
+   return {data:{...await saveDataset(scope,{title:'SDMX '+(name||str(args.flow,200)),source:str(args.endpoint,500),rows:t.rows,notes:t.columns.map(c=>c.name+': '+c.meaning+(c.unit?' ('+c.unit+')':'')).join('; ')}),columnMeanings:t.columns}};}
   case 'ckan_search':{const {ckanSearch}=await import('@/app/sources/protocols');const d=await ckanSearch({portal:str(args.portal,500),q:str(args.q,300),rows:int(args.rows,1,100,20)},sig);return {data:{count:d.length,datasets:d}};}
   case 'socrata_query':{const {socrataQuery}=await import('@/app/sources/protocols');const {saveDataset}=await import('./datasets');
    const rows=await socrataQuery({domain:str(args.domain,300),dataset:str(args.dataset,40),where:str(args.where,2000),select:str(args.select,2000),order:str(args.order,300)},sig);

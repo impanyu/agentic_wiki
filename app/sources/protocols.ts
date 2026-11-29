@@ -30,6 +30,30 @@ export async function sdmxData(a:{endpoint:string;flow:string;key?:string;start?
  if(!/csv|text\/plain/i.test(r.type||'')&&/^\s*</.test(r.text))throw Error('The agency answered in XML, not SDMX-CSV; this endpoint may not support CSV (try its own data API).');
  const {parseDelimited}=await import('@/app/data-tools/parse');return parseDelimited(r.text) as Row[];
 }
+// The Sources layer's tidy-up of SDMX data: standard columns get standard names (place, period, unit, status), the bare
+// value column is named after what the dataflow measures, values are numbers, constant bookkeeping columns go.
+const flowNames=new Map<string,{at:number;names:Map<string,string>}>();
+export async function sdmxFlowName(endpoint:string,flow:string,signal:AbortSignal):Promise<string>{
+ let c=flowNames.get(endpoint);
+ if(!c||Date.now()-c.at>864e5){const f=await sdmxFlows(endpoint,signal,'').catch(()=>[]);c={at:Date.now(),names:new Map(f.map(x=>[x.id,x.name]))};if(f.length)flowNames.set(endpoint,c);}
+ return c.names.get(flow)||c.names.get(flow.split(',').slice(-2,-1)[0]||'')||'';
+}
+const SDMX_STD:Record<string,string>={REF_AREA:'place',GEO:'place',LOCATION:'place',COUNTRY:'place',AREA:'place',TIME_PERIOD:'period',TIME:'period',UNIT_MEASURE:'unit',UNIT:'unit',OBS_STATUS:'status'};
+export const snake=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,60);
+export function tidySdmx(rows:Row[],flow:string,flowName:string):{rows:Row[];columns:{name:string;meaning:string;unit?:string}[]}{
+ if(!rows.length)return {rows,columns:[]};
+ const keys=Object.keys(rows[0]);const valueName=snake(flowName||flow)||'value';
+ const constant=new Set(keys.filter(k=>/^(DATAFLOW|STRUCTURE|STRUCTURE_ID|ACTION|STRUCTURE_NAME)$/i.test(k)));
+ const rename=(k:string)=>/^OBS_VALUE$/i.test(k)?valueName:SDMX_STD[k.toUpperCase()]||k.toLowerCase();
+ const out=rows.map(r=>{const o:Row={};for(const k of keys){if(constant.has(k))continue;let v=r[k];
+  if(/^OBS_VALUE$/i.test(k)){const n=Number(String(v??'').replace(/,/g,''));v=String(v??'').trim()===''||!Number.isFinite(n)?null:n;}else if(typeof v==='string'){v=v.trim();if(v==='')v=null;}
+  o[rename(k)]=v;}return o;});
+ const units=[...new Set(out.map(r=>r.unit).filter(Boolean))];
+ const columns=keys.filter(k=>!constant.has(k)).map(k=>{const n=rename(k);
+  return {name:n,meaning:n===valueName?(flowName||flow)+' (the value; the other columns say which series, place and period)':n==='place'?'area code (country or region)':n==='period'?'time period':n==='unit'?'unit of measure (code)':n==='status'?'observation status':'dimension '+k,
+   ...(n===valueName&&units.length===1?{unit:String(units[0])}:{})};});
+ return {rows:out,columns};
+}
 // CKAN: datasets matching a query on an open-data portal, with their resources (files, APIs).
 export async function ckanSearch(a:{portal:string;q:string;rows?:number},signal:AbortSignal):Promise<Row[]>{
  const base=tail(a.portal).replace(/\/api\/3\/action.*$/,'');

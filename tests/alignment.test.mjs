@@ -23,3 +23,9 @@ test('values must fit the field',()=>{
  assert.ok(!valuesFit({key:'country_iso3',kind:'attribute',type:'code'},['France','Spain']));
 });
 test('unknown columns stay undecided',()=>{assert.equal(pick('dbXrefs',['x']),null);assert.equal(pick('servtype_desc',['a']),null);});
+test('Sources layer tidies SDMX: standard names, the value named after the flow, numbers, bookkeeping dropped',async()=>{
+ const {tidySdmx}=await import('../app/sources/protocols.ts');
+ const t=tidySdmx([{DATAFLOW:'ILO:DF_UNE',REF_AREA:'DEU',SEX:'SEX_T',TIME_PERIOD:'2023',OBS_VALUE:'2.978',UNIT_MEASURE:'PT',OBS_STATUS:''}],'DF_UNE','Unemployment rate by sex and age');
+ assert.deepEqual(t.rows[0],{place:'DEU',sex:'SEX_T',period:'2023',unemployment_rate_by_sex_and_age:2.978,unit:'PT',status:null});
+ assert.equal(t.columns.find(c=>c.name==='unemployment_rate_by_sex_and_age').unit,'PT');
+});
