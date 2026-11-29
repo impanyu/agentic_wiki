@@ -45,7 +45,7 @@ RankWiki is about rankings, so it switches on small data only. The server disk i
 | **Time series** | Measured values: value, unit, period, source | Postgres: `observations`, `metrics` | Partitioning by period once volume requires it |
 | **Knowledge graph** | Relations between entities (member of, located in, made by); external identifiers | Postgres: `relations`, `entities.ids` | Relations to non-entities (documents, files, datasets) |
 | **Documents / knowledge base** | Knowledge articles; their versions and links; notes on papers and sources; future: laws, manuals, reports as text | SQLite page database: `pages`, `page_versions`, `page_revisions`, `internal_links`, `page_aliases`, `paper_notes`, `source_notes` | Links from articles to the entities they are about; passages for search; documents that are not pages |
-| **Files** | Raw tables a source returned; downloaded files; page files; images | File storage (`FILES`): `datasets/…`, `sources/…`, page files | Raw datasets expire after 24 hours (the raw zone is not kept); no catalog of files |
+| **Files** | Raw tables a source returned; downloaded files; page files; images | File storage (`FILES`): `datasets/…`, `sources/…`, page files | Raw datasets expire after 24 hours (the raw zone is not kept) |
 | **Vector index** | Meaning of entities, topics, rankings, ranking passages | pgvector (HNSW) on `entities`, `topics`, `rankings`, `ranking_vectors` | Articles, document passages, datasets, files |
 | **Keyword index** | Full-text search over entities, other sites' pages, the data map | Postgres full text on `entities.tsv`, `site_pages.tsv`, `source_index` | Articles, documents, datasets — one index over everything |
 | **Spatial** | Boundaries, points, tracks, raster scenes | None of our own (ArcGIS, Earth Engine outside) | Shapes for places; raster as files with a footprint |
@@ -58,58 +58,20 @@ So there are three physical stores today:
 - SQLite: knowledge articles;
 - file storage: files.
 
-Each paradigm is a logical store. It moves to a dedicated engine only when measured load requires it. The catalog and
+Each paradigm is a logical store. It moves to a dedicated engine only when measured load requires it. The main database's references and
 the interpreters hide where data lives, so moving a store changes no caller.
 
-## 2. One catalog over all paradigms
+## 2. What the main database stores: the project's entries, by class
 
-The catalog lists everything the project stores, by domain. Domains are the top division and the unit of ownership,
-priority and coverage. Examples: places, economy and society, people, organizations, products, works and media,
-sports, nature and science, technology, health, transport.
+The main database stores the things the project is about: **entities**, each of a class in the class directory, with the
+values of its template's fields. For RankWiki these are the things readers look up and rank (countries, lakes,
+smartphones…), plus what is built from them (rankings, composite indices) and the knowledge articles about them.
 
-Every catalog entry is one of these kinds:
+The class directory, under its domains, and the class templates are the plan of the main database. Domains are the
+unit of ownership, priority and coverage. Examples: places, economy and society, people, organizations, products,
+works and media, sports, nature and science, technology, health, transport.
 
-| Entry kind | Example | Template describes | Primary store |
-|---|---|---|---|
-| Class | country, lake, smartphone | fields (section 3) | relational + series + graph |
-| Dataset | ILO unemployment by sex and age | columns: meaning, unit, dimensions | files (raw) → relational table (curated) |
-| Document set | knowledge articles, laws, manuals | parts of a document; which entities it is about | documents |
-| File set | satellite scenes, annual reports, product images | format, coverage (place, time), what a file shows | files |
-| Shape set | country boundaries, river courses | geometry type, accuracy, period | spatial |
-| Ranking / view | "largest lakes", a composite index | criteria, members' class, filters | relational (derived) |
-
-Every entry states these things:
-
-- what it is;
-- its template;
-- its stores;
-- its sources;
-- its recipe and refresh schedule;
-- its quality status;
-- its links to other entries.
-
-## 3. Fields say where they live
-
-| Field kind | Store |
-|---|---|
-| measure | series (value, unit, period, source) |
-| attribute | relational (the entity's row) |
-| relation | graph |
-| text | documents |
-| file | files, plus its own catalog entry |
-| shape | spatial |
-| identifier | graph (external identifiers) |
-
-Template line:
-
-`key|kind|unit|order|aspect|store`
-
-If the store column is empty, the default for the field kind applies.
-
-## 4. The main database is the entry point; other stores serve it
-
-The stores are not peers. The **main database** holds the project's entries and is where every lookup starts. Its own
-indexes are enough to find anything:
+The main database is the entry point. Its own indexes are enough to find anything:
 
 - keyword (full text);
 - meaning (vectors);
@@ -117,27 +79,39 @@ indexes are enough to find anything:
 - attributes;
 - periods.
 
-All other storage serves the main database.
+## 3. Fields: a value, or a reference to content kept elsewhere
 
-- **Every entry lives in the main database.** This covers entities, measured values, relations, rankings, and the records of articles, documents, datasets and files. A record holds what is needed to find and use the item:
-  - title;
-  - description;
-  - kind;
-  - what it is about;
-  - period and place;
-  - size, checksum and retrieval time;
-  - its text vector;
-  - **a reference to where the content is.**
-- **A reference points to one of three places:**
-  1. inside the main database itself (small content: attributes, values, short texts);
-  2. a store of the Data layer: local file storage for files, raw tables and article bodies when large, plus any engine a project's profile adds;
-  3. an external address: the source's own URL, for content not kept (RankWiki's large files, images).
-- **No separate global index.** Search runs on the main database's own indexes over its entries. A store only answers "give me the content at this reference".
-- **Links between entries** are rows in the main database:
-  - relations among entities (the graph);
-  - and `(from, relation, to)` for the rest. Examples: an article is about an entity; an entity has a file; a value comes from a dataset.
-- **References are checked.** A local reference must exist. An external one is rechecked on a schedule; when it breaks, the fingerprint (source, parameters, checksum) says how to fetch it again.
-- **Lineage.** Every curated or derived entry links to the raw entry it came from and the recipe that made it. Any number on a page traces back to the source's own data.
+| Field kind | Value in the main database |
+|---|---|
+| measure | value, unit, period, source (series) |
+| attribute | the value (the entity's row) |
+| relation | a link to another entity (graph) |
+| identifier | external identifiers (Wikidata, ISO, registry numbers) |
+| text | short text inline; long text as a reference |
+| file | a reference: a file in local file storage, or an external address |
+| shape | a reference to the spatial store (when a project switches it on) |
+
+Template line:
+
+`key|kind|unit|order|aspect`
+
+The kind decides the store. For a file field, the template also says where its files go: local, or external only.
+That choice comes from the project profile.
+
+## 4. Other stores serve the main database
+
+- Other stores hold only content that main-database entries reference. Examples:
+  - an entity's files and images;
+  - long texts and article bodies;
+  - the raw tables a value was curated from;
+  - shapes.
+- They have no entries and no indexes of their own. A file needs no record of its own: whoever needs it reaches it through the entry that references it.
+- **A reference** is one of:
+  - a local address in a store of the Data layer (file storage by default, or any engine a project's profile adds);
+  - an external address (the source's URL, for content not kept).
+- **Lineage is a reference too.** A measured value's source points to the raw table it was curated from (local, or a fingerprint: source, parameters, checksum, when it is not kept) and to the recipe.
+- **Clean up by reference.** Content in a store that no entry references any more is removed. That way stores never grow by themselves.
+- **References are checked.** A local reference must exist. External references are rechecked on a schedule; a broken one is fetched again from its fingerprint or reported.
 
 ## 5. Zones: how far data has been processed
 
@@ -171,14 +145,14 @@ Recipes map a source's codes to these on the way from raw to curated. A value th
 - **Refresh:** schedules follow the sources' rhythm.
 - **History:** measures keep every period. Attributes keep their previous value and when it changed. Articles keep versions.
 - **Retirement:** a retired or merged item points to its successor. Nothing that is referenced is deleted.
-- **Quality:** each entry is audited until it passes. Checks cover completeness, bounds, sources agreeing, membership, links and lineage. Status shows in the catalog.
+- **Quality:** each entry is audited until it passes. Checks cover completeness, bounds, sources agreeing, membership, links and lineage. Status shows in the class directory.
 
 ## 9. Who writes where
 
 | Role | Writes |
 |---|---|
 | Source maintainer | source configurations, the data map; the raw zone (through source requests) |
-| Curator | the plan (catalog, templates, stores, links); curated and derived zones (through recipes) |
+| Curator | the plan (class directory, templates); curated and derived zones (through recipes) |
 | Editor | published zone and knowledge articles; reads everything through the data query |
 | Auditor | quality status, issues |
 | Manager | priorities, assignments |
@@ -187,7 +161,7 @@ Recipes map a source's codes to these on the way from raw to curated. A value th
 
 The data query (`find, fields, where, period, sort, limit, related, like`) reaches every paradigm:
 
-- `find` may name a class, a dataset, a document set, a file set or a ranking.
+- `find` names a class (or a ranking).
 - `fields` of kind file, text or shape return references (addresses on our servers).
 - `related` follows the graph and the links table.
 - `like` searches by meaning.
@@ -196,13 +170,13 @@ The data query (`find, fields, where, period, sort, limit, related, like`) reach
 
 ## 11. Getting there (in order)
 
-1. Keep the raw zone within the size budget (the project profile, section 0): small items permanent, large ones as a fingerprint after curation. All of them become catalog items, not 24-hour scratch.
-2. Give every stored item a record in the main database, with a reference to its content (local store or external address), plus the links rows. Backfill from what exists: articles, source files, raw datasets.
+1. Keep the raw zone within the size budget (the project profile, section 0): small items permanent, large ones as a fingerprint after curation. They are referenced by the values curated from them, no longer 24-hour scratch.
+2. Add the reference type for fields: local store or external address. A measured value's source references its raw table. Clean up content that is no longer referenced.
 3. Link knowledge articles to their entities. Split articles into passages with vectors.
-4. Turn the class directory into the catalog: domains, the entry kinds above, stores per field. Fill stores for the current templates by field kind.
+4. Put domains above the class directory; add the text, file and shape field kinds to templates.
 5. Add the shared dimension registries: units (exists in code; move to data), places, periods, categories.
 6. (Later) PostGIS and simplified place shapes.
-7. Extend both interpreters to the new entry kinds, the links and references.
+7. Extend both interpreters to the new field kinds and references.
 8. Initialize the plan top-down for the project. It is complete when the Auditor accepts it and every entry has:
    - a template;
    - a store for each field;
