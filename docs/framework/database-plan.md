@@ -195,5 +195,12 @@ behind the same write door.
   member from its class's fields. No class needs a page template of its own.
 - **Rendering.** A page is rendered by running its query through the Data layer's interpreter and filling the page
   class's template. Prebuilt page data is a cache, rebuilt from the query at any time, like an index.
+- **Outputs.** A page class declares its outputs: a web page, an API, or both. Both run the same fixed query.
+  - The API returns the query's envelope: data, structure, provenance and paging. It is versioned and stable, so
+    outside programs can rely on it.
+  - The web page fills the template.
+  - Classes that only help readers move around (category, home) have no API. Classes that are data have one: in
+    RankWiki, ranking and entity. A product may also have API-only classes, such as a time series or a comparison.
+  - API addresses follow the class: `/api/v1/<class>/<key>`.
 - **The editor's job** mirrors the curator's: design the page classes and their templates for the product, create the
   pages with their queries, and keep them current. Each step passes the Auditor.
