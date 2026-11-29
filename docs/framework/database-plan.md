@@ -7,6 +7,18 @@ part of it.
 Like the site map, the plan is data, initialized completely and top-down. The curator owns it, the Auditor checks it,
 and the manager sees its gaps.
 
+## 0. Size budget (RankWiki, decided 2026-11-29)
+
+RankWiki is about rankings, so it stores small data only. The server disk is shared and 85% full.
+
+- **Raw zone.** Items up to 5 MB are kept. A larger item is kept only until its curated values are verified. After that only its fingerprint remains: source, operation, parameters, size, checksum, retrieval time. The lineage still points to it and it can be fetched again.
+- **No rasters.** No satellite scenes, elevation grids or land cover. Values derived from them come in as ordinary measures from sources that publish them.
+- **Spatial.** Later, and then only simplified vector shapes for places, for maps. PostGIS goes into the existing Postgres (local) when that step comes.
+- **Files.** Images and documents are referenced by their source address. A file is stored only when it is small and a page needs it.
+- **Watched.** Each store's size is watched. Growth beyond the budget is reported to the owner, never solved by deleting curated data.
+
+Other projects on the framework set their own budget.
+
 ## 1. The storage paradigms: what each holds, where it lives today, what is missing
 
 | Paradigm | Holds | Today | Missing |
@@ -156,12 +168,12 @@ The data query (`find, fields, where, period, sort, limit, related, like`) reach
 
 ## 11. Getting there (in order)
 
-1. Keep the raw zone: stored datasets and source files become permanent catalog items, not 24-hour scratch.
+1. Keep the raw zone within the size budget (section 0): small items permanent, large ones as a fingerprint after curation. All of them become catalog items, not 24-hour scratch.
 2. Add the links table and the unified search index. Backfill them from what exists: articles, entities, rankings, source files.
 3. Link knowledge articles to their entities. Split articles into passages with vectors.
 4. Turn the class directory into the catalog: domains, the entry kinds above, stores per field. Fill stores for the current templates by field kind.
 5. Add the shared dimension registries: units (exists in code; move to data), places, periods, categories.
-6. Add spatial shapes for places.
+6. (Later) PostGIS and simplified place shapes.
 7. Extend both interpreters to the new entry kinds, the links and the search index.
 8. Initialize the plan top-down for the project. It is complete when the Auditor accepts it and every entry has:
    - a template;
