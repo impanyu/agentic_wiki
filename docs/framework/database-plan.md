@@ -1,83 +1,125 @@
-# The Data layer: indexes over storage
+# The Data layer: one main database of classes, auxiliary stores around it
 
-The problem is simple: store the outside world's varied data in our Data layer, in the form that is best to read. The
-layer has two tiers, and the storages reference each other.
+The problem is simple: store the outside world's varied data in our Data layer, in the form that is best to read.
 
 ```
         Users of the Data layer (presentation, agents, readers) — the query language
                                    │
-   ┌──────────── Indexes: one per angle of looking ─────────────┐
-   │ name/identifier · keyword · meaning (vector) · attributes   │
-   │ time · place (spatial) · relations (graph walk) · …         │
+   ┌──────────────── Main database (the truth) ────────────────┐
+   │ the class catalog: classes, their templates, their fields │
+   │ every data point of every class, checked against its class │
    └──────┬──────────────┬──────────────┬──────────────┬────────┘
           ▼              ▼              ▼              ▼
-     Relational      Document      Time series      Graph       Files      (Spatial, others)
-          └──────── references between them (addresses) ────────┘
+     Vector index   Keyword index   Graph index   Spatial index      Files (content store)
+          └─────────── references between them (addresses) ───────────┘
 ```
 
-## Storage (the data itself)
+## 1. Classes first
 
-The framework provides every basic kind of storage:
+Everything the layer stores is a data point of a class. Before anything is stored, the curator defines the classes,
+and each class's template.
 
-| Storage | Good for | Engine (default) |
-|---|---|---|
-| Relational | things with fields; tables | Postgres |
-| Document | nested or irregular records | Postgres (jsonb) |
-| Time series | values over time, sparse or dense | Postgres; a time-series engine when dense |
-| Graph | relations between things | Postgres (edges) |
-| Spatial | shapes and places | PostGIS |
-| Files | files, raw downloads, media | local disk; object storage when large |
+There are two tiers of classes:
 
-- Every stored item has an **address**: storage + key. Items in one storage reference items in another by address. Examples:
-  - a row references a file;
-  - a document references rows;
-  - a series references the entity it measures.
-- Storage is the truth. Indexes can always be rebuilt from it.
+- **System classes**, defined by the framework and the same in every product. They describe the framework's own work:
+  - where data comes from: source, dataset, file;
+  - how it was produced: recipe, run, task, audit;
+  - the structure itself: class, field, measure definition;
+  - what is shown: page, ranking, translation, snapshot;
+  - who uses it: user, question.
 
-## Indexes (how data is found)
+  The framework's tools depend on these classes, so a curator may add fields to them but never remove or change one.
+- **Domain classes**, designed by the curator for each product. Examples: country, lake, phone, video segment, event, trade.
 
-Each index serves one angle of looking:
+The class catalog is itself data. Classes and fields are data points of the system classes "class" and "field", so the
+layer describes itself and is queried like everything else.
 
-- name and identifier;
-- keyword;
-- meaning (vectors);
-- attribute filters;
-- time;
-- place;
-- relations.
+Some things are not classes of their own. A field's value (China's population in 2023) and a relation between two data
+points (BYD is headquartered in Shenzhen) belong to the data point. Each value records its source and run, which point
+to data points of the system classes.
 
-Rules:
+## 2. The template is the schema, and it is enforced
 
-- An index may cover items in any storage. An index entry points to an address.
-- Indexes are updated on every write, through the storage tools, so they never drift. They can be rebuilt from storage at any time.
-- Readers and agents ask through the query language. The interpreter picks the indexes, follows the addresses into the storages and returns the data. Nobody needs to know where it lives.
+Each field of a template states:
 
-## Tools
+- **type**: number, text, date, yes/no, one of a list, a data point of another class, or a file;
+- **unit**, and the allowed range or values;
+- **one value or many**;
+- **over time or not**: a measure has a value per period, an attribute has none;
+- **level**: required, expected or optional.
 
-Every storage and every index is a set of tools:
+A subclass inherits every field of its parent and only adds fields.
 
-- create or change its schema;
-- create, read, update and delete;
+Every write goes through one door, which checks it against the class's template:
+
+| Case | What happens |
+|---|---|
+| A field the template does not have | Refused. The writer uses the template's field, or asks the curator to add the field (the Auditor checks the change). |
+| A wrong type, unit or value | Refused. |
+| A required field missing | Stored, but marked incomplete and not published. Data arrives from many sources in turn, so the first source rarely has everything. |
+
+The fill rate of each field in each class is counted. Missing fields become the curator's collection tasks, and the
+Auditor uses the fill rates to decide whether a class is ready to publish.
+
+## 3. The main database
+
+All data points of all classes live in one main database: Postgres by default, or a document database if a product
+needs one. It is the truth, and every data point and every value is there.
+
+## 4. Auxiliary stores
+
+Auxiliary stores serve the main database. There are two kinds:
+
+- **Indexes**: meaning (vectors), keyword, graph and place. Each index entry points to a data point's address in the
+  main database. An index is updated on every write and can be rebuilt from the main database at any time.
+- **Content stores**, such as the file system and object storage. They hold bodies too large or too raw for a row:
+  downloads, documents, media.
+  - A data point refers to a stored body by its address.
+  - A content store may keep its own index for its own lookups; that index is separate from the main database.
+
+References may cross between stores in any direction. For example:
+
+- a data point refers to a file;
+- a passage's vector refers to a file and an offset;
+- a graph edge refers to two data points.
+
+**Engines.** An auxiliary store is a role, not necessarily a separate engine. The vector, keyword and graph indexes can
+sit inside the main Postgres (pgvector, full text, edge tables) until scale needs a dedicated engine. The engine is
+swapped behind the same tools.
+
+## 5. Tools
+
+The main database, every index and every content store is a set of tools:
+
+- create or change a class, a template or a field;
+- create, read, update and delete data points;
 - query;
-- report its size.
+- report size.
 
-Recipes call them as steps. An engine can be swapped behind the same tools.
+Recipes call them as steps. The query language is read by one interpreter, which:
 
-## The curator's job
+1. splits a query into lookups, one per index it needs;
+2. combines the lookups;
+3. reads the fields from the main database;
+4. returns one envelope.
 
-The curator designs the whole thing for a project:
+## 6. The curator's job, from design to delivery
 
-- which storages hold what;
-- how they reference each other;
-- which indexes serve which angles.
-
-Then the curator creates it with the tools, fills it with recipes (Sources layer → tools → storage, indexes follow),
-and keeps it current and correct. Each step passes the Auditor before the next one starts.
+1. The owner states the product's purpose and budget.
+2. The curator turns the purpose into the questions readers will ask, and from them designs the domain classes, their
+   templates and the indexes that serve the questions. The design rests on the system classes.
+3. The Auditor checks the design: can it answer the questions, is it led by needs rather than by available sources,
+   will it extend without a rebuild, and does it fit the budget? The owner approves the top level once.
+4. The curator creates the design with the tools, fills it with recipes (Sources layer → write door → main database,
+   indexes follow), and keeps it current. Each step passes the Auditor.
+5. Demand that the design cannot answer goes back to the curator as a design change.
 
 ## Rules the framework enforces
 
-1. **Addresses resolve.** A reference must point to an item that exists. Content no item or index references is cleaned up.
-2. **Provenance.** Every value records its source and the recipe run that wrote it.
-3. **Budget.** Each project's profile says which storages and indexes are on and how much they may store. Writes beyond it are refused, and the owner is told.
+1. **Templates.** A write must match its class's template (section 2).
+2. **Addresses resolve.** A reference must point to an item that exists. Content no data point or index references is cleaned up.
+3. **Provenance.** Every value records its source and the run that wrote it.
+4. **Budget.** Each project's profile says which stores are on and how much they may hold. Writes beyond it are refused,
+   and the owner is told.
 
 RankWiki's current design, and patterns for other products, are in `planner/rankwiki-data-design.md`.
