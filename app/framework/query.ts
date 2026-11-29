@@ -1,0 +1,19 @@
+// One query language for the whole framework. The Data layer answers it from our own stores; the Sources layer answers
+// the same query from the outside world. Every answer is the same JSON envelope (shape, data, ref, count, schema,
+// provenance, paging). A query says what is wanted, never where or how it is stored.
+//   {find:"country", fields:["population","gdp"], where:{continent:"Asia"}, period:"latest", sort:"population desc", limit:20}
+//   related: {to:"FC Barcelona", by:"member_of"}   — members related to an entity
+//   like: "iPhone 17"                               — the members most similar to one
+export type DataQuery={find:string;fields?:string[];where?:Record<string,unknown>;period?:string;sort?:string;limit?:number;
+ related?:{to:string;by?:string};like?:string};
+export function queryProblem(q:unknown):string|null{
+ if(!q||typeof q!=='object')return 'A query is a JSON object: {find, fields, where, period, sort, limit, related, like}.';
+ const o=q as Record<string,unknown>;
+ if(typeof o.find!=='string'||!o.find.trim())return 'find: the kind of thing wanted (a class, e.g. "country", "smartphone").';
+ if(o.fields!==undefined&&!(Array.isArray(o.fields)&&o.fields.every(f=>typeof f==='string')))return 'fields: a list of field names.';
+ if(o.where!==undefined&&(typeof o.where!=='object'||Array.isArray(o.where)))return 'where: an object of conditions {field: value | [values] | {">": n} …}.';
+ if(o.sort!==undefined&&!/^[\w.]+( (asc|desc))?$/i.test(String(o.sort)))return 'sort: "field desc" or "field asc".';
+ if(o.limit!==undefined&&!(Number(o.limit)>0))return 'limit: a positive number.';
+ const extra=Object.keys(o).filter(k=>!['find','fields','where','period','sort','limit','related','like'].includes(k));
+ return extra.length?'Unknown query keys: '+extra.join(', ')+'.':null;
+}
