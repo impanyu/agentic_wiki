@@ -81,8 +81,10 @@ export async function answerFromSources(db:Queryable,q:DataQuery,ctx:AgentContex
    input:JSON.stringify({query:q,candidates:described}),text:{format:{type:'json_object'}},max_output_tokens:1500} as never)));
   plans=((j.plans||[]) as {i:number;operation:string;params:Row}[]).filter(p=>cands[p.i]).slice(0,3);}catch(e){return empty('Planning failed: '+(e as Error).message);}
  const tried:Row[]=[];
+ // A statistics dataflow is fetched whole for the period (dimension keys differ by agency and are easy to get wrong);
+ // the conditions narrow it here.
  for(const p of plans){const c=cands[p.i];
-  try{const r=await sourceGet({source:String(c.source),operation:p.operation||String(c.operation||''),params:{...(c.params as Row),...(p.params||{})}},ctx,AbortSignal.timeout(180_000));
+  try{const r=await sourceGet({source:String(c.source),operation:p.operation||String(c.operation||''),params:{...(c.params as Row),...(p.params||{}),...(c.kind==='sdmx_flow'?{key:'all'}:{})}},ctx,AbortSignal.timeout(180_000));
    if((r.count||0)>0||r.data){
     if(r.ref?.dataset){const {loadDataset,datasetScope}=await import('@/app/data-tools/datasets');
      const all=(await loadDataset(datasetScope(ctx),r.ref.dataset).catch(()=>null))?.rows as Row[]|undefined;const kept=all?await narrow(db,all,q):null;
