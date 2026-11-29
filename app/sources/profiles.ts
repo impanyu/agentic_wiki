@@ -71,6 +71,19 @@ export async function profileSource(db:Queryable,url:string,classes:string[]=[],
  // An API's root or a portal's front page holds no data rows: find its data. The model reads the directory's notes and
  // the page's links and proposes concrete data addresses (an endpoint with its parameters, a download); each is fetched
  // and the first that returns rows becomes the profile's method.
+ // A site that speaks a data protocol (SDMX, CKAN, Socrata) is profiled as that protocol: its offer is listed (for a
+ // statistics agency, every dataflow) and the protocol tool fetches it with parameters.
+ if(!rows.length&&depth<1){const {detectProtocol,sdmxFlows}=await import('./protocols');const pr=await detectProtocol(finalUrl,signal).catch(()=>null)||(finalUrl!==url?await detectProtocol(url,signal).catch(()=>null):null);
+  if(pr){let provides:string[]=[],params:Row[]=[];const tool=pr.protocol==='sdmx'?'sdmx_data':pr.protocol==='ckan'?'ckan_search':'socrata_query';
+   const args:Row=pr.protocol==='sdmx'?{endpoint:pr.endpoint}:pr.protocol==='ckan'?{portal:pr.endpoint}:{domain:pr.endpoint};
+   if(pr.protocol==='sdmx'){const f=await sdmxFlows(pr.endpoint,signal).catch(()=>[]);provides=f.slice(0,300).map(x=>x.id+': '+x.name);
+    params=[{name:'flow',meaning:'the dataflow (dataset) id',values:'one of provides (sdmx_flows lists them all)',example:f[0]?.id||''},{name:'key',meaning:'dimension filter',values:'"all" or dimension codes joined by "." (several with "+")',example:'all'},{name:'start',meaning:'first period',values:'a year or date',example:''},{name:'end',meaning:'last period',values:'a year or date',example:''}];}
+   else if(pr.protocol==='ckan')params=[{name:'q',meaning:'words to search the portal\'s datasets',values:'any words',example:'population'},{name:'rows',meaning:'how many datasets',values:'1–100',example:'20'}];
+   else params=[{name:'dataset',meaning:'the dataset id (4x4 code)',values:'from the portal\'s catalogue',example:''},{name:'where',meaning:'SoQL condition',values:'SoQL',example:''}];
+   await save(db,{url,host,status:'verified',classes,format:pr.protocol,access:'api',name:host,rows_seen:pr.offers,coverage:pr.protocol==='sdmx'?pr.offers+' dataflows':pr.protocol==='ckan'?pr.offers+' datasets':'',
+    method:{tool,args,protocol:pr.protocol,tool_spec:{provides,params}},native_fields:[],sample:[]});
+   return {url,status:'verified',protocol:pr.protocol,offers:pr.offers};}
+ }
  if(!rows.length&&depth<1){
   const notes=(await db.query<{notes:string}>(`select notes from source_profiles where url=$1`,[url])).rows[0]?.notes||'';
   const links=[...new Set([...text.matchAll(/href="([^"#]+)"/g)].map(m=>{try{return new URL(m[1],finalUrl).href;}catch{return '';}}).filter(h=>/^https?:/.test(h)))].slice(0,120);

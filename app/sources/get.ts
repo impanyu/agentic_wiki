@@ -52,7 +52,8 @@ export async function downloadToStore(url:string,signal?:AbortSignal):Promise<{k
  return {key,mime,bytes:r.bytes.byteLength,name};
 }
 const BINARY=/\.(pdf|zip|gz|tgz|7z|xlsx?|ods|docx?|pptx?|png|jpe?g|gif|webp|tiff?|geojson|shp|kmz?|parquet|sqlite|db)(\?|$)/i;
-const ADAPTER_OF:Record<string,string>={fetch_data:'http',extract_tables:'page',browse_page:'page',crawl_pages:'crawl',extract_fields:'crawl',llm_extract:'crawl'};
+const PROTOCOL_TOOLS=new Set(['sdmx_data','ckan_search','socrata_query']);
+const ADAPTER_OF:Record<string,string>={sdmx_data:'sdmx',ckan_search:'ckan',socrata_query:'socrata',fetch_data:'http',extract_tables:'page',browse_page:'page',crawl_pages:'crawl',extract_fields:'crawl',llm_extract:'crawl'};
 
 // The source behind a name: a dedicated connector (a built-in source or an MCP server) or a profiled source of the
 // catalogue (by its address, catalogue id or site).
@@ -120,7 +121,8 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
   if(Object.keys(params).length&&spec.url_template){const {fillTemplate}=await import('./profiles');m.url=fillTemplate(spec.url_template,params);}
   url=String(m.url||p.url);
   const {runDataTool}=await import('@/app/data-tools');
-  const args:Row=tool==='extract_tables'?{url,render:!!m.render}:{url,format:m.format||'auto',select:a.select||'',tableIndex:0,pages:1,nextPage:'',title:String(p.name||'')};
+  // A protocol tool: the site is in the profile's arguments, the request's parameters choose the data.
+  const args:Row=PROTOCOL_TOOLS.has(tool)?{...((m.args||{}) as Row),...params}:tool==='extract_tables'?{url,render:!!m.render}:{url,format:m.format||'auto',select:a.select||'',tableIndex:0,pages:1,nextPage:'',title:String(p.name||'')};
   const out=(await runDataTool(tool,Object.fromEntries(Object.entries(args).map(([k,v])=>[k,v&&typeof v==='object'?JSON.stringify(v):v])),ctx,signal)).data as Row;
   if(Array.isArray(out?.tables)&&!out.datasetId){const first=(out.tables as Row[]).find(t=>t.datasetId)||(out.tables as Row[])[0];if(first)fromSummary(first);note='The page has '+(out.tables as unknown[]).length+' tables; the first is returned (pick another with select).';}
   else fromSummary(out);

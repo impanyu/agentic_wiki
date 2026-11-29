@@ -29,6 +29,10 @@ export const dataTools=[
   {datasetId:string,rows:string,columns:string}),
  tool('save_data','Write a saved dataset as a Page file of the page being written: CSV (proper quoting) or JSON (an array of row objects), chosen by the name\'s extension. This is how a ranking page gets its data file (the ranking component reads it with page_file.read). columns: "" for all, or a comma list giving the columns and their order. rename: "" or a JSON object string mapping old → new column names. Returns {name, url, fileId, rows, columns}. Example: datasetId "ds_…", name "countries-by-area.csv", columns "Country,Total in km2,_rank", rename \'{"Total in km2":"area_km2"}\'. Limit: 2 MB per file.',
   {datasetId:string,name:string,columns:string,rename:string}),
+ tool('sdmx_flows','SDMX statistics API (UN, OECD, Eurostat, IMF, ECB, ILO and many national offices): list the dataflows (datasets) an agency publishes, optionally filtered by words. endpoint: its SDMX REST base, e.g. https://sdmx.oecd.org/public/rest.',{endpoint:string,q:string}),
+ tool('sdmx_data','SDMX statistics API: every observation of one dataflow (all pages), as rows with every dimension as a column, saved as a dataset. key: the dimension filter ("all", or e.g. "A.CHN+USA.POP"); start/end: periods ("" for all).',{endpoint:string,flow:string,key:string,start:string,end:string}),
+ tool('ckan_search','CKAN open-data portal (most national portals): datasets matching words, with their files and APIs (name, format, url).',{portal:string,q:string,rows:integer}),
+ tool('socrata_query','Socrata open-data portal (US cities and states): every row of a dataset matching a condition (all pages), saved as a dataset. where/select/order: SoQL clauses ("" for none).',{domain:string,dataset:string,where:string,select:string,order:string}),
 ];
 export const dataToolNames=dataTools.map(t=>t.name);
 const str=(v:unknown,max=4000)=>typeof v==='string'?v.slice(0,max):'';
@@ -54,6 +58,14 @@ export async function runDataTool(name:string,args:Record<string,unknown>,ctx:Ag
    return {data:await llmExtractTool({urls:str(args.urls,200_000),datasetId:str(args.datasetId,60),urlColumn:str(args.urlColumn,100),textColumn:str(args.textColumn,100),subjectColumn:str(args.subjectColumn,100),linkPattern:str(args.linkPattern,300),subject:str(args.subject,500),fields:str(args.fields,20_000),render:args.render===true,maxPages:Math.max(0,Math.floor(Number(args.maxPages)||0)),title:str(args.title,200)},scope,crawler?AbortSignal.any([signal||AbortSignal.timeout(5*3600_000),AbortSignal.timeout(4*3600_000)]):sig,crawler)};}
   case 'query_data':{const {queryData}=await import('./save');return {data:await queryData({inputs:str(args.inputs,4000),expression:str(args.expression,20_000),title:str(args.title,200)},scope)};}
   case 'describe_data':{const {describeData}=await import('./save');return {data:await describeData({datasetId:str(args.datasetId,60),rows:str(args.rows,40),columns:str(args.columns,4000)},scope)};}
+  case 'sdmx_flows':{const {sdmxFlows}=await import('@/app/sources/protocols');const f=await sdmxFlows(str(args.endpoint,500),sig,str(args.q,200));return {data:{count:f.length,flows:f.slice(0,300)}};}
+  case 'sdmx_data':{const {sdmxData}=await import('@/app/sources/protocols');const {saveDataset}=await import('./datasets');
+   const rows=await sdmxData({endpoint:str(args.endpoint,500),flow:str(args.flow,200),key:str(args.key,500),start:str(args.start,20),end:str(args.end,20)},sig);
+   return {data:await saveDataset(scope,{title:'SDMX '+str(args.flow,200),source:str(args.endpoint,500),rows})};}
+  case 'ckan_search':{const {ckanSearch}=await import('@/app/sources/protocols');const d=await ckanSearch({portal:str(args.portal,500),q:str(args.q,300),rows:int(args.rows,1,100,20)},sig);return {data:{count:d.length,datasets:d}};}
+  case 'socrata_query':{const {socrataQuery}=await import('@/app/sources/protocols');const {saveDataset}=await import('./datasets');
+   const rows=await socrataQuery({domain:str(args.domain,300),dataset:str(args.dataset,40),where:str(args.where,2000),select:str(args.select,2000),order:str(args.order,300)},sig);
+   return {data:await saveDataset(scope,{title:'Socrata '+str(args.dataset,40),source:str(args.domain,300),rows})};}
   case 'save_data':{const {saveData}=await import('./save');return {data:await saveData({datasetId:str(args.datasetId,60),name:str(args.name,250),columns:str(args.columns,4000),rename:str(args.rename,4000)},scope,ctx)};}
  }
  throw Error('Unknown data tool '+name+'.');
