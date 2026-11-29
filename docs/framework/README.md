@@ -92,7 +92,7 @@ reads the current state before it works (team_state).
 | Layer | Role | Owns |
 |---|---|---|
 | Sources | **Source maintainer** (数据源维护员) | the toolkit itself: repairs sources the program cannot fix, describes what each source's fields mean (unit, definition, coverage, reliability), adds sources when a data need has none. Configuration only (profiles, crawl and extraction specs, the data map), never code; event-driven, not resident. A need configuration cannot express goes to the framework designers as a capability gap (a new adapter). |
-| Data | **Curator** (数据管理员) | the project's data: templates, collection rules (recipes) and their schedules, how local data is organised and stored, reconciling sources that disagree, derived data. Internally the `collector` pool. |
+| Data | **Curator** (数据管理员) | the project's whole data, from design to delivery: designs the database schema across every kind of store (domains, classes, fields with kinds and stores, dimensions, questions to answer fast; `docs/framework/database-plan.md`), implements it with the schema tools, fills it with recipes that take data from the Sources layer into the stores, keeps it current (schedules), reconciles sources that disagree, derives data, and evolves the design. Each stage passes the Auditor before the next. Internally the `collector` pool. |
 | Presentation | **Editor** (编辑) | what readers see: says what data it needs and how to show it. |
 | Across | **Auditor**, **Manager** | acceptance; planning and flow. |
 The Sources layer runs no collection: it is a toolkit with one interface; the Data layer calls it, on its own schedules.
