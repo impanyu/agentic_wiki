@@ -185,30 +185,31 @@ Recipes call them as steps. The query language is read by one interpreter, which
 
 RankWiki's current design, and patterns for other products, are in `planner/rankwiki-data-design.md`.
 
-## The Presentation layer works the same way
+## The Presentation layer: data APIs first, pages wrap them
 
-What readers see is stored the same way as the data: as classes, templates and instances, in the same main database,
-behind the same write door.
+The Presentation layer stores two things, in the main database, as system classes.
 
-- **Page classes** are system classes. Each has one fixed page template: its parts, and which query fills each part.
-  For RankWiki:
-  - category: its subcategories and an overview of their members;
-  - ranking: the members of a class, ordered by a measure;
-  - entity: everything about one member;
-  - article: a knowledge article;
-  - answer: a reader's question and its answer.
-- **A page is an instance of a page class.** It fixes its own query in the query language. For example, "GDP of Asian
-  countries" is class country, where continent = Asia, sort GDP descending.
-- **One entity template for every class.** The data templates are uniform, so the entity page template lays out any
-  member from its class's fields. No class needs a page template of its own.
-- **Rendering.** A page is rendered by running its query through the Data layer's interpreter and filling the page
-  class's template. Prebuilt page data is a cache, rebuilt from the query at any time, like an index.
-- **Outputs.** A page class declares its outputs: a web page, an API, or both. Both run the same fixed query.
-  - The API returns the query's envelope: data, structure, provenance and paging. It is versioned and stable, so
-    outside programs can rely on it.
-  - The web page fills the template.
-  - Classes that only help readers move around (category, home) have no API. Classes that are data have one: in
-    RankWiki, ranking and entity. A product may also have API-only classes, such as a time series or a comparison.
-  - API addresses follow the class: `/api/v1/<class>/<key>`.
-- **The editor's job** mirrors the curator's: design the page classes and their templates for the product, create the
-  pages with their queries, and keep them current. Each step passes the Auditor.
+1. **Data APIs.** A data API is a named, versioned query with parameters, written in the query language. For example:
+   - ranking(class, conditions, order);
+   - entity(id);
+   - members(class);
+   - subcategories(category).
+
+   Each data API states its parameters, its output structure and how long its answers may be cached. It is marked
+   public (served to outside programs at `/api/v1/<name>`) or internal (used only by pages). A few dozen APIs serve
+   every page, because parameters do the work: one ranking API serves every ranking.
+2. **Pages.** A page class has one template. Each part of the template names the data API that fills it and how the
+   page's parameters feed it. A page holds only its class and its parameter values. For example, "GDP of Asian
+   countries" is the ranking page class with class = country, continent = Asia, order = GDP descending.
+
+**Rendering.** A page calls its APIs inside the server (no network round trip), one or several in parallel, and fills
+its template. Outside programs call the public APIs with the same parameters and get the same data.
+
+**Caching.** Answers are cached by API and parameters. A page and an outside caller asking the same thing share one
+cached answer. The prebuilt page data becomes this cache, rebuilt from the API at any time.
+
+**Navigation pages** (home, category) use internal APIs and expose no public one. Data pages (ranking, entity) use
+public ones.
+
+**The editor's job** mirrors the curator's: design the data APIs and the page classes for the product, create pages by
+choosing their parameters, and keep them current. Each step passes the Auditor.
