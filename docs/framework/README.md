@@ -87,3 +87,12 @@ reads the current state before it works (team_state).
   (what our data looks like: fields, units, definitions), and the *mapping* between them (source field → our field,
   unit conversion). A collection rule is a profile plus a mapping, not hand-written fetching.
 - A source that changes is fixed once in its profile; a template that changes only touches mappings.
+
+## Roles (names fixed 2026-11-29)
+| Layer | Role | Owns |
+|---|---|---|
+| Sources | **Source maintainer** (数据源维护员) | the toolkit itself: repairs sources the program cannot fix, describes what each source's fields mean (unit, definition, coverage, reliability), adds sources when a data need has none. Configuration only (profiles, crawl and extraction specs, the data map), never code; event-driven, not resident. A need configuration cannot express goes to the framework designers as a capability gap (a new adapter). |
+| Data | **Curator** (数据管理员) | the project's data: templates, collection rules (recipes) and their schedules, how local data is organised and stored, reconciling sources that disagree, derived data. Internally the `collector` pool. |
+| Presentation | **Editor** (编辑) | what readers see: says what data it needs and how to show it. |
+| Across | **Auditor**, **Manager** | acceptance; planning and flow. |
+The Sources layer runs no collection: it is a toolkit with one interface; the Data layer calls it, on its own schedules.

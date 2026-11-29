@@ -16,7 +16,8 @@ re-runnable, audited and reusable across projects.
 ## Who may call what
 | Role | Sources layer | Data layer | Presentation layer | Writes |
 |---|---|---|---|---|
-| Collector | read | read + write | — | collection rules (recipes), templates, mappings, derived data |
+| Source maintainer | read + write (profiles, the data map) | — | — | source configurations, field descriptions |
+| Curator | read | read + write | — | collection rules (recipes), templates, mappings, derived data |
 | Editor | — | read | read + write | page rules, rankings, the site map |
 | Auditor | read | read | read | checks, verdicts |
 | Manager | — | read | read | plans, task assignments |
