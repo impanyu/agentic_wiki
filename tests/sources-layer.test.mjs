@@ -88,3 +88,8 @@ test('a template field written as one line is read back',()=>{
  assert.equal(ti.parseFieldLine('governor_party|attribute|||politics').kind,'attribute');
  assert.equal(ti.parseFieldLine('Bad Key|metric'),null);
 });
+test('a source as a tool: its address template filled from parameters',async()=>{
+ writeFileSync(dir+'/profiles.mjs',ts.transpile(readFileSync('app/sources/profiles.ts','utf8'),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}).replace(/^import .*$/mg,''));
+ const pr=await import(pathToFileURL(dir+'/profiles.mjs').href);
+ assert.equal(pr.fillTemplate('https://api.worldbank.org/v2/country/{country}/indicator/{indicator}?date={year}&format=json',{country:'CHN',indicator:'SP.POP.TOTL',year:'2023'}),'https://api.worldbank.org/v2/country/CHN/indicator/SP.POP.TOTL?date=2023&format=json');
+});

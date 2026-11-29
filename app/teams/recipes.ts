@@ -78,7 +78,10 @@ export async function runSteps(stepsRaw:unknown,ctx:AgentContext,signal?:AbortSi
     const p=(await ctx_db()).query<{method:Record<string,unknown>;status:string}>(`select method, status from source_profiles where url=$1`,[url]);
     const prof=(await p).rows[0];
     if(!prof||prof.status!=='verified')throw Error('No verified profile for '+url+(prof?' ('+prof.status+')':'')+': the platform onboards the sources classes use; until then use fetch_data or extract_tables on it.');
-    const m=prof.method||{};const tool=String(m.tool||'fetch_data');const {source:_s,url:_u,...extra}=args;
+    const m=prof.method||{};const tool=String(m.tool||'fetch_data');const {source:_s,url:_u,params,...extra}=args;
+    // The source as a tool: its parameters (country, indicator, year …) fill its address template.
+    const spec=(m.tool_spec||{}) as {url_template?:string};
+    if(params&&typeof params==='object'&&spec.url_template){const {fillTemplate}=await import('@/app/sources/profiles');m.url=fillTemplate(spec.url_template,params as Record<string,unknown>);}
     const margs:Record<string,unknown>=tool==='extract_tables'?{url:m.url||url,render:!!m.render,...extra}:{url:m.url||url,format:m.format||'auto',select:'',tableIndex:0,pages:1,nextPage:'',title:'',...extra};
     data=(await runDataTool(tool,Object.fromEntries(Object.entries(margs).map(([k,v])=>[k,v&&typeof v==='object'?JSON.stringify(v):v])),ctx,signal)).data;
    }else if(s.tool==='call_public_source'){

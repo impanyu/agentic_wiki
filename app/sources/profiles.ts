@@ -97,9 +97,33 @@ export async function profileSource(db:Queryable,url:string,classes:string[]=[],
  const fields=native.map(f=>({...f,meaning:String(meaning.get(f.name)?.meaning||''),unit:String(meaning.get(f.name)?.unit||'')}));
  const profile={url,host,status:'verified',classes,format,access,name:String(desc.name||host),coverage:String(desc.coverage||''),updates:String(desc.updates||''),terms:String(desc.terms||''),
   native_fields:fields,rows_seen:rows.length,sample:rows.slice(0,5),method:{tool:access==='render'?'extract_tables':format==='html_table'?'extract_tables':'fetch_data',url:finalUrl,format,...(access==='render'?{render:true}:{}),...(tables.length>1?{tables:tables.slice(0,10)}:{})}};
+ // The source as a tool: what it provides (datasets, indicators, entity kinds, main fields) and its address as a template
+ // whose parameters (country, indicator, year, page …) select the data — checked: the example values must rebuild the
+ // address that was just verified.
+ const tool=await toolOf(finalUrl,url,rows,native,desc).catch(()=>null);
+ if(tool)(profile.method as Row).tool_spec=tool;
  if(depth>0)return {...profile,rows:rows.length};// an explored address: its parent's profile takes it
  await save(db,profile);
  return {url,status:'verified',rows:rows.length,fields:fields.length};
+}
+export function fillTemplate(template:string,params:Record<string,unknown>):string{
+ return template.replace(/\{([a-z_][a-z0-9_]*)\}/gi,(_,k:string)=>encodeURIComponent(String(params[k]??'')));
+}
+const TOOL_SCHEMA={type:'object',additionalProperties:false,required:['provides','url_template','params'],properties:{
+ provides:{type:'array',items:{type:'string'}},url_template:{type:'string'},
+ params:{type:'array',items:{type:'object',additionalProperties:false,required:['name','meaning','values','example'],properties:{name:{type:'string'},meaning:{type:'string'},values:{type:'string'},example:{type:'string'}}}}}};
+async function toolOf(verified:string,entry:string,rows:Row[],native:Row[],desc:Row):Promise<Row|null>{
+ const {respond}=await import('@/app/llm');
+ const out=await respond({class:'fast',store:false,instructions:'Turn this verified data address into a reusable tool. (1) provides: what this source can provide — its datasets, indicators or tables, the kinds of entities it covers and its main fields (short items). (2) url_template: the verified address with each part that selects data (country or region code, indicator or dataset id, year or date, category, page, page size) replaced by {name}; keep everything else exactly. (3) params: each {name} with its meaning, the values it takes (codes, ranges, where to list them) and the example value used in the verified address. If nothing in the address selects data, return it unchanged with no params.',
+  input:JSON.stringify({verified,entry,source:desc.name,coverage:desc.coverage,columns:native.slice(0,40),sample:rows.slice(0,3)}).slice(0,16000),
+  text:{format:{type:'json_schema',name:'source_tool',schema:TOOL_SCHEMA,strict:true}},max_output_tokens:2500} as never);
+ const t=((out as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(o=>o.content||[]).map(x=>x.type==='output_text'?x.text||'':'').join('');
+ const spec=JSON.parse(t) as {provides:string[];url_template:string;params:{name:string;meaning:string;values:string;example:string}[]};
+ // The example values must rebuild the verified address (else the template is not trusted; provides is kept).
+ const rebuilt=fillTemplate(spec.url_template,Object.fromEntries(spec.params.map(p=>[p.name,p.example])));
+ const norm=(u:string)=>{try{return decodeURIComponent(new URL(u).href);}catch{return u;}};
+ const ok=norm(rebuilt)===norm(verified);
+ return {provides:spec.provides.slice(0,40),...(ok?{url_template:spec.url_template,params:spec.params}:{params:[],note:'the address takes no checked parameters; use it as it is'})};
 }
 async function save(db:Queryable,p:Row){
  await db.query(`insert into source_profiles(url,host,name,access,format,method,native_fields,rows_seen,coverage,updates,terms,sample,classes,status,error,verified_at,updated_at)
