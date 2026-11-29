@@ -441,6 +441,13 @@ export const MIGRATIONS:Migration[]=[
   `create table if not exists field_renames(type text not null, from_key text not null, to_key text not null, kind text not null default '', why text not null default '',
     at timestamptz not null default now(), primary key(type,from_key))`,
  ]},
+ // Values that fit no field of their class's template, moved out of the live data (never deleted).
+ {version:39,name:'data archive',statements:()=>[
+  `create table if not exists attribute_archive(entity_id uuid not null, type text not null default '', key text not null, value jsonb, at timestamptz not null default now(), primary key(entity_id,key))`,
+  `create table if not exists observation_archive(entity_id uuid not null, metric text not null, value numeric, period text not null default '', source text not null default '',
+    retrieved_at timestamptz, at timestamptz not null default now())`,
+  'create index if not exists observation_archive_entity on observation_archive(entity_id)',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

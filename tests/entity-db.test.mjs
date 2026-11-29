@@ -18,6 +18,9 @@ for(const f of ['client','schema','metrics','embeddings','units','reserved','rep
 {let js=ts.transpileModule(readFileSync(new URL('../app/framework/alignment.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`).replace(/(['"])@\/app\/llm\1/g,"'./stub-llm.mjs'").replace(/(['"])\.\/common-classes\1/g,"'./common-classes.mjs'");writeFileSync(new URL('alignment.mjs',out),js);
  writeFileSync(new URL('common-classes.mjs',out),ts.transpileModule(readFileSync(new URL('../app/framework/common-classes.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+ {let dj=ts.transpileModule(readFileSync(new URL('../app/framework/data-align.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+  dj=dj.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`).replace(/(['"])@\/app\/llm\1/g,"'./stub-llm.mjs'").replace(/(['"])\.\/alignment\1/g,"'./alignment.mjs'");
+  writeFileSync(new URL('data-align.mjs',out),dj);}
  writeFileSync(new URL('stub-llm.mjs',out),`export async function respond(){throw Error('no model in tests');}`);}
 {let js=ts.transpileModule(readFileSync(new URL('../app/teams/trunk.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`);writeFileSync(new URL('trunk.mjs',out),js);}
@@ -695,4 +698,15 @@ test('the write door: columns land on template fields (synonyms aligned by match
  const e=(await db.query(`select attributes from entities where type='volcano' and name='Mount X'`)).rows[0];
  assert.deepEqual(Object.keys(e.attributes).sort(),['country','latitude']);
  const m=(await db.query(`select count(*)::int n from field_mappings where type='volcano'`)).rows[0];assert.equal(m.n,4);
+});
+
+test('stored data aligned to the template: synonym keys renamed, measures moved, undecided keys left for the model',async()=>{
+ const da=await import(new URL('data-align.mjs',out));
+ const {rows:[e]}=await db.query(`insert into entities(type,name,attributes) values ('volcano','Mount Z','{"nation":"Chile","dbXrefs":"q","intro_checked_at":"2026"}'::jsonb) returning id`);
+ await repo.recordObservations(db,[{entityId:e.id,metric:'altitude',value:5000,period:'2024',source:'s'}]);
+ const r=await da.alignClassData(db,'volcano',{model:false});
+ assert.deepEqual(r.renamed.sort(),['altitude→elevation','nation→country']);
+ const a=(await db.query(`select attributes from entities where id=$1`,[e.id])).rows[0].attributes;
+ assert.deepEqual(Object.keys(a).sort(),['country','dbXrefs','intro_checked_at']);
+ const o=(await db.query(`select metric from observations where entity_id=$1`,[e.id])).rows.map(x=>x.metric);assert.deepEqual(o,['elevation']);
 });
