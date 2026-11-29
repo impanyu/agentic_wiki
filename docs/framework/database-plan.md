@@ -9,6 +9,50 @@ time series, graph, vectors, full text, spatial) and file storage. It is designe
 
 The class directory and templates (the plan of *what* is known about each kind of thing) are one part of it.
 
+## 0. Who designs a project's database: the curator, through the framework
+
+This document is the framework's design. It is not a design made by hand for one project. Every project's database is
+designed and kept up by the **curator** (the Data layer's agent) using it. RankWiki is the first project designed this way.
+
+**Fixed by the framework** (code, the same for every project):
+
+- the physical core: the tables of section 3, the field kinds of section 4, the reference format, the store adapters, the integrity rules of section 7;
+- the principles of section 1, which are the curator's guidance;
+- the checks the Auditor runs on a design.
+
+**Decided by the curator, as data** (configuration, no code, no table definitions):
+
+| Decision | Where it lives |
+|---|---|
+| Domains and the class tree | `domains`, `entity_types` |
+| Each class's fields: kind, unit, order, allowed values, where content goes | `fields` |
+| Shared dimensions | which units, code lists and place levels the project uses |
+| Questions the project must answer fast (from the site map and readers' searches) | the framework derives index requests from them, e.g. an index on an attribute often filtered |
+| Which stores and engines are on, within the project profile | profile |
+| Retention of raw data, within the budget | profile |
+| Changes over time: new fields, split or merged classes, retired measures | plan rows with their successor; values move by recipe, nothing is dropped |
+
+**How it runs** (work queue kinds; the curator's pool):
+
+| Kind | When | Output |
+|---|---|---|
+| `data_design` | a project starts, or a domain is added | the plan for a domain: classes, fields, dimensions, question list, profile choices |
+| `class_spec` (exists) | per class, top-down | template with field kinds and stores |
+| `design_change` | a field, class or store must change (audit finding, new reader demand, a source offering new data) | the change, with how existing data moves |
+| `design_tuning` | weekly, from slow queries, sizes and store growth | index requests, hot/cold moves, partitioning, budget warnings |
+| design audit (Auditor) | after each of the above | pass, or issues routed back to the curator |
+
+The Auditor checks a design before it is accepted:
+
+- every field has a kind and a store allowed by the profile;
+- every frequent question has an index path;
+- dimensions are shared, not copied;
+- no class duplicates another;
+- the budget holds.
+
+The manager sees designs waiting and gaps. I (the platform) only change the fixed part when a pattern of findings
+shows the framework is missing something.
+
 ## 1. Principles
 
 1. **One system of record.** The main database holds the project's information and is the only entry point. Other
@@ -233,7 +277,7 @@ A write beyond the budget is refused with the reason, and the owner is told.
 - references;
 - lineage.
 
-## 11. From today to the design (in order)
+## 11. Building the framework part, then letting the curator design RankWiki (in order)
 
 1. The content-addressed file store within the budget, and `recipe_runs` referencing what each run fetched; observations record their run. This ends the 24-hour expiry of raw tables.
 2. `contents` for text, file and shape fields, with reference counting and cleanup.
@@ -242,4 +286,5 @@ A write beyond the budget is refused with the reason, and the owner is told.
 5. `fields` out of the template JSON; `domains` above the class tree; `units` and `code_lists` as data.
 6. Articles into the main database (`articles`, `article_about`, passages with vectors) from the SQLite page database.
 7. Both interpreters over the new tables; `data_query` returns references for text, file and shape fields.
-8. (When a project needs it) PostGIS and other engines behind adapters.
+8. The curator's kinds (`data_design`, `design_change`, `design_tuning`) and the Auditor's design checks; the curator then reviews and completes RankWiki's design domain by domain, using the tables above.
+9. (When a project needs it) PostGIS and other engines behind adapters.
