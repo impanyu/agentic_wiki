@@ -111,6 +111,7 @@ export async function POST(request:Request){
     catch(e){return {id,ok:false,ms:Date.now()-t,error:String((e as Error).message).slice(0,160)};}}));
    return Response.json(out);
   }
+  if(b.action==='onboard_sources'){const {onboardSources}=await import('@/app/sources/profiles');const o=b as {limit?:number;concurrency?:number};void onboardSources(db,{limit:Number(o.limit)||600,concurrency:Number(o.concurrency)||12}).then(r=>console.log('[profiles] run',JSON.stringify(r))).catch(e=>console.error('[profiles] failed',(e as Error).message));return Response.json({started:true});}
   if(b.action==='audit_class'){const {auditClass}=await import('@/app/audit/data');return Response.json(await auditClass(db,String((b as {type?:string}).type||'')));}
   if(b.action==='queue'){const {queueState}=await import('@/app/work/queue');return Response.json(await queueState(db));}
   if(b.action==='place'){const {placeEntities}=await import('@/app/entity-db/tree-index');return Response.json(await placeEntities(db));}

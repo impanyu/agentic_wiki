@@ -417,6 +417,11 @@ export const MIGRATIONS:Migration[]=[
   'create index if not exists source_profiles_host on source_profiles(host)',
   'create index if not exists source_profiles_status on source_profiles(status)',
  ]},
+ // The platform's catalog in the profiles: the world directory's sources with their kind, topics, countries and notes.
+ {version:35,name:'source catalog',statements:()=>[
+  `alter table source_profiles add column if not exists catalog_id text, add column if not exists kind text not null default '',
+    add column if not exists topics text[] not null default '{}', add column if not exists countries text[] not null default '{}', add column if not exists notes text not null default ''`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
