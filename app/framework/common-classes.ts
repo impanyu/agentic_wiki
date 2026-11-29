@@ -29,7 +29,7 @@ export const COMMON_CLASSES:Record<string,{label:string;extends?:string;means:st
   a('postal_code','code','Postal code.',['postal code','postcode','zip','zip code','zipcode']),
   a('timezone','text','Time zone (IANA name or UTC offset).',['timezone','time zone','tz','utc offset']),
   m('elevation','m','Height above sea level of its centre or highest point.',['elevation','altitude','height above sea level','elev'],['max','min']),
-  m('area','km2','Total surface area.',['area','total area','surface area','land area','size km2','area km2','area sq km'],['code','water','forest','urban','agricultural','density','per']),
+  m('area','km2','Total surface area (land and water).',['area','total area','surface area','size km2','area km2','area sq km'],['code','land','water','forest','urban','agricultural','arable','density','per','protected','built']),
   m('population','people','Number of people living there.',['population','inhabitants','total population','pop','residents'],['density','growth','rate','percent','share','urban','rural','per']),
  ]},
  organization:{label:'Organization',extends:'thing',means:'An organization: company, institution, club, agency, body.',fields:[

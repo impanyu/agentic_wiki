@@ -112,6 +112,14 @@ export async function cleanTemplates(db:EntityDb,{limit=500,concurrency=8,model=
      let merges=planClass(own,inh);
      if(model&&merges.some(m=>m.why!=='style'))merges=await confirm(type,merges,own,inh).catch(()=>merges.filter(m=>m.why==='style'));
      else if(!model)merges=merges.filter(m=>m.why==='style');
+     // Values decide where both fields hold data for the same members: they must agree (median gap under 3%).
+     if(merges.length){const {withSubtypes}=await import('@/app/entity-db/inherit');const types=await withSubtypes(db,type);const keep:Merge[]=[];
+      for(const m of merges){if(m.why==='style'||m.kind!=='metric'){keep.push(m);continue;}
+       const r=(await db.query<{n:number;gap:number|null}>(`with a as (select distinct on (o.entity_id) o.entity_id, o.value from observations o join entities e on e.id=o.entity_id where o.metric=$1 and e.type = any($3::text[]) order by o.entity_id, o.period desc),
+         b as (select distinct on (o.entity_id) o.entity_id, o.value from observations o join entities e on e.id=o.entity_id where o.metric=$2 and e.type = any($3::text[]) order by o.entity_id, o.period desc)
+         select count(*)::int n, percentile_cont(0.5) within group (order by abs(a.value-b.value)/nullif(greatest(abs(a.value),abs(b.value)),0)) gap from a join b using (entity_id)`,[m.from,m.to,types])).rows[0];
+       if(r&&r.n>=3&&(r.gap??0)>0.03){log({type,refused:m.from+'→'+m.to,overlap:r.n,medianGap:r.gap});continue;}keep.push(m);}
+      merges=keep;}
      if(dryRun){out.classes++;out.merges+=merges.length;for(const m of merges)if(out.sample.length<300)out.sample.push(type+': '+m.from+' → '+m.to+' ('+m.why+')');continue;}
      const r=await applyMerges(db,type,merges);
      await db.query(`update entity_types set schema = schema || jsonb_build_object('cleanedAt', to_char(now() + interval '1 second','YYYY-MM-DD"T"HH24:MI:SS')) where type=$1`,[type]);
