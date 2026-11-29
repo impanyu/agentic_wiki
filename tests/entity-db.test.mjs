@@ -710,3 +710,17 @@ test('stored data aligned to the template: synonym keys renamed, measures moved,
  assert.deepEqual(Object.keys(a).sort(),['country','dbXrefs','intro_checked_at']);
  const o=(await db.query(`select metric from observations where entity_id=$1`,[e.id])).rows.map(x=>x.metric);assert.deepEqual(o,['elevation']);
 });
+
+test('the database enforces the templates: record counts fields outside the class template, enforce refuses them',async()=>{
+ await db.query(`insert into class_fields(type,key,kind) values ('volcano','country','attribute'),('volcano','latitude','attribute'),('volcano','elevation','metric') on conflict do nothing`);
+ const st=async m=>db.query(`insert into platform_state(key,value) values ('templates.enforce',jsonb_build_object('mode',$1::text)) on conflict (key) do update set value=excluded.value`,[m]);
+ await st('record');
+ await db.query(`insert into entities(type,name,attributes) values ('volcano','Mount R','{"country":"Peru","colour":"grey"}'::jsonb)`);
+ const v=(await db.query(`select key, n from template_violations where type='volcano'`)).rows;assert.deepEqual(v.map(x=>x.key),['colour']);
+ await st('enforce');
+ await assert.rejects(()=>db.query(`update entities set attributes = attributes || '{"shape":"cone"}'::jsonb where name='Mount R'`),/not in the template of class volcano/);
+ await db.query(`update entities set attributes = attributes || '{"latitude":-15}'::jsonb where name='Mount R'`);// colour was there before: only new keys are checked
+ const {rows:[e]}=await db.query(`select id from entities where name='Mount R'`);
+ await assert.rejects(()=>db.query(`insert into observations(entity_id,metric,value) values ($1,'colour_index',3)`,[e.id]),/not in the template/);
+ await st('off');
+});

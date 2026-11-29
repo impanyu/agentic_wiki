@@ -448,6 +448,67 @@ export const MIGRATIONS:Migration[]=[
     retrieved_at timestamptz, at timestamptz not null default now())`,
   'create index if not exists observation_archive_entity on observation_archive(entity_id)',
  ]},
+ // The templates enforced by the database itself (app/framework/class-fields.ts): each class's allowed fields, and
+ // statement triggers on entities and observations that count (record) or refuse (enforce) fields outside them.
+ {version:40,name:'template enforcement',statements:()=>[
+  `create table if not exists class_fields(type text not null, key text not null, kind text not null default 'attribute', primary key(type,key,kind))`,
+  'create index if not exists class_fields_key on class_fields(key)',
+  `create table if not exists template_violations(type text not null, key text not null, kind text not null, n bigint not null default 0,
+    first_at timestamptz not null default now(), last_at timestamptz not null default now(), primary key(type,key,kind))`,
+  `create or replace function template_violation(m text, t text, k text, kd text, c bigint) returns void language plpgsql as $f$
+   begin
+    if m='enforce' then raise exception 'Field "%" is not in the template of class %', k, t using errcode='23514'; end if;
+    insert into template_violations(type,key,kind,n) values (t,k,kd,c) on conflict (type,key,kind) do update set n=template_violations.n+excluded.n, last_at=now();
+   end $f$`,
+  `create or replace function template_check_entities_insert() returns trigger language plpgsql as $f$
+   declare m text; v record;
+   begin
+    select value->>'mode' into m from platform_state where key='templates.enforce';
+    if coalesce(m,'off')='off' then return null; end if;
+    for v in select n.type t, k, count(*) c from changed n cross join lateral jsonb_object_keys(n.attributes) k
+      where k <> all(array['intro_checked_at','description_source'])
+      and exists (select 1 from class_fields cf where cf.type=n.type)
+      and not exists (select 1 from class_fields cf where cf.key=k and (cf.type=n.type or cf.type = any(n.also_types)))
+      group by 1,2 loop
+     perform template_violation(m, v.t, v.k, 'attribute', v.c);
+    end loop;
+    return null;
+   end $f$`,
+  `create or replace function template_check_entities_update() returns trigger language plpgsql as $f$
+   declare m text; v record;
+   begin
+    select value->>'mode' into m from platform_state where key='templates.enforce';
+    if coalesce(m,'off')='off' then return null; end if;
+    for v in select n.type t, k, count(*) c from changed n cross join lateral jsonb_object_keys(n.attributes) k
+      where k <> all(array['intro_checked_at','description_source'])
+      and not exists (select 1 from prior b where b.id=n.id and b.attributes ? k and b.type=n.type)
+      and exists (select 1 from class_fields cf where cf.type=n.type)
+      and not exists (select 1 from class_fields cf where cf.key=k and (cf.type=n.type or cf.type = any(n.also_types)))
+      group by 1,2 loop
+     perform template_violation(m, v.t, v.k, 'attribute', v.c);
+    end loop;
+    return null;
+   end $f$`,
+  'drop trigger if exists entities_template_insert on entities',
+  'create trigger entities_template_insert after insert on entities referencing new table as changed for each statement execute function template_check_entities_insert()',
+  'drop trigger if exists entities_template_update on entities',
+  'create trigger entities_template_update after update on entities referencing new table as changed old table as prior for each statement execute function template_check_entities_update()',
+  `create or replace function template_check_observations() returns trigger language plpgsql as $f$
+   declare m text; v record;
+   begin
+    select value->>'mode' into m from platform_state where key='templates.enforce';
+    if coalesce(m,'off')='off' then return null; end if;
+    for v in select e.type t, n.metric k, count(*) c from changed n join entities e on e.id=n.entity_id
+      where exists (select 1 from class_fields cf where cf.type=e.type)
+      and not exists (select 1 from class_fields cf where cf.key=n.metric and (cf.type=e.type or cf.type = any(e.also_types)))
+      group by 1,2 loop
+     perform template_violation(m, v.t, v.k, 'metric', v.c);
+    end loop;
+    return null;
+   end $f$`,
+  'drop trigger if exists observations_template_insert on observations',
+  'create trigger observations_template_insert after insert on observations referencing new table as changed for each statement execute function template_check_observations()',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

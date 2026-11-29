@@ -76,7 +76,7 @@ export async function fillVectors(){
 }
 
 // The manager's daily review and the team queue, on the same heartbeat (one review at a time).
-let reviewing=false,lastMaintenance=0,sweeping=false,lastSweep=0,lastSiteReview=0,lastLinkCheck=0,linkChecking=false;
+let reviewing=false,lastMaintenance=0,sweeping=false,lastSweep=0,lastSiteReview=0,lastLinkCheck=0,linkChecking=false,lastFieldsRefresh=0,fieldsRefreshing=false;
 let lastTriggers=0,triggering=false,siteFetching=false;
 export const workQueueOn=()=>process.env.WORK_TASKS==='1';
 export async function manageTeams(){
@@ -95,6 +95,9 @@ export async function manageTeams(){
  // Our site index: pending pages of known data-source sites are read in the background (one request per site at a time).
  if(!siteFetching&&process.env.SITE_INDEX_FETCH!=='0'){siteFetching=true;const {fetchPending}=await import('@/app/search/site-index');
   void fetchPending(db,{budgetMs:50_000}).then(n=>{if(n)console.log('[site-index] fetched',n);}).catch(e=>console.error('[site-index] failed',(e as Error).message)).finally(()=>{siteFetching=false;});}
+ // The database's copy of every class's allowed fields (template enforcement), every six hours.
+ if(!fieldsRefreshing&&Date.now()-lastFieldsRefresh>6*3600e3){lastFieldsRefresh=Date.now();fieldsRefreshing=true;const {refreshClassFields}=await import('@/app/framework/class-fields');
+  void refreshClassFields(db).then(r=>console.log('[class-fields]',JSON.stringify(r))).catch(e=>console.error('[class-fields] failed',(e as Error).message)).finally(()=>{fieldsRefreshing=false;});}
  // Every link readers can click must open: a sample of pages and all their links, every hour.
  {const every=Number(process.env.LINK_CHECK_MINUTES??60);if(every>0&&!linkChecking&&Date.now()-lastLinkCheck>every*60_000){lastLinkCheck=Date.now();linkChecking=true;const {linkCheck}=await import('@/app/ops/link-check');
   void linkCheck(db).then(r=>console.log('[links]',JSON.stringify(r))).catch(e=>console.error('[links] failed',(e as Error).message)).finally(()=>{linkChecking=false;});}}

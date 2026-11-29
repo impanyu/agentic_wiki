@@ -122,6 +122,10 @@ export async function POST(request:Request){
    if(typeof x.type==='string')return Response.json(await alignClassData(db,x.type,{model:x.model!==false,dryRun:x.dryRun===true}));
    const opts={limit:Number(x.limit)||5000,concurrency:Number(x.concurrency)||6,model:x.model!==false,dryRun:x.dryRun===true};
    void alignAllData(db,opts).then(r=>console.log('[data-align] done',JSON.stringify({...r,sample:undefined}))).catch(e=>console.error('[data-align] failed',(e as Error).message));return Response.json({started:true});}
+  if(b.action==='class_fields'){const x=b as Record<string,unknown>;const cf=await import('@/app/framework/class-fields');
+   if(x.mode==='off'||x.mode==='record'||x.mode==='enforce'){await cf.setEnforcementMode(db,x.mode);return Response.json({mode:x.mode});}
+   if(x.violations){return Response.json({mode:await cf.enforcementMode(db),violations:(await db.query(`select type, key, kind, n, last_at from template_violations order by n desc limit 100`)).rows});}
+   void cf.refreshClassFields(db).then(r=>console.log('[class-fields]',JSON.stringify(r))).catch(e=>console.error('[class-fields] failed',(e as Error).message));return Response.json({started:true});}
   if(b.action==='common_classes'){const {syncCommonClasses}=await import('@/app/framework/common-classes');return Response.json(await syncCommonClasses(db));}
   if(b.action==='align_try'){const {alignMapping}=await import('@/app/framework/alignment');const x=b as Record<string,unknown>;
    return Response.json(await alignMapping(db,{type:String(x.type),nameColumn:'name',attributeColumns:(x.attributes||[]) as string[],metricColumns:Object.fromEntries(((x.metrics||[]) as string[]).map(c=>[c,{metric:c}]))},{source:String(x.source||'try'),rows:(x.rows||[]) as Record<string,unknown>[],model:x.model!==false}));}
