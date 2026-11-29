@@ -92,10 +92,13 @@ export async function applyMerges(db:Queryable,type:string,merges:Merge[]):Promi
 // One pass over the classes not cleaned since their template last changed, most general first (a parent's merges are
 // in place before its subclasses are planned against it).
 export async function cleanTemplates(db:EntityDb,{limit=500,concurrency=8,model=true,dryRun=false,log=(e:Row)=>console.log('[template-clean]',JSON.stringify(e))}:{limit?:number;concurrency?:number;model?:boolean;dryRun?:boolean;log?:(e:Row)=>void}={}):Promise<{classes:number;merges:number;attributes:number;observations:number;sample:string[]}>{
- const rows=(await db.query<{type:string;depth:number}>(`with recursive t(type,depth) as (select type,0 from entity_types where schema->>'kind'='class' and coalesce(schema->>'extends','')='' and coalesce(schema->>'retiredInto','')=''
-   union all select e.type,t.depth+1 from entity_types e join t on e.schema->>'extends'=t.type where e.schema->>'kind'='class' and coalesce(e.schema->>'retiredInto','')='' and t.depth<20)
-   select t.type, min(t.depth) depth from t join entity_types et on et.type=t.type where coalesce(et.schema->>'cleanedAt','') < coalesce(to_char(et.updated_at,'YYYY-MM-DD"T"HH24:MI:SS'),'')
-   or et.schema->>'cleanedAt' is null group by t.type order by 2, 1 limit $1`,[limit])).rows;
+ // The class tree walked here (reading each class row once), most general first.
+ const all=(await db.query<{type:string;ext:string;done:boolean}>(`select type, coalesce(schema->>'extends','') ext,
+   (schema ? 'cleanedAt' and schema->>'cleanedAt' >= coalesce(to_char(updated_at,'YYYY-MM-DD"T"HH24:MI:SS'),'')) done
+   from entity_types where schema->>'kind'='class' and coalesce(schema->>'retiredInto','')=''`)).rows;
+ const ext=new Map(all.map(r=>[r.type,r.ext]));
+ const depthOf=(t:string)=>{let d=0;const seen=new Set<string>();for(let c=ext.get(t);c&&ext.has(c)&&!seen.has(c)&&d<20;c=ext.get(c)){seen.add(c);d++;}return d;};
+ const rows=all.filter(r=>!r.done).map(r=>({type:r.type,depth:depthOf(r.type)})).sort((a,b)=>a.depth-b.depth||a.type.localeCompare(b.type)).slice(0,limit);
  const {effectiveType}=await import('@/app/entity-db/inherit');
  const out={classes:0,merges:0,attributes:0,observations:0,sample:[] as string[]};
  // Depth by depth, so parents are clean before their children.
