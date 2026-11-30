@@ -13,6 +13,12 @@ export async function refreshClassFields(db:EntityDb,{types}:{types?:string[]}={
   const s=(await effectiveType(db,type).catch(()=>null))?.schema;if(!s)continue;
   const rows=[...(Array.isArray(s.metrics)?s.metrics as Row[]:[]).map(f=>({key:String(f.key),kind:'metric'})),...(Array.isArray(s.attributes)?s.attributes as Row[]:[]).map(f=>({key:String(f.key),kind:'attribute'}))]
    .filter(f=>f.key&&f.key!=='undefined');
+  // The Refinery's outputs are fields of the classes they are computed for: a derived measure (index, ratio, score)
+  // defined over this class or one of its ancestors is declared by that definition.
+  const derived=(await db.query<{key:string}>(`with recursive up(t,d) as (select $1::text, 0 union all select e.schema->>'extends', up.d+1 from up join entity_types e on e.type=up.t
+     where coalesce(e.schema->>'extends','')<>'' and up.d<12)
+   select distinct m.key from metrics m where m.kind='derived' and m.definition->'scope'->>'type' in (select t from up)`,[type])).rows;
+  for(const d of derived)if(!rows.some(r=>r.key===d.key&&r.kind==='metric'))rows.push({key:d.key,kind:'metric'});
   if(!rows.length)continue;
   // Only the difference is written (a refresh of an unchanged class writes nothing).
   await db.tx(async q=>{const j=JSON.stringify(rows);

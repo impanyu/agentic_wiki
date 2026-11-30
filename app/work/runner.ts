@@ -30,6 +30,7 @@ async function drainMark():Promise<number>{
 // Kinds whose output is collected data: each is followed by an acceptance audit.
 const AUDITED=new Set(['class_members','class_fields','class_attribute','class_index','source_repair','data_verify','class_spec']);
 let booted=false;
+const pause=new Map<string,{until:number;ms:number}>();
 export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.stringify(e))):Promise<string[]>{
  // This worker's start is recorded once: tasks cut off by its restart are not counted against them.
  if(!booted){booted=true;await (await entityDb()).query(`insert into platform_state(key,value) values ($1,'{}'::jsonb) on conflict (key) do update set updated_at=now()`,['boot:'+INSTANCE]).catch(()=>{});}
@@ -54,6 +55,8 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
  for(const l of lost)if(l.interrupted>=6){await finish(db,l.id,'failed',{error:'interrupted 6 times'});await enqueue(db,{kind:'arbitrate',pool:'manager',target:'task:'+l.id,priority:60,payload:{why:'stuck',task:l}});}
  const started:string[]=[];const size=sizes();
  for(const pool of Object.keys(size) as Pool[]){
+  // No model available a moment ago for this pool: it waits before claiming again (a task claimed now would fail the same way).
+  if((pause.get(pool)?.until||0)>Date.now())continue;
   while([...running.values()].filter(p=>p===pool).length<size[pool]){
    const t=await claim(db,pool);if(!t)break;
    running.set(t.id,pool);started.push(t.kind+':'+t.target);
@@ -85,9 +88,14 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
   // A task is judged by its own gate; a collector's task with none (a proposal) or a check's trial is not held to the
   // role's topic-wide default; page reviews keep the reviewer's evidence rule (a broken recipe elsewhere in the topic used to fail unrelated tasks).
   result=await ask(def.pool,agent,topicId,instructions,task,RESULT,e=>log({task:t.id,...e}),def.budget,def.gate?async()=>def.gate!(db,t):def.pool==='collector'||t.kind==='check_trial'?async()=>undefined:undefined) as Row;
+  pause.delete(def.pool);
  }catch(e){
   const {transientModelError}=await import('@/app/teams/run');
-  if(transientModelError(e)){await finish(db,t.id,'queued',{requeued:String((e as Error).message).slice(0,200)});return;}
+  if(transientModelError(e)){await finish(db,t.id,'queued',{requeued:String((e as Error).message).slice(0,200)});
+   // Models unavailable: the pool pauses 2 minutes, doubling while it lasts (at most 20), instead of churning through tasks.
+   if(/AI_UNAVAILABLE|AI_LIMIT/.test(String((e as Error).message))){const p=pause.get(def.pool);const ms=Math.min(20*60_000,p?p.ms*2:2*60_000);pause.set(def.pool,{until:Date.now()+ms,ms});log({event:'pool_paused',pool:def.pool,minutes:ms/60_000});}
+   return;}
+  pause.delete(def.pool);
   // The work's gate (fields covered, members verified) not met at the end of the budget: what the agent loaded stays,
   // the task ends as partial and its continuation is queued with what is still missing (not a failure to escalate).
   if(/AGENT_INVALID_FINAL|AGENT_TOOL_BUDGET/.test((e as Error).message)&&def.gate){
