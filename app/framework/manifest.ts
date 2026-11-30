@@ -54,9 +54,7 @@ export const PROJECT_DESIGNS:{layer:Layer;what:string;by:string;stored:string}[]
 // layer's tables in a query. Its files, the tables it may not name, and the remaining exceptions (with why):
 export const PRESENTATION_CODE=['app/framework/presentation.ts','app/framework/ask.ts','app/entity-db/pages.ts','app/entity-db/snapshots.ts','app/entity-db/snapshot-refresh.ts','app/entity-db/topic-text.ts','app/e','app/rankings','app/topics','app/seo','app/search'];
 export const OTHER_LAYERS_TABLES=['entities','observations','relations','entity_types','metrics','sources','team_queue','work_tasks','class_counts','class_measures','field_mappings','acls','tenant_attributes','datasets','files','recipes','metric_ranks','ranking_members'];
-export const LAYER_DEBT:{why:string;files:string[]}[]=[
- {why:'The stored-page refresher finds what changed by joining its page copies with the Data layer\'s members and classes. To read a change feed the Data layer provides.',files:['app/entity-db/snapshot-refresh.ts']},
-];
+export const LAYER_DEBT:{why:string;files:string[]}[]=[];
 
 // Framework code that still imports code of the earlier wiki product sharing this repository. Each group says why and
 // where it goes; tests fail on any import across the boundary that is not listed, and on a listed one that is gone.

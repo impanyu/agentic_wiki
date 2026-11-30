@@ -219,7 +219,7 @@ test('sitemap lists rankings with their criteria views and entities of listed ty
 
 test('pages are precomputed: stored on first build, served from the copy, rebuilt after their data changes',async()=>{
  process.env.PRETRANSLATE_LOCALES='';// no translation service here
- write('snapshot-refresh',readFileSync('app/entity-db/snapshot-refresh.ts','utf8'),{'@/app/seo/assemble':'./pure.mjs'});
+ write('snapshot-refresh',readFileSync('app/entity-db/snapshot-refresh.ts','utf8'),{'@/app/seo/assemble':'./pure.mjs','@/app/framework/data-internal':'./data-internal.mjs'});
  const refresh=await import(new URL('snapshot-refresh.mjs',out));
  const first=await pages.loadRankingPage(db,'country-rankings');
  const row=(await db.query("select type, built_at from page_data where kind='ranking' and key='country-rankings'")).rows[0];

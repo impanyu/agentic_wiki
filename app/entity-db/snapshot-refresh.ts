@@ -12,11 +12,11 @@ import {saveSnapshot,dropSnapshot,type SnapshotKind} from './snapshots';
 //  4. entities of a type whose observations or metric definitions changed (their ranks and peers) — at most every 6 hours;
 //  5. pages never built (every ranking and entity page is precomputed before a reader or crawler asks);
 //  6. when the server is idle, pages older than a week (what no tracked change covers: a related entity renamed).
-// Every lookup uses an index (page_data by kind/type/built_at, entities by updated_at where has_page), never a scan
-// of the entities table.
+// What changed comes from the Data layer's change feed (app/framework/data-internal.ts); this file joins it only with
+// its own copies (page_data) and the site's rankings.
 const STATUSES=['published','draft'];
 type Job={kind:SnapshotKind;key:string;type:string};
-let running=false,missingAt=0;
+let running=false,missingAt=0,missingAfter='';
 const missing:Job[]=[];
 
 async function due(db:Queryable):Promise<Job[]>{
@@ -24,36 +24,38 @@ async function due(db:Queryable):Promise<Job[]>{
  const q=async(sql:string,params:unknown[],kind:SnapshotKind)=>{for(const r of (await db.query<{key:string;type:string}>(sql,params)).rows)jobs.push({kind,key:String(r.key),type:String(r.type||'')});};
  // Gone: rankings retired or deleted, entities that lost their page.
  await db.query(`delete from page_data p where p.kind = 'ranking' and not exists (select 1 from rankings r where r.slug = p.key and r.status = any($1::text[]))`,[STATUSES]);
- await q(`with ch as (select type, max(at) at from data_changes where at > now() - interval '3 days' group by type)
+ const feed=await import('@/app/framework/data-internal');
+ const classes=JSON.stringify(await feed.classChanges(db,7));
+ const CL=`cl as (select x->>'type' type, nullif(x->>'defined','')::timestamptz defined, nullif(x->>'data','')::timestamptz data from jsonb_array_elements($CL::jsonb) x)`;
+ const members=(rows:{id:string;type:string;at:string}[])=>JSON.stringify(rows);
+ const M=`m as (select x->>'id' id, x->>'type' type, (x->>'at')::timestamptz at from jsonb_array_elements($M::jsonb) x)`;
+ await q(`with ${CL.replace('$CL','$2')}
    select r.slug as key, coalesce(r.scope->>'type','') as type from rankings r
    join page_data p on p.kind = 'ranking' and p.key = r.slug
-   left join ch on ch.type = r.scope->>'type' left join entity_types t on t.type = r.scope->>'type'
+   left join cl on cl.type = r.scope->>'type'
    where r.slug is not null and r.status = any($1::text[]) and p.built_at < now() - interval '10 minutes'
-    and p.built_at < greatest(r.updated_at, t.updated_at, ch.at) order by p.built_at limit 100`,[STATUSES],'ranking');
- await q(`select e.id::text as key, e.type from entities e join page_data p on p.kind = 'entity' and p.key = e.id::text
-   left join entity_types t on t.type = e.type
-   where e.has_page and e.updated_at > now() - interval '2 days' and p.built_at < now() - interval '30 minutes'
-    and p.built_at < greatest(e.updated_at, t.updated_at) order by e.updated_at limit 300`,[],'entity');
- await q(`select d.id::text as key, e.type from (select id, max(at) at from dirty_entities group by id) d
-   join entities e on e.id = d.id and e.has_page join page_data p on p.kind = 'entity' and p.key = d.id::text
-   where p.built_at < d.at and p.built_at < now() - interval '30 minutes' limit 300`,[],'entity');
- await q(`select p.key, p.type from entity_types t join page_data p on p.kind = 'entity' and p.type = t.type and p.built_at < t.updated_at
-   where t.updated_at > now() - interval '7 days' and p.built_at < now() - interval '30 minutes' order by p.built_at limit 300`,[],'entity');
+    and p.built_at < greatest(r.updated_at, cl.defined, case when cl.data > now() - interval '3 days' then cl.data end) order by p.built_at limit 100`,[STATUSES,classes],'ranking');
+ await q(`with ${M.replace('$M','$1')} select m.id as key, m.type from m join page_data p on p.kind = 'entity' and p.key = m.id
+   where p.built_at < now() - interval '30 minutes' and p.built_at < m.at`,[members(await feed.changedMembers(db,{days:2,limit:300}))],'entity');
+ await q(`with ${M.replace('$M','$1')} select m.id as key, m.type from m join page_data p on p.kind = 'entity' and p.key = m.id
+   where p.built_at < m.at and p.built_at < now() - interval '30 minutes'`,[members(await feed.markedMembers(db,300))],'entity');
+ await q(`with ${CL.replace('$CL','$1')} select p.key, p.type from cl join page_data p on p.kind = 'entity' and p.type = cl.type and p.built_at < cl.defined
+   where p.built_at < now() - interval '30 minutes' order by p.built_at limit 300`,[classes],'entity');
  // A ranking of the type added, retired, merged or renamed: its members' pages list their rankings.
  await q(`with rc as (select scope->>'type' type, max(updated_at) at from rankings where updated_at > now() - interval '3 days' group by 1)
    select p.key, p.type from rc join page_data p on p.kind = 'entity' and p.type = rc.type and p.built_at < rc.at
    where p.built_at < now() - interval '30 minutes' order by p.built_at limit 300`,[],'entity');
- await q(`with ch as (select type, max(at) at from data_changes where at > now() - interval '3 days' group by type)
-   select p.key, p.type from ch join page_data p on p.kind = 'entity' and p.type = ch.type and p.built_at < ch.at
-   where p.built_at < now() - interval '6 hours' order by p.built_at limit 300`,[],'entity');
+ await q(`with ${CL.replace('$CL','$1')} select p.key, p.type from cl join page_data p on p.kind = 'entity' and p.type = cl.type and p.built_at < cl.data
+   where cl.data > now() - interval '3 days' and p.built_at < now() - interval '6 hours' order by p.built_at limit 300`,[classes],'entity');
  // Never built: rankings each pass (few), entities from a list refreshed every ten minutes, grouped by type (members
  // of a type share their peer and sub-ranking tables, computed once).
  await q(`select r.slug as key, coalesce(r.scope->>'type','') as type from rankings r where r.slug is not null and r.status = any($1::text[])
    and not exists (select 1 from page_data p where p.kind = 'ranking' and p.key = r.slug) limit 200`,[STATUSES],'ranking');
  if(!missing.length&&Date.now()-missingAt>10*60_000){missingAt=Date.now();
-  const r=await db.query<{key:string;type:string}>(`select e.id::text as key, e.type from entities e where e.has_page
-    and not exists (select 1 from page_data p where p.kind = 'entity' and p.key = e.id::text) order by e.type limit 5000`);
-  missing.push(...r.rows.map(x=>({kind:'entity' as const,key:String(x.key),type:String(x.type)})));}
+  // Members with a page, a slice at a time (continuing where the last slice stopped), less those with a copy.
+  const slice=await feed.membersWithPage(db,{after:missingAfter,limit:5000});missingAfter=slice.length?slice[slice.length-1].id:'';
+  const have=new Set((await db.query<{key:string}>(`select key from page_data where kind = 'entity' and key = any($1::text[])`,[slice.map(x=>x.id)])).rows.map(r=>r.key));
+  missing.push(...slice.filter(x=>!have.has(x.id)).sort((a,b)=>a.type<b.type?-1:a.type>b.type?1:0).map(x=>({kind:'entity' as const,key:x.id,type:x.type})));}
  jobs.push(...missing.splice(0,400));
  // The weekly safety refresh only when nothing else is waiting and the machine is idle (it never competes with readers).
  if(jobs.length<20&&loadavg()[0]<cpus().length*0.7){
@@ -101,9 +103,7 @@ export async function refreshSnapshots(db:Queryable,{budgetMs=50_000,workers=Num
   }));
   // Entities not reached go back to the front of the never-built list.
   missing.unshift(...jobs.filter(j=>j.kind==='entity'));
-  await db.query(`delete from data_changes where at < now() - interval '3 days'`).catch(()=>{});
-  await db.query(`delete from dirty_entities d where d.at < now() - interval '3 days'
-   or exists (select 1 from page_data p where p.kind = 'entity' and p.key = d.id::text and p.built_at > d.at)`).catch(()=>{});
+  await (await import('@/app/framework/data-internal')).pruneChangeMarks(db);
   return {built,failed,due:built+failed+jobs.length};
  }finally{running=false;}
 }

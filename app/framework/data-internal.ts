@@ -167,6 +167,33 @@ export async function membersByNames(db:Queryable,names:string[],exclude?:string
   join entities e on e.has_page and e.name_keys && ent_keys(n.k,'{}'::text[])
   where ($2::uuid is null or e.id <> $2::uuid) order by n.k, (ent_norm(e.name)=ent_norm(n.k)) desc, e.created_at`,[names,exclude||null])).rows;
 }
+// ───────────── change feed ─────────────
+// What changed in the Data layer, for those who keep copies of it (the Presentation layer's stored pages):
+//  - classes: when each class's definition (template) last changed, and when its values last changed;
+//  - members with a page that changed themselves (attributes, introduction, picture), most recent first;
+//  - members marked changed by a relation added or removed (dirty marks);
+//  - members with a page, in id order (to find those without a copy yet).
+export async function classChanges(db:Queryable,days:number):Promise<{type:string;defined:string|null;data:string|null}[]>{
+ return (await db.query<{type:string;defined:string|null;data:string|null}>(`with d as (select type, max(at) at from data_changes where at > now() - make_interval(days => $1::int) group by type),
+   t as (select type, updated_at from entity_types where updated_at > now() - make_interval(days => $1::int))
+  select coalesce(t.type, d.type) type, t.updated_at::text defined, d.at::text data from t full join d on d.type = t.type`,[days])).rows;
+}
+export async function changedMembers(db:Queryable,{days=2,limit=300}:{days?:number;limit?:number}={}):Promise<{id:string;type:string;at:string}[]>{
+ return (await db.query<{id:string;type:string;at:string}>(`select e.id::text id, e.type, greatest(e.updated_at, t.updated_at)::text at from entities e left join entity_types t on t.type = e.type
+  where e.has_page and e.updated_at > now() - make_interval(days => $1::int) order by e.updated_at limit $2::int`,[days,limit])).rows;
+}
+export async function markedMembers(db:Queryable,limit=300):Promise<{id:string;type:string;at:string}[]>{
+ return (await db.query<{id:string;type:string;at:string}>(`select d.id::text id, e.type, d.at::text at from (select id, max(at) at from dirty_entities group by id) d
+  join entities e on e.id = d.id and e.has_page order by d.at limit $1::int`,[limit])).rows;
+}
+export async function membersWithPage(db:Queryable,{after='',limit=5000}:{after?:string;limit?:number}={}):Promise<{id:string;type:string}[]>{
+ return (await db.query<{id:string;type:string}>(`select id::text id, type from entities where has_page and id::text > $1::text order by id::text limit $2::int`,[after,limit])).rows;
+}
+// Change marks older than three days are dropped (the copies that needed them were rebuilt).
+export async function pruneChangeMarks(db:Queryable):Promise<void>{
+ await db.query(`delete from data_changes where at < now() - interval '3 days'`).catch(()=>{});
+ await db.query(`delete from dirty_entities where at < now() - interval '3 days'`).catch(()=>{});
+}
 // Every member with a page, with its names (for linking mentions in texts).
 export async function pageNames(db:Queryable,limit=300000):Promise<{type:string;name:string;num:string;aliases:string[]}[]>{
  return (await db.query<{type:string;name:string;num:string;aliases:string[]}>(`select type, name, num::text, aliases from entities where has_page limit $1::int`,[limit])).rows;
