@@ -5,13 +5,14 @@ import type {Queryable} from './client';
 // A brief never reaches a reader. readerText() is the gate every page uses; splitTopicText() is the write door's.
 
 // Words of an instruction or a policy, not of a description.
-const POLICY=/\b(must|may publish|may only|will compare|should|remains? unpublished|admitted universe|declared|ingest(ed|ion)?|curator|the team|deduplicat\w*|out of scope|primary sources|membership:|entity:)\b/i;
+const POLICY=/\b(must|may publish|may only|will compare|should|remains? unpublished|admitted universe|declared|ingest(ed|ion)?|curator|the team|deduplicat\w*|out of scope|primary sources|completes the set|readers? (comparing|who|want\w*|looking))\b/i;
 // A brief opens with an order ("Cover …", "Use …", "Collect …").
+const LABELS=/\b(membership|entity|scope|sources?|criteria):/i;
 const IMPERATIVE=/^(cover|include|collect|use|add|build|create|track|gather|focus on|keep|exclude|list all)\b/i;
 
 export function isReaderText(t:string):boolean{
  const s=t.trim();
- return !!s&&s.length<=400&&!s.includes('\n')&&!POLICY.test(s)&&!IMPERATIVE.test(s);
+ return !!s&&s.length<=400&&!s.includes('\n')&&!POLICY.test(s)&&!LABELS.test(s)&&!IMPERATIVE.test(s);
 }
 // What a reader is shown: the description when it is one, else nothing.
 export function readerText(description:string|null|undefined):string{

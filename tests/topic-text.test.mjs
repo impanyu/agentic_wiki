@@ -15,3 +15,7 @@ test('split: a brief keeps the whole text, the description only the reader part'
  const s=t.splitTopicText('Lakes ranked by area.\n\nMembership: every lake over 1 km².');
  assert.equal(s.description,'Lakes ranked by area.');assert.match(s.brief,/Membership/);
 });
+test('purpose statements and labelled notes are not descriptions',()=>{
+ assert.equal(t.readerText('Readers comparing the countries of Eastern Africa on population; completes the set of 22 UN subregions.'),'');
+ assert.equal(t.readerText('Entity: researcher — a person whose notability is research.'),'');
+});

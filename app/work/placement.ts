@@ -1,0 +1,55 @@
+import type {Queryable} from '@/app/entity-db/client';
+// The Auditor's placement pass over the site map. A node is placed once, when it is made (charter.placeTopic), and a
+// wrong placement used to stay forever ("Portable lights" under Geography). Each pass takes the parents audited
+// longest ago, shows a model each parent's children and the site's upper levels, and moves only the children that
+// clearly belong to another branch. Every move records where the node was (scope.movedFrom), so it can be undone.
+type Child={id:string;slug:string;name:string;description:string};
+type Move={slug:string;to:string;why:string};
+
+const SCHEMA={type:'object',additionalProperties:false,required:['moves'],properties:{moves:{type:'array',items:{type:'object',additionalProperties:false,
+ required:['slug','to','why'],properties:{slug:{type:'string'},to:{type:'string'},why:{type:'string'}}}}}};
+
+async function judge(parent:{name:string;trail:string},children:Child[],destinations:{slug:string;name:string;trail:string}[]):Promise<Move[]>{
+ const {respond}=await import('@/app/llm');
+ const r=await respond({class:'instant',store:false,max_output_tokens:1500,text:{format:{type:'json_schema',name:'placement',schema:SCHEMA,strict:true}},
+  instructions:`You audit the site map of a ranking website. A section lists its children. Find only the children that clearly do not belong in this section — a different subject entirely (a product category under Geography, artists under Places, wars under Geography) — and give for each the destination where a reader would look for it, from the list given (its slug). A child that fits, even loosely, stays: do not move for a slightly better spot, and do not move regional or subset pages of the section's own subject. Most sections need no move: return an empty list then.`,
+  input:JSON.stringify({section:parent.name,path:parent.trail,children:children.map(c=>({slug:c.slug,name:c.name,about:c.description.slice(0,160)})),destinations})} as never) as {output?:{content?:{type?:string;text?:string}[]}[]};
+ const text=(r.output||[]).flatMap(o=>o.content||[]).map(c=>c.type==='output_text'?c.text||'':'').join('');
+ return ((JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g,'')||'{}') as {moves?:Move[]}).moves||[]);
+}
+
+export async function auditPlacement(db:Queryable,{parents=12,dryRun=false}:{parents?:number;dryRun?:boolean}={}):Promise<{audited:number;moved:{slug:string;from:string;to:string;why:string}[]}>{
+ const {readerText}=await import('@/app/entity-db/topic-text');const {setTopicParent}=await import('@/app/entity-db/repo');
+ // The upper levels (roots and their children): where a misplaced node can go.
+ const upper=(await db.query<{id:string;slug:string;name:string;parent:string|null}>(`select t.id, t.slug, t.name, p.name parent from topics t left join topics p on p.id=t.parent_id
+   where t.status <> 'archived' and (t.parent_id is null or p.parent_id is null) order by t.parent_id nulls first, t.name`)).rows;
+ const destinations=upper.map(u=>({slug:u.slug,name:u.name,trail:u.parent?u.parent+' › '+u.name:u.name}));
+ const bySlug=new Map(upper.map(u=>[u.slug,u]));
+ const due=(await db.query<{id:string;name:string;parent:string|null}>(`select t.id, t.name, p.name parent from topics t left join topics p on p.id=t.parent_id
+   where t.status <> 'archived' and (select count(*) from topics c where c.parent_id=t.id and c.status <> 'archived') >= 2
+   order by coalesce((t.scope->>'placementAt')::timestamptz, 'epoch') limit $1`,[parents])).rows;
+ const moved:{slug:string;from:string;to:string;why:string}[]=[];
+ for(const p of due){
+  const children=(await db.query<Child>(`select id, slug, name, coalesce(description,'') description from topics where parent_id=$1::uuid and status <> 'archived' order by name limit 120`,[p.id])).rows
+   .map(c=>({...c,description:readerText(c.description)}));
+  let moves:Move[]=[];
+  try{moves=await judge({name:p.name,trail:p.parent?p.parent+' › '+p.name:p.name},children,destinations);}catch{continue;}
+  for(const m of moves.slice(0,10)){
+   const c=children.find(x=>x.slug===m.slug),to=bySlug.get(m.to);
+   if(!c||!to||to.id===p.id||to.id===c.id)continue;
+   if(dryRun){moved.push({slug:c.slug,from:p.name,to:to.name,why:m.why});continue;}
+   try{await setTopicParent(db,c.id,to.id);}catch{continue;}
+   await db.query(`update topics set scope=scope || jsonb_build_object('movedFrom',jsonb_build_object('parent',$2::uuid,'at',now(),'why',$3::text)), updated_at=now() where id=$1::uuid`,[c.id,p.id,m.why.slice(0,300)]);
+   moved.push({slug:c.slug,from:p.name,to:to.name,why:m.why});
+  }
+  if(!dryRun)await db.query(`update topics set scope=scope || jsonb_build_object('placementAt',now()) where id=$1::uuid`,[p.id]);
+ }
+ return {audited:due.length,moved};
+}
+// Undo: a node goes back where it was before the placement pass moved it.
+export async function undoPlacement(db:Queryable,slug:string):Promise<boolean>{
+ const r=(await db.query<{id:string;from:string|null}>(`select id, scope->'movedFrom'->>'parent' "from" from topics where slug=$1::text`,[slug])).rows[0];
+ if(!r?.from)return false;
+ const {setTopicParent}=await import('@/app/entity-db/repo');await setTopicParent(db,r.id,r.from);
+ await db.query(`update topics set scope=scope - 'movedFrom' where id=$1::uuid`,[r.id]);return true;
+}
