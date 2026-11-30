@@ -33,17 +33,21 @@ function membership(def:RankingDef):Filter|null{
 export async function checkRanking(db:Queryable,def:RankingDef):Promise<QaIssue[]>{
  const m=membership(def);const t=def.slug;const out:QaIssue[]=[];
  if(!m)return [{severity:'blocker',owner:'editor',target:t,problem:'The ranking has no entity type in its scope.',fix:'save_ranking with scope.type.'}];
- const n=Number((await db.query<{n:number}>(`select count(*)::int n from entities e where ${m.where}`,m.args)).rows[0]?.n||0);
+ // A whole class (no filter): its counts and measure coverage come from the summaries (class_counts, class_measures),
+ // refreshed in the background; a filtered set is counted directly.
+ const whole=m.args.length===1;
+ const summary=whole?await import('@/app/framework/data-internal').then(async di=>({n:(await di.classMemberCounts(db)).get(String(m.args[0]))||0,ms:await di.classMeasures(db,[String(m.args[0])])})).catch(()=>null):null;
+ const n=summary?summary.n:Number((await db.query<{n:number}>(`select count(*)::int n from entities e where ${m.where}`,m.args)).rows[0]?.n||0);
  if(n<QA.minEntities)out.push({severity:'blocker',owner:'collector',target:t,problem:`Only ${n} entities are in this ranking's set (at least ${QA.minEntities} needed).`,fix:'Load the full universe of this type (every market and source), or the editor drops or merges this ranking.'});
  if(!n)return out;
  // Each criterion measured for most of the ranked entities.
  const keys=[...new Set(def.criteria.map(k=>String(k).split('@')[0]).filter(Boolean))];
  if(keys.length){
-  const cov=(await db.query<{metric:string;n:number}>(`select o.metric, count(distinct o.entity_id)::int n from observations o join entities e on e.id=o.entity_id where ${m.where} and o.metric = any($${m.args.length+1}::text[]) group by o.metric`,[...m.args,keys])).rows;
+  const cov=summary?summary.ms.filter(x=>keys.includes(x.metric)).map(x=>({metric:x.metric,n:x.entities})):(await db.query<{metric:string;n:number}>(`select o.metric, count(distinct o.entity_id)::int n from observations o join entities e on e.id=o.entity_id where ${m.where} and o.metric = any($${m.args.length+1}::text[]) group by o.metric`,[...m.args,keys])).rows;
   // Rank what there is: a ranking leaves readers only when none of its entities has any of its criteria.
   if(!cov.some(c=>c.n>0)){
    // What the members do have: often the criteria name keys the data was never stored under.
-   const has=(await db.query<{metric:string;n:number}>(`select o.metric, count(distinct o.entity_id)::int n from observations o join entities e on e.id=o.entity_id where ${m.where} group by o.metric order by 2 desc limit 8`,m.args)).rows;
+   const has=summary?summary.ms.map(x=>({metric:x.metric,n:x.entities})).sort((a,b)=>b.n-a.n).slice(0,8):(await db.query<{metric:string;n:number}>(`select o.metric, count(distinct o.entity_id)::int n from observations o join entities e on e.id=o.entity_id where ${m.where} group by o.metric order by 2 desc limit 8`,m.args)).rows;
    out.push({severity:'blocker',owner:has.length?'editor':'collector',target:t,problem:'None of this ranking\'s entities has a value for any of its criteria ('+keys.join(', ')+').'+(has.length?' Its members do have: '+has.map(h=>h.metric+' ('+h.n+')').join(', ')+'.':''),
     fix:has.length?'Rank on the measures the members have (save_ranking with those criteria), and ask the collectors for the missing ones.':'Collect its criteria.'});}
   // A ranking compares its entities: at least 3 measures with data, and never a year or date as what it opens on
