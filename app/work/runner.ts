@@ -35,8 +35,9 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
  if(!booted){booted=true;await (await entityDb()).query(`insert into platform_state(key,value) values ($1,'{}'::jsonb) on conflict (key) do update set updated_at=now()`,['boot:'+INSTANCE]).catch(()=>{});}
  const db=await entityDb();await renew(db,[...running.keys()]);
  const mark=await drainMark();
- if(mark){
-  if(!running.size||Date.now()-mark>3*3600_000){log({event:'drained',restart:true});setTimeout(()=>process.exit(75),2000);}
+  if(mark){
+   // A drain lasts at most 15 minutes: an unfinished task goes back to the queue (a restart is not counted against it).
+  if(!running.size||Date.now()-mark>15*60_000){log({event:"drained",restart:true});setTimeout(()=>process.exit(75),2000);}
   else log({event:'draining',running:running.size});
   return [];
  }
