@@ -805,9 +805,12 @@ export async function refreshPages(db:Queryable,{type,ids}:{type?:string;ids?:st
  // for ten hours), only rows whose value changes, and a whole type a few thousand rows at a time.
  // A page is public: a public member with public data (a tenant's member or values never make one).
  // …and a real name: a member still named by an identifier, an address or a placeholder gets its page once named.
+ // …and something to read: a description, or a measure beyond life dates and award-claim counts (a page holding only
+ // "born 1950" is empty); it gets its page when more arrives.
  const has=`(e.scope = 'public' and e.name !~* '^(https?://|www[.])' and e.name !~* '^([0-9]{5,}|Q[0-9]+|tt[0-9]+|nm[0-9]+)$'
   and e.name !~* '^(unknown|n/?a|none|null|nil|-+|[?]+|tbd|tba|undefined|unnamed|no name|not available)$'
-  and exists (select 1 from observations o where o.entity_id=e.id and o.scope = 'public'))`;
+  and (coalesce(e.description,'') <> '' or exists (select 1 from observations o where o.entity_id=e.id and o.scope = 'public'
+   and o.metric not in ('wikidata_award_claims','birth_date','birth_year','death_date','death_year'))))`;
  if(list){await db.query(`update entities e set has_page=${has} where e.id = any($1::uuid[]) and e.has_page is distinct from ${has}`,[list]);return;}
  for(let after='00000000-0000-0000-0000-000000000000';;){
   const r=await db.query<{id:string}>(`select id from entities where ($1::text is null or type=$1::text) and id > $2::uuid order by id limit 5000`,[t,after]);
