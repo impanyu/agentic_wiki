@@ -93,6 +93,9 @@ export async function upsertEntity(q:Queryable,input:EntityInput):Promise<{id:st
   const global=GLOBAL_ID_KEYS.includes(k as never);
   const r=await q.query<Match>('select id, ids, tsv::text as tsv, type t from entities where ids @> $1::jsonb and ($3::boolean or type = any($2::text[])) limit 1',[JSON.stringify({[k]:ids[k]}),family,global]);
   const row=r.rows[0];if(!row)continue;
+  // A standard id held by a member of an unrelated class (outside the family: a "country" row carrying a city's
+  // Wikidata id) is the source's mistake, not the same thing: nothing is merged into that member or tagged on it.
+  if(global&&row.t&&!family.includes(row.t)&&!target)throw Error(`its ${k} ${ids[k]} belongs to a ${row.t.replace(/_/g,' ')}, not a ${type.replace(/_/g,' ')}: not merged (check the source's ids or its class)`);
   if(!target)target=row;else if(row.id!==target.id){drop.add(k);conflicts++;}
  }
  const aliases=(input.aliases||[]).map(a=>String(a).trim().slice(0,300)).filter(Boolean);
@@ -135,7 +138,7 @@ export async function upsertEntity(q:Queryable,input:EntityInput):Promise<{id:st
  // An entity held under a broader class (an organization) loaded now as a more specific one (a university) moves
  // down to that class: an entity is stored under its most specific class, its ancestors follow from the tree.
  if(target.t&&target.t!==type&&await isAncestor(q,target.t,type))await q.query(`update entities set type=$2::text, also_types=array_remove(also_types,$2::text) where id=$1::uuid`,[target.id,type]).catch(()=>{});
- else if(target.t&&target.t!==type&&!(await isAncestor(q,type,target.t)))await q.query(`update entities set also_types=array(select distinct unnest(also_types||$2::text[])) where id=$1::uuid`,[target.id,[type]]).catch(()=>{});
+ else if(target.t&&target.t!==type&&family.includes(target.t)&&!(await isAncestor(q,type,target.t)))await q.query(`update entities set also_types=array(select distinct unnest(also_types||$2::text[])) where id=$1::uuid`,[target.id,[type]]).catch(()=>{});
  return {id:target.id,action:'merged',idConflicts:conflicts};
 }
 

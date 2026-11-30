@@ -742,6 +742,14 @@ test('qualified or rival quantities are different fields even when their numbers
  assert.equal(q('nominal_gdp','gdp'),false);assert.equal(q('trade_pct_gdp','trade_openness_pct'),false);assert.equal(q('summer_gold_medals','gold_medals_summer'),false);
 });
 
+test('a standard id held by a member of an unrelated class is refused, not merged or tagged',async()=>{
+ await db.query(`insert into entity_types(type,label,plural,description,schema) values ('town_x','Town','Towns','','{"kind":"class"}'::jsonb),('nation_x','Nation','Nations','','{"kind":"class"}'::jsonb) on conflict do nothing`);
+ const t=await repo.upsertEntity(db,{type:'town_x',name:'Narva',ids:{wikidata:'Q180200'}});
+ await assert.rejects(()=>repo.upsertEntity(db,{type:'nation_x',name:'Estonia',ids:{wikidata:'Q180200'},attributes:{capital:'Tallinn'}}),/belongs to a town x/);
+ const e=(await db.query('select type, also_types, attributes from entities where id=$1',[t.id])).rows[0];
+ assert.equal(e.type,'town_x');assert.deepEqual(e.also_types,[]);assert.equal(e.attributes.capital,undefined);
+});
+
 test('the database enforces the templates: record counts fields outside the class template, enforce refuses them',async()=>{
  await db.query(`insert into class_fields(type,key,kind) values ('volcano','country','attribute'),('volcano','latitude','attribute'),('volcano','elevation','metric') on conflict do nothing`);
  const st=async m=>db.query(`insert into platform_state(key,value) values ('templates.enforce',jsonb_build_object('mode',$1::text)) on conflict (key) do update set value=excluded.value`,[m]);
