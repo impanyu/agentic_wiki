@@ -240,9 +240,10 @@ export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[
  const {KINDS}=await import('./kinds');
  await syncBuiltins(db);
  {const {retired}=await pruneChecks(db).catch(()=>({retired:[] as string[]}));if(retired.length)log({event:'checks_retired',retired});}
- // Heavy checks (fn:unitJumps compares every observation with the entity's previous one) run once a week.
+ // Heavy checks (fn:unitJumps compares every observation with the entity's previous one) run once a week; one that
+ // never ran runs now (a missing last run once kept them from ever running).
  const checks=(await db.query<Check>(`select id, object, kind, title, severity, cooldown_days, sql, status, created_by from checks where status in ('active','trial')
-  and not (sql in ('fn:unitJumps','fn:outliers') and last_run > now() - interval '7 days') and not (sql in ('fn:sourceScales') and last_run > now() - interval '3 days') order by id`)).rows;
+  and not (sql in ('fn:unitJumps','fn:outliers') and coalesce(last_run,'epoch') > now() - interval '7 days') and not (sql in ('fn:sourceScales') and coalesce(last_run,'epoch') > now() - interval '3 days') order by id`)).rows;
  const objects={class:Number((await db.query<{n:number}>(`select count(*)::int n from entity_types where schema->>'kind'='class'`)).rows[0]?.n||0),
   page:Number((await db.query<{n:number}>(`select count(*)::int n from topics where status<>'archived'`)).rows[0]?.n||0)};
  type Cand={check:Check;target:string;detail:string;payload?:Row;priority:number};
