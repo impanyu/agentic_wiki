@@ -1,4 +1,4 @@
-// The Sources layer's REST service (app/framework/sources-api.ts).
+// The Raw data layer's REST service (app/framework/sources-api.ts), at /api/raw/v1 and /api/sources/v1.
 const json=(body:unknown,status=200,maxAge=300)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8',
  'access-control-allow-origin':'*','cache-control':status===200?`public, max-age=${maxAge}`:'no-store'}});
 const hits=new Map<string,{at:number;n:number}>();

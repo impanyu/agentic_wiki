@@ -130,7 +130,7 @@ export default async function AdminPage({searchParams}:Props){
    <p className="adm-note">{fmt(rows.length)}{rows.length>=500?'+':''} fields (own fields of each class; open a class for inherited ones and what is loaded).</p>
    <Table rows={rows as unknown as Record<string,unknown>[]} cols={[['label','Class',(v,r)=><a href={'/admin?tab=classes&type='+String(r.type)}>{String(v||r.type)}</a>],['key','Field'],['kind','Kind'],['sources','Planned sources',(v,r)=>r.need?<span className="adm-bad">needed</span>:fmt(v)]]}/></>;
  }else if(tab==='sources'){
-  // The Sources layer: every source host, how it is reached, whether it is open over the last 7 days, the classes it
+  // The Raw data layer: every source host, how it is reached, whether it is open over the last 7 days, the classes it
   // feeds, and the backups when it is stuck.
   const sp=await searchParams;const status=String(sp.status||'');const q=String(sp.q||'');
   const {listSources}=await import('@/app/sources/registry');const {rows,totals}=await listSources(await entityDb(),{status,q});

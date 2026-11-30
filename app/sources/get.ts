@@ -1,5 +1,5 @@
 import type {AgentContext} from '@/app/components-registry/registry';
-// The interface between the Sources layer and the Data layer. A collector asks one thing — source, operation,
+// The interface between the Raw data layer and the Data layer. A collector asks one thing — source, operation,
 // parameters — and gets one shape back, whatever is behind the source (an API, a file, a page, a crawl, a statistics
 // standard, an MCP server, a dedicated connector):
 //   { datasetId, rowCount, columns:[{name,type,example,unit,meaning}], provenance:{source,adapter,operation,params,url,
@@ -38,7 +38,7 @@ export function mergeSchema(a:Schema,b:Schema):Schema{
 export type Operation={name:string;description:string;params:Row};
 export type Described={source:string;name:string;adapter:string;operations:Operation[];provides?:unknown;native_fields?:unknown;status?:string;note?:string};
 
-// Files are brought onto our servers: the Sources layer downloads them into the platform's file store and hands back the
+// Files are brought onto our servers: the Raw data layer downloads them into the platform's file store and hands back the
 // stored file, never an outside address (the Data layer's next step works on what is here).
 const MAX_FILE=200*1024*1024;
 export async function downloadToStore(url:string,signal?:AbortSignal):Promise<{key:string;mime:string;bytes:number;name:string}>{

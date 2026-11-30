@@ -1,4 +1,4 @@
-// Sources layer, base tools by protocol: one tool serves every site that speaks the protocol (the site is a parameter).
+// Raw data layer, base tools by protocol: one tool serves every site that speaks the protocol (the site is a parameter).
 // Each returns rows saved as a dataset on our servers (paging done here), or a listing of what the site offers.
 //  - SDMX (UN, OECD, Eurostat, IMF, ECB, ILO, many statistics offices): list the dataflows; get one with a key.
 //  - CKAN (most national open-data portals): search datasets and their files/APIs.
@@ -30,7 +30,7 @@ export async function sdmxData(a:{endpoint:string;flow:string;key?:string;start?
  if(!/csv|text\/plain/i.test(r.type||'')&&/^\s*</.test(r.text))throw Error('The agency answered in XML, not SDMX-CSV; this endpoint may not support CSV (try its own data API).');
  const {parseDelimited}=await import('@/app/data-tools/parse');return parseDelimited(r.text) as Row[];
 }
-// The Sources layer's tidy-up of SDMX data: standard columns get standard names (place, period, unit, status), the bare
+// The Raw data layer's tidy-up of SDMX data: standard columns get standard names (place, period, unit, status), the bare
 // value column is named after what the dataflow measures, values are numbers, constant bookkeeping columns go.
 const flowNames=new Map<string,{at:number;names:Map<string,string>}>();
 export async function sdmxFlowName(endpoint:string,flow:string,signal:AbortSignal):Promise<string>{

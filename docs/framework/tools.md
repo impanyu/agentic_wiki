@@ -14,7 +14,7 @@ re-runnable, audited and reusable across projects.
 - **idempotent** running a rule twice gives the same state (upserts by identity, not appends).
 
 ## Who may call what
-| Role | Sources layer | Data layer | Presentation layer | Writes |
+| Role | Raw data layer | Data layer | Presentation layer | Writes |
 |---|---|---|---|---|
 | Source maintainer | read + write (profiles, the data map) | — | — | source configurations, field descriptions |
 | Curator | read | read + write | — | collection rules (recipes), templates, mappings, derived data |
@@ -23,7 +23,7 @@ re-runnable, audited and reusable across projects.
 | Manager | — | read | read | plans, task assignments |
 | Platform (system jobs) | write (profiles, onboarding) | write (refinery jobs) | write (page builds) | — |
 
-## 1. Sources layer (the platform's, shared by every project)
+## 1. Raw data layer (the platform's, shared by every project)
 **The interface to the Data layer** (`app/sources/get.ts`): `source_describe {source}` lists a source's operations
 and their parameters; `source_get {source, operation, params, select}` runs one and returns one envelope for every kind of
 source, as **one JSON object**: `{shape, data, ref, count, schema, columns, provenance, paging}` — a *shape* (records — objects of any nesting, a table being flat records; a document; a graph; files; text), its
@@ -141,7 +141,7 @@ A query says what is wanted: `{find, fields, where, period, sort, limit, related
 
 - **Data layer** (`data_query`, `app/framework/data-interpreter.ts`, served as exact addresses by `data-api.ts`): a
   program answers from our own stores. No model.
-- **Sources layer**: no interpreter. It exposes each source on its own and a searchable catalog (`source_catalog`,
+- **Raw data layer**: no interpreter. It exposes each source on its own and a searchable catalog (`source_catalog`,
   `app/framework/source-catalog.ts`: every connector operation, verified profile and statistics-agency dataflow, ranked
   by match and recent health). The collector chooses a source, reads its operations and formats (`source_describe`,
   `source_profile`), fetches it (`source_get`) and fixes the choice in a recipe.

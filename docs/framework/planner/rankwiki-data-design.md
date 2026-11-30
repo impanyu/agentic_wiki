@@ -33,7 +33,7 @@ designed and kept up by the **curator** (the Data layer's agent) using it. RankW
 | Changes over time: new fields, split or merged classes, retired measures | plan rows with their successor; values move by recipe, nothing is dropped |
 
 **The curator's job runs from design to delivery.** It designs the schema across all stores, implements it (the
-schema tools create the storage), fills it (recipes take data from the Sources layer and write it through the store
+schema tools create the storage), fills it (recipes take data from the Raw data layer and write it through the store
 tools), and keeps it current and correct. The source maintainer supplies the sources, and the curator never writes
 code. Each stage passes the Auditor before the next starts: design, then storage, then data.
 

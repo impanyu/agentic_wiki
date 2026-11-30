@@ -1,6 +1,6 @@
 import type {Queryable} from '@/app/entity-db/client';
 import {hostOf} from './health';
-// The Sources layer's register: one row per source host, rebuilt hourly from what uses it (collection rules and
+// The Raw data layer's register: one row per source host, rebuilt hourly from what uses it (collection rules and
 // the fields' planned sources, per class) and how it answered over the last 7 days (health.ts). Each source has an
 // access route (api, bulk, page, render, archive), a status (ok, degraded, limited, blocked, down, failing, idle) and,
 // when it is not open, the backups that already feed the same classes. Stuck sources are worked on automatically:

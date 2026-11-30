@@ -96,8 +96,8 @@ fixed. It is never done record by record by a model.
    program decides more by itself over time.
 7. **Change.** A source whose columns change is mapped again.
 
-**Keyed by shape, not by source name.** The Data layer asks the Sources layer by query and may not choose the source.
-Every answer from the Sources layer still carries its provenance (source, operation, parameters) and its schema
+**Keyed by shape, not by source name.** The Data layer asks the Raw data layer by query and may not choose the source.
+Every answer from the Raw data layer still carries its provenance (source, operation, parameters) and its schema
 (columns and types). A mapping is keyed by:
 
 - the provenance (source and operation, plus the parameters that carry meaning, such as a statistics dataflow or
@@ -105,12 +105,12 @@ Every answer from the Sources layer still carries its provenance (source, operat
 - the class;
 - the shape fingerprint (the columns and their types).
 
-The Sources layer's contract is a stable shape per source and operation. It reduces protocol formats to a few standard
+The Raw data layer's contract is a stable shape per source and operation. It reduces protocol formats to a few standard
 shapes (a statistics flow becomes long form: place, period, value, unit), and its health checks report shape changes.
 
 The flow:
 
-1. **Design time.** For each class, the curator pulls a sample through the Sources layer, aligns it (program first,
+1. **Design time.** For each class, the curator pulls a sample through the Raw data layer, aligns it (program first,
    model for the rest), reviews it, and saves the mapping as a recipe step.
 2. **Runs.** The program pulls, checks the fingerprint, and applies the mapping mechanically.
 3. **A new shape** (a changed source, or a source the interpreter chose for the first time) is aligned once, by program
@@ -171,7 +171,7 @@ Recipes call them as steps. The query language is read by one interpreter, which
    templates and the indexes that serve the questions. The design rests on the system classes.
 3. The Auditor checks the design: can it answer the questions, is it led by needs rather than by available sources,
    will it extend without a rebuild, and does it fit the budget? The owner approves the top level once.
-4. The curator creates the design with the tools, fills it with recipes (Sources layer → write door → main database,
+4. The curator creates the design with the tools, fills it with recipes (Raw data layer → write door → main database,
    indexes follow), and keeps it current. Each step passes the Auditor.
 5. Demand that the design cannot answer goes back to the curator as a design change.
 

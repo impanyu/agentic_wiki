@@ -394,7 +394,7 @@ export const MIGRATIONS:Migration[]=[
     sources integer not null default 0, member_lists integer not null default 0, single_source_metrics integer not null default 0,
     open_problems integer not null default 0, problems text[] not null default '{}', updated_at timestamptz not null default now())`,
  ]},
- // The Sources layer (app/sources): per-host health of every outside request, and the registry of sources — what
+ // The Raw data layer (app/sources): per-host health of every outside request, and the registry of sources — what
  // each feeds, how it is reached, whether it is open, and the backups when it is not.
  {version:33,name:'source registry',statements:()=>[
   `create table if not exists source_health(host text not null, day date not null default current_date, calls integer not null default 0,
@@ -406,7 +406,7 @@ export const MIGRATIONS:Migration[]=[
     limited7 integer not null default 0, failed7 integer not null default 0, last_ok_at timestamptz, last_error text not null default '',
     backups jsonb not null default '[]'::jsonb, needs text not null default '', note text not null default '', updated_at timestamptz not null default now())`,
  ]},
- // Sources layer: one profile per source (a page, an API endpoint, a download): how to reach and fetch it, what it holds
+ // Raw data layer: one profile per source (a page, an API endpoint, a download): how to reach and fetch it, what it holds
  // in its own terms (native fields), a verified sample. Made once by the platform's onboarding, reused by every project.
  {version:34,name:'source profiles',statements:()=>[
   `create table if not exists source_profiles(url text primary key, host text not null, name text not null default '', access text not null default 'page',
@@ -422,7 +422,7 @@ export const MIGRATIONS:Migration[]=[
   `alter table source_profiles add column if not exists catalog_id text, add column if not exists kind text not null default '',
     add column if not exists topics text[] not null default '{}', add column if not exists countries text[] not null default '{}', add column if not exists notes text not null default ''`,
  ]},
- // The Sources layer's data map: one row per thing a source offers (a connector operation, a profiled source, each
+ // The Raw data layer's data map: one row per thing a source offers (a connector operation, a profiled source, each
  // dataflow of a statistics agency), searched by what it is about.
  {version:36,name:'source index',statements:()=>[
   `create table if not exists source_index(source text not null, item text not null default '', name text not null, operation text not null default 'get',

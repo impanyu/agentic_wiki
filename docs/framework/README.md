@@ -14,7 +14,7 @@ what is project-specific (class tree, templates, site map, look) is configuratio
 
 | Part | Kind | Does |
 |---|---|---|
-| **Sources** | layer | Pre-wired channels: public APIs (keys managed centrally), search, own site index, web extraction, open data dumps. |
+| **Raw data** | layer | The outside world's data as it comes, both ways: reading from public APIs (keys managed centrally), search, own site index, web extraction, open data dumps, and from a user's own connected stores (Drive, Dropbox, OneDrive, their APIs); writing back to stores where allowed. |
 | **Data** | layer (collectors: collection, processing, analysis, derived data incl. composite indices) | Collect, store, index. Owns the data standards (templates, member admission, units, identity, sources per class). Zones: raw → curated → derived; every value has source, period and retrieval time. |
 | **Refinery** (analysis) | layer | Analysis with native and third-party tools: statistics, derived measures and composite indices, time series, clustering, outliers, entity merging, unit and definition normalisation, geographic analysis. Reads the Data layer and writes its results back to it (new classes, new members of existing classes, new measures), each with its method, inputs, version and run; recomputed when inputs change. Readers never read the Refinery directly. |
 | **Presentation** | layer | Editors design what readers see: rankings as stored queries, levels of narrowing down, entity pages, comparisons, new views. Owns the presentation standards. |
@@ -31,14 +31,14 @@ is general and easy to use: whatever RankWiki needs that is not project-specific
 
 | Layer | Fixed by the framework (every application) | Designed by each project's agents |
 |---|---|---|
-| Sources | Hundreds to thousands of ready sources (public APIs, statistics agencies, registries, open data, search, web extraction), each exposed on its own and returning named, meaningful, stable data; a searchable catalog of what each offers, how to call it and what it returns (`source_catalog`, `source_describe`, `source_profile`); source health. The layer never chooses or combines sources | Which sources serve which class (the collector searches the catalog, chooses, and fixes it in recipes); new sources the catalog lacks |
+| Raw data | Hundreds to thousands of ready sources (public APIs, statistics agencies, registries, open data, search, web extraction), each exposed on its own and returning named, meaningful, stable data; a searchable catalog of what each offers, how to call it and what it returns (`source_catalog`, `source_describe`, `source_profile`); source health. The layer never chooses or combines sources | Which sources serve which class (the collector searches the catalog, chooses, and fixes it in recipes); new sources the catalog lacks |
 | Data | The stores (main database, files, vector, keyword, graph, place) and their create/read/update/delete tools; the system classes (`system-classes.ts`); the common class templates (`common-classes.ts`); the write door, alignment and the database's enforcement of templates; the query language and its interpreter (a program); the data APIs and their address grammar (`data-api.ts`, `rest-params.ts`), all exact | The domain classes and their templates (collector); named queries for questions the raw addresses do not answer simply |
 | Presentation | The combining: page classes name the data APIs their parts read; the question translator (`ask.ts`, `/api/question`: words → one or more exact Data reads, combined — the only smart part of reading); page components (tables, rankings, charts, cards, maps, `app/workflows/viz`); the framework's page classes (home, directory, ranking, member, search) and assemblies; the page address grammar (path broad to narrow, query string for the view); languages, search engines' needs (sitemaps, structured data), caching | The project's own page classes; the site map (which pages exist, where); the look |
 | Refinery | The analysis tools (built-in and third-party behind one tool contract); the system class `method` (an analysis: tool, inputs, parameters, outputs, version, schedule); recomputation when inputs change | Which analyses to run: new indices, new classes (designed by the project's analyst, checked by the Auditor) |
 | Auditor | The general checks (template fit, empty classes, unit jumps, outliers, rankings filtering on fields members lack, thin pages…) and the check engine | Checks for the project's own kinds of problem (`propose_check`) |
 | Orchestrator | Work queue, pools, scheduling, budget, model capacity | The project's plan and priorities |
 
-**Simple layers, smart in one place.** The Sources layer exposes sources and a catalog; it does not choose or combine.
+**Simple layers, smart in one place.** The Raw data layer exposes sources and a catalog; it does not choose or combine.
 The Data layer answers exact queries only (a program). The Presentation layer combines: its pages read the Data
 layer's APIs (the same ones outside programs use, inside the server), and its question translator is the one place a
 model turns words into a query.
@@ -48,15 +48,27 @@ model turns words into a query.
 Each layer stands on its own and could be offered alone. It has two entry points:
 
 - **Internal**: functions in the server, for the layer above and for programs and agents (no network). A collector's
-  recipe calls the Sources layer's functions; pages and the question translator call the Data layer's.
+  recipe calls the Raw data layer's functions; pages and the question translator call the Data layer's.
 - **External**: a REST service, for outside programs.
 
 | Layer | Internal | External (REST) |
 |---|---|---|
-| Sources | `searchCatalog` (`source-catalog.ts`), `describeSource`, `sourceGet` (`app/sources/get.ts`) | `/api/sources/v1`: the catalog, a source's description (operations, parameters, formats, native fields), health. Fetching stays internal: we are not an open relay to other sites |
+| Raw data | `searchCatalog` (`source-catalog.ts`), `describeSource`, `sourceGet` (`app/sources/get.ts`) | `/api/raw/v1`: the catalog, a source's description (operations, parameters, formats, native fields), health. Fetching stays internal: we are not an open relay to other sites |
 | Data | `dataApi(name, params)` (`data-api.ts`) | `/api/data/v1` (also `/api/v1`): exact reads by class path, member, measure; templates; keyword search; named queries |
 | Refinery | the analysis tools; methods (`analysis_methods`) run by recipes | none yet (running an analysis costs compute); its results are read through the Data layer |
 | Presentation | `ask(question)` (`ask.ts`), page assemblies (`presentation.ts`) | `/api/question?q=…`: a question in words → one or more exact Data reads, combined |
+
+**Connections, both ways, for every layer.** Any layer may need an outside system: the Raw data layer reads (and may
+write) outside stores, including a user's own (Drive, Dropbox, OneDrive); the Data layer may export to an outside
+database or sheet; the Refinery sends data to third-party analysis tools (Earth Engine, ArcGIS…) and takes results back;
+the Presentation layer may publish to third-party services. The framework has one connections component for all of
+them (`app/connectors`, `app/storage`): each connection states what it may do (read, write), on whose authority (the
+platform's key, or a user's own sign-in), and its terms. Rules:
+
+- Every transfer out is recorded: what data, to where, by whom, on what authority.
+- A user's private data stays in that user's scope: it is never mixed into public pages or other users' answers.
+- Writing to a user's store needs that user's own authorization for that connection.
+- RankWiki uses public data only (its edition has no user connections); the framework keeps them for other projects.
 
 **Each layer understands the one below.** The Data layer's collector reads the Sources catalog to know what each
 source means before choosing it. The Presentation layer reads the Data layer's templates (every field's meaning) to
@@ -67,10 +79,10 @@ answer by program.
 
 | Part | Where |
 |---|---|
-| Sources | `app/public-data/`, `app/data-tools/`, `app/search/site-index.ts`, recipes (`app/teams/recipes`) |
+| Raw data | `app/public-data/`, `app/sources/`, `app/connectors/`, `app/storage/`, `app/data-tools/`, `app/search/site-index.ts`, recipes (`app/teams/recipes`) |
 | Data | `app/entity-db/` (entities, observations, class tree, dedup, units) |
 | Refinery | derived metrics and composites (`repo.ts`), `dedup.ts`, `units.ts`, `country-subsets.ts` |
-| Sources API | `app/framework/source-catalog.ts`, `sources-api.ts`, `app/api/sources/v1` (REST) |
+| Sources API | `app/framework/source-catalog.ts`, `sources-api.ts`, `app/api/raw/v1` (REST) |
 | Data APIs | `app/framework/data-api.ts`, `rest-params.ts` (address grammar), `app/api/data/v1` and `app/api/v1` (REST) |
 | Question API | `app/framework/ask.ts`, `app/api/question` (REST) |
 | Presentation | `app/framework/presentation.ts` (page classes, assemblies), rankings, `pages.ts`, `app/rankings/`, `app/e/`, `app/seo/`, components in `app/workflows/viz` |
@@ -121,12 +133,12 @@ reads the current state before it works (team_state).
   its page hangs under its parent's page. The manager orders all of it by reader demand.
 
 ## Sources and data are decoupled
-- **Sources layer (the platform's, shared by every project):** one *source profile* per source — how to reach it
+- **Raw data layer (the platform's, shared by every project):** one *source profile* per source — how to reach it
   (api, bulk download, page, rendered page; key, rate limits, terms), how to fetch it (the steps, paging), what it
   holds in its own terms (its native fields with types and units, coverage, update frequency) and a verified sample.
   Profiles are made once by the platform's onboarding (it fetches a real sample and checks it), kept current by the
   source health monitor (a change or block re-onboards the source), and reused by every project.
-  The Sources layer also does the first tidy-up of what it returns, so the Data layer receives clean, named data in a
+  The Raw data layer also does the first tidy-up of what it returns, so the Data layer receives clean, named data in a
   stable shape:
   - every column has a name that says what it is, with its meaning and its unit;
   - a bare value column is named after what it measures (a statistics agency's "OBS_VALUE" takes the dataset's name);
@@ -143,8 +155,8 @@ reads the current state before it works (team_state).
 ## Roles (names fixed 2026-11-29)
 | Layer | Role | Owns |
 |---|---|---|
-| Sources | **Source maintainer** (数据源维护员) | the toolkit itself: repairs sources the program cannot fix, describes what each source's fields mean (unit, definition, coverage, reliability), adds sources when a data need has none. Configuration only (profiles, crawl and extraction specs, the data map), never code; event-driven, not resident. A need configuration cannot express goes to the framework designers as a capability gap (a new adapter). |
-| Data | **Curator** (数据管理员) | the project's whole data, from design to delivery: designs the database schema across every kind of store (domains, classes, fields with kinds and stores, dimensions, questions to answer fast; `docs/framework/database-plan.md`), implements it with the schema tools, fills it with recipes that take data from the Sources layer into the stores, keeps it current (schedules), reconciles sources that disagree, derives data, and evolves the design. Each stage passes the Auditor before the next. Internally the `collector` pool. |
+| Raw data | **Source maintainer** (数据源维护员) | the toolkit itself: repairs sources the program cannot fix, describes what each source's fields mean (unit, definition, coverage, reliability), adds sources when a data need has none. Configuration only (profiles, crawl and extraction specs, the data map), never code; event-driven, not resident. A need configuration cannot express goes to the framework designers as a capability gap (a new adapter). |
+| Data | **Curator** (数据管理员) | the project's whole data, from design to delivery: designs the database schema across every kind of store (domains, classes, fields with kinds and stores, dimensions, questions to answer fast; `docs/framework/database-plan.md`), implements it with the schema tools, fills it with recipes that take data from the Raw data layer into the stores, keeps it current (schedules), reconciles sources that disagree, derives data, and evolves the design. Each stage passes the Auditor before the next. Internally the `collector` pool. |
 | Presentation | **Editor** (编辑) | what readers see: says what data it needs and how to show it. |
 | Across | **Auditor**, **Manager** | acceptance; planning and flow. |
-The Sources layer runs no collection: it is a toolkit with one interface; the Data layer calls it, on its own schedules.
+The Raw data layer runs no collection: it is a toolkit with one interface; the Data layer calls it, on its own schedules.

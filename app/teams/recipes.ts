@@ -73,7 +73,7 @@ export async function runSteps(stepsRaw:unknown,ctx:AgentContext,signal?:AbortSi
    const args=resolveArgs(s.args,out) as Record<string,unknown>;let data:unknown;
    // A source the platform profiled: the rule names it, the profile says how to fetch it (decoupled: when the source
    // changes, its profile changes and every rule using it follows). Extra arguments (select, tableIndex, pages) narrow it.
-   // The Sources layer's interface: one call for any source (see app/sources/get.ts).
+   // The Raw data layer's interface: one call for any source (see app/sources/get.ts).
    if(s.tool==='source_get'){const {sourceGet}=await import('@/app/sources/get');
     const params=(args.params&&typeof args.params==='object'?args.params:typeof args.paramsJson==='string'&&args.paramsJson?JSON.parse(args.paramsJson):{}) as Record<string,unknown>;
     const r=await sourceGet({source:String(args.source||''),operation:String(args.operation||''),params,select:String(args.select||'')},ctx,signal);

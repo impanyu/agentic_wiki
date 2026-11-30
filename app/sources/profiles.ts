@@ -1,5 +1,5 @@
 import type {Queryable} from '@/app/entity-db/client';
-// Sources layer: source profiles, made once by the platform and reused by every project (decoupled from any project's
+// Raw data layer: source profiles, made once by the platform and reused by every project (decoupled from any project's
 // templates). Onboarding takes the sources the classes use most, fetches a real sample (rendering pages built by
 // JavaScript), reads what the source holds in its own terms — its native fields with types and an example, the rows it
 // returns, the format — and has a model describe it (fields' meaning and units, coverage, update frequency, terms) and

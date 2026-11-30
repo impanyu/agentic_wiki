@@ -1,5 +1,5 @@
 import type {Queryable} from '@/app/entity-db/client';
-// The Sources layer's catalog. The layer does not combine sources or choose for the asker: it exposes every source on
+// The Raw data layer's catalog. The layer does not combine sources or choose for the asker: it exposes every source on
 // its own, and keeps a searchable catalog of what each offers — connector operations, verified profiles (what they
 // hold, their native fields with meanings and units, how to call them) and every dataflow of the statistics agencies —
 // with each source's health. The Data layer's collector searches it, reads a source's operations and formats

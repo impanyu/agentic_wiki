@@ -1,4 +1,4 @@
-// One query language for the whole framework. The Data layer answers it from our own stores; the Sources layer answers
+// One query language for the whole framework. The Data layer answers it from our own stores; the Raw data layer answers
 // the same query from the outside world. Every answer is the same JSON envelope (shape, data, ref, count, schema,
 // provenance, paging). A query says what is wanted, never where or how it is stored.
 //   {find:"country", fields:["population","gdp"], where:{continent:"Asia"}, period:"latest", sort:"population desc", limit:20}
