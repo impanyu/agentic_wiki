@@ -185,49 +185,51 @@ Recipes call them as steps. The query language is read by one interpreter, which
 
 RankWiki's current design, and patterns for other products, are in `planner/rankwiki-data-design.md`.
 
-## The Presentation layer: data APIs first, pages wrap them
+## The Data layer's APIs, and pages that read them
 
-The Presentation layer stores two things, in the main database, as system classes.
+Reading data is the Data layer's interface. Its APIs are the one way anything outside the layer reads data: pages,
+agents and outside programs. The Presentation layer has no APIs of its own.
 
-1. **Data APIs.** A data API is a named, versioned query with parameters, written in the query language. For example:
-   - ranking(class, conditions, order);
-   - entity(id);
-   - members(class);
-   - subcategories(category).
+**Address grammar** (the same for data addresses and page addresses). The path names classes from broad to narrow (any
+ancestor may be left out), then a member, then a measure. The query string holds everything else:
 
-   Each data API states its parameters, its output structure and how long its answers may be cached. It is marked
-   public (served to outside programs at `/api/v1/<name>`) or internal (used only by pages). A few dozen APIs serve
-   every page, because parameters do the work: one ranking API serves every ranking.
-2. **Pages.** A page class has one template. Each part of the template names the data API that fills it and how the
-   page's parameters feed it. A page holds only its class and its parameter values. For example, "GDP of Asian
-   countries" is the ranking page class with class = country, continent = Asia, order = GDP descending.
+```
+/api/v1/data/place/water_body/lake?country=Canada&area[gte]=1000&sort=-area&fields=area,depth&limit=10
+/api/v1/data/place/country/china                  one member
+/api/v1/data/place/country/china/population       one measure over time
+/api/v1/schema/place/country                      the template and the subclasses
+/api/v1/search?q=…                                keyword, every class
+/api/v1/ask?q=largest lakes in Canada             a question in words
+```
 
-**Rendering.** A page calls its APIs inside the server (no network round trip), one or several in parallel, and fills
-its template. Outside programs call the public APIs with the same parameters and get the same data.
+Reserved words: `fields sort limit offset period ranking q like related by`. Any other parameter is a condition on a
+field: `field=value`, `field=a,b` (any of), `field[gt|gte|lt|lte|ne]=value`.
 
-**One door** (`app/framework/api-call.ts`). Every API, framework or project, public or internal, is answered by one
-function by name and parameters. The REST endpoint maps an address to a name and parameters and calls it; pages call it
-for each of their parts. Besides the public APIs, the framework has internal page-part APIs that give a page its data
-in the page's shape: `ranking_view`, `entity_view`, `nav` (what an address is) and `topic` (a directory's children).
-They are never served at an outside address.
+**Two kinds of API.**
 
-**Caching.** Answers are cached by API and parameters. A page and an outside caller asking the same thing share one
-cached answer. The prebuilt page data becomes this cache, rebuilt from the API at any time.
+- **Raw APIs** are exact. The address is the query; no agent is involved. A field that is not in the template is an
+  error, not a guess.
+- **Ask** is loose. The words find the classes they name; a model writes a raw query from those classes' templates;
+  the query is checked and run. The answer carries the raw query and its exact address, so the caller can reuse it
+  without the model. When no class answers, ask falls back to the keyword search.
 
-**Navigation pages** (home, category) use internal APIs and expose no public one. Data pages (ranking, entity) use
-public ones.
+**Named queries.** A project adds query templates with `{parameters}` for questions the raw addresses do not answer
+simply, served at `/api/v1/{name}/…`. The collector defines them (`define_api`); they are records of the system class
+`api`.
 
-**Framework parts and project parts** (`app/framework/presentation.ts`). The framework fixes what every project has,
-and a project's editor designs only what is its own.
+**Caching.** Answers are cached by API and parameters, shared by pages and outside callers.
 
-| | Framework (every project) | Project (its editor) |
+### Pages
+
+A page class is a template. Each part names where its data comes from: a data API, or one of the framework's page
+assemblies, which combine several reads into a page's shape and keep a stored copy (page_data) rebuilt when the data
+under it changes (`ranking_view`, `entity_view`, `nav`, `topic`). A page holds only its class and its parameters.
+
+| | Framework (every project) | Project |
 |---|---|---|
-| Data APIs | classes, class (template), members (conditions, order, fields, keyword, meaning, relations), entity, series, ranking, search, similar, subclasses (internal) | a stored query template with parameters, served at `/api/v1/{name}`; no code |
-| Page classes | home, category, entity (one template for every class), ranking, series, search | a template whose parts each name an API (framework or project) |
+| Page classes | home, directory, ranking, member, search | its own (editor: `define_page_class`) |
+| Components | tables, rankings, charts, cards, maps (`app/workflows/viz`) | its look |
+| Addresses | the grammar above | the site map (which pages exist, where) |
 
-- The editor's tools: `presentation` (read what exists), `define_api`, `define_page_class`. A project part that
-  duplicates a framework part is refused.
-- Both kinds are records of system classes (`api`, `page_class`), in the main database.
-
-**The editor's job** mirrors the curator's: add the project's own data APIs and page classes where the framework's
-are not enough, create pages by choosing their parameters, and keep them current. Each step passes the Auditor.
+The editor's tools: `presentation` (read what exists), `define_page_class`. A project part that duplicates a framework
+part is refused.

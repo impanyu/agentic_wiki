@@ -24,8 +24,8 @@ import type {TopicBuild} from '@/app/entity-db/pages';
 export type Props={params:Promise<{slug:string}>;legacy?:boolean};
 const decode=(s:string)=>{try{return decodeURIComponent(s);}catch{return s;}};
 const topicData=ttlCache<Awaited<ReturnType<typeof loadTopicNav>>>(5*60_000,2000,24*3600_000);
-// The directory's data comes through the topic API, like every page part.
-const load=cache((slug:string)=>topicData.get(slug,async()=>{const {callApi}=await import('@/app/framework/api-call');const a=await callApi('topic',{slug,rankings:'0'});
+// The directory's data comes from its part's assembly (topic).
+const load=cache((slug:string)=>topicData.get(slug,async()=>{const {pagePart}=await import('@/app/framework/presentation');const a=await pagePart('topic',{slug,rankings:'0'});
  return a.status===200?a.body as Awaited<ReturnType<typeof loadTopicNav>>:null;}));
 
 export async function generateMetadata(props:Props):Promise<Metadata>{

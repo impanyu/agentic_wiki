@@ -43,7 +43,12 @@ test('REST parameters become a query: where with operators and lists, sort direc
  const q=parseListParams(new URLSearchParams('fields=gdp,population&sort=-gdp&where[continent]=Asia&where[population][gt]=1000000&where[region]=East,South&limit=500&offset=20&q=island'));
  assert.deepEqual(q,{fields:['gdp','population'],sort:'gdp desc',where:{continent:'Asia',population:{'>':1000000},region:['East','South']},search:'island',limit:200,offset:20});
 });
+test('the address grammar: a plain field=value is a condition, field[gt]= a comparison, reserved words are the query\'s own',async()=>{
+ const {parseListParams}=await import('../app/framework/rest-params.ts');
+ const q=parseListParams(new URLSearchParams('country=Canada&area[gte]=1000&sort=-area&fields=area&ranking=largest-lakes&period=2020&limit=5'));
+ assert.deepEqual(q,{fields:['area'],sort:'area desc',where:{country:'Canada',area:{'>=':1000},ranking:'largest-lakes'},period:'2020',limit:5,offset:0});
+});
 test('project API templates: {param} placeholders filled, whole-string ones keep the value',async()=>{
- const {fill}=await import('../app/framework/presentation.ts');
+ const {fill}=await import('../app/framework/rest-params.ts');
  assert.deepEqual(fill({find:'building',where:{country:'{country}',height:{'>':'{min}'}},title:'Tallest in {country}'},{country:'Japan',min:'200'}),{find:'building',where:{country:'Japan',height:{'>':200}},title:'Tallest in Japan'});
 });

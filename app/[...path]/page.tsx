@@ -14,8 +14,8 @@ import {generateMetadata as topicMeta,TopicPage} from '@/app/topics/topic-page';
 export const dynamic='force-dynamic';
 type Search=Record<string,string|string[]|undefined>;
 type Props={params:Promise<{path:string[]}>;searchParams:Promise<Search>};
-// The address is resolved through the navigation API (nav), like every page part.
-const resolve=cache(async(path:string)=>{const {callApi}=await import('@/app/framework/api-call');const a=await callApi('nav',{path});
+// The address is resolved by the site map's assembly (nav).
+const resolve=cache(async(path:string)=>{const {pagePart}=await import('@/app/framework/presentation');const a=await pagePart('nav',{path});
  return a.status===200?a.body as NonNullable<Awaited<ReturnType<typeof resolvePath>>>:null;});
 const query=(q:Search)=>{const p=new URLSearchParams();for(const [k,v] of Object.entries(q))for(const x of [v].flat())if(typeof x==='string')p.append(k,x);const s=p.toString();return s?'?'+s:'';};
 

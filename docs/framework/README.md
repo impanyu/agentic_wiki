@@ -23,6 +23,24 @@ what is project-specific (class tree, templates, site map, look) is configuratio
 
 Loop: the manager plans with the user; collectors and editors set the standards → layers do the work → Auditor checks → Orchestrator routes fixes → Auditor re-checks.
 
+## Fixed by the framework, designed by each project
+
+The rule: whatever every database application needs is fixed in the framework, once, and the same everywhere. Only
+what differs between applications is designed by that project's agents. RankWiki is the test of whether the framework
+is general and easy to use: whatever RankWiki needs that is not project-specific belongs in the framework.
+
+| Layer | Fixed by the framework (every application) | Designed by each project's agents |
+|---|---|---|
+| Sources | Hundreds to thousands of ready sources (public APIs, statistics agencies, registries, open data, search, web extraction), each returning named, meaningful, stable data; source health; the data map | Which sources serve which class (recipes); new sources the map lacks |
+| Data | The stores (main database, files, vector, keyword, graph, place) and their create/read/update/delete tools; the system classes (`system-classes.ts`); the common class templates (`common-classes.ts`); the write door, alignment and the database's enforcement of templates; the query language; the data APIs and their address grammar (`data-api.ts`, `rest-params.ts`): raw (exact) and ask (an agent writes the query) | The domain classes and their templates (collector); named queries for questions the raw addresses do not answer simply |
+| Presentation | Page components (tables, rankings, charts, cards, maps, `app/workflows/viz`); the framework's page classes (home, directory, ranking, member, search) and assemblies; the page address grammar (path broad to narrow, query string for the view); languages, search engines' needs (sitemaps, structured data), caching | The project's own page classes; the site map (which pages exist, where); the look |
+| Auditor | The general checks (template fit, empty classes, unit jumps, outliers, rankings filtering on fields members lack, thin pages…) and the check engine | Checks for the project's own kinds of problem (`propose_check`) |
+| Orchestrator | Work queue, pools, scheduling, budget, model capacity | The project's plan and priorities |
+
+**Data APIs live in the Data layer.** Reading data is the Data layer's interface; the Presentation layer has no APIs
+of its own. Pages read through the same data APIs as outside programs (inside the server, no network), and combine
+them in page assemblies.
+
 ## In RankWiki's code
 
 | Part | Where |
@@ -30,7 +48,8 @@ Loop: the manager plans with the user; collectors and editors set the standards 
 | Sources | `app/public-data/`, `app/data-tools/`, `app/search/site-index.ts`, recipes (`app/teams/recipes`) |
 | Data | `app/entity-db/` (entities, observations, class tree, dedup, units) |
 | Refinery | derived metrics and composites (`repo.ts`), `dedup.ts`, `units.ts`, `country-subsets.ts` |
-| Presentation | rankings, `pages.ts`, `app/rankings/`, `app/e/`, `app/seo/` |
+| Data APIs | `app/framework/data-api.ts` (raw and ask), `rest-params.ts` (address grammar), `app/api/v1` (REST) |
+| Presentation | `app/framework/presentation.ts` (page classes, assemblies), rankings, `pages.ts`, `app/rankings/`, `app/e/`, `app/seo/`, components in `app/workflows/viz` |
 | Auditor | `app/work/checks.ts`, `completeness.ts`, gates in `app/work/kinds.ts`, reviewer pool |
 | Orchestrator | manager pool; `app/work/queue.ts`, `runner.ts`, `triggers.ts`; planning imports `site-map.ts`, `class-specs.ts`; methods in `docs/framework/planner/` |
 
