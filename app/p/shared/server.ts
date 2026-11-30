@@ -5,7 +5,7 @@ import {editionPageSql} from '@/app/edition';
 import {blockWorkflow,excludedComponents} from '@/app/workflows/component-block';
 import {runClientAction,parseCsv} from '@/app/workflows/client-run';
 import type {AnswerPage} from '@/app/page-types';
-import {pagePath,askOf,questionKey} from './urls';
+import {pagePath,askOf,questionKey} from '@/app/seo/urls';
 // Server side of the crawlable pages: loads a public page as an anonymous reader, runs the
 // load action of each ```component block (reading its Page files from storage) so the ranking
 // is in the HTML, resolves /?ask= links to existing pages (agent-written pages first, then the

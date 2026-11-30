@@ -5,8 +5,8 @@ import {UiContext,usePageUi} from '@/app/i18n/client';
 import {AnswerText} from '@/app/answer-text';
 import {SITE_NAME,PUBLIC_EDITION} from '@/app/edition';
 import type {AnswerPage} from '@/app/page-types';
-import {AskTargets,RankingView} from './link-context';
-import {pagePath} from './urls';
+import {AskTargets,RankingView} from '@/app/seo/link-context';
+import {pagePath} from '@/app/seo/urls';
 // The server-rendered reader of one public page (/p/<id>/<slug>): the same article renderer as the
 // workspace, with the data of its components already loaded, so the full page is in the HTML that
 // search engines and readers receive. Interactive parts (criterion picker, chart) hydrate in the browser.

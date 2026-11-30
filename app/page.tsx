@@ -10,7 +10,7 @@ import {localizeContent} from './i18n/content';
 import {entityDb} from './entity-db/client';
 import {pathMaps,nodeChildren,popularRankings} from './entity-db/pages';
 import {canonicalLinks} from './seo/paths';
-import {loadPublicPage} from './seo/server';
+import {loadPublicPage} from './p/shared/server';
 import {pagePath} from './seo/urls';
 export const dynamic = 'force-dynamic';
 // Topic and ranking names in the reader's language (queued for translation when not translated yet).

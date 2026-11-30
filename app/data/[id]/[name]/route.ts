@@ -1,6 +1,6 @@
 import {env} from '@/server/runtime';
 import {contextFiles} from '@/app/context-files/server';
-import {loadPublicPage} from '@/app/seo/server';
+import {loadPublicPage} from '@/app/p/shared/server';
 // /data/<page id>/<file name>: the data files of a public page (the CSV behind its ranking or charts),
 // readable by anyone — readers, search engines and agents. Read-only; private pages and other files 404.
 export const dynamic='force-dynamic';

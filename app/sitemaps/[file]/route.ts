@@ -1,5 +1,5 @@
 import {siteUrl} from '@/app/site';
-import {sitemapPages} from '@/app/seo/server';
+import {sitemapPages} from '@/app/p/shared/server';
 import {pagePath} from '@/app/seo/urls';
 import {rankingBlocks} from '@/app/seo/ranking-views';
 import {entityDb} from '@/app/entity-db/client';

@@ -19,7 +19,7 @@ import {Trend,RadarProfile,LocationMap,RelationGraph} from '@/app/workflows/viz/
 import type {VizProps} from '@/app/workflows/viz/types';
 import type {PageSection} from '@/app/seo/assemble';
 // Browser side of the database-driven pages (/rankings/<slug>, /e/<type>/<slug>): the same shell as the
-// crawlable reader (app/seo/reader.tsx) and the platform components rendered with props the server
+// crawlable reader (app/p/shared/reader.tsx) and the platform components rendered with props the server
 // assembled. Everything is server-rendered; charts hydrate in the browser.
 
 // The reader shell: header with search, article. askTargets: names → their pages (links in rankings, peers, relations).

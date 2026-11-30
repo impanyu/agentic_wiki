@@ -1,6 +1,6 @@
 import {siteUrl} from '@/app/site';
 import {PUBLIC_EDITION} from '@/app/edition';
-import {countSitemapPages,SITEMAP_SIZE} from '@/app/seo/server';
+import {countSitemapPages,SITEMAP_SIZE} from '@/app/p/shared/server';
 import {entityDb} from '@/app/entity-db/client';
 import {countSitemapEntities,ENTITY_SITEMAP_SIZE} from '@/app/entity-db/pages';
 // Sitemap index: one child sitemap per SITEMAP_SIZE public pages (the protocol allows 50,000 URLs per file),
