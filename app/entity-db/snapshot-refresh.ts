@@ -62,8 +62,8 @@ async function due(db:Queryable):Promise<Job[]>{
  }
  // Copies built before the stored shape changed (PAGE_DATA_VERSION): a steady share a pass, rankings first.
  {const {PAGE_DATA_VERSION}=await import('./snapshots');
-  await q(`select key, type from page_data where kind = 'ranking' and coalesce((data->>'_v')::int,0) < ${PAGE_DATA_VERSION} limit 20`,[],'ranking');
-  await q(`select key, type from page_data where kind = 'entity' and coalesce((data->>'_v')::int,0) < ${PAGE_DATA_VERSION} limit 150`,[],'entity');}
+  await q(`select key, type from page_data where kind = 'ranking' and version < ${PAGE_DATA_VERSION} limit 20`,[],'ranking');
+  await q(`select key, type from page_data where kind = 'entity' and version < ${PAGE_DATA_VERSION} limit 150`,[],'entity');}
  // And whatever the load, a few pages a pass once older than 30 days.
  await q(`select key, type from page_data where kind = 'ranking' and built_at < now() - interval '30 days' order by built_at limit 5`,[],'ranking');
  await q(`select key, type from page_data where kind = 'entity' and built_at < now() - interval '30 days' order by built_at limit 10`,[],'entity');

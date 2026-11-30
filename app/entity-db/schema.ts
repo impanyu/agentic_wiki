@@ -571,6 +571,11 @@ export const MIGRATIONS:Migration[]=[
      end if;
     end loop; end $$`,
  ]},
+ // The version of a stored page's shape (app/entity-db/snapshots.ts), so stale copies are found by index.
+ {version:46,name:'page data version',statements:()=>[
+  "alter table page_data add column if not exists version integer not null default 1",
+  'create index if not exists page_data_version on page_data(kind, version)',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

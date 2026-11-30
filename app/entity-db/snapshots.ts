@@ -9,13 +9,13 @@ export type SnapshotKind='ranking'|'entity';
 // copies built before are rebuilt on their next view instead of being served.
 export const PAGE_DATA_VERSION=2;
 export async function readSnapshot<T>(db:Queryable,kind:SnapshotKind,key:string):Promise<T|null>{
- try{const r=await db.query<{data:T&{_v?:number}}>('select data from page_data where kind = $1::text and key = $2::text',[kind,key]);const d=r.rows[0]?.data;
-  if(!d)return null;if((d as {_v?:number})._v!==PAGE_DATA_VERSION)return null;const {_v,...rest}=d as Record<string,unknown>;void _v;return rest as T;}
+ try{const r=await db.query<{data:T;version:number}>('select data, version from page_data where kind = $1::text and key = $2::text',[kind,key]);const d=r.rows[0];
+  return d&&Number(d.version)===PAGE_DATA_VERSION?d.data??null:null;}
  catch{return null;}// before the migration: no snapshots
 }
 export async function saveSnapshot(db:Queryable,kind:SnapshotKind,key:string,type:string,data:unknown):Promise<void>{
- await db.query(`insert into page_data(kind, key, type, data, built_at) values ($1::text, $2::text, $3::text, $4::jsonb, now())
-  on conflict (kind, key) do update set type = excluded.type, data = excluded.data, built_at = now()`,[kind,key,type||'',JSON.stringify(data&&typeof data==='object'&&!Array.isArray(data)?{...(data as object),_v:PAGE_DATA_VERSION}:data)]);
+ await db.query(`insert into page_data(kind, key, type, data, built_at, version) values ($1::text, $2::text, $3::text, $4::jsonb, now(), $5::int)
+  on conflict (kind, key) do update set type = excluded.type, data = excluded.data, built_at = now(), version = excluded.version`,[kind,key,type||'',JSON.stringify(data),PAGE_DATA_VERSION]);
 }
 export async function dropSnapshot(db:Queryable,kind:SnapshotKind,key:string):Promise<void>{
  await db.query('delete from page_data where kind = $1::text and key = $2::text',[kind,key]).catch(()=>{});
