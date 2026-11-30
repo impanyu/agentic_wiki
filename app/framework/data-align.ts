@@ -13,7 +13,7 @@ type Row=Record<string,unknown>;
 export const SYSTEM_KEYS=new Set(['intro_checked_at','description_source']);
 const SOURCE='stored-data';
 type Item={key:string;samples:unknown[];kind:'attribute'|'metric';n:number};
-export type Outcome={to:'field';field:Field}|{to:'add';means:string;label:string;unit?:string;type?:string}|{to:'id'}|{to:'image'}|{to:'archive'};
+export type Outcome={to:'field';field:Field}|{to:'add';means:string;label:string;unit?:string;type?:string}|{to:'id'}|{to:'image'}|{to:'aliases'}|{to:'archive'};
 // An image under an attribute key belongs in the entity's own image (a built-in field of every member).
 const IMAGE_KEY=/^(image|image_url|img|photo|picture|thumbnail|logo_image)$/i;
 
@@ -73,7 +73,7 @@ async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],member
  const stored=new Map((await db.query<{column_name:string;field:string;decided_by:string}>('select column_name, field, decided_by from field_mappings where source=$1 and type=$2',[SOURCE,type])).rows.map(r=>[r.column_name,r]));
  const open:Item[]=[];
  for(const it of items){const s=stored.get(it.key);
-  if(s){if(s.decided_by==='id')out.set(it.key,{to:'id'});else if(s.decided_by==='image')out.set(it.key,{to:'image'});else if(s.field&&byKey.get(s.field))out.set(it.key,{to:'field',field:byKey.get(s.field)!});else if(!s.field)out.set(it.key,{to:'archive'});else open.push(it);continue;}
+  if(s){if(s.decided_by==='id')out.set(it.key,{to:'id'});else if(s.decided_by==='image')out.set(it.key,{to:'image'});else if(s.decided_by==='aliases')out.set(it.key,{to:'aliases'});else if(s.field&&byKey.get(s.field))out.set(it.key,{to:'field',field:byKey.get(s.field)!});else if(!s.field)out.set(it.key,{to:'archive'});else open.push(it);continue;}
   if(it.kind==='attribute'&&/Label$/.test(it.key)){out.set(it.key,{to:'archive'});continue;}
   if(it.kind==='attribute'&&IMAGE_KEY.test(it.key)){out.set(it.key,{to:'image'});continue;}
   const m=matchColumn(it.key,it.samples,fields.filter(f=>f.kind===it.kind));
@@ -88,8 +88,9 @@ async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],member
 - "field": the template field that means exactly the same thing: the same property or quantity, the same unit and the same basis. A related but different quantity is NOT the same: another gas, disease, vaccine, age group, sex, season (summer medals are not total medals), aggregate (GNI is not GDP), period length, a total vs a share or per-person figure, a sub-index vs an index, a narrower or qualified key. When unsure, do not choose "field".
 - "add": real information about the members that readers of a "${type}" page would want and the template lacks. Give a one-sentence meaning, a short label, and for text its type (text, number, date, url, entity).
 - "id": an identifier or code of the member in another catalogue or database.
-- "archive": bookkeeping: links to source pages, display labels of other keys (keys ending in Label), coordinates already held as latitude and longitude, query leftovers, page or wiki artefacts, values about something other than the member, or a duplicate of another key in a different form.
-JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"…","means":"…","type":"…"}}}.`,
+- "aliases": the member's own name in another language or spelling (name_nl, product_name_en, native_name).
+- "archive": bookkeeping: links to source pages (a product's page on a shop or database is not its maker's website), display labels of other keys (keys ending in Label), coordinates already held as latitude and longitude, query leftovers, page or wiki artefacts, values about something other than the member, or a duplicate of another key in a different form.
+JSON only: {"keys":{"<key>":{"to":"field|add|id|aliases|archive","field":"…","label":"…","means":"…","type":"…"}}}.`,
     {class:type,members,fields:fields.map(f=>({key:f.key,kind:f.kind,unit:f.unit||'',means:(f.means||f.label||'').slice(0,120)})),
      keys:part.map(p=>({key:p.key,kind:p.kind,heldBy:p.n,samples:p.samples.slice(0,4),...(defs.get(p.key)?{label:defs.get(p.key)!.label,unit:defs.get(p.key)!.unit,means:defs.get(p.key)!.description.slice(0,160)}:{})}))});
    for(const p of part){const d=((j.keys||{}) as Record<string,Row>)[p.key];if(!d)continue;
@@ -101,6 +102,7 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
      const agrees=f&&f.kind===p.kind&&!qualifiersDiffer(p.key,f.key)&&valuesFit(f,p.samples)?await dataAgrees(db,type,p.kind,p.key,f.key):false;
      if(f&&(agrees===true||(agrees===null&&p.kind==='attribute'))){out.set(p.key,{to:'field',field:f});continue;}}
     if(to==='id'&&p.kind==='attribute'){out.set(p.key,{to:'id'});continue;}
+    if(to==='aliases'&&p.kind==='attribute'){out.set(p.key,{to:'aliases'});continue;}
     if(to==='archive'){out.set(p.key,{to:'archive'});continue;}
     // Kept as a new field when the data is real and held by enough members; otherwise archived.
     const enough=p.n>=Math.max(3,Math.ceil(members*0.05));
@@ -129,7 +131,7 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
   if(same)out.set(it.key,{to:'field',field:same});else kept.set(it.key,{key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit});}
  if(!dryRun)for(const [k,o] of out)if(!stored.has(k))
   await db.query(`insert into field_mappings(source,type,column_name,field,decided_by) values ($1,$2,$3,$4,$5) on conflict (source,type,column_name) do update set field=excluded.field, decided_by=excluded.decided_by, updated_at=now()`,
-   [SOURCE,type,k,o.to==='field'?o.field.key:o.to==='add'?k:'',o.to==='field'?'data-align':o.to==='add'?'template-add':o.to==='id'?'id':o.to==='image'?'image':'archive']);
+   [SOURCE,type,k,o.to==='field'?o.field.key:o.to==='add'?k:'',o.to==='field'?'data-align':o.to==='add'?'template-add':o.to==='id'?'id':o.to==='image'?'image':o.to==='aliases'?'aliases':'archive']);
  return out;
 }
 
@@ -157,15 +159,17 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
  const items:Item[]=[...attrs.map(r=>({key:r.k,samples:r.s,kind:'attribute' as const,n:r.n})),...mets.map(r=>({key:r.k,samples:r.s,kind:'metric' as const,n:r.n}))];
  if(!items.length)return {type,clean:true};
  const d=await decide(db,type,items,fields,members,{model,dryRun});
- const renamed:string[]=[],added:string[]=[],ids:string[]=[],archived:string[]=[],images:string[]=[];
+ const renamed:string[]=[],added:string[]=[],ids:string[]=[],archived:string[]=[],images:string[]=[],aliases:string[]=[];
  for(const it of items){const o=d.get(it.key);if(!o)continue;
-  if(o.to==='field')renamed.push(it.key+'→'+o.field.key);else if(o.to==='add')added.push(it.key);else if(o.to==='id')ids.push(it.key);else if(o.to==='image')images.push(it.key);else archived.push(it.key);}
- if(dryRun)return {type,members,renamed,added,ids,images,archived};
+  if(o.to==='field')renamed.push(it.key+'→'+o.field.key);else if(o.to==='add')added.push(it.key);else if(o.to==='id')ids.push(it.key);else if(o.to==='image')images.push(it.key);else if(o.to==='aliases')aliases.push(it.key);else archived.push(it.key);}
+ if(dryRun)return {type,members,renamed,added,ids,images,aliases,archived};
  await addFields(db,type,items.filter(it=>d.get(it.key)?.to==='add').map(it=>{const o=d.get(it.key) as Extract<Outcome,{to:'add'}>;return {key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit,type:o.type};}));
  const {syncLatest}=await import('@/app/entity-db/repo');
  for(const it of items){const o=d.get(it.key);if(!o||o.to==='add'||(o.to==='field'&&o.field.key===it.key))continue;
   if(it.kind==='attribute'){
    if(o.to==='archive')await db.query(`insert into attribute_archive(entity_id,type,key,value) select id, type, $2::text, attributes->$2::text from entities where type=$1 and attributes ? $2::text on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[type,it.key]);
+   // Another name of the member joins its aliases.
+   if(o.to==='aliases')await db.query(`update entities set aliases = case when attributes->>$2::text = any(aliases) or attributes->>$2::text = name then aliases else array_append(aliases, attributes->>$2::text) end where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text)='string' and length(attributes->>$2::text) <= 200`,[type,it.key]);
    if(o.to==='image')await db.query(`update entities set image = coalesce(nullif(image,''), attributes->>$2::text) where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text)='string'`,[type,it.key]);
    // An identifier joins the entity's identifiers (an existing one is kept).
    if(o.to==='id')await db.query(`update entities set ids = case when ids ? $2::text then ids else ids || jsonb_build_object($2::text, attributes->>$2::text) end where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text) in ('string','number')`,[type,it.key]).catch(()=>{});
@@ -181,7 +185,7 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
    if(gone.rows.length)await syncLatest(db,[...new Set(gone.rows.map(r=>r.entity_id))],[{key:it.key,version:0}]).catch(()=>{});
   }
  }
- return {type,members,renamed,added,ids,images,archived};
+ return {type,members,renamed,added,ids,images,aliases,archived};
 }
 
 export async function alignAllData(db:EntityDb,{limit=5000,concurrency=6,model=true,dryRun=false,log=(e:Row)=>console.log('[data-align]',JSON.stringify(e))}:{limit?:number;concurrency?:number;model?:boolean;dryRun?:boolean;log?:(e:Row)=>void}={}):Promise<{classes:number;renamed:number;added:number;ids:number;archived:number;sample:Row[]}>{
