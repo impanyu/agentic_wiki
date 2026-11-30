@@ -124,6 +124,9 @@ the platform's workings off the page (`app/seo/assemble.ts`, `app/entity-db/topi
   apart (100, 1,000, 10,000, 1,000,000, as the unit allows) keeps the value that fits the class; the other is archived.
 - **Unit scale, source by source**: a source consistently a power of ten off the class's other sources on shared
   members is rescaled (the source covering fewer members), originals archived. Daily.
+- **Isolated extremes are flagged, never removed by rule**: a class's largest value over five times the next, from one
+  source, goes to the collectors to verify (real records exist: the largest national park, the most-viewed channel).
+- **A measure keeps its dimension**: a unit of another dimension is another measure, never a new version.
 - **Derived measures declare themselves**: a measure the Refinery computes for a class is a field of that class and its
   subclasses (the template check counts it as declared).
 
