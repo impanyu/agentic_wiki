@@ -297,9 +297,11 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
     // Each rank opens the ranking on that criterion (the first criterion is the ranking's default view).
     // Each chip: the criterion, the rank and the entity's value (main-ranking values; sub-rankings rank the same values).
     const valueOf=(key:string)=>{const k=key.replace(/_v\d+$/,'');const v=values['metric.'+k];return typeof v==='string'&&v?v:undefined;};
-    const links=d.rankings.map(r=>({href:rankingPath(r.slug),title:r.title,
-     detail:r.ranks.map(x=>x.label+': '+rankText(x)).join(' · '),
-     ranks:r.ranks.map((x,i)=>({label:x.label,text:rankText(x),value:valueOf(x.key),href:rankingPath(r.slug)+(i===0?'':'?rank='+encodeURIComponent(x.key))}))}));
+    // Only the criteria the member is ranked on: a ranking it has no value in at all is left out (rows of "not ranked"
+    // tell a reader nothing).
+    const links=d.rankings.map(r=>({r,ranked:r.ranks.map((x,i)=>({x,i})).filter(({x})=>x.rank!=null)})).filter(({ranked})=>ranked.length).map(({r,ranked})=>({href:rankingPath(r.slug),title:r.title,
+     detail:ranked.map(({x})=>x.label+': '+rankText(x)).join(' · '),
+     ranks:ranked.map(({x,i})=>({label:x.label,text:rankText(x),value:valueOf(x.key),href:rankingPath(r.slug)+(i===0?'':'?rank='+encodeURIComponent(x.key))}))}));
     // Measures the entity is ranked on (over its whole type) that no ranking lists as a criterion yet.
     const inRankings=new Set(d.rankings.flatMap(r=>r.ranks.map(x=>x.key.replace(/_v\d+$/,''))));
     const others=Object.entries(d.metrics).filter(([k,f])=>!inRankings.has(k)&&f.rank!=null).sort((a,b)=>a[1].rank!/(a[1].of||1000)-b[1].rank!/(b[1].of||1000));
