@@ -82,7 +82,38 @@ export async function findCandidates(db:Queryable,limit=2000):Promise<number>{
 }
 type Rec={id:string;name:string;type:string;label:string;country:string|null;description:string;ids:Record<string,string>;facts:number};
 const SAME_SCHEMA={type:'object',additionalProperties:false,required:['items'],properties:{items:{type:'array',items:{type:'object',additionalProperties:false,required:['pair','same'],properties:{pair:{type:'integer'},same:{type:'boolean'}}}}}};
+// Global identifiers: two records holding the same kind with different values are two different things.
+const GLOBAL_IDS=['wikidata','imdb','openalex','orcid','isni','viaf','geonames','pantheon','musicbrainz','iso3','ioc_code','gnd','lccn'];
+export async function differentByIds(db:Queryable,limit=20000):Promise<number>{
+ const r=await db.query(`with d as (select c.a, c.b from entity_candidates c join entities x on x.id=c.a join entities y on y.id=c.b where c.verdict is null
+   and exists (select 1 from jsonb_each_text(x.ids) i join jsonb_each_text(y.ids) j on i.key=j.key where i.key = any($2::text[]) and i.value<>j.value) limit $1::int)
+  update entity_candidates c set verdict='different', judged_at=now() from d where c.a=d.a and c.b=d.b`,[limit,GLOBAL_IDS]);
+ return (r as unknown as {rowCount?:number}).rowCount??0;
+}
+// Records of two different kinds (the class's common class under "thing") are two different things: a tennis player is
+// never an album, a shop or a region. An organization and a place may be one thing (a museum, a stadium), so that pair
+// stays for the model; so do pairs whose kinds are not known.
+const KINDS=['person','creative_work','place','product','event','organization','taxon','disease','gene'];
+export async function differentByKind(db:Queryable,limit=50000):Promise<number>{
+ const r=await db.query(`with recursive a(type, anc, d) as (select type, type, 0 from entity_types
+    union all select a.type, e.schema->>'extends', a.d+1 from a join entity_types e on e.type=a.anc where a.d<12 and coalesce(e.schema->>'extends','')<>''),
+  k as (select distinct on (type) type, anc kind from a where anc = any($2::text[]) order by type, d),
+  d as (select c.a, c.b from entity_candidates c join entities x on x.id=c.a join entities y on y.id=c.b join k kx on kx.type=x.type join k ky on ky.type=y.type
+   where c.verdict is null and kx.kind<>ky.kind and not (kx.kind in ('organization','place') and ky.kind in ('organization','place')) limit $1::int)
+  update entity_candidates c set verdict='different', judged_at=now() from d where c.a=d.a and c.b=d.b`,[limit,KINDS]);
+ return (r as unknown as {rowCount?:number}).rowCount??0;
+}
+// Two people born in different years are two people.
+export async function differentByBirth(db:Queryable,limit=20000):Promise<number>{
+ const y=(t:string)=>`left(coalesce(${t}.attributes->>'birth_date',${t}.attributes->>'date_of_birth'),4)`;
+ const r=await db.query(`with d as (select c.a, c.b from entity_candidates c join entities x on x.id=c.a join entities y on y.id=c.b
+   where c.verdict is null and ${y('x')} ~ '^[0-9]{4}$' and ${y('y')} ~ '^[0-9]{4}$' and ${y('x')} <> ${y('y')} limit $1::int)
+  update entity_candidates c set verdict='different', judged_at=now() from d where c.a=d.a and c.b=d.b`,[limit]);
+ return (r as unknown as {rowCount?:number}).rowCount??0;
+}
 export async function resolveCandidates(db:EntityDb,limit=200):Promise<{judged:number;merged:number}>{
+ // Pairs the identifiers already tell apart need no model.
+ const byIds=await differentByIds(db).catch(()=>0),byKind=await differentByKind(db).catch(()=>0),byBirth=await differentByBirth(db).catch(()=>0);if(byIds||byKind||byBirth)console.log('[dedup] different by ids',byIds,'by kind',byKind,'by birth',byBirth);
  // Pairs where one side carries a standard id (a country's ISO code, a Wikidata id) first: those duplicates show on pages.
  const pend=(await db.query<{a:string;b:string}>(`select c.a, c.b from entity_candidates c join entities x on x.id=c.a join entities y on y.id=c.b where c.verdict is null
   order by (x.ids<>'{}'::jsonb or y.ids<>'{}'::jsonb) desc, c.created_at limit $1::int`,[limit])).rows;
