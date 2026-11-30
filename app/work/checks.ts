@@ -68,6 +68,13 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
    select distinct f.t target, 'the ranking '||f.slug||' filters on "'||f.k||'"'||case when not h.field then ', which is not a field of the class template' else ', which only '||round(coalesce(h.share,0)*100)||'% of members hold' end
      ||': put the value under the template field every member has' detail
    from f join held h on h.t=f.t and h.k=f.k where not h.field or coalesce(h.share,0) < 0.5`},
+ // Members tagged into a class (also_types) beside its own: when they reach 30% of its own members the tag is
+ // usually wrong (cities and states tagged "country"); each class gets a review.
+ {id:'class-also-types',object:'class',kind:'data_verify',title:'Many members of other classes are tagged into this class',severity:70,cooldown_days:7,
+  sql:`with t as (select x.c, e.type, count(*) n from entities e, unnest(e.also_types) x(c) where e.type <> x.c group by 1,2),
+    own as (select type, count(*) n from entities where type in (select c from t) group by type)
+   select t.c target, sum(t.n)||' members of other classes are tagged '||t.c||' ('||string_agg(t.type||' '||t.n, ', ' order by t.n desc)||') beside its '||coalesce(max(own.n),0)||' own members: remove the tags that are wrong' detail
+   from t left join own on own.type=t.c group by t.c having sum(t.n) >= greatest(10, 0.3*coalesce(max(own.n),0))`},
  {id:'page-thin-ranking',object:'page',kind:'page_refresh',title:'A page ranks by too few meaningful measures',severity:55,cooldown_days:7,
   sql:`select distinct t.slug target, r.slug||' ranks by fewer than 5 measures with data: choose criteria readers compare (never a year or date)' detail from rankings r join topics t on t.id=r.topic_id
    where r.status='published' and coalesce(r.scope->'filters','{}'::jsonb)='{}'::jsonb
