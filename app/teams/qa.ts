@@ -165,7 +165,10 @@ export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=
   // set titled as worldwide) takes a ranking away from readers; other findings stay visible and go to the team to fix.
   // A held ranking returns to the status it had (published, or draft awaiting its review) once it passes.
   const blocked=issues.some(i=>i.severity==='blocker');if(blocked)blockedSet.add(d.slug);
-  if(issues.length&&d.topicId){topics.set(d.topicId,[...(topics.get(d.topicId)||[]),d.slug]);
+  // A ranking of a class with no members yet is collection work (the class-empty check sends it to the collectors),
+  // not something its page's editor can fix: it is not sent to the editor.
+  const empty=issues.some(i=>/^Only 0 entities/.test(i.problem));
+  if(issues.length&&d.topicId&&!empty){topics.set(d.topicId,[...(topics.get(d.topicId)||[]),d.slug]);
    const l=problems.get(d.topicId)||[];for(const i of issues.slice(0,4))if(l.length<12)l.push({ranking:d.slug,severity:i.severity,problem:i.problem,fix:i.fix});problems.set(d.topicId,l);}
   if(blocked&&d.status!=='held'){await db.query(`update rankings set status='held', config=config||jsonb_build_object('heldFrom',$2::text), updated_at=now() where slug=$1::text`,[d.slug,d.status]);held.push(d.slug);}
   else if(!blocked&&d.status==='held'){const back=String((d.config as {heldFrom?:string}).heldFrom||'published');
