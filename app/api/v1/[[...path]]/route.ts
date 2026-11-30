@@ -49,7 +49,7 @@ async function answer(path:string[],sp:URLSearchParams):Promise<{status:number;b
  if(root==='entities'&&id&&sub==='series'&&arg){
   const {getEntity}=await import('@/app/entity-db/repo');const e=await getEntity(db,decodeURIComponent(id)) as Row|null;
   if(!e)return {status:404,body:{error:'No entity '+id+'.'}};
-  const r=(await db.query<Row>(`select distinct on (o.period) o.period, o.value::float value, o.source from observations o where o.entity_id=$1 and o.metric=$2 order by o.period, o.retrieved_at desc`,[e.id,arg])).rows;
+  const r=(await db.query<Row>(`select distinct on (o.period) o.period, o.value::float value, o.source from observations o where o.entity_id=$1 and o.metric=$2 and o.period <> '' order by o.period, o.retrieved_at desc`,[e.id,arg])).rows;
   const unit=(await db.query<{unit:string}>(`select unit from metrics where key=$1 order by version desc limit 1`,[arg])).rows[0]?.unit||'';
   return {status:200,body:{shape:'records',data:r,count:r.length,entity:{id:e.id,name:e.name,type:e.type},measure:{key:arg,unit},provenance:{source:'local',operation:'series',retrievedAt:at},paging:{complete:true}}};}
  if(root==='rankings'&&id){
