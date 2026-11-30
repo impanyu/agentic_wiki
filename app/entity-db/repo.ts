@@ -505,7 +505,10 @@ async function scopeSql(q:Queryable,p:Params,scope:Scope,a='e'):Promise<string>{
   const idKey=/^ids?\.([a-z][a-z0-9_]{0,40})$/.exec(key);
   if(idKey){const vals=(Array.isArray(cond)?cond:[cond]).map(v=>normalizeId(idKey[1],v)).filter(Boolean);parts.push(`${a}.ids->>${p.add(idKey[1])}::text = any(${p.add(vals)}::text[])`);continue;}
   const conds:[string,unknown][]=cond&&typeof cond==='object'&&!Array.isArray(cond)?Object.entries(cond as Row):[[Array.isArray(cond)?'in':'=',cond]];
-  const isMetric=/^[a-z][a-z0-9_]{0,63}(@\d+)?$/.test(key)&&metricKeys.has(parseMetricRef(key).key);
+  // A measure's name compared with a text ("era": "medieval") is a condition on the attribute of that name, not a
+  // number comparison.
+  const textual=conds.every(([,v])=>(Array.isArray(v)?v:[v]).every(x=>typeof x==='string'&&parseNumber(x)==null));
+  const isMetric=!textual&&/^[a-z][a-z0-9_]{0,63}(@\d+)?$/.test(key)&&metricKeys.has(parseMetricRef(key).key);
   let metricSrc='';
   if(isMetric){const m=await resolveMetric(q,key);metricSrc=latestSql(p,m.key,m.obsVersion);}
   for(const [op,val] of conds){
