@@ -360,6 +360,9 @@ async function saveMetric(db:EntityDb,input:MetricInput,kind:'observed'|'derived
   // Meaning = unit, order and (derived) definition. Once a version is used or published its meaning is frozen.
   const sameMeaning=next.unit===prev.unit&&next.order===prev.order&&stable(definition?parseDefinition(definition):null)===stable(prev.definition?parseDefinition(prev.definition):null);
   const frozen=prev.used||prev.status!=='draft';
+  // Another dimension is another measure, never a version of this one (its pages and rankings would read the wrong unit).
+  if(kind==='observed'&&prev.used&&next.unit!==prev.unit){const {unitDimension}=await import('./units');const a=unitDimension(prev.unit),b=unitDimension(next.unit);
+   if(a&&a!==b)throw Error(`Metric "${key}" measures ${a} (${prev.unit}); a measure in ${next.unit||'no unit'} is another measure: choose another key.`);}
   if(!sameMeaning&&frozen)return {key,version:await insert(prev.version+1),status,action:'new_version'};
   const presentationSame=next.label===prev.label&&next.description===prev.description&&next.methodology===prev.methodology&&next.format===prev.format;
   if(sameMeaning&&presentationSame)return {key,version:prev.version,status:prev.status,action:'unchanged'};

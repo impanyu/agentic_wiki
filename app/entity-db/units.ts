@@ -39,3 +39,19 @@ export function normalizeUnit(raw:string):NormalizedUnit{
  for(const [re,unit,f] of CONVERT)if(re.test(rest))return {unit,factor:factor*f,changed:factor*f!==1||unit!==original};
  return {unit:factor!==1?rest:rest||original,factor,changed:factor!==1};
 }
+
+// What a unit measures: length, area, volume, mass, time, currency, percent, count — or '' when unknown. A measure
+// keeps its dimension: a new unit within it is a new version (spectators → people), a unit of another dimension is
+// another measure (river length in km is not protein length in amino acids).
+export function unitDimension(raw:string):string{
+ const u=String(raw||'').trim().toLowerCase();if(!u)return '';
+ if(/^(km2|km²|m2|m²|ha|hectares?|acres?|sq\b|square)/.test(u))return 'area';
+ if(/^(km|m|cm|mm|mi|miles?|ft|feet|foot|met(er|re)s?|kilomet(er|re)s?|nautical miles?|nmi|au|light.?years?|ly)$/.test(u))return 'length';
+ if(/^(m3|m³|km3|km³|l|ml|liters?|litres?|gallons?|gal|cubic)/.test(u))return 'volume';
+ if(/^(kg|g|t|tonnes?|tons?|lbs?|pounds?|grams?|kilograms?)$/.test(u))return 'mass';
+ if(/^(s|sec|seconds?|min|minutes?|h|hours?|days?|weeks?|months?|years?)$/.test(u))return 'time';
+ if(/^(usd|eur|gbp|jpy|cny|inr|chf|cad|aud|\$|€|£|¥)/.test(u))return 'currency';
+ if(/^(%|percent|pct|percentage|share)/.test(u))return 'percent';
+ if(/^(people|persons?|inhabitants|population|spectators|visitors|members|users|subscribers|followers|count|items?|units?|number|votes|goals|matches|games|titles|wins|employees)$/.test(u))return 'count';
+ return '';
+}
