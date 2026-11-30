@@ -1,4 +1,5 @@
-import type {AnswerPage} from '@/app/page-types';
+// The page fields a source reference reads (any product's page carries them).
+type AnswerPage={id:string;language?:string;parameters?:Record<string,unknown>};
 export type SourceRef={page?:string;file?:string;connector?:string;name?:string;language?:string;space?:string};
 export function toolHref(app:string,source:SourceRef={}){const q=new URLSearchParams();for(const [k,v] of Object.entries(source))if(v)q.set(k,v);if(app!=='map')q.set('app',app);return (app==='map'?'/maps':'/tools')+'?'+q;}
 export async function limitedBlob(response:Response){if(!response.ok)throw Error('File could not be read. Check your access and connection.');const reader=response.body?.getReader();if(!reader)throw Error('File is empty.');const chunks:Uint8Array[]=[];let size=0;try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>10*1024*1024)throw Error('Choose a file up to 10 MB.');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}return new Blob(chunks as BlobPart[],{type:response.headers.get('content-type')||'application/octet-stream'});}

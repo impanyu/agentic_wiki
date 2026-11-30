@@ -33,7 +33,7 @@ export const FRAMEWORK:Part[]=[
  {layer:'base',name:'models and agents',does:'Model calls, capacity and budget; the agent loop; sandboxes; sign-in.',code:['app/llm','app/agents/loop.ts','app/agents/session.ts','app/agents/runtime.ts','app/agents/reasoning.ts','app/api/ask/ai.ts','app/sandboxes','app/components-registry/registry.ts','app/components-registry/contracts.ts','app/components-registry/chart-contracts.ts','app/components-registry/api-discovery.ts','app/components-registry/http-contracts.ts','app/chatgpt-auth.ts','app/event-stream.ts']},
  {layer:'base',name:'shared helpers',does:'Small modules with no product logic, shared by every product on the platform: file and resource contracts, the file browser, the workflow schema and its rendering preview, image and ranking helpers of the answer pipeline, streamed replies, the map publisher.',
   code:['app/resources/contracts.ts','app/resources/binary.ts','app/resources/actions.tsx','app/resources/picker.tsx','app/context-files/tree.ts','app/templates/file-browser.tsx',
-   'app/workflows/schema.ts','app/workflows/component-block.ts','app/workflows/render.ts','app/workflows/preview-store.ts','app/api/ask/images.ts','app/api/ask/ranking.ts','app/chat/stream-reply.ts','app/arcgis-publisher/publish.ts','app/edition.ts','app/page-permissions.ts']},
+   'app/workflows/schema.ts','app/workflows/component-block.ts','app/workflows/render.ts','app/workflows/preview-store.ts','app/api/ask/images.ts','app/api/ask/ranking.ts','app/chat/stream-reply.ts','app/arcgis-publisher/publish.ts','app/edition.ts','app/page-permissions.ts','app/tools/sources.ts']},
 ];
 
 // The files a project provides and the framework reads (its name, edition, look, front-page links).
@@ -70,18 +70,13 @@ export const BOUNDARY_DEBT:{why:string;edges:string[]}[]=[
   "app/api/ask/ai.ts -> app/page-programs/generation-intent.ts",
   "app/components-registry/registry.ts -> app/page-programs/generation-intent.ts",
   "app/connections/google-drive/composer.ts -> app/dynamic/units.ts",
-  "app/sandboxes/backend-composer.ts -> app/dynamic/units.ts",
-  "app/seo/structured-data.ts -> app/page-types.ts",]},
+  "app/sandboxes/backend-composer.ts -> app/dynamic/units.ts",]},
  {why:"The wiki's user files and resources. To become the Raw data layer's user stores (connections).",edges:[
   "app/agents/runtime.ts -> app/context-files/server.ts",
   "app/arcgis-connector/execute.ts -> app/resources/service.ts",
   "app/arcgis-connector/shapefile.ts -> app/context-files/server.ts",
   "app/arcgis-connector/shapefile.ts -> app/resources/service.ts",
-  "app/data-tools/save.ts -> app/context-files/store.ts",
-  "app/geo/repository-map.tsx -> app/tools/sources.ts",
-  "app/geo/viewer.tsx -> app/tools/sources.ts",
-  "app/storage/drive-app.tsx -> app/tools/sources.ts",
-  "app/storage/panel.tsx -> app/tools/sources.ts"]},
+  "app/data-tools/save.ts -> app/context-files/store.ts",]},
  {why:"The wiki's answer pipeline helpers. Framework code calls models through app/llm.",edges:[
   "app/api/ask/ai.ts -> app/api/ask/answer-quality.ts",]},
 ];

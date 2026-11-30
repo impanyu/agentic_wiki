@@ -5,7 +5,7 @@ import {SITE_NAME} from '@/app/edition';
 import {siteUrl} from '@/app/site';
 import {loadPublicPage,preloadBlocks,linkedQuestions,resolveQuestions} from '@/app/p/shared/server';
 import {rankingBlocks,rankCriterion,rankingChartSvgs,blockPeriods} from '@/app/seo/ranking-views';
-import {structuredData,jsonLd} from '@/app/seo/structured-data';
+import {structuredData,jsonLd} from '@/app/p/shared/structured-data';
 import {Reader} from '@/app/p/shared/reader';
 import {pagePath,slugify} from '@/app/seo/urls';
 // The crawlable address of a public page: complete HTML (article, ranking with its data and chart,
