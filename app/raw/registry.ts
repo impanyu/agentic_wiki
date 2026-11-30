@@ -1,10 +1,13 @@
 import type {Queryable} from '@/app/entity-db/client';
 import {specProblems,type SourceSpec} from './spec';
 import {openalexSpec} from './sources/openalex';
+import {worldbankSpec} from './sources/worldbank';
+import {wikidataSpec} from './sources/wikidata';
+import {pantheonSpec} from './sources/pantheon';
 // The Raw data layer's source database (raw_sources): every studied source's spec, mirrored from code, with the state
 // of its live check and the keeper's notes. Collectors read it (raw_spec) to pinpoint where data is and how to get it;
 // the keeper writes notes (raw_note) when a source changes; the scheduled check runs each source's own call.
-export const SPECS:SourceSpec[]=[openalexSpec];
+export const SPECS:SourceSpec[]=[openalexSpec,worldbankSpec,wikidataSpec,pantheonSpec];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];

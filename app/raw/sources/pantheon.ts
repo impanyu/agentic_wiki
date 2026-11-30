@@ -1,0 +1,46 @@
+import type {SourceSpec} from '../spec';
+// Pantheon, studied 2026-11-30 (api.pantheon.world, a PostgREST service; live calls). Implementation: app/raw/providers/pantheon.ts.
+export const pantheonSpec:SourceSpec={
+ id:'pantheon',name:'Pantheon',publisher:'MIT Media Lab Collective Learning group / Datawheel',firstHand:true,
+ homepage:'https://pantheon.world',docs:'https://pantheon.world/data/faq',
+ terms:{licence:'CC BY-SA 4.0',use:'Any use with attribution, share alike.',attribution:'Pantheon (pantheon.world)'},
+ access:{auth:'none',rateLimit:'No published limit (PostgREST behind nginx); pages of 1,000.',notes:'Third-party copies (e.g. "AIDb famous people datasets") repackage this data: read it here, first-hand.'},
+ updates:'Yearly releases (Pantheon 2025); page views refreshed with each release.',
+ coverage:'~90,000 people with a Wikipedia article in at least 15 languages, all eras, worldwide; 100+ occupations.',
+ operations:{
+  people:{means:'People ordered by memorability, filtered by occupation, birth country, gender and birth years: the most famous physicists, the best-known people born in Brazil after 1950.',
+   params:{
+    occupation:{type:'string',means:'Occupation, upper case, from occupations.',example:'PHYSICIST'},
+    country:{type:'string',means:'Birth country as Pantheon writes it.',example:'United Kingdom'},
+    gender:{type:'string',means:'Gender.',values:['M','F']},
+    bornFrom:{type:'integer',means:'Born in or after this year (negative = BCE).',example:'1900'},
+    bornTo:{type:'integer',means:'Born in or before this year.',example:'1999'},
+    sort:{type:'string',means:'Order, descending.',values:['hpi','l','non_en_page_views']},
+    count:{type:'integer',means:'How many (up to 50,000).',example:'1000'},
+   },
+   returns:{shape:'records',paging:'1,000 a page, in order',fields:[
+    {name:'pantheonId',means:'Pantheon person id (= English Wikipedia page id)',type:'id'},
+    {name:'name',means:'Name',type:'string'},
+    {name:'wikidata',means:'Wikidata QID',type:'id'},
+    {name:'hpi',means:'Historical Popularity Index: memorability from languages, page views, age and their spread (0–100)',type:'number'},
+    {name:'languages',means:'Wikipedia language editions with an article (L)',type:'number'},
+    {name:'nonEnPageViews',means:'Page views outside English Wikipedia (2008 onward)',type:'number'},
+    {name:'occupation',means:'Pantheon occupation (upper case)',type:'string'},
+    {name:'birthCountry',means:'Country of birth (present-day borders)',type:'string'},
+    {name:'birthPlace',means:'Place of birth',type:'string'},
+    {name:'birthYear',means:'Birth year (negative = BCE)',type:'number'},
+    {name:'deathYear',means:'Death year (null when alive or unknown)',type:'number'},
+    {name:'gender',means:'M or F',type:'string'},
+    {name:'rank',means:'Pantheon\'s global rank by hpi',type:'number'},
+   ]},
+   examples:[
+    {args:{occupation:'PHYSICIST',count:100},finds:'The 100 most memorable physicists, with Wikidata ids.'},
+    {args:{country:'Brazil',bornFrom:1950,count:500},finds:'Brazil\'s best-known people born since 1950.'},
+   ],
+   pitfalls:['Birth country uses present-day borders (Newton: United Kingdom; Copernicus: Poland).','Only people with articles in 15+ languages: newer or local figures are missing.','hpi blends age with popularity: living people rank lower than historical ones of similar fame.']},
+  occupations:{means:'The occupation list, with industry, domain and how many people each holds.',params:{},
+   returns:{shape:'records',fields:[{name:'occupation',means:'Occupation (upper case, as the people operation takes it)',type:'string'},{name:'industry',means:'Industry it belongs to',type:'string'},{name:'domain',means:'Domain (ARTS, SCIENCE & TECHNOLOGY, SPORTS…)',type:'string'},{name:'people',means:'People with this occupation',type:'number'}]},
+   examples:[{args:{},finds:'Every occupation name to filter people by.'}]},
+ },
+ check:{operation:'people',args:{occupation:'PHYSICIST',count:3},expect:{minRows:3,fields:['name','wikidata','hpi','birthYear']}},
+};
