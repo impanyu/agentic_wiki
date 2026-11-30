@@ -192,6 +192,7 @@ export async function refreshStats(){
  if(Date.now()-countsAt>20*60_000){countsAt=Date.now();const {refreshClassCounts}=await import('@/app/framework/data-internal');
   void refreshClassCounts(db).catch(e=>console.error('[counts] failed',(e as Error).message));
   if(Date.now()-measuresAt>60*60_000){measuresAt=Date.now();const {refreshClassMeasures}=await import('@/app/framework/data-internal');
+   void import('@/app/framework/unit-scale').then(m=>m.resolveScaleConflicts(db,{limit:5000})).then(r=>{if(r.archived)console.log('[unit-scale]',JSON.stringify(r));}).catch(e=>console.error('[unit-scale] failed',(e as Error).message));
    void refreshClassMeasures(db).then(n=>console.log('[measures] summarized',n)).catch(e=>console.error('[measures] failed',(e as Error).message));}
   // Directory nodes: a brief written as a description is moved to the brief; nodes without a reader description get one.
   void import('@/app/entity-db/topic-text').then(async m=>{const moved=await m.separateBriefs(db);const written=await m.describeTopics(db,{limit:60});
