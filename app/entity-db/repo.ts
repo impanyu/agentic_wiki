@@ -79,6 +79,8 @@ export function sameId(a:unknown,b:unknown):boolean{
  return Number(dx[1])===Number(dy[1])&&(!strip(x,dx[1])||!strip(y,dy[1])||/US$/i.test(strip(x,dx[1]))||/US$/i.test(strip(y,dy[1])));
 }
 // Five or more digits (a film may be called "1917"), a Wikidata id, an IMDb id.
+// Placeholders a source writes where it has no name.
+export const PLACEHOLDER_NAME=/^(unknown|n\/?a|none|null|nil|-+|\?+|tbd|tba|undefined|unnamed|no name|not available)$/i;
 export const PERIOD_NAME=/^(\d{4}-\d{2}(-\d{2})?|\d{4}-?Q[1-4]|\d{4}-W\d{2}|\d{4}-\d{2}-\d{2}T[\d:.]+Z?)$/i;
 export const ID_LIKE=/^(\d{5,}|Q\d+|tt\d+|nm\d+)$/i;
 async function upsertTenantEntity(q:Queryable,input:EntityInput):Promise<{id:string;action:'inserted'|'merged';idConflicts:number}>{
@@ -114,6 +116,13 @@ export async function upsertEntity(q:Queryable,input:EntityInput):Promise<{id:st
  if(ID_LIKE.test(rawName)){const real=(input.aliases||[]).map(a=>cleanName(String(a))).find(a=>a&&!ID_LIKE.test(a));if(real){input={...input,aliases:[rawName,...(input.aliases||[]).filter(a=>cleanName(String(a))!==real)]};rawName=real.slice(0,300);}}
  // A full date, a quarter or a week is a period, not a name: the rows are a series of values over time loaded as
  // members (660 "US states" named 1993-11-01…). A year alone can be a title ("1984", "1989").
+ // An address is not a name: a Wikidata item's address becomes its id (resolved to its label below and by the label
+ // job); another address gives way to a real name among the aliases, or the row is refused. A placeholder is no name.
+ {const wd=/^https?:\/\/(?:www\.)?wikidata\.org\/(?:entity|wiki)\/(Q\d+)$/i.exec(rawName);if(wd)rawName=wd[1];}
+ if(/^(https?:\/\/|www\.)/i.test(rawName)){const real=(input.aliases||[]).map(a=>cleanName(String(a))).find(a=>a&&!/^(https?:\/\/|www\.)/i.test(a)&&!ID_LIKE.test(a));
+  if(!real)throw Error(`its name "${rawName.slice(0,80)}" is an address, not a name (name the member; keep the address as an id or attribute)`);
+  input={...input,aliases:[...(input.aliases||[]).filter(a=>cleanName(String(a))!==real)]};rawName=real.slice(0,300);}
+ if(PLACEHOLDER_NAME.test(rawName))throw Error(`its name "${rawName}" is a placeholder, not a name`);
  if(PERIOD_NAME.test(rawName))throw Error(`its name "${rawName}" is a period: these rows are values over time, not members (put the period in the period column and name the member)`);
  const type=asType,name=rawName;
  if(!name)throw Error('An entity needs a name.');
@@ -795,7 +804,10 @@ export async function refreshPages(db:Queryable,{type,ids}:{type?:string;ids?:st
  // One plan per case (a combined "$1 is null or …" condition scanned every entity for each batch of ids and once ran
  // for ten hours), only rows whose value changes, and a whole type a few thousand rows at a time.
  // A page is public: a public member with public data (a tenant's member or values never make one).
- const has=`(e.scope = 'public' and exists (select 1 from observations o where o.entity_id=e.id and o.scope = 'public'))`;
+ // …and a real name: a member still named by an identifier, an address or a placeholder gets its page once named.
+ const has=`(e.scope = 'public' and e.name !~* '^(https?://|www[.])' and e.name !~* '^([0-9]{5,}|Q[0-9]+|tt[0-9]+|nm[0-9]+)$'
+  and e.name !~* '^(unknown|n/?a|none|null|nil|-+|[?]+|tbd|tba|undefined|unnamed|no name|not available)$'
+  and exists (select 1 from observations o where o.entity_id=e.id and o.scope = 'public'))`;
  if(list){await db.query(`update entities e set has_page=${has} where e.id = any($1::uuid[]) and e.has_page is distinct from ${has}`,[list]);return;}
  for(let after='00000000-0000-0000-0000-000000000000';;){
   const r=await db.query<{id:string}>(`select id from entities where ($1::text is null or type=$1::text) and id > $2::uuid order by id limit 5000`,[t,after]);

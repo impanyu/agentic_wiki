@@ -20,7 +20,7 @@ export async function resolveIdNames(db:Queryable,{batch=Number(process.env.WD_L
   await setState(db,'wd-labels.cursor',left?{after:null}:{after:null,doneAt:new Date().toISOString()});return {named:0,left,failed:0};}
  const {createFetcher}=await import('@/app/public-data/fetcher');const {httpsTransport}=await import('@/app/public-data/transport');
  const h=createFetcher({transport:httpsTransport,cacheMs:0});
- let named=0,failed=0,after=String(st.after||'00000000-0000-0000-0000-000000000000');
+ let named=0,failed=0,after=String(st.after||'00000000-0000-0000-0000-000000000000');const renamed:string[]=[];
  for(let i=0;i<rows.length;i+=50){
   // A real item id has no leading zero ("Q07666" is another scheme's code, and the API refuses the whole call).
   const part=rows.slice(i,i+50).filter(r=>/^Q[1-9]\d*$/.test(r.q));if(!part.length){after=rows[Math.min(i+49,rows.length-1)].id;continue;}let list=[...new Set(part.map(r=>r.q))];let ents:Record<string,any>|null=null;
@@ -33,11 +33,14 @@ export async function resolveIdNames(db:Queryable,{batch=Number(process.env.WD_L
   // whole pass done while 90,000 names were still ids).
   if(!ents){failed+=part.length;break;}
   for(const r of part){const label=pickLabel(ents[r.q]?.labels);if(!label||/^Q\d+$/.test(label))continue;
+   renamed.push(r.id);
    const u=await db.query(`update entities set name=$2, ids = ids || jsonb_build_object('wikidata',$3::text), aliases=ent_merge_aliases($2, aliases || array[$3::text]), updated_at=now() where id=$1::uuid and name ~ '^Q[0-9]+$'`,[r.id,label.slice(0,300),r.q]).catch(()=>({rowCount:0}));
    named+=(u as {rowCount?:number}).rowCount||0;}
   after=rows[Math.min(i+49,rows.length-1)].id;
   await setState(db,'wd-labels.cursor',{after});
  }
+ // A member named at last gets its page.
+ if(renamed.length){const {refreshPages}=await import('@/app/entity-db/repo');await refreshPages(db as never,{ids:renamed}).catch(()=>{});}
  console.log('[wd-labels]',JSON.stringify({named,failed,batch:rows.length}));
  return {named,left:rows.length-named,failed};
 }
@@ -60,7 +63,7 @@ export async function titlesForImdb(imdbIds:string[]):Promise<Map<string,{item:s
 export async function resolveImdbNames(db:Queryable,{batch=4000}:{batch?:number}={}):Promise<{named:number;pairs:number;failed:number}>{
  const rows=(await db.query<{id:string;type:string;name:string}>(`select id, type, name from entities where name ~ '^tt[0-9]{5,}$' order by id limit $1`,[batch])).rows;
  const {createFetcher}=await import('@/app/public-data/fetcher');const {httpsTransport}=await import('@/app/public-data/transport');
- const h=createFetcher({transport:httpsTransport,cacheMs:0});let named=0,pairs=0,failed=0;
+ const h=createFetcher({transport:httpsTransport,cacheMs:0});let named=0,pairs=0,failed=0;const renamedI:string[]=[];
  for(let i=0;i<rows.length;i+=200){const part=rows.slice(i,i+200);
   const q=`SELECT ?imdb ?item ?label WHERE { VALUES ?imdb { ${part.map(r=>'"'+r.name+'"').join(' ')} } ?item wdt:P345 ?imdb . OPTIONAL { ?item rdfs:label ?label FILTER(LANG(?label)="en") } }`;
   const j=await h.json('https://query.wikidata.org/sparql?'+new URLSearchParams({query:q,format:'json'}),{noCache:true,retries:2,timeoutMs:90_000,headers:{Accept:'application/sparql-results+json'}}).catch(()=>null);
@@ -72,10 +75,35 @@ export async function resolveImdbNames(db:Queryable,{batch=4000}:{batch?:number}
    if(other){await db.query(`insert into entity_candidates(a,b,reason) values ($1::uuid,$2::uuid,'id') on conflict do nothing`,[r.id,other.id]).catch(()=>{});pairs++;continue;}
    if(!m.label||/^Q\d+$/.test(m.label))continue;
    const u=await db.query(`update entities set name=$2, ids = ids || jsonb_build_object('wikidata',$3::text,'imdb',$4::text), aliases=ent_merge_aliases($2, aliases || array[$4::text]), updated_at=now() where id=$1::uuid and name ~ '^tt[0-9]+$'`,[r.id,m.label.slice(0,300),m.item,r.name]).catch(()=>({rowCount:0}));
-   named+=(u as {rowCount?:number}).rowCount||0;}
+   named+=(u as {rowCount?:number}).rowCount||0;renamedI.push(r.id);}
  }
+ if(renamedI.length){const {refreshPages}=await import('@/app/entity-db/repo');await refreshPages(db as never,{ids:renamedI}).catch(()=>{});}
  console.log('[imdb-names]',JSON.stringify({named,pairs,failed,batch:rows.length}));
  return {named,pairs,failed};
+}
+
+// Names that are OpenAlex addresses (https://openalex.org/W123…): the record's display name from the OpenAlex API,
+// 50 per call; the OpenAlex id is kept. W works, A authors, I institutions, S sources, F funders, P publishers, T topics.
+const OPENALEX:Record<string,string>={W:'works',A:'authors',I:'institutions',S:'sources',F:'funders',P:'publishers',T:'topics',C:'concepts'};
+export async function resolveOpenAlexNames(db:Queryable,{batch=5000}:{batch?:number}={}):Promise<{named:number;failed:number}>{
+ const rows=(await db.query<{id:string;name:string}>(`select id, name from entities where name ~* '^https?://openalex\\.org/[WAISFPTC][0-9]+$' order by id limit $1`,[batch])).rows;
+ const {createFetcher}=await import('@/app/public-data/fetcher');const {httpsTransport}=await import('@/app/public-data/transport');
+ const h=createFetcher({transport:httpsTransport,cacheMs:0});let named=0,failed=0;const renamed:string[]=[];
+ const groups=new Map<string,{id:string;oa:string}[]>();
+ for(const r of rows){const oa=r.name.split('/').pop()!.toUpperCase();const g=groups.get(oa[0])||[];g.push({id:r.id,oa});groups.set(oa[0],g);}
+ for(const [letter,list] of groups){const kind=OPENALEX[letter];if(!kind)continue;
+  for(let i=0;i<list.length;i+=50){const part=list.slice(i,i+50);
+   const j=await h.json(`https://api.openalex.org/${kind}?`+new URLSearchParams({filter:'openalex:'+part.map(p=>p.oa).join('|'),select:'id,display_name','per-page':'50'}),{noCache:true,retries:2,timeoutMs:60_000}).catch(()=>null);
+   if(!j?.results){failed+=part.length;continue;}
+   const by=new Map<string,string>((j.results as {id:string;display_name?:string}[]).map(x=>[String(x.id).split('/').pop()!.toUpperCase(),String(x.display_name||'')]));
+   for(const p of part){const title=by.get(p.oa);if(!title||/^https?:/.test(title))continue;
+    const u=await db.query(`update entities set name=$2, ids = ids || jsonb_build_object('openalex',$3::text), aliases=ent_merge_aliases($2, aliases), updated_at=now() where id=$1::uuid and name ~* '^https?://openalex'`,[p.id,title.slice(0,300),p.oa]).catch(()=>({rowCount:0}));
+    if((u as {rowCount?:number}).rowCount){named++;renamed.push(p.id);}}
+  }
+ }
+ if(renamed.length){const {refreshPages}=await import('@/app/entity-db/repo');await refreshPages(db as never,{ids:renamed}).catch(()=>{});}
+ console.log('[openalex-names]',JSON.stringify({named,failed,batch:rows.length}));
+ return {named,failed};
 }
 
 // Labels of Wikidata items (50 per call), for loads whose names are ids: the name is resolved before the entity exists.

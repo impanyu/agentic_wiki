@@ -754,6 +754,12 @@ test('a name that is a period is refused; a year alone is a title',async()=>{
  await assert.rejects(()=>repo.upsertEntity(db,{type:'town_x',name:'1993-11-01'}),/is a period/);
  await assert.rejects(()=>repo.upsertEntity(db,{type:'town_x',name:'2024-Q3'}),/is a period/);
  const y=await repo.upsertEntity(db,{type:'town_x',name:'1984'});assert.ok(y.id);
+ await assert.rejects(()=>repo.upsertEntity(db,{type:'town_x',name:'Unknown'}),/placeholder/);
+ await assert.rejects(()=>repo.upsertEntity(db,{type:'town_x',name:'https://openalex.org/W2124776405'}),/is an address/);
+ const a=await repo.upsertEntity(db,{type:'town_x',name:'https://example.org/x',aliases:['Viljandi']});
+ assert.equal((await db.query('select name from entities where id=$1',[a.id])).rows[0].name,'Viljandi');
+ const w=await repo.upsertEntity(db,{type:'town_x',name:'http://www.wikidata.org/entity/Q190144'});
+ assert.equal((await db.query('select name from entities where id=$1',[w.id])).rows[0].name,'Q190144');
 });
 
 test('a name that is an identifier gives way to the real name among the aliases',async()=>{

@@ -135,7 +135,8 @@ export async function POST(request:Request){
    await setState(db,'wd-labels.cursor',{after:null});const n=Number((b as {batch?:number}).batch)||20000;
    void (async()=>{for(let i=0;i<20;i++){const r=await resolveIdNames(db,{batch:n});if(!r.named&&!r.failed&&!r.left)break;if(r.failed&&!r.named)break;}
     const {resolveImdbNames}=await import('@/app/sources/wikidata-labels');
-    for(let i=0;i<40;i++){const r=await resolveImdbNames(db,{batch:4000});if(!r.named&&!r.pairs)break;}})().catch(e=>console.error('[wd-labels] failed',(e as Error).message));
+    for(let i=0;i<40;i++){const r=await resolveImdbNames(db,{batch:4000});if(!r.named&&!r.pairs)break;}
+    const {resolveOpenAlexNames}=await import('@/app/sources/wikidata-labels');for(let i=0;i<20;i++){const r=await resolveOpenAlexNames(db,{batch:5000});if(!r.named)break;}})().catch(e=>console.error('[wd-labels] failed',(e as Error).message));
    return Response.json({started:true});}
   if(b.action==='source_catalog'){const {searchCatalog}=await import('@/app/framework/source-catalog');const x=b as Record<string,unknown>;
    return Response.json(await searchCatalog(db,{what:String(x.what||''),kind:String(x.kind||''),country:String(x.country||'')},Number(x.limit)||20));}
