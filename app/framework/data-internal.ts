@@ -47,7 +47,9 @@ export async function memberFacts(db:Queryable,id:string):Promise<MemberFacts|nu
    rank:rk?.rank||Number(s.rank)||f.rank||null,of:rk?.of||Number(s.of)||f.of||null,
    history:hist.rows.filter(h=>h.metric===k&&Number(h.metric_version)===f.version).map(h=>({period:String(h.period),value:Number(h.value)}))};}
  // The platform's bookkeeping keys are not facts about the member: never handed to pages.
- const attributes=Object.fromEntries(Object.entries(obj(e.attributes)).filter(([k])=>!BOOKKEEPING.has(k)));
+ // Identifiers are links of the page (its Wikidata, IMDb… links), not facts: an attribute holding one is not listed.
+ const identifier=(k:string,v:unknown)=>/(^|_)(wikidata(_id)?|qid|wikidata_item)$/i.test(k)||(/(^|_)id$/i.test(k)&&/^Q\d+$/.test(String(v)));
+ const attributes=Object.fromEntries(Object.entries(obj(e.attributes)).filter(([k,v])=>!BOOKKEEPING.has(k)&&!identifier(k,v)));
  return {entity:{...e,attributes},measures,updatedAt:iso(snap?.updated_at),num:String(snap?.num??'')};
 }
 

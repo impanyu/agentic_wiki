@@ -318,7 +318,7 @@ export default function Ranking({props,setValue,fire,ctx}:VizProps){
   {views.length>0&&<div className={'wf-rank-chart '+active}>
    <div className="wf-rank-charttools">
     {views.length>1?<div className="wf-rank-viewbar"><span className="wf-rank-viewlabel">{t('Charts')}</span><div className="wf-rank-views" role="tablist" aria-label={t('Charts')}>{views.map(v=>{const Icon=VIEW_ICONS[v];return <button key={v} type="button" role="tab" aria-selected={v===active} className={v===active?'on':''} onClick={()=>setViewKind(v)}><Icon size={15} aria-hidden="true"/>{t(VIEW_LABELS[v])}</button>;})}</div></div>
-     :<span className="wf-rank-charttitle">{c.label}{c.year?' · '+c.year:''}</span>}
+     :<span className="wf-rank-charttitle">{c.label}{c.year?' · '+periodLabel(String(c.year)):''}</span>}
     {active==='bar'&&!picked.length&&chartRanked.length>top&&<div className="wf-rank-seg" role="radiogroup" aria-label={t('Bars shown')}>
      <button type="button" role="radio" aria-checked={!allBars} className={!allBars?'on':''} onClick={()=>setAllBars(false)}>{t('Top {n}',{n:top})}</button>
      <button type="button" role="radio" aria-checked={allBars} className={allBars?'on':''} onClick={()=>setAllBars(true)}>{t('All {n}',{n:chartRanked.length})}</button>
@@ -334,7 +334,7 @@ export default function Ranking({props,setValue,fire,ctx}:VizProps){
     <datalist id={'wf-rank-names-'+critKey}>{entries.filter(e=>!picked.includes(e.name)).slice(0,2000).map(e=><option key={e.name} value={e.name}/>)}</datalist>
     {picked.length>0&&<button type="button" className="wf-rank-clear" onClick={()=>savePicked([])}>{t('Clear')}</button>}
    </div>
-   {views.length>1&&<div className="wf-rank-charttitle wf-rank-charttitle-sub">{active==='scatter'&&yC?c.label+' × '+yC.label:active==='slope'&&yC?c.label+' → '+yC.label:active==='heatmap'||active==='parallel'||active==='radar'?t('All criteria'):c.label}{c.year?' · '+c.year:''}</div>}
+   {views.length>1&&<div className="wf-rank-charttitle wf-rank-charttitle-sub">{active==='scatter'&&yC?c.label+' × '+yC.label:active==='slope'&&yC?c.label+' → '+yC.label:active==='heatmap'||active==='parallel'||active==='radar'?t('All criteria'):c.label}{c.year?' · '+periodLabel(String(c.year)):''}</div>}
    {mapView&&geoError?<div className="wf-rank-notice">{t('The map could not load.')}</div>
     :active==='bar'&&!barShown.length?<div className="wf-rank-empty">{noData}</div>
     :<ChartBox key={active} gl={active==='map3d'} option={opt} label={c.label}
