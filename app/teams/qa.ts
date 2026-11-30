@@ -41,7 +41,11 @@ export async function checkRanking(db:Queryable,def:RankingDef):Promise<QaIssue[
  if(keys.length){
   const cov=(await db.query<{metric:string;n:number}>(`select o.metric, count(distinct o.entity_id)::int n from observations o join entities e on e.id=o.entity_id where ${m.where} and o.metric = any($${m.args.length+1}::text[]) group by o.metric`,[...m.args,keys])).rows;
   // Rank what there is: a ranking leaves readers only when none of its entities has any of its criteria.
-  if(!cov.some(c=>c.n>0))out.push({severity:'blocker',owner:'collector',target:t,problem:'None of this ranking\'s entities has a value for any of its criteria.',fix:'Collect its criteria.'});
+  if(!cov.some(c=>c.n>0)){
+   // What the members do have: often the criteria name keys the data was never stored under.
+   const has=(await db.query<{metric:string;n:number}>(`select o.metric, count(distinct o.entity_id)::int n from observations o join entities e on e.id=o.entity_id where ${m.where} group by o.metric order by 2 desc limit 8`,m.args)).rows;
+   out.push({severity:'blocker',owner:has.length?'editor':'collector',target:t,problem:'None of this ranking\'s entities has a value for any of its criteria ('+keys.join(', ')+').'+(has.length?' Its members do have: '+has.map(h=>h.metric+' ('+h.n+')').join(', ')+'.':''),
+    fix:has.length?'Rank on the measures the members have (save_ranking with those criteria), and ask the collectors for the missing ones.':'Collect its criteria.'});}
   // A ranking compares its entities: at least 3 measures with data, and never a year or date as what it opens on
   // (when something began describes it; it does not rank it).
   {const {DESCRIPTIVE}=await import('@/app/work/triggers');const measured=keys.filter(k=>!DESCRIPTIVE.test(k)&&(cov.find(c=>c.metric===k)?.n||0)>0);
@@ -144,24 +148,29 @@ export async function checkTopic(db:Queryable,topicId:string):Promise<{issues:Qa
 export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=()=>{}):Promise<{checked:number;held:string[];released:string[];queued:string[]}>{
  const defs=(await listRankingDefs(db)).filter(d=>['published','draft','held'].includes(d.status));
  const held:string[]=[],released:string[]=[];const topics=new Map<string,string[]>();
+ const problems=new Map<string,{ranking:string;severity:string;problem:string;fix:string}[]>();const blockedSet=new Set<string>();
  for(const d of defs){
   const issues=await checkRanking(db,d).catch(()=>null);if(!issues)continue;
   // Only a blocker (the ranking would mislead: too few entities, its main criterion barely measured, a one-country
   // set titled as worldwide) takes a ranking away from readers; other findings stay visible and go to the team to fix.
   // A held ranking returns to the status it had (published, or draft awaiting its review) once it passes.
-  const blocked=issues.some(i=>i.severity==='blocker');
-  if(issues.length&&d.topicId&&!(d.status==='held'&&blocked))topics.set(d.topicId,[...(topics.get(d.topicId)||[]),d.slug]);
+  const blocked=issues.some(i=>i.severity==='blocker');if(blocked)blockedSet.add(d.slug);
+  if(issues.length&&d.topicId){topics.set(d.topicId,[...(topics.get(d.topicId)||[]),d.slug]);
+   const l=problems.get(d.topicId)||[];for(const i of issues.slice(0,4))if(l.length<12)l.push({ranking:d.slug,severity:i.severity,problem:i.problem,fix:i.fix});problems.set(d.topicId,l);}
   if(blocked&&d.status!=='held'){await db.query(`update rankings set status='held', config=config||jsonb_build_object('heldFrom',$2::text), updated_at=now() where slug=$1::text`,[d.slug,d.status]);held.push(d.slug);}
   else if(!blocked&&d.status==='held'){const back=String((d.config as {heldFrom?:string}).heldFrom||'published');
    await db.query(`update rankings set status=$2::text, config=config-'heldFrom', updated_at=now() where slug=$1::text`,[d.slug,back==='draft'?'draft':'published']);released.push(d.slug);}
  }
+ // The page's editor fixes them through the work queue (the topic teams that used to take these are retired): a
+ // held ranking is a page_fix with the gate's findings; a fix already open for the page is not doubled.
  const queued:string[]=[];
- const {teamOf}=await import('./ownership');const {enqueueTeam}=await import('./manager');
- for(const [topicId,slugs] of topics){
-  const t=(await db.query<{slug:string;name:string;description:string}>('select slug, name, description from topics where id=$1::uuid',[topicId])).rows[0];if(!t)continue;
-  const owner=await teamOf(db,t.slug);
-  const name=owner===t.slug?t.name:String((await db.query<{name:string}>('select name from topics where slug=$1::text',[owner])).rows[0]?.name||t.name);
-  if(await enqueueTeam(db,{slug:owner,name,brief:t.description,priority:2,note:'review: quality gate failed for '+slugs.slice(0,5).join(', ')+' ['+t.slug+']'}))queued.push(owner);
+ const {enqueue}=await import('@/app/work/queue');
+ for(const [topicId,slugs] of [...topics].sort((a,b)=>Number(b[1].some(x=>blockedSet.has(x)))-Number(a[1].some(x=>blockedSet.has(x))))){
+  const t=(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0];if(!t)continue;
+  const r=await enqueue(db,{kind:'page_fix',pool:'editor',target:t.slug,priority:slugs.some(x=>blockedSet.has(x))?6:3,requestedBy:'qa',
+   payload:{source:'quality gate',rankings:slugs.slice(0,20),issues:problems.get(topicId)||[]}}).catch(()=>({created:false}));
+  if(r.created)queued.push(t.slug);
+  if(queued.length>=50)break;// the rest on the next sweep
  }
  if(held.length||released.length)log({event:'qa_sweep',checked:defs.length,held,released,queued});
  return {checked:defs.length,held,released,queued};
