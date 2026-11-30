@@ -73,6 +73,10 @@ export async function applyMerges(db:Queryable,type:string,merges:Merge[]):Promi
  let attributes=0,observations=0;
  for(const m of merges){
   if(m.kind==='attribute'){
+   // A member holding both keeps the field's value; the other's differing value is archived, not lost.
+   await db.query(`insert into attribute_archive(entity_id,type,key,value) select id, type, $1::text, attributes->$1::text from entities
+     where (type = any($3::text[]) or also_types && $3::text[]) and attributes ? $1::text and attributes ? $2::text and attributes->$1::text is distinct from attributes->$2::text
+     on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[m.from,m.to,types]);
    attributes+=(await db.query(`update entities set attributes = (attributes - $1::text) || case when attributes ? $2::text then '{}'::jsonb else jsonb_build_object($2::text, attributes->$1::text) end
      where (type = any($3::text[]) or also_types && $3::text[]) and attributes ? $1::text returning id`,[m.from,m.to,types])).rows.length;
   }else{

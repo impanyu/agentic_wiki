@@ -13,7 +13,7 @@ export const COMMON_CLASSES:Record<string,{label:string;extends?:string;means:st
  thing:{label:'Thing',means:'Anything the layer stores; every class extends it.',fields:[
   a('official_name','text','The full official name, when it differs from the common name.',['official name','full name','formal name','legal name'],['short']),
   a('native_name','text','The name in its own language or script.',['native name','local name','name in local language','endonym']),
-  a('website','url','The official website address.',['website','official website','homepage','home page','web site','url','web address','site'],['wikipedia','image','logo','source','data url','api']),
+  a('website','url','The official website address.',['website','official website','homepage','home page','web site','official url','web address','official site'],['wikipedia','image','logo','source','data url','api','product','shop','store','listing']),
   a('wikipedia','url','The English Wikipedia article address.',['wikipedia','wikipedia url','wiki','enwiki','wikipedia article','wikipedia link']),
   a('country','text','The country it belongs to or is located in, by common English name.',['country','country name','nation','countrylabel','country label'],['code','iso','population','density']),
   a('country_iso3','code','The ISO 3166-1 alpha-3 code of its country.',['country iso3','iso3','iso 3','country code','iso alpha 3','countryiso3code','iso country'],['iso2','alpha 2','region','dial','phone','calling']),

@@ -734,7 +734,9 @@ test('stored data aligned with a model: a wrong rename is refused by the data, r
 });
 
 test('qualified or rival quantities are different fields even when their numbers agree',async()=>{
- const {qualifiersDiffer:q}=await import(new URL('data-align.mjs',out));
+ const {qualifiersDiffer:q,noMoreThan:n}=await import(new URL('data-align.mjs',out));
+ assert.equal(n('Official Website',{key:'website',kind:'attribute'}),true);assert.equal(n('url',{key:'website',kind:'attribute'}),false);
+ assert.equal(n('pe_line_capacity',{key:'line_capacity',kind:'attribute'}),false);assert.equal(n('Reel Type',{key:'reel_type',kind:'attribute'}),true);
  assert.equal(q('summer_total_medals','total_medals'),true);assert.equal(q('gni_per_capita_ppp','gdp_per_capita_ppp'),true);
  assert.equal(q('life_expectancy_male','life_expectancy_years'),true);assert.equal(q('methane_emissions_mt','co2_emissions_mt'),true);
  assert.equal(q('nominal_gdp','gdp'),false);assert.equal(q('trade_pct_gdp','trade_openness_pct'),false);assert.equal(q('summer_gold_medals','gold_medals_summer'),false);

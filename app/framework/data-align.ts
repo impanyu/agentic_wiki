@@ -1,5 +1,5 @@
 import type {EntityDb} from '@/app/entity-db/client';
-import {classFields,matchColumn,valuesFit,type Field} from './alignment';
+import {classFields,matchColumn,valuesFit,norm,FILLER,type Field} from './alignment';
 // Stored data aligned to the cleaned templates, class by class: every attribute key and every measure an entity of the
 // class holds must be a field of its class's template. A key that is not is decided once per class and key:
 //  - the same field under another name (program match, or a model's proposal the data confirms) → renamed;
@@ -68,6 +68,13 @@ export function qualifiersDiffer(a:string,b:string):boolean{
  return RIVALS.some(g=>{const i=g.filter(v=>x.has(v)),j=g.filter(v=>y.has(v));return i.length>0&&j.length>0&&i.join()!==j.join();});
 }
 
+export function noMoreThan(key:string,f:Field):boolean{
+ const k=norm(key),fw=new Set([...norm(f.key).split(' '),...norm(f.label||'').split(' ')]);
+ if((f.match||[]).some(m=>norm(m)===k))return true;
+ const extra=k.split(' ').filter(w=>w&&!fw.has(w)&&!fw.has(w.replace(/s$/,'')));
+ return extra.length<k.split(' ').length&&extra.every(w=>FILLER.has(w));
+}
+
 async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],members:number,{model,dryRun}:{model:boolean;dryRun:boolean}):Promise<Map<string,Outcome>>{
  const out=new Map<string,Outcome>();const byKey=new Map(fields.map(f=>[f.key,f]));
  const stored=new Map((await db.query<{column_name:string;field:string;decided_by:string}>('select column_name, field, decided_by from field_mappings where source=$1 and type=$2',[SOURCE,type])).rows.map(r=>[r.column_name,r]));
@@ -100,7 +107,9 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|aliases|archive","field":"…","
      // Measures need the data's agreement (members holding both); a text attribute that no member holds together with
      // the field cannot conflict with it, so the model's judgement stands.
      const agrees=f&&f.kind===p.kind&&!qualifiersDiffer(p.key,f.key)&&valuesFit(f,p.samples)?await dataAgrees(db,type,p.kind,p.key,f.key):false;
-     if(f&&(agrees===true||(agrees===null&&p.kind==='attribute'))){out.set(p.key,{to:'field',field:f});continue;}}
+     // With no data to compare, the key must say no more than the field (extra words only filler: "official website"
+     // is website; "nylon line capacity" is not line capacity, nor is a bare "url" a website), or be one of its match words.
+     if(f&&(agrees===true||(agrees===null&&p.kind==='attribute'&&noMoreThan(p.key,f)))){out.set(p.key,{to:'field',field:f});continue;}}
     if(to==='id'&&p.kind==='attribute'){out.set(p.key,{to:'id'});continue;}
     if(to==='aliases'&&p.kind==='attribute'){out.set(p.key,{to:'aliases'});continue;}
     if(to==='archive'){out.set(p.key,{to:'archive'});continue;}
@@ -174,6 +183,9 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
    // An identifier joins the entity's identifiers (an existing one is kept).
    if(o.to==='id')await db.query(`update entities set ids = case when ids ? $2::text then ids else ids || jsonb_build_object($2::text, attributes->>$2::text) end where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text) in ('string','number')`,[type,it.key]).catch(()=>{});
    const to=o.to==='field'?o.field.key:'';
+   // A member that already holds the field keeps its value; the other key's differing value is archived, not lost.
+   if(to)await db.query(`insert into attribute_archive(entity_id,type,key,value) select id, type, $2::text, attributes->$2::text from entities
+     where type=$1 and attributes ? $2::text and attributes ? $3::text and attributes->$2::text is distinct from attributes->$3::text on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[type,it.key,to]);
    await db.query(`update entities set attributes = (attributes - $2::text) || case when $3::text = '' or attributes ? $3::text then '{}'::jsonb else jsonb_build_object($3::text, attributes->$2::text) end where type=$1 and attributes ? $2::text`,[type,it.key,to]);
   }else if(o.to==='field'){
    const moved=await db.query<{entity_id:string}>(`with src as (delete from observations o using entities e where o.entity_id=e.id and o.metric=$2::text and e.type=$1 returning o.*)

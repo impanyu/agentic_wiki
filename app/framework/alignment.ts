@@ -11,7 +11,7 @@ export type Field={key:string;kind:'attribute'|'metric';type?:string;unit?:strin
 export type Decision={field:string;kind:'attribute'|'metric'|'';by:'template'|'program'|'stored'|'model'|'none';score?:number};
 
 export const norm=(s:string)=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().replace(/[_\-./:]+/g,' ').replace(/[^\p{L}\p{N}% ]+/gu,' ').replace(/\s+/g,' ').trim();
-const FILLER=new Set(['total','number','of','no','num','count','value','the','a','in','km2','km','sq','mi','m','mm','cm','kg','g','t','usd','eur','pct','percent','%','people','persons','name','label','code','current','latest','amount','level','est','estimated','approx','official']);
+export const FILLER=new Set(['total','number','of','no','num','count','value','the','a','in','km2','km','sq','mi','m','mm','cm','kg','g','t','usd','eur','pct','percent','%','people','persons','name','label','code','current','latest','amount','level','est','estimated','approx','official']);
 const sing=(s:string)=>s.split(' ').map(w=>w.length>3&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w).join(' ');
 const contains=(hay:string,needle:string)=>!!needle&&(' '+hay+' ').includes(' '+needle+' ');
 // Unit hint written in a column name, as a family: money, percent, area, length, mass, count.
