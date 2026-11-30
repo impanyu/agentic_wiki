@@ -589,6 +589,42 @@ export const MIGRATIONS:Migration[]=[
  {version:49,name:'translation queue index',statements:()=>[
   "create index if not exists translations_ready on translations(priority desc, created_at) where status = 'pending' and attempts < 3",
  ]},
+ // Access to the data point (app/entity-db/access.ts): principals, memberships, access descriptors stored once, and
+ // each data point's descriptor number (none = public). Adding a column without a default changes no row; each table's
+ // lock is taken for a moment, retried as in migration 45. Row-level security reads the descriptor numbers a
+ // tenant-facing connection may read and write (set per connection: app.acls, app.write_acls).
+ {version:50,name:'data point access',statements:()=>[
+  `create table if not exists principals(id text primary key check (id ~ '^(public|platform|[ugt]_[a-z0-9]{6,40})$'), kind text not null, name text not null default '', created_at timestamptz not null default now())`,
+  `create table if not exists memberships(member text not null, grp text not null, primary key(member, grp))`,
+  'create index if not exists memberships_grp on memberships(grp)',
+  `create table if not exists acls(id serial primary key, key text not null unique, owner text not null, read text[] not null, write text[] not null, created_at timestamptz not null default now())`,
+  'create index if not exists acls_read on acls using gin(read)',
+  'create index if not exists acls_write on acls using gin(write)',
+  `do $$ declare t text; done boolean; begin
+    foreach t in array array['entities','observations','relations','datasets','files','tenant_attributes'] loop
+     done:=false;
+     for i in 1..200 loop
+      begin
+       if exists (select 1 from information_schema.columns where table_name=t and column_name='acl') then done:=true; exit; end if;
+       perform set_config('lock_timeout','3s',true); execute format('alter table %I add column if not exists acl integer', t); done:=true; exit;
+      exception when lock_not_available then perform pg_sleep(2); end;
+     end loop;
+     if not done then raise exception 'could not take the lock of %', t; end if;
+    end loop; end $$`,
+  `do $$ declare t text; begin
+    foreach t in array array['entities','observations','relations','datasets','files','tenant_attributes'] loop
+     continue when exists (select 1 from pg_policies where tablename=t and policyname='access_visible');
+     for i in 1..200 loop begin perform set_config('lock_timeout','3s',true);
+       execute format('drop policy if exists access_visible on %I', t);
+       execute format($q$create policy access_visible on %I using ((scope = 'public' and acl is null) or scope = current_setting('app.tenant', true)
+         or acl = any(string_to_array(nullif(current_setting('app.acls', true), ''), ',')::int[]))
+        with check ((scope = 'public' and acl is null) or scope = current_setting('app.tenant', true)
+         or acl = any(string_to_array(nullif(current_setting('app.write_acls', true), ''), ',')::int[]))$q$, t);
+       execute format('drop policy if exists scope_visible on %I', t);
+       exit;
+      exception when lock_not_available then perform pg_sleep(2); end; end loop;
+    end loop; end $$`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

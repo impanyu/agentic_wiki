@@ -122,20 +122,40 @@ A model never aligns batch by batch. Its cost grows with the number of distinct 
 A column that maps to no field is not stored under an improvised name. The curator either maps it to an existing field
 or adds a defined field to the template, and the Auditor checks the addition.
 
-## 2b. Tenancy: public and private data, to the data point
+## 2b. Access to the data point
 
-The platform serves many tenants. Besides the world's open data, a tenant may bring its own: uploads, and stores it
-connects (Drive, Dropbox, its own APIs). Every data point carries a **scope**, part of its provenance: `public`, or the
-tenant's id. The rules (`app/framework/tenancy.ts`):
+The platform serves many users and tenants. Besides the world's open data, a tenant may bring its own: uploads, and
+stores it connects (Drive, Dropbox, its own APIs). Who may read and write is kept to the **data point**: each member,
+each value of a measure, each relation, each attribute value, each dataset and file.
+
+**How operating systems do it, and what we take.**
+
+| System | How it guards a file | What we take |
+|---|---|---|
+| Unix | An owner, a group, and read/write bits for owner, group and everyone; access control lists add named users and groups; a folder's default list is inherited by what is created in it. | Owner; readers and writers as lists of users and groups; "everyone" for public data; inheritance from where data comes from. |
+| Windows (NTFS) | A security descriptor (owner + list of who may do what) per file; each distinct descriptor is stored once and files hold only its number. | Descriptors stored once (`acls`), each data point holds a number (`acl`): millions of values share a few descriptors. |
+| Both | Only the owner changes the permissions. | Only a descriptor's owner shares or withdraws. |
+
+Here the unit is finer than a file: one row. Since almost every row is open data, a row without a number is public
+(everyone reads, only the platform writes), and costs nothing.
+
+**Principals.** Users (`u_…`), groups (`g_…`: a team, an organization), tenants (`t_…`, a customer, itself a group of
+users), `public` (everyone) and `platform` (the system's own writers). Memberships (`memberships`) nest.
+
+**A descriptor** (`acls`): owner; readers; writers. The owner always reads and writes; writers read; public data is
+never written by readers.
 
 | Rule | What it means |
 |---|---|
-| Writing | Data from public sources is public. Data from a tenant's uploads and connections carries that tenant's scope, and so do its sources (`tenant:<id>/…`), so a private value can never overwrite a public one. |
-| Reading | A reader sees public data and their own tenant's. Public pages, rankings, ranks, snapshots and the public APIs read public data only. |
-| A tenant's facts about a public member | Never enter the public record. Values go in under the tenant's scope; attributes go to `tenant_attributes`. |
-| A tenant's own member | Created under its scope, never given a public page. |
-| Derived data | Follows the strictest of its inputs: all public → public; any input of tenant T → T; inputs of two tenants → refused (no one may see both). This holds for the Refinery's measures and for every tool that combines data. |
-| The database | Row-level security on every scoped table, for every connection other than the platform's own, so a program's mistake cannot show one tenant's data to another. |
+| Writing | Data from public sources has no descriptor (public). Data from a tenant's uploads and connections takes the descriptor of where it came from — by default the tenant alone, like a file in a private folder. Its sources carry the tenant (`tenant:<id>/…`), so a private value never overwrites a public one. |
+| Reading | A reader's principals (itself, its groups and tenants, everyone) give the descriptor numbers it may read; its queries keep rows with no number or one of those. Public pages, rankings, ranks, snapshots and the public APIs read rows with no number only. |
+| A tenant's facts about a public member | Never enter the public record. Values go in under the tenant's descriptor; attributes go to `tenant_attributes`, each with its descriptor. |
+| Sharing | The owner changes the descriptor of its data: adds a partner's group as reader, a colleague as writer, or makes it public. |
+| Derived data | Readable only by those who may read every input: readers are the intersection of the inputs' readers (public inputs restrict nothing), the one deriving owns it and must itself read every input, and if no one could read them all nothing is stored. Mixing public with private data stays private; two tenants' data meets only for a principal both have shared with. This holds for the Refinery's measures and for every tool that combines data. |
+| The database | Row-level security on every guarded table for every connection other than the platform's own: a tenant-facing connection carries the descriptor numbers it may read and write (`app.acls`, `app.write_acls`), so a program's mistake cannot show one tenant's data to another. |
+
+Code: `app/entity-db/access.ts` (descriptors, readers, writers, combination), migration 50 (`principals`,
+`memberships`, `acls`, the `acl` column, the policies), the write door in `repo.ts`.
 
 ## 3. The main database
 

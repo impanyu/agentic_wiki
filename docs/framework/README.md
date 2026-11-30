@@ -26,8 +26,21 @@ Loop: the manager plans with the user; collectors and editors set the standards 
 ## Fixed by the framework, designed by each project
 
 The rule: whatever every database application needs is fixed in the framework, once, and the same everywhere. Only
-what differs between applications is designed by that project's agents. RankWiki is the test of whether the framework
-is general and easy to use: whatever RankWiki needs that is not project-specific belongs in the framework.
+what differs between applications is designed by that project's agents, and it is data (rows made through the
+framework's tools), not code. RankWiki is the test of whether the framework is general and easy to use: whatever
+RankWiki needs that is not project-specific belongs in the framework.
+
+**The manifest is the one statement of the boundary** (`app/framework/manifest.ts`, served at `/api/framework`):
+
+- `FRAMEWORK`: every fixed part, by layer, with what it does, its code, and its internal and external entry points.
+- `PROJECT_DESIGNS`: what each project designs, which agent designs it, and the table it is stored in.
+- `PROJECT_CONFIG`: the few files a project provides (its name, edition, look) that the framework reads.
+- `BOUNDARY_DEBT`: framework code that still imports code of the earlier wiki product sharing this repository, each
+  group with why and where it goes.
+
+`tests/framework-boundary.test.mjs` holds the code to it: every named part exists; every file of the framework-only
+folders has its layer; framework code imports only framework code and project configuration; a new import across the
+boundary fails, and so does a debt entry that has been paid (the list only shrinks).
 
 | Layer | Fixed by the framework (every application) | Designed by each project's agents |
 |---|---|---|
@@ -74,9 +87,11 @@ platform's key, or a user's own sign-in), and its terms. Rules:
 the layers above read it only through its entry points. The Presentation layer owns its own records (page
 definitions, the site map, stored page copies, visit and search logs) and reads them itself.
 
-**Tenants.** Every data point has a scope (public or a tenant), kept to the data point; private data stays its
-tenant's in every layer, and anything derived from it is as private as its most private input
-(`docs/framework/database-plan.md` §2b).
+**Access to the data point.** Permissions are kept as an operating system keeps them for files, one level finer:
+the guarded unit is each data point (a member, one value, a relation, one attribute value, a dataset, a file). Each
+holds the number of an access descriptor (owner; who reads; who writes), stored once and shared, as Windows stores
+security descriptors; no number means public. Data derived from several inputs is readable only by those who may read
+every input (`app/entity-db/access.ts`, `docs/framework/database-plan.md` §2b).
 
 **Each layer understands the one below.** The Data layer's collector reads the Raw data catalog to know what each
 source means before choosing it. The Presentation layer reads the Data layer's templates (every field's meaning) to

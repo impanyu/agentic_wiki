@@ -10,7 +10,7 @@ export const datasetScope=ctx=>ctx.agent?.id||ctx.userId||'anonymous';
 export async function loadDataset(scope,id){const d=store.get(scope+'/'+id);if(!d)throw Error('Unknown dataset '+id);return d;}
 export async function saveDataset(scope,input){const id='ds_test'+String(++n).padStart(8,'0');const rows=input.rows;const columns=input.columns||[...new Set(rows.flatMap(r=>Object.keys(r)))];store.set(scope+'/'+id,{id,title:input.title,source:input.source,columns,rows,notes:input.notes});return {datasetId:id,title:input.title,source:input.source,rowCount:rows.length,columns:columns.map(name=>({name})),preview:rows.slice(0,8),notes:input.notes};}
 `);
-for(const f of ['client','scope','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','tools','tree-index','members','class-tree','site-map','topic-text']){
+for(const f of ['client','scope','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','tools','tree-index','members','class-tree','site-map','topic-text','access']){
  let js=ts.transpileModule(readFileSync(new URL(`../app/entity-db/${f}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
@@ -769,6 +769,40 @@ test('a name that is an identifier gives way to the real name among the aliases'
  const e=(await db.query('select name, aliases from entities where id=$1',[r.id])).rows[0];
  assert.equal(e.name,'Gardnar Mulloy');assert.ok(e.aliases.includes('100001'));
  const f=await repo.upsertEntity(db,{type:'town_x',name:'1917'});assert.equal((await db.query('select name from entities where id=$1',[f.id])).rows[0].name,'1917');
+});
+
+test('access to the data point: descriptors stored once, readers of derived data are those who read every input',async()=>{
+ const ac=await import(new URL('access.mjs',out));
+ // Canonical descriptors: owner reads and writes, writers read, public means everyone.
+ assert.deepEqual(ac.normalizeAccess({owner:'t_alpha01',read:['u_reader01'],write:[]}),{owner:'t_alpha01',read:['t_alpha01','u_reader01'],write:['t_alpha01']});
+ assert.throws(()=>ac.normalizeAccess({owner:'t_alpha01',read:[],write:['public']}),/never write/);
+ assert.throws(()=>ac.normalizeAccess({owner:'public',read:[],write:[]}),/owner/);
+ const pub=null,mine=ac.tenantAccess('t_alpha01'),shared={owner:'t_alpha01',read:['t_alpha01','g_partner1'],write:['t_alpha01']};
+ const alice={principals:['u_alice001','t_alpha01','public']},bob={principals:['u_bob00001','g_partner1','public']},eve={principals:['u_eve00001','public']};
+ assert.ok(ac.canRead(pub,eve));assert.ok(!ac.canWrite(pub,eve));
+ assert.ok(ac.canRead(mine,alice));assert.ok(!ac.canRead(mine,bob));assert.ok(ac.canRead(shared,bob));assert.ok(!ac.canWrite(shared,bob));assert.ok(!ac.canRead(shared,eve));
+ assert.ok(ac.canChange(shared,alice)&&!ac.canChange(shared,bob));
+ // Derived: public inputs restrict nothing; public + private → the private readers; two owners → only who reads both.
+ assert.deepEqual(ac.combineAccess([pub,pub],'platform'),{access:null});
+ assert.deepEqual(ac.combineAccess([pub,mine],'t_alpha01'),{access:{owner:'t_alpha01',read:['t_alpha01'],write:['t_alpha01']}});
+ const other={owner:'t_beta0001',read:['t_beta0001','g_partner1'],write:['t_beta0001']};
+ const members=g=>({g_partner1:['u_bob00001'],t_alpha01:['u_alice001'],t_beta0001:['u_carol001']})[g]||[];
+ assert.deepEqual(ac.combineAccess([shared,other],'g_partner1',members),{access:{owner:'g_partner1',read:['g_partner1'],write:['g_partner1']}});
+ assert.ok('error' in ac.combineAccess([mine,other],'t_alpha01',members),'no one reads both');
+ assert.ok('error' in ac.combineAccess([shared,other],'t_alpha01',members),'the one deriving must read every input');
+ // Stored once: the same descriptor has one number.
+ const a=await ac.accessId(db,shared),b=await ac.accessId(db,{owner:'t_alpha01',read:['g_partner1'],write:[]});
+ assert.equal(a,b);assert.equal(await ac.accessId(db,null),null);
+ assert.deepEqual(await ac.accessOf(db,a),ac.normalizeAccess(shared));
+ await db.query(`insert into memberships(member,grp) values ('u_bob00001','g_partner1') on conflict do nothing`);
+ const r=await ac.readerOf(db,'u_bob00001');assert.ok(r.principals.includes('g_partner1'));
+ assert.ok((await ac.readableIds(db,r)).includes(a));assert.ok(!(await ac.readableIds(db,{principals:['u_eve00001','public']})).includes(a));
+ // The write door: a tenant's value carries its descriptor (the tenant alone by default); public values carry none.
+ const t=await repo.upsertEntity(db,{type:'town_acl',name:'Narva'});
+ await repo.recordObservations(db,[{entityId:t.id,metric:'acl_pop',value:1,period:'2024',source:'stats'},{entityId:t.id,metric:'acl_pop',value:2,period:'2024',source:'sheet',scope:'t_alpha01'},
+  {entityId:t.id,metric:'acl_pop',value:3,period:'2023',source:'sheet',scope:'t_alpha01',acl:a}]);
+ const rows=(await db.query(`select period, scope, acl from observations where entity_id=$1 and metric='acl_pop' order by scope, period desc`,[t.id])).rows;
+ assert.equal(rows[0].acl,null);assert.deepEqual(await ac.accessOf(db,rows[1].acl),mine);assert.equal(rows[2].acl,a);
 });
 
 test('tenancy: a private value never reaches public reads; derived data follows the strictest input; two tenants never mix',async()=>{
