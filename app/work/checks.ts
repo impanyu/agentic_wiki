@@ -70,6 +70,13 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
    from f join held h on h.t=f.t and h.k=f.k where not h.field or coalesce(h.share,0) < 0.5`},
  // Members tagged into a class (also_types) beside its own: when they reach 30% of its own members the tag is
  // usually wrong (cities and states tagged "country"); each class gets a review.
+ // A subclass that holds no members of its own while rankings are defined on it is a view of its parent (a continent,
+ // a theme): its rankings belong on the parent with a filter on one attribute, and the empty class is folded in.
+ {id:'class-empty-view',object:'class',kind:'class_evolution',title:'An empty subclass carries rankings: fold it into its parent as a filter',severity:65,cooldown_days:14,
+  sql:`select et.type target, 'The class '||et.type||' (a kind of '||(et.schema->>'extends')||') has no members but '||count(r.*)||' rankings: define them on '||(et.schema->>'extends')||' with a filter on one of its attributes (e.g. continent), then retire '||et.type||'.' detail
+   from entity_types et join rankings r on r.scope->>'type'=et.type left join class_counts c on c.type=et.type
+   where coalesce(et.schema->>'extends','') not in ('','thing') and coalesce(c.members,0)=0 and et.created_at < now() - interval '3 days'
+   group by et.type, et.schema->>'extends'`},
  {id:'class-also-types',object:'class',kind:'data_verify',title:'Many members of other classes are tagged into this class',severity:70,cooldown_days:7,
   sql:`with t as (select x.c, e.type, count(*) n from entities e, unnest(e.also_types) x(c) where e.type <> x.c group by 1,2),
     own as (select type, count(*) n from entities where type in (select c from t) group by type)
