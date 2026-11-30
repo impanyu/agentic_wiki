@@ -19,13 +19,19 @@ export async function generateMetadata({searchParams}:Props):Promise<Metadata>{
  const q=one((await searchParams).q);
  return {title:(q?`${q} · `:'')+SITE_NAME,robots:{index:false,follow:true}};
 }
+// A reader's search never waits for a busy model: the query's vector gets three seconds, then the page goes on with
+// words alone.
+function quickEmbedder(e:((t:string[])=>Promise<number[][]>)|null|undefined){
+ if(!e)return null;
+ return (t:string[])=>Promise.race([e(t),new Promise<number[][]>((_,no)=>setTimeout(()=>no(Error('embedding timed out')),3000))]);
+}
 export default async function SearchPage({searchParams}:Props){
  const q=one((await searchParams).q);
  const ui=await serverUi();
  let nodes:Awaited<ReturnType<typeof searchPages>>['nodes']=[],entities:typeof nodes=[];let note='';
  if(q){
   const db=await entityDb();if(!getEmbedder())setEmbedder(t=>llmEmbedder()(t));
-  ({nodes,entities}=await searchPages(db,q,{embed:getEmbedder()}).catch(e=>{console.warn('search',(e as Error).message);return {nodes:[],entities:[]};}));
+  ({nodes,entities}=await searchPages(db,q,{embed:quickEmbedder(getEmbedder())}).catch(e=>{console.warn('search',(e as Error).message);return {nodes:[],entities:[]};}));
   await logSearch(db,q,ui.locale,nodes.length+entities.length).catch(()=>{});
   if(!nodes.length&&!entities.length)note=await recordUnserved(q,ui.locale).catch(()=>'');
  }

@@ -556,7 +556,7 @@ export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,l
  const embed=getEmbedder();let mode='text';
  // Meaning search only while its index is in place (a query without it reads every vector).
  if(embed&&await pageVectorIndex(db)){
-  try{const dim=await storedEmbedDim(db);const [v]=await embed([text]);const vec=toVector(v,dim);
+  try{const dim=await storedEmbedDim(db);const [v]=await Promise.race([embed([text]),new Promise<number[][]>((_,no)=>setTimeout(()=>no(Error('timed out')),pagesOnly?3000:20000))]);const vec=toVector(v,dim);
    // The meaning index (entities_embedding_page) covers members with a page, at half precision: the query matches it.
    await run('vector',(p,where)=>`select e.id from entities e where ${where} and e.has_page and e.embedding is not null order by (e.embedding::halfvec(${dim})) <=> ${p.add(vec)}::halfvec(${dim}) limit ${p.add(k)}::int`);mode='hybrid';
   }catch(e){console.warn('entity-db: query embedding failed, using text search',(e as Error).message);}
