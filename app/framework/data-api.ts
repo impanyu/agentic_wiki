@@ -19,7 +19,9 @@ type Params=Record<string,string>;
 export type ApiAnswer={status:number;body:unknown;maxAge?:number};
 export type ApiDef={name:string;path:string;means:string;params:Record<string,string>;public:boolean;cacheSeconds:number;query?:Row;owner:'framework'|'project'};
 const at=()=>new Date().toISOString();
-const sp=(p:Params)=>new URLSearchParams(Object.entries(p).filter(([k])=>!k.startsWith('_')));
+// The address's own parts (the class, member and measure from the path) are not conditions.
+const PATH_KEYS=new Set(['class','member','measure']);
+const sp=(p:Params)=>new URLSearchParams(Object.entries(p).filter(([k])=>!k.startsWith('_')&&!PATH_KEYS.has(k)));
 
 // The framework's data APIs (the same in every project).
 export const DATA_APIS:ApiDef[]=[
@@ -33,7 +35,9 @@ const RESERVED_ROOTS=new Set(['data','schema','search','ask']);// ask is the Pre
 
 async function run(db:EntityDb,q:Row):Promise<ApiAnswer>{
  const {answerFromStore}=await import('./data-interpreter');const {queryProblem}=await import('./query');
- const p=queryProblem(q);if(p)return {status:400,body:{error:p,query:q}};return {status:200,body:await answerFromStore(db,q as never)};
+ const p=queryProblem(q);if(p)return {status:400,body:{error:p,query:q}};
+ // A query the interpreter refuses (a field the class does not have, a wrong comparison) is the asker's error.
+ try{return {status:200,body:await answerFromStore(db,q as never)};}catch(e){return {status:400,body:{error:(e as Error).message.slice(0,300),query:q}};}
 }
 
 // The class tree: each class's chain from the top (thing → place → water_body → lake).
