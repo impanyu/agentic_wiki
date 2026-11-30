@@ -3,7 +3,7 @@
 // dropped, never printed with a blank), stat cards, chart sections, references and JSON-LD properties.
 // Pure functions over plain data (no React, DB or DOM): the pages load the data, this decides what is said.
 // The contract is docs/rankwiki-templates.md. Tests load this file with ranking-data.ts and urls.ts inlined.
-import {makeFormatter,type Criterion,type Format} from '../workflows/viz/ranking-data';
+import {makeFormatter,periodLabel,type Criterion,type Format} from '../workflows/viz/ranking-data';
 import {slugify} from './urls';
 
 // ───────────── addresses ─────────────
@@ -318,7 +318,7 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
    case 'position':case 'peer_compare':{
     const k=s.metric||s.metrics?.[0];if(!k||!d.metrics[k])break;const {list,outside}=peerValues(k);if(list.length<2)break;used.add(k);
     sections.push({component:s.kind,title:s.title||(s.kind==='position'?def(k).label+': where '+e.name+' stands':def(k).label+': neighbours'),
-     props:{values:list,highlight:e.name,...measure(k),...(outside?{subtitle:outsideNote(k)}:{}),...(d.metrics[k].source?{source:d.metrics[k].source}:{})}});
+     props:{values:list,highlight:e.name,...measure(k),...(outside?{subtitle:outsideNote(k)}:{}),...(d.metrics[k].source?{source:readerSource(d.metrics[k].source)}:{})}});
     break;}
    case 'radar_profile':{
     const keys=(s.metrics||[]).filter(k=>d.metrics[k]&&(d.peers[k]?.length||0)>1);if(keys.length<3)break;keys.forEach(k=>used.add(k));
@@ -369,7 +369,7 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
  // References: the sources of the facts shown, each with what it supports.
  const bySource=new Map<string,Set<string>>();
  const add=(raw:string|undefined,what:string)=>{const src=raw?readerSource(raw):'';if(!src)return;let s=bySource.get(src);if(!s){s=new Set();bySource.set(src,s);}s.add(what);};
- for(const k of used){const f=d.metrics[k];const periods=sortPoints(f.history||[]).map(p=>p.period);add(f.source,def(k).label+(periods.length>1?' ('+periods[0]+'–'+periods[periods.length-1]+')':f.period?' ('+f.period+')':''));}
+ for(const k of used){const f=d.metrics[k];const periods=sortPoints(f.history||[]).map(p=>p.period);add(f.source,def(k).label+(periods.length>1?' ('+periodLabel(periods[0])+'–'+periodLabel(periods[periods.length-1])+')':f.period?' ('+periodLabel(f.period)+')':''));}
  for(const r of d.relations.outgoing)if(relUsed.has(r.predicate))add(r.source,humanize(r.predicate));
  const references=[...bySource].map(([source,what])=>({source,what:[...what].join(', ')}));
  const stamps=[...used].map(k=>d.metrics[k].retrievedAt).filter((x):x is string=>!!x).sort();
@@ -420,7 +420,7 @@ export function assembleRankingPage(x:RankingPageInput,locale='en'):RankingPageM
    +(d.formula?'Formula: '+words(d.formula)+'. ':'')
    +(d.methodology?'Method: '+words(d.methodology)+'. ':'')
    +(src.length?'Source: '+src.join('; ')+'. ':'')
-   +(p.length?(p.length>1?'Years '+p[0]+'–'+p[p.length-1]:'Year '+p[0])+'. ':'')
+   +(p.length?(p.length>1?'Years '+periodLabel(p[0])+'–'+periodLabel(p[p.length-1]):'Year '+periodLabel(p[0]))+'. ':'')
    +countText(c.count,locale)+' ranked'+(count&&c.count<count?' of '+countText(count,locale):'')+(cr.order==='asc'?'; lower ranks first':'')+'.');
  }
  about.push(...fillAll(cfg.about,values).map(t=>readerSentences(t)).filter(Boolean));
