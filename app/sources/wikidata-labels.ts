@@ -106,6 +106,24 @@ export async function resolveOpenAlexNames(db:Queryable,{batch=5000}:{batch?:num
  return {named,failed};
 }
 
+// Attribute values that are Wikidata item ids ("country": "Q1014") are names to readers and to filters (a ranking
+// narrowed to Liberia matches "Liberia"): each becomes the name of the member holding that item (our own spelling),
+// else the item's label. Keys that are identifiers themselves (wikidata_id, *_qid) are left to alignment (ids).
+export async function resolveIdAttributeValues(db:Queryable,{limit=400}:{limit?:number}={}):Promise<{values:number;rows:number}>{
+ const pairs=(await db.query<{k:string;q:string}>(`select distinct x.key k, x.value q from (select attributes from entities where attributes::text ~ '"Q[1-9][0-9]*"' limit 200000) e, jsonb_each_text(e.attributes) x
+   where x.value ~ '^Q[1-9][0-9]*$' and x.key !~* '(wikidata|qid|_id$|^id$|^ids?$|identifier)' limit $1`,[limit]).catch(()=>({rows:[] as {k:string;q:string}[]}))).rows;
+ if(!pairs.length)return {values:0,rows:0};
+ const qs=[...new Set(pairs.map(p=>p.q))];
+ const local=new Map((await db.query<{q:string;name:string}>(`select distinct on (ids->>'wikidata') ids->>'wikidata' q, name from entities where ids->>'wikidata' = any($1::text[]) and name !~ '^Q[0-9]+$' order by ids->>'wikidata', has_page desc`,[qs])).rows.map(r=>[r.q,r.name]));
+ const missing=qs.filter(q=>!local.has(q));const labels=missing.length?await labelsFor(missing).catch(()=>new Map<string,string>()):new Map<string,string>();
+ let values=0,rows=0;
+ for(const p of pairs){const name=local.get(p.q)||labels.get(p.q);if(!name||/^Q\d+$/.test(name))continue;
+  const u=await db.query(`update entities set attributes = jsonb_set(attributes, array[$1::text], to_jsonb($3::text)), updated_at = now() where attributes @> jsonb_build_object($1::text, $2::text)`,[p.k,p.q,name]).catch(()=>({rowCount:0}));
+  const n=(u as {rowCount?:number}).rowCount||0;if(n){values++;rows+=n;}}
+ console.log('[id-attributes]',JSON.stringify({values,rows,pairs:pairs.length}));
+ return {values,rows};
+}
+
 // Labels of Wikidata items (50 per call), for loads whose names are ids: the name is resolved before the entity exists.
 export async function labelsFor(qids:string[]):Promise<Map<string,string>>{
  const out=new Map<string,string>();const all=[...new Set(qids.filter(q=>/^Q\d+$/.test(q)))].slice(0,20000);if(!all.length)return out;
