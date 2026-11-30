@@ -84,7 +84,11 @@ const unitGlue=(unit:string)=>/^[%°′″‰]/.test(unit)?unit:' '+unit;
 export const YEAR_KEY=/(^|_)year$|^year_|^year$/;
 export const isCalendarYear=(key:string|undefined)=>!!key&&YEAR_KEY.test(String(key).split('@')[0].replace(/_v\d+$/,''));
 // A year reads as the year itself ("2000", "2000年"), never as a quantity ("2K", "2,000").
-const yearText=(n:number,locale:string)=>{const y=String(Math.round(n));return /^(zh|ja)/i.test(locale)?y+'年':/^ko/i.test(locale)?y+'년':y;};
+const yearText=(n:number,locale:string)=>{
+ // A whole date stored as a number (19561121) reads as the date.
+ if(Number.isInteger(n)&&n>=10000101&&n<=21001231){const y=Math.floor(n/10000),mo=Math.floor(n/100)%100,d=n%100;
+  if(mo>=1&&mo<=12&&d>=1&&d<=31)return new Intl.DateTimeFormat(locale,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}).format(Date.UTC(y,mo-1,d));}
+ const y=String(Math.round(n));return /^(zh|ja)/i.test(locale)?y+'年':/^ko/i.test(locale)?y+'년':y;};
 export function makeFormatter(c:Pick<Criterion,'format'|'decimals'|'currency'|'unit'|'calendar'>&{key?:string},values:number[],locale:string,opts:{unit?:boolean;compact?:boolean}={}):(n:number|null)=>string{
  if(c.calendar)return n=>n==null||!Number.isFinite(n)?'—':Number.isInteger(n)?yearText(n,locale):intl(locale,{maximumFractionDigits:1}).format(n);
  if(isCalendarYear(c.key)&&values.every(v=>Number.isInteger(v)&&v>-5000&&v<3000))return n=>n==null||!Number.isFinite(n)?'—':yearText(n,locale);

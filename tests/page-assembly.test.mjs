@@ -99,7 +99,7 @@ test('entity page: lead, card, sections in template order, references, as-of sta
  assert.equal(m.sections[0].links[0].detail,'Population: 19th of 217 · GDP: outside the top 1,000','criteria the member has no value in are left out');
  assert.deepEqual(m.sections[6].props.events,[{date:'1871-01-18',label:'Founded'}]);
  assert.deepEqual(m.sections[7].paragraphs,['GDP was $4.5T in 2023.']);
- assert.deepEqual(m.references,[{source:'WB POP',what:'Population (2022–2023)'},{source:'WB GDP',what:'GDP (2023)'},{source:'Wikidata P36',what:'Capital'}]);
+ assert.deepEqual(m.references,[{source:'WB POP',what:'Population (2022–2023)'},{source:'WB GDP',what:'GDP (2023)'},{source:'Wikidata',what:'Capital'}]);
  assert.equal(m.asOf,'2026-03-04T00:00:00Z');
  assert.ok(m.properties.some(x=>x.name==='Population'&&x.value===84_500_000&&x.unitText==='people'));
  assert.ok(m.description.startsWith('Germany is a country'));
@@ -428,4 +428,27 @@ test('dividing a field is not staffing it: leaves of a branch belong to the bran
  const q=(await db.query("select slug, brief from team_queue where slug='kitchen'")).rows[0];assert.match(q.brief,/2 subtopics/);
  const own=(await db.query("select slug, scope->>'team' team from topics where slug in ('blenders','kettles') order by slug")).rows;
  assert.deepEqual(own.map(x=>x.team),['kitchen','kitchen']);
+});
+
+test('placeholders: several dots, a year of a date, and a sentence never shown with braces',()=>{
+ assert.equal(a.fill('Released in {attr.release_date.year}.',{'attr.release_date':'1999-03-31'}),'Released in 1999.');
+ assert.equal(a.fill('Released in {attribute.release_date.year}.',{}),null);
+ assert.equal(a.fill('A {name} with {strange}',{name:'x'}),null);
+ assert.equal(a.fill('Plain {name}.',{name:'x'}),'Plain x.');
+});
+
+test('sources as readers see them: the publisher, not our query',()=>{
+ assert.equal(a.readerSource('derived:summit_index@v6'),'RankWiki calculation');
+ assert.equal(a.readerSource('Wikidata SPARQL (P31=Q11424, P495=Q30)'),'Wikidata');
+ assert.equal(a.readerSource('Jeff Sackmann tennis_atp atp_players.csv'),'Jeff Sackmann');
+ assert.equal(a.readerSource('World Bank WDI SP.POP.TOTL'),'World Bank WDI SP.POP.TOTL');
+ assert.equal(a.readerSource('https://www.bls.gov/cps/cpsaat11.htm'),'https://www.bls.gov/cps/cpsaat11.htm');
+ assert.deepEqual(a.readerSources(['Wikidata SPARQL','Wikidata (query.wikidata.org)','derived:x@v1']),['Wikidata','RankWiki calculation']);
+});
+
+test('a date stored as a number reads as the date, and is not ranked',()=>{
+ const c=a.criterionOf({key:'birth_date',label:'Birth date',unit:'date',order:'asc',format:''});
+ assert.equal(c.calendar,true);
+ assert.match(a.makeFormatter(c,[19561121],'en')(19561121),/1956/);
+ assert.doesNotMatch(a.makeFormatter(c,[19561121],'en')(19561121),/19,561/);
 });

@@ -34,9 +34,9 @@ export function criterionOf(d:MetricInfo,extra:{key?:string;year?:string}={}):Cr
  const dm=/^decimal:(\d)$/.exec(String(d.format||''));const asked=dm?'decimal':FORMAT_NAMES.includes(d.format as Format)?d.format as Format:null;
  const format:Format=asked==='currency'||(!asked&&currency)?'currency':asked||(unit==='%'?'percent':'number');
  // A calendar year ranks earliest first (the oldest is first), whatever the definition says.
- const year=/(^|_)year$|^year_|^year$/.test(String(d.key||''));
+ const year=/(^|_)year$|^year_|^year$/.test(String(d.key||''))||/(^|_)date$|^date_/.test(String(d.key||''))||/^date$/i.test(unit);
  // A measure in calendar years (unit "year": inception, founding, creation) is a date: written as a year, no unit.
- const calendar=year||/^(year|yr|ad|ce)$/i.test(unit);
+ const calendar=year||/^(year|yr|ad|ce|date)$/i.test(unit);
  return {key:extra.key||d.key,label:d.label||d.key,order:year||d.order==='asc'?'asc':'desc',format:calendar?'number':format,...(calendar?{calendar:true}:{}),
   ...(format==='currency'?{currency:currency||'USD'}:format==='percent'||!unit||calendar?{}:{unit}),...(dm?{decimals:Number(dm[1])}:{}),
   // A derived measure says how it is computed, shown with it ("Score from 0 to 100, higher is better: …").
@@ -97,15 +97,41 @@ export function entityValues(x:EntityValuesInput):Record<string,string>{
  return out;
 }
 // {name} placeholders → values; null when any named value is missing (the sentence is dropped).
-const PLACEHOLDER=/\{([A-Za-z_][\w]*(?:\.[\w@:-]+)?)\}/g;
+const PLACEHOLDER=/\{([A-Za-z_][\w]*(?:\.[\w@:-]+)*)\}/g;
+// Anything still shaped like a placeholder after filling: the sentence is dropped, never shown with its braces.
+const LEFTOVER=/\{[A-Za-z_][\w.@:-]*\}/;
 // A value that is left out of its sentence, with the brackets around it.
 const OMIT='\u0001';
+// A placeholder's value; "{x.year}" is the year of x's date ("2019-05-01" → "2019").
+const valueOf=(values:Record<string,string>,k:string):string|undefined=>{
+ const v=values[k];if(v!=null&&v!=='')return v;
+ if(k.endsWith('.year')){const b=values[k.slice(0,-5)];const y=b?/\b(\d{4})\b/.exec(b)?.[1]:undefined;if(y)return y;}
+ return undefined;
+};
 export function fill(pattern:string,values:Record<string,string>):string|null{
  let missing=false;
- const s=String(pattern||'').replace(PLACEHOLDER,(_m,k:string)=>{const v=values[k];if(v==null||v===''){missing=true;return '';}return v;});
+ const s=String(pattern||'').replace(PLACEHOLDER,(_m,k:string)=>{const v=valueOf(values,k);if(v==null){missing=true;return '';}return v;});
  const t=s.replace(/\s*\(\s*\u0001\s*\)|\s*\u0001/g,'');
- return missing||!t.trim()?null:t.trim();
+ return missing||!t.trim()||LEFTOVER.test(t)?null:t.trim();
 }
+// A source as a reader should see it: the publisher, not our query. "derived:summit_index@v6" is our own calculation;
+// "Wikidata SPARQL (P31=Q11424, P495=Q30)" is Wikidata; file names, query codes and internal keys are dropped.
+// Addresses stay (they become links).
+export function readerSource(raw:string):string{
+ const r=String(raw||'').trim();if(!r)return '';
+ if(/^derived:/i.test(r))return 'RankWiki calculation';
+ if(/^attribute:/i.test(r))return 'RankWiki';
+ if(/^https?:\/\//i.test(r))return r;
+ if(/wikidata/i.test(r)&&!/;/.test(r))return 'Wikidata';
+ let t=r.replace(/\([^)]*(?:\b[PQ]\d+\b|=)[^)]*\)/g,'')
+  .replace(/\b[\w.-]+\.(?:csv|tsv|json|jsonl|xlsx?|zip|parquet|gz)\b/gi,'')
+  .replace(/\b[a-z0-9]+_[a-z0-9_]+\b/g,'')
+  .replace(/:\s*[PQ]\d+\b.*$/,'')
+  .replace(/\b(SPARQL|query|endpoint)\b/gi,'')
+  .replace(/\s+([,;:)])/g,'$1').replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').replace(/^[\s,;:—-]+|[\s,;:—-]+$/g,'').trim();
+ return t||r;
+}
+export const readerSources=(list:string[])=>[...new Set(list.map(readerSource).filter(Boolean))];
 // How an incoming relation reads from this entity's side ("located_in" pointing here: "Contains").
 const INVERSE:Record<string,string>={located_in:'Contains',part_of:'Includes',member_of:'Members',subsidiary_of:'Subsidiaries',owned_by:'Owns',
  headquartered_in:'Headquarters of',born_in:'Birthplace of',capital_of:'Capital',made_by:'Makes',manufactured_by:'Makes',developed_by:'Develops',
@@ -121,10 +147,10 @@ export function inverseLabel(predicate:string):string{
 export type Part={text:string;href?:string};
 export function fillParts(pattern:string,values:Record<string,string>,hrefs:Record<string,string>={}):Part[]|null{
  const parts:Part[]=[];let last=0,missing=false;const src=String(pattern||'');
- for(const m of src.matchAll(PLACEHOLDER)){const v=values[m[1]];if(v==null||v===''){missing=true;break;}
+ for(const m of src.matchAll(PLACEHOLDER)){const v=valueOf(values,m[1]);if(v==null){missing=true;break;}
   if(m.index!>last)parts.push({text:src.slice(last,m.index)});parts.push(hrefs[m[1]]?{text:v,href:hrefs[m[1]]}:{text:v});last=m.index!+m[0].length;}
  if(missing)return null;if(last<src.length)parts.push({text:src.slice(last)});
- const text=parts.map(p=>p.text).join('').trim();if(!text)return null;
+ const text=parts.map(p=>p.text).join('').trim();if(!text||LEFTOVER.test(text))return null;
  // Trim like fill(): leading/trailing whitespace of the sentence.
  if(parts.length){parts[0]={...parts[0],text:parts[0].text.replace(/^\s+/,'')};const l=parts.length-1;parts[l]={...parts[l],text:parts[l].text.replace(/\s+$/,'')};}
  return parts.filter(p=>p.text);
@@ -304,7 +330,7 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
      ranks:ranked.map(({x,i})=>({label:x.label,text:rankText(x),value:valueOf(x.key),href:rankingPath(r.slug)+(i===0?'':'?rank='+encodeURIComponent(x.key))}))}));
     // Measures the entity is ranked on (over its whole type) that no ranking lists as a criterion yet.
     const inRankings=new Set(d.rankings.flatMap(r=>r.ranks.map(x=>x.key.replace(/_v\d+$/,''))));
-    const others=Object.entries(d.metrics).filter(([k,f])=>!inRankings.has(k)&&f.rank!=null).sort((a,b)=>a[1].rank!/(a[1].of||1000)-b[1].rank!/(b[1].of||1000));
+    const others=Object.entries(d.metrics).filter(([k,f])=>!inRankings.has(k)&&f.rank!=null&&!criterionOf(def(k)).calendar).sort((a,b)=>a[1].rank!/(a[1].of||1000)-b[1].rank!/(b[1].of||1000));
     const main=d.rankings.find(r=>!r.filters||!Object.keys(r.filters).length);
     if(others.length)links.push({href:main?rankingPath(main.slug):'',title:'Other measures among all '+(d.type.plural||'entities'),detail:'',
      ranks:others.map(([k,f])=>({label:criterionOf(def(k)).label,text:rankText({rank:f.rank??null,of:f.of??null}),value:valueOf(k),href:''}))});
@@ -325,7 +351,7 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
  for(const p of (tpl.lead||[]).flat())for(const m of String(p).matchAll(PLACEHOLDER)){const [ns,k]=m[1].split('.');if(k&&d.metrics[k]&&ns!=='attr'&&ns!=='rel')used.add(k);}
  // References: the sources of the facts shown, each with what it supports.
  const bySource=new Map<string,Set<string>>();
- const add=(src:string|undefined,what:string)=>{if(!src)return;let s=bySource.get(src);if(!s){s=new Set();bySource.set(src,s);}s.add(what);};
+ const add=(raw:string|undefined,what:string)=>{const src=raw?readerSource(raw):'';if(!src)return;let s=bySource.get(src);if(!s){s=new Set();bySource.set(src,s);}s.add(what);};
  for(const k of used){const f=d.metrics[k];const periods=sortPoints(f.history||[]).map(p=>p.period);add(f.source,def(k).label+(periods.length>1?' ('+periods[0]+'–'+periods[periods.length-1]+')':f.period?' ('+f.period+')':''));}
  for(const r of d.relations.outgoing)if(relUsed.has(r.predicate))add(r.source,humanize(r.predicate));
  const references=[...bySource].map(([source,what])=>({source,what:[...what].join(', ')}));
@@ -349,7 +375,7 @@ const str=(v:unknown)=>typeof v==='string'?v.trim():'';
 export function assembleRankingPage(x:RankingPageInput,locale='en'):RankingPageModel{
  const cfg=x.def.config||{};const groupKey=str(cfg.group)||undefined;
  const periodsOf=(col:string)=>[...new Set(x.rows.filter(r=>typeof r[col]==='number').map(r=>String(r.period??'')).filter(Boolean))].sort(comparePeriodText);
- const sourcesOf=(col:string)=>[...new Set(x.rows.map(r=>str(r[col+'_source'])).filter(Boolean))];
+ const sourcesOf=(col:string)=>readerSources(x.rows.map(r=>str(r[col+'_source'])).filter(Boolean));
  const def=(k:string):MetricInfo=>x.defs[k]||{key:k,label:humanize(k),unit:'',order:'desc',format:''};
  // Criteria may be grouped by theme (config.themes: metric key → theme, e.g. "Economy"), shown as groups in the picker.
  const themes=cfg.themes&&typeof cfg.themes==='object'?cfg.themes as Record<string,unknown>:{};
