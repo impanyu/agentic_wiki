@@ -10,7 +10,7 @@ export type SnapshotKind='ranking'|'entity';
 //    rebuilt in the background (stale while revalidating) — readers never wait for the change;
 //  - its shape (fields removed or renamed): raise PAGE_SHAPE_MIN too, so copies older than it are rebuilt before
 //    they are shown.
-export const PAGE_DATA_VERSION=3;
+export const PAGE_DATA_VERSION=4;
 export const PAGE_SHAPE_MIN=2;
 export async function readSnapshot<T>(db:Queryable,kind:SnapshotKind,key:string):Promise<T|null>{
  const r=await readStored<T>(db,kind,key);return r&&!r.stale?r.data:null;
