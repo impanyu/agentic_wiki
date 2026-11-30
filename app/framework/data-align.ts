@@ -91,6 +91,13 @@ export function noMoreThan(key:string,f:Field):boolean{
  return extra.length<k.split(' ').length&&extra.every(w=>FILLER.has(w));
 }
 
+// Class-wide updates run in batches, each its own short statement: one statement over a large class held its rows
+// for twenty minutes and stalled index builds, vacuum and other writers. Each batch leaves rows that no longer match.
+const BATCH=2000;
+async function batched(db:{query:EntityDb['query']},sql:string,params:unknown[]):Promise<void>{
+ for(let i=0;i<10000;i++){const r=await db.query(sql,params);if(r.rows.length<BATCH)break;}
+}
+
 async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],members:number,{model,dryRun}:{model:boolean;dryRun:boolean}):Promise<Map<string,Outcome>>{
  const out=new Map<string,Outcome>();const byKey=new Map(fields.map(f=>[f.key,f]));
  const stored=new Map((await db.query<{column_name:string;field:string;decided_by:string}>('select column_name, field, decided_by from field_mappings where source=$1 and type=$2',[SOURCE,type])).rows.map(r=>[r.column_name,r]));
@@ -195,15 +202,19 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
   if(it.kind==='attribute'){
    if(o.to==='archive')await db.query(`insert into attribute_archive(entity_id,type,key,value) select id, type, $2::text, attributes->$2::text from entities where type=$1 and attributes ? $2::text on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[type,it.key]);
    // Another name of the member joins its aliases.
-   if(o.to==='aliases')await db.query(`update entities set aliases = case when attributes->>$2::text = any(aliases) or attributes->>$2::text = name then aliases else array_append(aliases, attributes->>$2::text) end where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text)='string' and length(attributes->>$2::text) <= 200`,[type,it.key]);
-   if(o.to==='image')await db.query(`update entities set image = coalesce(nullif(image,''), attributes->>$2::text) where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text)='string'`,[type,it.key]);
+   if(o.to==='aliases')await batched(db,`update entities set aliases = array_append(aliases, attributes->>$2::text) where id in (select id from entities where type=$1 and attributes ? $2::text
+     and jsonb_typeof(attributes->$2::text)='string' and length(attributes->>$2::text) <= 200 and not (attributes->>$2::text = any(aliases)) and attributes->>$2::text <> name limit ${BATCH}) returning 1`,[type,it.key]);
+   if(o.to==='image')await batched(db,`update entities set image = attributes->>$2::text where id in (select id from entities where type=$1 and attributes ? $2::text
+     and jsonb_typeof(attributes->$2::text)='string' and coalesce(image,'')='' and attributes->>$2::text <> '' limit ${BATCH}) returning 1`,[type,it.key]);
    // An identifier joins the entity's identifiers (an existing one is kept).
-   if(o.to==='id')await db.query(`update entities set ids = case when ids ? $2::text then ids else ids || jsonb_build_object($2::text, attributes->>$2::text) end where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text) in ('string','number')`,[type,it.key]).catch(()=>{});
+   if(o.to==='id')await batched(db,`update entities set ids = ids || jsonb_build_object($2::text, attributes->>$2::text) where id in (select id from entities where type=$1 and attributes ? $2::text
+     and jsonb_typeof(attributes->$2::text) in ('string','number') and not (ids ? $2::text) limit ${BATCH}) returning 1`,[type,it.key]).catch(()=>{});
    const to=o.to==='field'?o.field.key:'';
    // A member that already holds the field keeps its value; the other key's differing value is archived, not lost.
    if(to)await db.query(`insert into attribute_archive(entity_id,type,key,value) select id, type, $2::text, attributes->$2::text from entities
      where type=$1 and attributes ? $2::text and attributes ? $3::text and attributes->$2::text is distinct from attributes->$3::text on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[type,it.key,to]);
-   await db.query(`update entities set attributes = (attributes - $2::text) || case when $3::text = '' or attributes ? $3::text then '{}'::jsonb else jsonb_build_object($3::text, attributes->$2::text) end where type=$1 and attributes ? $2::text`,[type,it.key,to]);
+   await batched(db,`update entities set attributes = (attributes - $2::text) || case when $3::text = '' or attributes ? $3::text then '{}'::jsonb else jsonb_build_object($3::text, attributes->$2::text) end
+     where id in (select id from entities where type=$1 and attributes ? $2::text limit ${BATCH}) returning 1`,[type,it.key,to]);
   }else if(o.to==='field'){
    // A value that collides with one the field already holds is archived, not dropped.
    await db.query(`insert into observation_archive(entity_id,metric,value,period,source,retrieved_at) select o.entity_id,o.metric,o.value,o.period,o.source,o.retrieved_at
