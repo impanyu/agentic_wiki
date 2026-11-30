@@ -40,7 +40,7 @@ export function criterionOf(d:MetricInfo,extra:{key?:string;year?:string}={}):Cr
  return {key:extra.key||d.key,label:d.label||d.key,order:year||d.order==='asc'?'asc':'desc',format:calendar?'number':format,...(calendar?{calendar:true}:{}),
   ...(format==='currency'?{currency:currency||'USD'}:format==='percent'||!unit||calendar?{}:{unit}),...(dm?{decimals:Number(dm[1])}:{}),
   // A derived measure says how it is computed, shown with it ("Score from 0 to 100, higher is better: …").
-  ...(d.formula||d.description?{description:[d.formula,d.description].filter(Boolean).join(' ')}:{}),...(extra.year?{year:extra.year}:{})};
+  ...(d.formula||d.description?{description:plainText([d.formula,d.description].filter(Boolean).join(' '))}:{}),...(extra.year?{year:extra.year}:{})};
 }
 export function formatMetric(d:MetricInfo,value:number,locale='en'):string{
  return makeFormatter(criterionOf(d),[value],locale)(value);
@@ -113,6 +113,12 @@ export function fill(pattern:string,values:Record<string,string>):string|null{
  const s=String(pattern||'').replace(PLACEHOLDER,(_m,k:string)=>{const v=valueOf(values,k);if(v==null){missing=true;return '';}return v;});
  const t=s.replace(/\s*\(\s*\u0001\s*\)|\s*\u0001/g,'');
  return missing||!t.trim()||LEFTOVER.test(t)?null:t.trim();
+}
+// Words for readers in definitions, methods and formulas: an internal path in brackets ("(summary_stats.h_index)")
+// is dropped; a measure's key becomes its label (when known), any other internal name plain words.
+export function plainText(s:string,label:(key:string)=>string|undefined=()=>undefined):string{
+ return String(s||'').replace(/\s*\((?:[a-z0-9]+_[a-z0-9_.]*|[a-z0-9_]+\.[a-z0-9_.]+)\)/g,'')
+  .replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g,k=>label(k)||k.replace(/_/g,' '));
 }
 // A source as a reader should see it: the publisher, not our query. "derived:summit_index@v6" is our own calculation;
 // "Wikidata SPARQL (P31=Q11424, P495=Q30)" is Wikidata; file names, query codes and internal keys are dropped.
@@ -325,7 +331,7 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
     const valueOf=(key:string)=>{const k=key.replace(/_v\d+$/,'');const v=values['metric.'+k];return typeof v==='string'&&v?v:undefined;};
     // Only the criteria the member is ranked on: a ranking it has no value in at all is left out (rows of "not ranked"
     // tell a reader nothing).
-    const links=d.rankings.map(r=>({r,ranked:r.ranks.map((x,i)=>({x,i})).filter(({x})=>x.rank!=null)})).filter(({ranked})=>ranked.length).map(({r,ranked})=>({href:rankingPath(r.slug),title:r.title,
+    const links=d.rankings.map(r=>({r,ranked:r.ranks.map((x,i)=>({x,i})).filter(({x})=>x.rank!=null&&!criterionOf(def(x.key.replace(/_v\d+$/,''))).calendar)})).filter(({ranked})=>ranked.length).map(({r,ranked})=>({href:rankingPath(r.slug),title:r.title,
      detail:ranked.map(({x})=>x.label+': '+rankText(x)).join(' · '),
      ranks:ranked.map(({x,i})=>({label:x.label,text:rankText(x),value:valueOf(x.key),href:rankingPath(r.slug)+(i===0?'':'?rank='+encodeURIComponent(x.key))}))}));
     // Measures the entity is ranked on (over its whole type) that no ranking lists as a criterion yet.
@@ -398,9 +404,10 @@ export function assembleRankingPage(x:RankingPageInput,locale='en'):RankingPageM
  for(const c of x.columns){
   const d=def(c.key),p=periodsOf(c.column),src=sourcesOf(c.column),cr=criterionOf(d);
   const unit=cr.format==='currency'?cr.currency:cr.format==='percent'?'%':cr.unit;
-  about.push(`${d.label}${unit?' ('+unit+')':''}${d.description?': '+d.description.replace(/\.$/,''):''}. `
-   +(d.formula?'Formula: '+d.formula.replace(/\.$/,'')+'. ':'')
-   +(d.methodology?'Method: '+d.methodology.replace(/\.$/,'')+'. ':'')
+  const words=(t:string)=>plainText(t,k=>{const m=def(k);return m&&m.label&&m.label!==k?m.label.toLowerCase():undefined;}).replace(/\.$/,'');
+  about.push(`${d.label}${unit?' ('+unit+')':''}${d.description?': '+words(d.description):''}. `
+   +(d.formula?'Formula: '+words(d.formula)+'. ':'')
+   +(d.methodology?'Method: '+words(d.methodology)+'. ':'')
    +(src.length?'Source: '+src.join('; ')+'. ':'')
    +(p.length?(p.length>1?'Years '+p[0]+'–'+p[p.length-1]:'Year '+p[0])+'. ':'')
    +countText(c.count,locale)+' ranked'+(count&&c.count<count?' of '+countText(count,locale):'')+(cr.order==='asc'?'; lower ranks first':'')+'.');
