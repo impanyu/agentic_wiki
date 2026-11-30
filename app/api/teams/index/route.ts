@@ -39,6 +39,11 @@ async function handlePost(request:Request){
   if(b.action==='placement'){const pl=await import('@/app/work/placement');const o=b as {parents?:number;dryRun?:boolean;undo?:string;slugs?:string[]};
    if(o.undo)return Response.json({undone:await pl.undoPlacement(db,String(o.undo))});
    return Response.json(await pl.auditPlacement(db,{parents:Math.min(400,Number(o.parents)||12),dryRun:o.dryRun!==false,slugs:o.slugs?.map(String)}));}
+  // The quality gate's findings for named rankings ({slugs}), without changing anything.
+  if(b.action==='qa'){const {checkRanking}=await import('@/app/teams/qa');const {listRankingDefs}=await import('@/app/teams/config');
+   const want=new Set(((b as {slugs?:string[]}).slugs||[]).map(String).slice(0,20));const out:Record<string,unknown>={};
+   for(const d of (await listRankingDefs(db)).filter(x=>want.has(x.slug)))out[d.slug]=await checkRanking(db,d).catch(e=>({error:(e as Error).message}));
+   return Response.json(out);}
   if(b.action==='audit'){const {classGaps}=await import('@/app/work/audit');return Response.json(await classGaps(db));}
   if(b.action==='enqueue'){
    // Operator-created work: [{kind, target, priority, payload}].
