@@ -529,6 +529,13 @@ export const MIGRATIONS:Migration[]=[
     primary key(entity_id, slot))`,
   'create index if not exists metric_ranks_type on metric_ranks(type, slot)',
  ]},
+ // The Refinery's analyses: each a definition (tool, inputs, parameters, outputs, version) whose results are written to
+ // the Data layer with this method as their provenance.
+ {version:44,name:'analysis methods',statements:()=>[
+  `create table if not exists analysis_methods(id text primary key, name text not null, tool text not null, inputs jsonb not null default '{}'::jsonb,
+    params jsonb not null default '{}'::jsonb, outputs jsonb not null default '{}'::jsonb, version int not null default 1, schedule text not null default '',
+    status text not null default 'draft', created_by text not null default '', last_run_at timestamptz, last_result jsonb, updated_at timestamptz not null default now())`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

@@ -41,6 +41,9 @@ export const SYSTEM_CLASSES:Record<string,SysClass>={
  task:{label:'Task',group:'production',means:'A unit of work in the queue for an agent pool.',storage:{engine:'postgres',table:'work_tasks'},fields:[
   f('id','id','required','The task id.'),f('kind','text','required','What kind of work.'),f('pool','text','required','Which pool does it.'),f('target','text','required','What it is about.'),
   f('priority','number','required','Order.'),f('status','text','required','open, leased, done, failed.'),f('payload','json','expected','Its brief.'),f('result','json','expected','Its result.')]},
+ method:{label:'Analysis method',group:'production',means:'An analysis of the Refinery: which tool, on which inputs, with which parameters, producing which classes and fields; its results are data whose provenance is this method.',storage:{engine:'postgres',table:'analysis_methods'},fields:[
+  f('id','id','required','The method id.'),f('name','text','required','Its name.'),f('tool','text','required','The analysis tool (built-in or third-party).'),f('inputs','json','required','The classes and fields it reads.'),
+  f('params','json','expected','Its parameters.'),f('outputs','json','required','The classes and fields it writes.'),f('version','number','required','Definition version.'),f('schedule','text','expected','When it reruns.'),f('status','text','required','draft, active, paused.')]},
  // Checks and findings.
  check:{label:'Check',group:'audit',means:'A standing rule the Auditor runs over classes or pages.',storage:{engine:'postgres',table:'checks'},fields:[
   f('id','id','required','The check id.'),f('object','text','required','class or page.'),f('title','text','required','What it checks.'),f('sql','text','required','How.'),

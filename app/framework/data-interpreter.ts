@@ -29,8 +29,11 @@ const INDEXES={
  async name(db:Queryable,name:string,types:string[]|null){
   return (await db.query<{id:string}>(`select id from entities where name_keys && ent_keys($1::text,'{}'::text[]) and ($2::text[] is null or type = any($2::text[]) or also_types && $2::text[]) limit 200`,[name,types])).rows.map(r=>r.id);},
  async keyword(db:Queryable,words:string,types:string[]|null){
-  const r=(await db.query<{id:string;s:number}>(`select id, ts_rank(tsv, websearch_to_tsquery('simple',$1)) s from entities where tsv @@ websearch_to_tsquery('simple',$1)
-    and ($2::text[] is null or type = any($2::text[]) or also_types && $2::text[]) order by s desc limit 2000`,[words,types])).rows;
+  // A member whose name is the words (or one of the "or" alternatives) comes first: "China" is the country before the
+  // companies whose names contain it.
+  const exact=[words,...words.split(/\s+or\s+/i)].map(w=>w.trim().toLowerCase()).filter(Boolean);
+  const r=(await db.query<{id:string;s:number}>(`select id, ts_rank(tsv, websearch_to_tsquery('simple',$1)) + case when lower(name) = any($3::text[]) then 10 else 0 end s from entities where tsv @@ websearch_to_tsquery('simple',$1)
+    and ($2::text[] is null or type = any($2::text[]) or also_types && $2::text[]) order by s desc limit 2000`,[words,types,exact])).rows;
   return {ids:r.map(x=>x.id),scores:new Map(r.map(x=>[x.id,Number(x.s)]))};},
  async meaning(db:Queryable,like:string,types:string[]|null,limit:number){
   // Nearest to a named entity's vector, else to the text's own vector.
@@ -96,7 +99,8 @@ export async function answerFromStore(db:Queryable,q:DataQuery):Promise<Row>{
   for(const x of r.rows){const v=values.get(x.entity_id)||{};v[x.metric]={value:Number(x.value),unit:known.get(x.metric)?.unit||undefined,period:x.period||undefined,source:x.source||undefined};values.set(x.entity_id,v);}
  }
  const ent=new Map((readIds.length?(await db.query<Row>(`select id, name, aliases, type, description, image, ids, attributes from entities where id = any($1::uuid[])`,[readIds])).rows:[]).map(r=>[String(r.id),r]));
- let rows:Row[]=readIds.map(id=>{const e=ent.get(id);if(!e)return null;const o:Row={id,name:e.name};const a=(e.attributes||{}) as Row;
+ // Across classes (find "*"), each record says its class.
+ let rows:Row[]=readIds.map(id=>{const e=ent.get(id);if(!e)return null;const o:Row={id,name:e.name,...(q.find==='*'?{type:e.type}:{})};const a=(e.attributes||{}) as Row;
   for(const f of fields){if(known.has(f)){const v=values.get(id)?.[f];if(v)o[f]=v;}else if(CORE.has(f))o[f]=e[f];else if(a[f]!==undefined)o[f]=a[f];}
   if(sortKey&&!(sortKey in o)){const v=values.get(id)?.[sortKey]??a[sortKey]??e[sortKey];if(v!==undefined)o[sortKey]=v;}
   return o;}).filter(Boolean) as Row[];

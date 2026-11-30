@@ -29,7 +29,7 @@ There are two tiers of classes:
   |---|---|
   | Structure | class, field, measure, mapping |
   | Sources | source, dataset, file |
-  | Production | recipe, run, task |
+  | Production | recipe, run, task, method (an analysis of the Refinery) |
   | Audit | check, issue |
   | Presentation | page, translation |
   | Usage | question, reader report, user |
