@@ -168,7 +168,14 @@ export async function upsertEntities(db:EntityDb,rows:Row[],mapping:EntityMappin
   if(qs.length){const {labelsFor}=await import('@/app/sources/wikidata-labels');const labels=await labelsFor(qs).catch(()=>new Map<string,string>());
    const wdCol=mapping.idColumns?.wikidata;const col=wdCol||'__wikidata';
    rows=rows.map(r=>{const q=idName(r[mapping.nameColumn]);if(!q)return r;const l=labels.get(q);return {...r,...(l?{[mapping.nameColumn]:l}:{}),...(wdCol?{}:{[col]:q})};});
-   if(!wdCol)mapping={...mapping,idColumns:{...(mapping.idColumns||{}),wikidata:col}};}}
+   if(!wdCol)mapping={...mapping,idColumns:{...(mapping.idColumns||{}),wikidata:col}};}
+  // Names that are IMDb ids: their title and Wikidata item through Wikidata (P345); the IMDb id is kept as an id.
+  const tt=rows.map(r=>cellText(r[mapping.nameColumn])).filter(v=>/^tt\d{5,}$/.test(v));
+  if(tt.length){const {titlesForImdb}=await import('@/app/sources/wikidata-labels');const found=await titlesForImdb(tt).catch(()=>new Map<string,{item:string;label:string}>());
+   const imCol=mapping.idColumns?.imdb||'__imdb',wdCol=mapping.idColumns?.wikidata||'__wikidata';
+   rows=rows.map(r=>{const v=cellText(r[mapping.nameColumn]);const f=/^tt\d{5,}$/.test(v)?found.get(v):undefined;if(!f)return r;
+    return {...r,...(f.label&&!/^Q\d+$/.test(f.label)?{[mapping.nameColumn]:f.label}:{}),...(mapping.idColumns?.imdb?{}:{[imCol]:v}),...(r[wdCol]?{}:{[wdCol]:f.item})};});
+   mapping={...mapping,idColumns:{...(mapping.idColumns||{}),imdb:imCol,wikidata:wdCol}};}}
  for(let start=0;start<rows.length;start+=250){
   await db.tx(async q=>{
    // One load per class at a time (two loads of one class would insert the same new entity twice); loads of

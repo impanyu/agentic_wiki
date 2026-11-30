@@ -42,6 +42,19 @@ export async function resolveIdNames(db:Queryable,{batch=Number(process.env.WD_L
  return {named,left:rows.length-named,failed};
 }
 
+// Titles and Wikidata items of IMDb ids (P345), 200 per query: imdb → {item, label}.
+export async function titlesForImdb(imdbIds:string[]):Promise<Map<string,{item:string;label:string}>>{
+ const out=new Map<string,{item:string;label:string}>();const all=[...new Set(imdbIds.filter(x=>/^tt\d{5,}$/.test(x)))].slice(0,20000);if(!all.length)return out;
+ const {createFetcher}=await import('@/app/public-data/fetcher');const {httpsTransport}=await import('@/app/public-data/transport');
+ const h=createFetcher({transport:httpsTransport,cacheMs:3600_000});
+ for(let i=0;i<all.length;i+=200){const part=all.slice(i,i+200);
+  const q=`SELECT ?imdb ?item ?label WHERE { VALUES ?imdb { ${part.map(x=>'"'+x+'"').join(' ')} } ?item wdt:P345 ?imdb . OPTIONAL { ?item rdfs:label ?label FILTER(LANG(?label)="en") } }`;
+  const j=await h.json('https://query.wikidata.org/sparql?'+new URLSearchParams({query:q,format:'json'}),{retries:2,timeoutMs:90_000,headers:{Accept:'application/sparql-results+json'}}).catch(()=>null);
+  for(const b of (j?.results?.bindings||[]) as Record<string,{value:string}>[]){const imdb=b.imdb?.value,item=String(b.item?.value||'').split('/').pop()||'';if(imdb&&item&&!out.has(imdb))out.set(imdb,{item,label:b.label?.value||''});}
+ }
+ return out;
+}
+
 // Names that are IMDb ids (tt…): the Wikidata item with that IMDb id (P345) gives the title and the item id. When that
 // item is already another member, the two are one thing: the pair goes to the resolver instead of a rename.
 export async function resolveImdbNames(db:Queryable,{batch=4000}:{batch?:number}={}):Promise<{named:number;pairs:number;failed:number}>{
