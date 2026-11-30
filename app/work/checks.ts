@@ -75,6 +75,16 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
     own as (select type, count(*) n from entities where type in (select c from t) group by type)
    select t.c target, sum(t.n)||' members of other classes are tagged '||t.c||' ('||string_agg(t.type||' '||t.n, ', ' order by t.n desc)||') beside its '||coalesce(max(own.n),0)||' own members: remove the tags that are wrong' detail
    from t left join own on own.type=t.c group by t.c having sum(t.n) >= greatest(10, 0.3*coalesce(max(own.n),0))`},
+ // An alias that is another member's name sends readers and lookups to the wrong member (a first name on every
+ // player, a region's cities on one city), or the two are one thing under two records: either way, the class is
+ // reviewed (wrong aliases removed, duplicates merged). Names that are identifiers are counted too.
+ {id:'class-alias-collision',object:'class',kind:'data_verify',title:'Aliases that are other members\' names, or names that are identifiers',severity:75,cooldown_days:7,
+  sql:`with c as (select e.type, count(*) n, string_agg(distinct e.name||' → "'||a||'"', '; ') ex from entities e, unnest(e.aliases) a where e.has_page and length(a) > 1
+     and exists (select 1 from entities o where ent_norm(o.name)=ent_norm(a) and o.type=e.type and o.id<>e.id and o.has_page) group by e.type),
+    i as (select type, count(*) n from entities where has_page and name ~* '^(\\d{5,}|Q\\d+|tt\\d+|nm\\d+)$' group by type)
+   select coalesce(c.type,i.type) target, concat_ws('; ', case when c.n>0 then c.n||' members carry an alias that is another member''s name (e.g. '||left(c.ex,300)||'): remove wrong aliases, merge duplicates' end,
+     case when i.n>0 then i.n||' members are named by an identifier: give them their real names' end) detail
+   from c full join i on i.type=c.type where coalesce(c.n,0) >= 5 or coalesce(i.n,0) >= 1`},
  {id:'page-thin-ranking',object:'page',kind:'page_refresh',title:'A page ranks by too few meaningful measures',severity:55,cooldown_days:7,
   sql:`select distinct t.slug target, r.slug||' ranks by fewer than 5 measures with data: choose criteria readers compare (never a year or date)' detail from rankings r join topics t on t.id=r.topic_id
    where r.status='published' and coalesce(r.scope->'filters','{}'::jsonb)='{}'::jsonb
