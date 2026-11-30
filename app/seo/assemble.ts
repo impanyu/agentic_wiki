@@ -317,23 +317,23 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
     break;}
    case 'position':case 'peer_compare':{
     const k=s.metric||s.metrics?.[0];if(!k||!d.metrics[k])break;const {list,outside}=peerValues(k);if(list.length<2)break;used.add(k);
-    sections.push({component:s.kind,title:s.title||(s.kind==='position'?def(k).label+': where '+e.name+' stands':def(k).label+': neighbours'),
+    sections.push({component:s.kind,title:(s.title?fill(String(s.title),values):null)||(s.kind==='position'?def(k).label+': where '+e.name+' stands':def(k).label+': neighbours'),
      props:{values:list,highlight:e.name,...measure(k),...(outside?{subtitle:outsideNote(k)}:{}),...(d.metrics[k].source?{source:readerSource(d.metrics[k].source)}:{})}});
     break;}
    case 'radar_profile':{
     const keys=(s.metrics||[]).filter(k=>d.metrics[k]&&(d.peers[k]?.length||0)>1);if(keys.length<3)break;keys.forEach(k=>used.add(k));
     const rows=new Map<string,Record<string,unknown>>();
     for(const k of keys)for(const p of peerValues(k).list){let r=rows.get(p.name);if(!r){r={name:p.name};rows.set(p.name,r);}r[k]=p.value;}
-    sections.push({component:'radar_profile',title:s.title||'Profile',props:{criteria:keys.map(k=>{const c=criterionOf(def(k));return {key:k,label:c.label,order:c.order,format:c.format,...(c.unit?{unit:c.unit}:{}),...(c.currency?{currency:c.currency}:{})};}),
+    sections.push({component:'radar_profile',title:(s.title?fill(String(s.title),values):null)||'Profile',props:{criteria:keys.map(k=>{const c=criterionOf(def(k));return {key:k,label:c.label,order:c.order,format:c.format,...(c.unit?{unit:c.unit}:{}),...(c.currency?{currency:c.currency}:{})};}),
      rows:[...rows.values()],highlight:e.name,subtitle:'Percentile among '+(d.type.plural||'peers')+' on each measure'}});
     break;}
-   case 'location_map':{const loc=locationOf(e);if(loc)sections.push({component:'location_map',title:s.title||'Location',props:loc});break;}
+   case 'location_map':{const loc=locationOf(e);if(loc)sections.push({component:'location_map',title:(s.title?fill(String(s.title),values):null)||'Location',props:loc});break;}
    case 'relations':{
     const link=(r:{id?:string;name:string})=>{const h=pageOfRel(r);return h?{href:h}:{};};
     const rels=[...d.relations.outgoing.map(r=>({predicate:humanize(r.predicate),name:r.name,type:r.type,...(r.type?{typeLabel:humanize(r.type).toLowerCase()}:{}),...link(r)})),
      ...d.relations.incoming.flatMap(g=>g.sample.map(x=>({predicate:inverseLabel(g.predicate),name:x.name,type:g.type,...(g.type?{typeLabel:humanize(g.type).toLowerCase()}:{}),...link(x)})))];
     if(!rels.length)break;d.relations.outgoing.forEach(r=>relUsed.add(r.predicate));
-    sections.push({component:'relation_graph',title:s.title||'Related',props:{center:{name:e.name},relations:rels.slice(0,80)}});
+    sections.push({component:'relation_graph',title:(s.title?fill(String(s.title),values):null)||'Related',props:{center:{name:e.name},relations:rels.slice(0,80)}});
     break;}
    case 'rankings':{
     const rankText=(x:{rank:number|null;of:number|null})=>x.rank==null?'not ranked':x.rank>SHOWN_RANKS?'outside the top '+countText(SHOWN_RANKS,locale):ordinal(x.rank,locale)+(x.of?' of '+countText(x.of,locale):'');
@@ -352,9 +352,9 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
     if(others.length)links.push({href:main?rankingPath(main.slug):'',title:'Other measures among all '+(d.type.plural||'entities'),detail:'',
      ranks:others.map(([k,f])=>({label:criterionOf(def(k)).label,text:rankText({rank:f.rank??null,of:f.of??null}),value:valueOf(k),href:''}))});
     if(!links.length)break;
-    sections.push({component:'rankings',title:s.title||'All rankings',links});
+    sections.push({component:'rankings',title:(s.title?fill(String(s.title),values):null)||'All rankings',links});
     break;}
-   case 'timeline':{const ev=datedAttributes(e.attributes);if(ev.length)sections.push({component:'timeline',title:s.title||'Timeline',props:{events:ev}});break;}
+   case 'timeline':{const ev=datedAttributes(e.attributes);if(ev.length)sections.push({component:'timeline',title:(s.title?fill(String(s.title),values):null)||'Timeline',props:{events:ev}});break;}
    case 'text':{
     const sentenceParts=(Array.isArray(s.sentences)?s.sentences:[]).map(p=>typeof p==='string'?fillParts(p,values,hrefs):null).filter((x):x is Part[]=>!!x);
     const paragraphs=sentenceParts.map(partsText);if(!paragraphs.length)break;
@@ -402,7 +402,7 @@ export function assembleRankingPage(x:RankingPageInput,locale='en'):RankingPageM
  // The ranking's other criteria (other themes): listed in the picker, loaded on their own address when picked.
  const criteria:Criterion[]=[...loaded,...(x.more||[]).filter(m=>!loaded.some(c=>c.key===m.key)).map(m=>({key:m.key,label:m.label,order:'desc' as const,format:'number' as const,remote:true,...(m.theme?{theme:m.theme}:{})}))];
  const rows=x.rows.map(r=>{const meta=x.entities[String(r.entity_id)]||{};const out:Record<string,unknown>={...r,question:r.name};
-  if(groupKey&&meta.group)out[groupKey]=meta.group;if(meta.code&&!out.code)out.code=meta.code;if(meta.image&&!out.image)out.image=meta.image;
+  if(groupKey&&meta.group&&!/^Q\d+$/.test(String(meta.group)))out[groupKey]=meta.group;if(meta.code&&!out.code)out.code=meta.code;if(meta.image&&!out.image)out.image=meta.image;
   for(const k of Object.keys(out))if(k.endsWith('_source')||k.endsWith('_rank')||k.endsWith('_period'))delete out[k];return out;});
  const names=new Set(x.rows.map(r=>String(r.entity_id??r.name)));const count=names.size;
  const periods=[...new Set(x.rows.map(r=>String(r.period??'')).filter(Boolean))].sort((a,b)=>comparePeriodText(b,a));
@@ -413,6 +413,7 @@ export function assembleRankingPage(x:RankingPageInput,locale='en'):RankingPageM
  const lead=(str(cfg.lead)&&readerSentences(fill(str(cfg.lead),values)||''))||fill('{count} {type.plural}, ranked by {criteria}.',values);
  const about:string[]=[];
  for(const c of x.columns){
+  if(!c.count)continue;// a criterion none of these members has is not described
   const d=def(c.key),p=periodsOf(c.column),src=sourcesOf(c.column),cr=criterionOf(d);
   const unit=cr.format==='currency'?cr.currency:cr.format==='percent'?'%':cr.unit;
   const words=(t:string)=>plainText(t,k=>{const m=def(k);return m&&m.label&&m.label!==k?m.label.toLowerCase():undefined;}).replace(/\.$/,'');

@@ -272,7 +272,7 @@ export default function Ranking({props,setValue,fire,ctx}:VizProps){
    </div>
   </header>
   <div className="wf-rank-meta">
-   <span className="wf-rank-crit">{c.label}{c.unit&&c.format!=='percent'&&c.format!=='currency'?<span className="wf-rank-unit"> · {c.unit}</span>:null}{period!==LATEST?<span className="wf-rank-unit"> · {period}</span>:c.year?<span className="wf-rank-unit"> · {c.year}</span>:null}</span>
+   <span className="wf-rank-crit">{c.label}{c.unit&&c.format!=='percent'&&c.format!=='currency'?<span className="wf-rank-unit"> · {c.unit}</span>:null}{period!==LATEST?<span className="wf-rank-unit"> · {periodLabel(period)}</span>:c.year?<span className="wf-rank-unit"> · {periodLabel(String(c.year))}</span>:null}</span>
    <span className="wf-rank-order">{c.order==='asc'?<ArrowUpNarrowWide size={13}/>:<ArrowDownWideNarrow size={13}/>}{c.order==='asc'?t('Lowest ranks first'):t('Highest ranks first')}</span>
    {c.description&&<span className="wf-rank-desc">{c.description}</span>}
   </div>
