@@ -145,8 +145,14 @@ export async function checkTopic(db:Queryable,topicId:string):Promise<{issues:Qa
 // The whole site, on a schedule. Readers see published rankings and, while a topic is being built, its drafts; a
 // ranking with any finding of the gate is "held" instead (readers never see it) and its team is queued for a
 // review that fixes it. A held ranking that passes again returns to draft. Returns what it did.
-export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=()=>{}):Promise<{checked:number;held:string[];released:string[];queued:string[]}>{
- const defs=(await listRankingDefs(db)).filter(d=>['published','draft','held'].includes(d.status));
+// limit: a slice of the rankings per call, continuing where the last call stopped (qa.cursor), so the sweep advances
+// across restarts instead of starting over (a full pass over 23,000 rankings takes hours).
+export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=()=>{},{limit}:{limit?:number}={}):Promise<{checked:number;held:string[];released:string[];queued:string[]}>{
+ let defs=(await listRankingDefs(db)).filter(d=>['published','draft','held'].includes(d.status)).sort((a,b)=>a.slug<b.slug?-1:a.slug>b.slug?1:0);
+ if(limit){const cur=String((await db.query<{v:string}>(`select value->>'after' v from platform_state where key='qa.cursor'`)).rows[0]?.v||'');
+  const rest=defs.filter(d=>d.slug>cur);defs=(rest.length?rest:defs).slice(0,limit);
+  const next=defs.length<limit||!rest.length?'':defs[defs.length-1].slug;
+  await db.query(`insert into platform_state(key,value) values ('qa.cursor',jsonb_build_object('after',$1::text)) on conflict (key) do update set value=excluded.value, updated_at=now()`,[next]);}
  const held:string[]=[],released:string[]=[];const topics=new Map<string,string[]>();
  const problems=new Map<string,{ranking:string;severity:string;problem:string;fix:string}[]>();const blockedSet=new Set<string>();
  for(const d of defs){
