@@ -95,10 +95,10 @@ export async function answerFromStore(db:Queryable,q:DataQuery):Promise<Row>{
   const per=q.period&&q.period!=='latest'&&q.period!=='all'?String(q.period):'';
   const r=await db.query<{entity_id:string;metric:string;value:number;period:string;source:string}>(`select distinct on (o.entity_id, o.metric) o.entity_id, o.metric, o.value, o.period, o.source
     from observations o join (select distinct on (key) key, version from metrics where key = any($2::text[]) order by key, version desc) m on m.key=o.metric
-    where o.entity_id = any($1::uuid[]) ${per?'and o.period = $3':''} order by o.entity_id, o.metric, o.period desc, o.retrieved_at desc`,per?[readIds,metrics,per]:[readIds,metrics]);
+    where o.entity_id = any($1::uuid[]) and o.scope = 'public' ${per?'and o.period = $3':''} order by o.entity_id, o.metric, o.period desc, o.retrieved_at desc`,per?[readIds,metrics,per]:[readIds,metrics]);
   for(const x of r.rows){const v=values.get(x.entity_id)||{};v[x.metric]={value:Number(x.value),unit:known.get(x.metric)?.unit||undefined,period:x.period||undefined,source:x.source||undefined};values.set(x.entity_id,v);}
  }
- const ent=new Map((readIds.length?(await db.query<Row>(`select id, name, aliases, type, description, image, ids, attributes from entities where id = any($1::uuid[])`,[readIds])).rows:[]).map(r=>[String(r.id),r]));
+ const ent=new Map((readIds.length?(await db.query<Row>(`select id, name, aliases, type, description, image, ids, attributes from entities where id = any($1::uuid[]) and scope = 'public'`,[readIds])).rows:[]).map(r=>[String(r.id),r]));
  // Across classes (find "*"), each record says its class.
  let rows:Row[]=readIds.map(id=>{const e=ent.get(id);if(!e)return null;const o:Row={id,name:e.name,...(q.find==='*'?{type:e.type}:{})};const a=(e.attributes||{}) as Row;
   for(const f of fields){if(known.has(f)){const v=values.get(id)?.[f];if(v)o[f]=v;}else if(CORE.has(f))o[f]=e[f];else if(a[f]!==undefined)o[f]=a[f];}

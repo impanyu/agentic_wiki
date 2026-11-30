@@ -536,6 +536,41 @@ export const MIGRATIONS:Migration[]=[
     params jsonb not null default '{}'::jsonb, outputs jsonb not null default '{}'::jsonb, version int not null default 1, schedule text not null default '',
     status text not null default 'draft', created_by text not null default '', last_run_at timestamptz, last_result jsonb, updated_at timestamptz not null default now())`,
  ]},
+ // Tenancy (app/framework/tenancy.ts): every data point's scope — "public" or a tenant's id. Adding a column with a
+ // constant default is instant. Row-level security policies are
+ // enabled for connections other than the platform's own (the table owner); tenant-facing reads use a role bound by them.
+ {version:45,name:'tenancy',statements:()=>[
+  `create table if not exists tenants(id text primary key check (id ~ '^t_[a-z0-9]{6,40}$'), name text not null default '', created_at timestamptz not null default now())`,
+  // Each change takes its table's lock for a moment: it waits at most 3 s at a time and tries again, so a long query
+  // on a busy table never queues every other query behind the migration.
+  `do $$ declare st text; done boolean; begin
+    foreach st in array array[
+     'alter table entities add column if not exists scope text not null default ''public''',
+     'alter table observations add column if not exists scope text not null default ''public''',
+     'alter table relations add column if not exists scope text not null default ''public''',
+     'alter table datasets add column if not exists scope text not null default ''public''',
+     'alter table files add column if not exists scope text not null default ''public'''] loop
+     done:=false;
+     for i in 1..200 loop
+      begin perform set_config('lock_timeout','3s',true); execute st; done:=true; exit;
+      exception when lock_not_available then perform pg_sleep(2); end;
+     end loop;
+     if not done then raise exception 'could not take the lock for: %', st; end if;
+    end loop; end $$`,
+  // (Indexes on private rows are built without a lock — create index concurrently — when the first tenant arrives:
+  // inside this migration they would scan the large tables while holding them.)
+  // A tenant's attributes of any member (its own, or a public one's: never written into the public record).
+  `create table if not exists tenant_attributes(entity_id uuid not null references entities(id) on delete cascade, scope text not null, key text not null,
+    value jsonb, source text not null default '', at timestamptz not null default now(), primary key(entity_id, scope, key))`,
+  `do $$ declare t text; begin
+    foreach t in array array['entities','observations','relations','datasets','files','tenant_attributes'] loop
+     for i in 1..200 loop begin perform set_config('lock_timeout','3s',true); execute format('alter table %I enable row level security', t); exit;
+      exception when lock_not_available then perform pg_sleep(2); end; end loop;
+     if not exists (select 1 from pg_policies where tablename=t and policyname='scope_visible') then
+      execute format($q$create policy scope_visible on %I using (scope = 'public' or scope = current_setting('app.tenant', true)) with check (scope = 'public' or scope = current_setting('app.tenant', true))$q$, t);
+     end if;
+    end loop; end $$`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

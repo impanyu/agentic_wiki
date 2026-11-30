@@ -10,7 +10,7 @@ export const datasetScope=ctx=>ctx.agent?.id||ctx.userId||'anonymous';
 export async function loadDataset(scope,id){const d=store.get(scope+'/'+id);if(!d)throw Error('Unknown dataset '+id);return d;}
 export async function saveDataset(scope,input){const id='ds_test'+String(++n).padStart(8,'0');const rows=input.rows;const columns=input.columns||[...new Set(rows.flatMap(r=>Object.keys(r)))];store.set(scope+'/'+id,{id,title:input.title,source:input.source,columns,rows,notes:input.notes});return {datasetId:id,title:input.title,source:input.source,rowCount:rows.length,columns:columns.map(name=>({name})),preview:rows.slice(0,8),notes:input.notes};}
 `);
-for(const f of ['client','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','tools','tree-index','members','class-tree','site-map']){
+for(const f of ['client','scope','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','tools','tree-index','members','class-tree','site-map']){
  let js=ts.transpileModule(readFileSync(new URL(`../app/entity-db/${f}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
@@ -755,6 +755,37 @@ test('a name that is an identifier gives way to the real name among the aliases'
  const e=(await db.query('select name, aliases from entities where id=$1',[r.id])).rows[0];
  assert.equal(e.name,'Gardnar Mulloy');assert.ok(e.aliases.includes('100001'));
  const f=await repo.upsertEntity(db,{type:'town_x',name:'1917'});assert.equal((await db.query('select name from entities where id=$1',[f.id])).rows[0].name,'1917');
+});
+
+test('tenancy: a private value never reaches public reads; derived data follows the strictest input; two tenants never mix',async()=>{
+ const sc=await import(new URL('scope.mjs',out));
+ assert.deepEqual(sc.combineScopes(['public','public']),{scope:'public'});
+ assert.deepEqual(sc.combineScopes(['public','t_alpha01']),{scope:'t_alpha01'});
+ assert.ok('error' in sc.combineScopes(['t_alpha01','t_beta001']));
+ assert.equal(sc.scopedSource('t_alpha01','my sheet'),'tenant:t_alpha01/my sheet');assert.equal(sc.scopedSource('public','tenant:t_alpha01/x'),'x');
+ assert.throws(()=>sc.checkScope('someone'),/Unknown scope/);
+ const t=await repo.upsertEntity(db,{type:'town_x',name:'Tartu'});
+ await repo.recordObservations(db,[{entityId:t.id,metric:'town_pop',value:91000,period:'2024',source:'stats'},{entityId:t.id,metric:'town_pop',value:95000,period:'2024',source:'my sheet',scope:'t_alpha01'}]);
+ const rows=(await db.query(`select scope, source, value::float v from observations where entity_id=$1 and metric='town_pop' order by scope`,[t.id])).rows;
+ assert.deepEqual(rows.map(r=>[r.scope,r.source,r.v]),[['public','stats',91000],['t_alpha01','tenant:t_alpha01/my sheet',95000]]);
+ const l=(await db.query(`select latest from entities where id=$1`,[t.id])).rows[0].latest;
+ assert.equal(l.metrics.town_pop.value,91000,'the public snapshot holds the public value only');
+ // A derived measure: public inputs → public values; in a tenant's context, a member with the tenant's input gets a
+ // value under the tenant's scope, and public-only members are not written again.
+ const u=await repo.upsertEntity(db,{type:'town_x',name:'Parnu'});
+ await repo.recordObservations(db,[{entityId:u.id,metric:'town_pop',value:50000,period:'2024',source:'my sheet',scope:'t_alpha01'}]);
+ await repo.defineDerivedMetric(db,{key:'town_pop_k',label:'Population (thousands)',definition:{inputs:[{metric:'town_pop'}],normalize:'none',combine:'weighted_sum',weights:[0.001],min_inputs:1,scope:{type:'town_x'}}});
+ await repo.computeDerivedMetric(db,'town_pop_k',1);
+ await repo.computeDerivedMetric(db,'town_pop_k',1,{scope:'t_alpha01'});
+ const d=(await db.query(`select e.name, o.scope, o.value::float v from observations o join entities e on e.id=o.entity_id where o.metric='town_pop_k' order by e.name, o.scope`)).rows;
+ assert.deepEqual(d.map(r=>[r.name,r.scope]),[['Parnu','t_alpha01'],['Tartu','public'],['Tartu','t_alpha01']]);
+ // A tenant's row about a public member writes nothing into the public record; its own new member stays its own.
+ const same=await repo.upsertEntity(db,{type:'town_x',name:'Tartu',attributes:{mayor:'X'},scope:'t_alpha01'});assert.equal(same.id,t.id);
+ assert.equal((await db.query('select attributes from entities where id=$1',[t.id])).rows[0].attributes.mayor,undefined);
+ assert.deepEqual((await db.query(`select scope, value from tenant_attributes where entity_id=$1`,[t.id])).rows,[{scope:'t_alpha01',value:'X'}]);
+ const own1=await repo.upsertEntity(db,{type:'town_x',name:'Main warehouse',scope:'t_alpha01'}),own2=await repo.upsertEntity(db,{type:'town_x',name:'Main warehouse',scope:'t_beta001'});
+ assert.notEqual(own1.id,own2.id);assert.equal((await db.query('select scope from entities where id=$1',[own2.id])).rows[0].scope,'t_beta001');
+ assert.equal((await db.query(`select count(*)::int n from observations where metric='town_pop_k' and scope='t_alpha01' and source not like 'tenant:t_alpha01/%'`)).rows[0].n,0,'private values carry their tenant in the source');
 });
 
 test('the database enforces the templates: record counts fields outside the class template, enforce refuses them',async()=>{

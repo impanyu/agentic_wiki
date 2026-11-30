@@ -65,7 +65,10 @@ export async function resolveClassPath(db:EntityDb,segs:string[]):Promise<{type:
 async function member(db:EntityDb,type:string,key:string):Promise<Row|null>{
  const {getEntity}=await import('@/app/entity-db/repo');const {findEntityBySlug}=await import('@/app/entity-db/pages');
  const f=await findEntityBySlug(db,type,key).catch(()=>null);
- return (await getEntity(db,f?.id||key)) as Row|null;
+ const e=(await getEntity(db,f?.id||key)) as Row|null;if(!e)return null;
+ // The public API serves public members only (a tenant's are read in its own context).
+ const s=(await db.query<{scope:string}>('select scope from entities where id=$1::uuid',[e.id])).rows[0]?.scope;
+ return s&&s!=='public'?null:e;
 }
 
 const HANDLERS:Record<string,(db:EntityDb,p:Params)=>Promise<ApiAnswer>>={
@@ -88,7 +91,7 @@ const HANDLERS:Record<string,(db:EntityDb,p:Params)=>Promise<ApiAnswer>>={
  member:async(db,p)=>{const e=await member(db,p.class,p.member);if(!e)return {status:404,body:{error:'No '+p.class+' '+p.member+'.'}};
   const {history:_h,alternatives:_a,...rest}=e;void _h;void _a;return {status:200,body:{shape:'document',data:rest,provenance:{source:'local',operation:'member',retrievedAt:at()}}};},
  series:async(db,p)=>{const e=await member(db,p.class,p.member);if(!e)return {status:404,body:{error:'No '+p.class+' '+p.member+'.'}};
-  const r=(await db.query<Row>(`select distinct on (o.period) o.period, o.value::float value, o.source from observations o where o.entity_id=$1 and o.metric=$2 and o.period <> '' order by o.period, o.retrieved_at desc`,[e.id,p.measure])).rows;
+  const r=(await db.query<Row>(`select distinct on (o.period) o.period, o.value::float value, o.source from observations o where o.entity_id=$1 and o.scope='public' and o.metric=$2 and o.period <> '' order by o.period, o.retrieved_at desc`,[e.id,p.measure])).rows;
   const unit=(await db.query<{unit:string}>(`select unit from metrics where key=$1 order by version desc limit 1`,[p.measure])).rows[0]?.unit||'';
   return {status:200,body:{shape:'records',data:r,count:r.length,member:{id:e.id,name:e.name,type:e.type},measure:{key:p.measure,unit},provenance:{source:'local',operation:'series',retrievedAt:at()},paging:{complete:true}}};},
  search:async(db,p)=>run(db,{find:'*',...parseListParams(sp(p)),search:p.q||''}),

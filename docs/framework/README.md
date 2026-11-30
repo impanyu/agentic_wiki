@@ -74,6 +74,10 @@ platform's key, or a user's own sign-in), and its terms. Rules:
 the layers above read it only through its entry points. The Presentation layer owns its own records (page
 definitions, the site map, stored page copies, visit and search logs) and reads them itself.
 
+**Tenants.** Every data point has a scope (public or a tenant), kept to the data point; private data stays its
+tenant's in every layer, and anything derived from it is as private as its most private input
+(`docs/framework/database-plan.md` §2b).
+
 **Each layer understands the one below.** The Data layer's collector reads the Raw data catalog to know what each
 source means before choosing it. The Presentation layer reads the Data layer's templates (every field's meaning) to
 translate a question into exact reads. Only the Presentation layer's translator uses a model to read; the layers below

@@ -30,13 +30,15 @@ export type MemberFacts={entity:Row&{id:string;name:string;type:string;relations
 // measure's newest version) with its rank in its class and its history.
 export async function memberFacts(db:Queryable,id:string):Promise<MemberFacts|null>{
  const e=await getEntity(db,id) as (Row&{id:string;name:string;type:string;facts:Fact[];relations:{outgoing:Row[];incoming:Row[]}})|null;if(!e)return null;
- const snap=(await db.query<{latest:Row;updated_at:unknown;num:string}>('select latest, updated_at, num from entities where id = $1::uuid',[e.id])).rows[0];
+ const snap=(await db.query<{latest:Row;updated_at:unknown;num:string;scope:string}>('select latest, updated_at, num, scope from entities where id = $1::uuid',[e.id])).rows[0];
+ // A tenant's member is not read here (the public internal API): its reads go through the tenant's context.
+ if(snap?.scope&&snap.scope!=='public')return null;
  const snapMetrics=obj(obj(snap?.latest).metrics);
  const ranks=new Map((await db.query<{slot:string;rank:number;of:number}>('select slot, rank, of from metric_ranks where entity_id = $1::uuid',[e.id]).catch(()=>({rows:[]}))).rows.map(r=>[r.slot,r]));
  const latest=new Map<string,Fact&{version:number}>();
  for(const f of e.facts){const v=f.version||0,prev=latest.get(f.metric);if(!prev||v>prev.version)latest.set(f.metric,{...f,version:v});}
  const hist=await db.query<{metric:string;metric_version:number;period:string;value:number}>(`select distinct on (metric, metric_version, period) metric, metric_version, period, value from observations
-  where entity_id = $1::uuid and period <> '' order by metric, metric_version, period, retrieved_at desc limit 5000`,[e.id]);
+  where entity_id = $1::uuid and scope = 'public' and period <> '' order by metric, metric_version, period, retrieved_at desc limit 5000`,[e.id]);
  const measures:MemberFacts['measures']={};
  for(const [k,f] of latest){const slot=f.version?k+'@'+f.version:k;const s=obj(snapMetrics[slot]);const rk=ranks.get(slot);
   measures[k]={version:f.version,value:f.value,period:String(f.period||''),source:f.source||undefined,retrievedAt:f.retrievedAt,

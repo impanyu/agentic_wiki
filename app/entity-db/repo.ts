@@ -2,6 +2,7 @@ import type {EntityDb,Queryable,Row} from './client';
 import {typeFamily} from './dedup';
 import {RESERVED_SEGMENTS} from './reserved';
 import {GLOBAL_ID_KEYS,storedEmbedDim} from './schema';
+import {checkScope,scopedSource,combineScopes} from './scope';
 import {getEmbedder,toVector,entityText} from './embeddings';
 import {normalizeUnit} from './units';
 import {METRIC_KEY,DENOMINATORS,parseDefinition,parseMetricRef,evaluateDefinition,competitionRanks,type DerivedDefinition,type EvalData,type Point} from './metrics';
@@ -32,7 +33,8 @@ export function normalizeId(key:string,value:unknown):string|null{
 }
 
 // ───────────── entities: identity resolution and upsert ─────────────
-export type EntityInput={type:string;name:string;aliases?:string[];description?:string;ids?:Record<string,string>;attributes?:Record<string,unknown>;image?:string;pageId?:string;topicId?:string|null};
+// scope: "public" (default) or a tenant's id (app/framework/tenancy.ts).
+export type EntityInput={type:string;name:string;aliases?:string[];description?:string;ids?:Record<string,string>;attributes?:Record<string,unknown>;image?:string;pageId?:string;topicId?:string|null;scope?:string};
 export type EntityMapping={type:string;nameColumn:string;idColumns?:Record<string,string>;aliasColumns?:string[];descriptionColumn?:string;imageColumn?:string;
  attributeColumns?:(string|{column:string;key:string})[];metricColumns?:Record<string,{metric:string;unit?:string;period?:string}>;
  relationColumns?:Record<string,RelationColumn>;topicId?:string|null};
@@ -78,9 +80,32 @@ export function sameId(a:unknown,b:unknown):boolean{
 }
 // Five or more digits (a film may be called "1917"), a Wikidata id, an IMDb id.
 export const ID_LIKE=/^(\d{5,}|Q\d+|tt\d+|nm\d+)$/i;
+async function upsertTenantEntity(q:Queryable,input:EntityInput):Promise<{id:string;action:'inserted'|'merged';idConflicts:number}>{
+ const scope=checkScope(input.scope),type=normalizeType(input.type),name=cleanName(String(input.name||'')).slice(0,300);
+ if(!name)throw Error('An entity needs a name.');
+ const ids=Object.entries(input.ids||{}).map(([k,v])=>[k.trim().toLowerCase(),normalizeId(k.trim().toLowerCase(),v)]).filter(([,v])=>v) as [string,string][];
+ let target:{id:string;scope:string}|null=null;
+ for(const [k,v] of ids){const r=(await q.query<{id:string;scope:string}>(`select id, scope from entities where ids @> $1::jsonb and scope = any($2::text[]) order by (scope = $3) desc limit 1`,[JSON.stringify({[k]:v}),['public',scope],scope])).rows[0];if(r){target=r;break;}}
+ if(!target)target=(await q.query<{id:string;scope:string}>(`select id, scope from entities where type = $1::text and name_keys && ent_keys($2::text,'{}'::text[]) and ent_norm(name) = ent_norm($2::text) and scope = any($3::text[]) order by (scope = $4) desc limit 1`,[type,name,['public',scope],scope])).rows[0]||null;
+ const attrs=Object.entries(input.attributes||{}).filter(([,v])=>v!==undefined&&v!==null&&v!=='');
+ if(target&&target.scope==='public'){
+  for(const [k,v] of attrs)await q.query(`insert into tenant_attributes(entity_id,scope,key,value,source) values ($1::uuid,$2,$3,$4::jsonb,'') on conflict (entity_id,scope,key) do update set value=excluded.value, at=now()`,[target.id,scope,k,JSON.stringify(v)]);
+  return {id:target.id,action:'merged',idConflicts:0};}
+ if(target){await q.query(`update entities set attributes = attributes || $2::jsonb, aliases = ent_merge_aliases(name, aliases || $3::text[]), updated_at=now() where id=$1::uuid and scope=$4`,[target.id,JSON.stringify(Object.fromEntries(attrs)),input.aliases||[],scope]);
+  return {id:target.id,action:'merged',idConflicts:0};}
+ // A tenant's own member carries no standard ids (they are unique across the platform and belong to public members);
+ // its "tenant" id keeps it out of the one-name-per-class rule of id-less public members (two tenants may both have
+ // a "Main warehouse").
+ const r=await q.query<{id:string}>(`insert into entities(type,name,aliases,description,ids,attributes,scope) values ($1,$2,ent_merge_aliases($2,$3::text[]),$4,jsonb_build_object('tenant',$6::text),$5::jsonb,$6) returning id`,
+  [type,name,input.aliases||[],String(input.description||'').slice(0,4000),JSON.stringify(Object.fromEntries(attrs)),scope]);
+ return {id:r.rows[0].id,action:'inserted',idConflicts:0};
+}
 export async function upsertEntity(q:Queryable,input:EntityInput):Promise<{id:string;action:'inserted'|'merged';idConflicts:number}>{
  // An entity loaded under a tag interface (gaming_laptop) is one of the tag's class (laptop), tagged with it.
  const asType=normalizeType(input.type);const {interfaceClass}=await import('./inherit');const cls=await interfaceClass(q,asType).catch(()=>null);
+ // A tenant's row: matched among public members and the tenant's own; a public member is never written to (the
+ // tenant's attributes go under its scope); otherwise the tenant's own member.
+ if(input.scope&&checkScope(input.scope)!=='public')return upsertTenantEntity(q,input);
  if(cls&&cls!==asType){const r=await upsertEntity(q,{...input,type:cls});await q.query(`update entities set also_types=array(select distinct unnest(also_types||$2::text[])) where id=$1::uuid`,[r.id,[asType]]);return r;}
  // A name that is an identifier (a number, a Wikidata id, an IMDb id) is not a name: the first real name among the
  // aliases becomes the name, and the identifier stays an alias.
@@ -243,7 +268,8 @@ export function outOfBounds(metric:string,value:number):string|null{
 }
 
 
-export type ObservationInput={entityId:string;metric:string;value:number;period?:string;source?:string;retrievedAt?:string|Date;metricVersion?:number};
+// scope: "public" (default) or a tenant's id; a private value's source carries its tenant (app/framework/tenancy.ts).
+export type ObservationInput={entityId:string;metric:string;value:number;period?:string;source?:string;retrievedAt?:string|Date;metricVersion?:number;scope?:string};
 async function writeObservations(q:Queryable,list:ObservationInput[]):Promise<number>{
  const byKey=new Map<string,ObservationInput>();let refused=0;// last one wins inside a batch
  // A percentage measure holding a count (a source's estimate column mapped to its percent column) is not written:
@@ -251,13 +277,15 @@ async function writeObservations(q:Queryable,list:ObservationInput[]):Promise<nu
  for(const o of list){if(!UUID.test(o.entityId)||!Number.isFinite(o.value))continue;const key=parseMetricRef(o.metric).key;
   if(/_pct$/.test(key)&&!/inflation|deflator|interest|growth|change|return|yield/.test(key)&&Math.abs(o.value)>1e4)continue;
   // Values no real thing can have (an area beyond the Earth's, a height above Everest) are refused at the door.
-  if(outOfBounds(key,o.value)){refused++;continue;}byKey.set([o.entityId,key,o.period||'',o.source||''].join('\u0000'),{...o,metric:key});}
+  if(outOfBounds(key,o.value)){refused++;continue;}
+  const scope=checkScope(o.scope);const source=scopedSource(scope,String(o.source||''));
+  byKey.set([o.entityId,key,o.period||'',source].join('\u0000'),{...o,metric:key,scope,source});}
  if(refused)console.warn('[observations] refused',refused,'physically impossible value(s)');
  const rows=[...byKey.values()];if(!rows.length)return 0;
- await q.query(`insert into observations(entity_id,metric,metric_version,value,period,source,retrieved_at)
-  select u.e, u.m, u.v, u.x, u.p, u.s, u.t from unnest($1::uuid[], $2::text[], $3::int[], $4::float8[], $5::text[], $6::text[], $7::timestamptz[]) u(e,m,v,x,p,s,t)
+ await q.query(`insert into observations(entity_id,metric,metric_version,value,period,source,retrieved_at,scope)
+  select u.e, u.m, u.v, u.x, u.p, u.s, u.t, u.c from unnest($1::uuid[], $2::text[], $3::int[], $4::float8[], $5::text[], $6::text[], $7::timestamptz[], $8::text[]) u(e,m,v,x,p,s,t,c)
   on conflict (entity_id, metric, period, source) do update set value = excluded.value, metric_version = excluded.metric_version, retrieved_at = excluded.retrieved_at`,
-  [rows.map(r=>r.entityId),rows.map(r=>r.metric),rows.map(r=>r.metricVersion||0),rows.map(r=>r.value),rows.map(r=>String(r.period||'').slice(0,40)),rows.map(r=>String(r.source||'').slice(0,500)),rows.map(r=>iso(r.retrievedAt)||new Date().toISOString())]);
+  [rows.map(r=>r.entityId),rows.map(r=>r.metric),rows.map(r=>r.metricVersion||0),rows.map(r=>r.value),rows.map(r=>String(r.period||'').slice(0,40)),rows.map(r=>String(r.source||'').slice(0,500)),rows.map(r=>iso(r.retrievedAt)||new Date().toISOString()),rows.map(r=>r.scope||'public')]);
  return rows.length;
 }
 // Records facts (unique per entity, metric, period, source; a repeat updates the value). Undefined
@@ -398,8 +426,10 @@ export async function recordRelations(db:EntityDb,list:RelationInput[]):Promise<
 // node: a tree node (slug or id, or several) — its whole subtree, through the closure table.
 export type Scope={type?:string;topicId?:string;node?:string|string[];filters?:Record<string,unknown>};
 const OPS:Record<string,string>={'>':'>','>=':'>=','<':'<','<=':'<=','=':'=','==':'=','!=':'<>','<>':'<>'};
-const latestSql=(p:Params,key:string,obsVersion:number,period?:string)=>`select distinct on (o.entity_id) o.entity_id, o.value, o.period, o.source from observations o
- where o.metric = ${p.add(key)}::text and o.metric_version = ${p.add(obsVersion)}::int${period?` and o.period = ${p.add(period)}::text`:''} order by o.entity_id, o.period desc, o.retrieved_at desc`;
+// Public values unless the scopes a reader may see are given (app/framework/tenancy.ts); for the same period a
+// tenant's own value comes before the public one.
+const latestSql=(p:Params,key:string,obsVersion:number,period?:string,scopes:string[]=['public'])=>`select distinct on (o.entity_id) o.entity_id, o.value, o.period, o.source, o.scope from observations o
+ where o.scope = any(${p.add(scopes)}::text[]) and o.metric = ${p.add(key)}::text and o.metric_version = ${p.add(obsVersion)}::int${period?` and o.period = ${p.add(period)}::text`:''} order by o.entity_id, o.period desc, (o.scope = 'public'), o.retrieved_at desc`;
 // Filters: {"region":"Asia"} attribute equality (case-insensitive, also matches inside arrays); arrays mean "any of";
 // {"population":{">":1e7}} compares a metric's latest value (or a numeric attribute); ops > >= < <= = != in contains exists;
 // "ids.wikidata" / "id.iso3" match identifiers; "rel.brand": "Chanel" keeps entities with that relation to the named entity
@@ -418,7 +448,7 @@ export async function scopeMetricCoverage(db:Queryable,scope:Scope,{minShare=0.3
  const p=new Params();const where=await scopeSql(db,p,scope);
  const r=await db.query<{key:string;k:number;n:number}>(`with ents as (select e.id from entities e where ${where}), n as (select count(*)::int n from ents)
   select o.metric as key, count(distinct o.entity_id)::int k, (select n from n) n from observations o join ents on ents.id = o.entity_id
-  where o.metric in (select key from metrics where status = 'published')
+  where o.scope = 'public' and o.metric in (select key from metrics where status = 'published')
   group by o.metric having count(distinct o.entity_id) >= greatest(${p.add(min)}::int, ceil((select n from n) * ${p.add(minShare)}::float8)) order by 2 desc limit ${Math.max(1,Math.min(500,limit))}`,p.list);
  return {members:r.rows[0]?.n||0,metrics:r.rows.map(x=>({key:x.key,count:x.k}))};
 }
@@ -545,7 +575,7 @@ export async function metricTable(db:Queryable,{type,topicId,filters,metrics,per
   wanted as (select * from unnest(${keys}::text[], ${vers}::int[], ${dirs}::text[], ${cols}::text[]) w(key, ver, dir, col)),
   obs as (select distinct on (o.entity_id, w.col) o.entity_id, w.col, w.dir, o.value, o.period, o.source
    from observations o join ents on ents.id = o.entity_id join wanted w on w.key = o.metric and w.ver = o.metric_version
-   ${per?`where o.period = ${p.add(per)}::text`:''} order by o.entity_id, w.col, o.period desc, o.retrieved_at desc)
+   where o.scope = 'public'${per?` and o.period = ${p.add(per)}::text`:''} order by o.entity_id, w.col, o.period desc, o.retrieved_at desc)
   select obs.entity_id, obs.col, obs.value, obs.period, obs.source, ents.name, ents.type, ents.ids,
    rank() over (partition by obs.col order by case when obs.dir = 'asc' then obs.value else -obs.value end) as rnk,
    count(*) over (partition by obs.col) as cnt
@@ -562,13 +592,17 @@ export async function metricTable(db:Queryable,{type,topicId,filters,metrics,per
 }
 
 // ───────────── derived metrics: compute and sensitivity ─────────────
-async function loadEvalData(db:Queryable,def:DerivedDefinition,period:string):Promise<{data:EvalData;entities:Map<string,string>}>{
+// scopes: what the computing context may read (public, or public and one tenant's); each member's input scopes are
+// returned so the result takes the strictest (app/framework/tenancy.ts).
+async function loadEvalData(db:Queryable,def:DerivedDefinition,period:string,scopes:string[]=['public']):Promise<{data:EvalData;entities:Map<string,string>;inputScopes:Map<string,Set<string>>}>{
  const p0=new Params();const where=await scopeSql(db,p0,{type:def.scope.type,filters:def.scope.filter as Record<string,unknown>|undefined});
  const ents=await db.query<{id:string;name:string}>(`select e.id, e.name from entities e where ${where}`,p0.list);
  const entities=new Map(ents.rows.map(r=>[r.id,r.name]));const idList=[...entities.keys()];
+ const inputScopes=new Map<string,Set<string>>();
  const latest=async(key:string,obsVersion:number,per:string):Promise<Map<string,Point>>=>{
-  const p=new Params();const src=latestSql(p,key,obsVersion,per||undefined);
-  const r=await db.query<{entity_id:string;value:number;period:string}>(`select l.entity_id, l.value, l.period from (${src}) l where l.entity_id = any(${p.add(idList)}::uuid[])`,p.list);
+  const p=new Params();const src=latestSql(p,key,obsVersion,per||undefined,scopes);
+  const r=await db.query<{entity_id:string;value:number;period:string;scope:string}>(`select l.entity_id, l.value, l.period, l.scope from (${src}) l where l.entity_id = any(${p.add(idList)}::uuid[])`,p.list);
+  for(const x of r.rows){const set=inputScopes.get(x.entity_id)||new Set<string>();set.add(String(x.scope||'public'));inputScopes.set(x.entity_id,set);}
   return new Map(r.rows.map(x=>[x.entity_id,{value:Number(x.value),period:String(x.period)}]));};
  const inputs:Map<string,Point>[]=[];
  for(const i of def.inputs){const m=await resolveMetric(db,i.metric,i.version);
@@ -576,7 +610,7 @@ async function loadEvalData(db:Queryable,def:DerivedDefinition,period:string):Pr
   inputs.push(await latest(m.key,m.obsVersion,per));}
  const needs=new Set(def.inputs.map(i=>i.transform));
  const denominators={population:needs.has('per_capita')?await latest(DENOMINATORS.per_capita,0,''):new Map<string,Point>(),area_km2:needs.has('per_km2')?await latest(DENOMINATORS.per_km2,0,''):new Map<string,Point>()};
- return {data:{inputs,denominators},entities};
+ return {data:{inputs,denominators},entities,inputScopes};
 }
 async function derivedMetric(db:Queryable,key:string,version?:number):Promise<MetricDef&{definition:DerivedDefinition}>{
  const m=await getMetric(db,key,version);
@@ -589,15 +623,20 @@ export const derivedSource=(key:string,version:number)=>`derived:${key}@v${versi
 // 'derived:<key>@v<version>', metric_version = version). period 'latest' uses each entity's latest
 // inputs (stored under the latest input period); a year uses that period for inputs marked "same".
 // A recompute replaces earlier values of the same period (all periods for 'latest').
-export async function computeDerivedMetric(db:EntityDb,key:string,version?:number,{period='latest'}:{period?:string}={}){
+export async function computeDerivedMetric(db:EntityDb,key:string,version?:number,{period='latest',scope='public'}:{period?:string;scope?:string}={}){
+ const ctx=checkScope(scope);const visible=ctx==='public'?['public']:['public',ctx];
  const m=await derivedMetric(db,key,version);
- const {data,entities}=await loadEvalData(db,m.definition,period);
+ const {data,entities,inputScopes}=await loadEvalData(db,m.definition,period,visible);
  const values=evaluateDefinition(m.definition,data);
  const source=derivedSource(m.key,m.version);
+ // Each value takes the strictest scope of its inputs; in a tenant's context, values from public inputs only are
+ // the public computation's, not written again here.
+ const scoped=new Map<string,string>();
+ for(const id of [...values.keys()]){const c=combineScopes(inputScopes.get(id)||[]);if('error' in c||(ctx!=='public'&&c.scope==='public')){values.delete(id);continue;}scoped.set(id,c.scope);}
  const per=period&&period!=='latest'?period:'';
  const written=await db.tx(async q=>{
-  await q.query(`delete from observations where source = $1::text and metric = $2::text${per?' and period = $3::text':''}`,per?[source,m.key,per]:[source,m.key]);
-  const n=await writeObservations(q,[...values].map(([entityId,v])=>({entityId,metric:m.key,metricVersion:m.version,value:v.value,period:per||v.period,source})));
+  await q.query(`delete from observations where source = $1::text and metric = $2::text${per?' and period = $3::text':''}`,per?[scopedSource(ctx,source),m.key,per]:[scopedSource(ctx,source),m.key]);
+  const n=await writeObservations(q,[...values].map(([entityId,v])=>({entityId,metric:m.key,metricVersion:m.version,value:v.value,period:per||v.period,source,scope:scoped.get(entityId)||'public'})));
   await q.query('update metrics set used = true, updated_at = now() where key = $1::text and version = $2::int',[m.key,m.version]);
   return n;
  });
@@ -652,11 +691,11 @@ export async function getEntity(db:Queryable,idOrName:string,type?:string){
  const e=entityRow(rows[0]);
  const latest=await db.query(`select distinct on (o.metric, o.metric_version) o.metric, o.metric_version, o.value, o.period, o.source, o.retrieved_at, d.label, d.unit, d.format, d.kind
   from observations o left join lateral (select label, unit, format, kind from metrics m where m.key = o.metric and (o.metric_version = 0 or m.version = o.metric_version) order by m.version desc limit 1) d on true
-  where o.entity_id = $1::uuid order by o.metric, o.metric_version, o.period desc, o.retrieved_at desc`,[e.id]);
+  where o.entity_id = $1::uuid and o.scope = 'public' order by o.metric, o.metric_version, o.period desc, o.retrieved_at desc`,[e.id]);
  const refs=latest.rows.slice(0,12).map(o=>Number(o.metric_version)?`${o.metric}@${o.metric_version}`:String(o.metric));
  const table=refs.length?await metricTable(db,{type:e.type,metrics:refs}):null;
  const rankRow=table?.rows.find(r=>r.entity_id===e.id);
- const history=await db.query(`select metric, metric_version, period, value, source from observations where entity_id = $1::uuid order by metric, period desc, retrieved_at desc limit 300`,[e.id]);
+ const history=await db.query(`select metric, metric_version, period, value, source from observations where entity_id = $1::uuid and scope = 'public' order by metric, period desc, retrieved_at desc limit 300`,[e.id]);
  return {...e,
   facts:latest.rows.map((o,i)=>{const col=i<12?table!.metrics[i].column:'';return {metric:o.metric,version:Number(o.metric_version)||undefined,label:o.label||o.metric,unit:o.unit||'',format:o.format||'',kind:o.kind||'observed',
    value:Number(o.value),period:o.period,source:o.source,retrievedAt:iso(o.retrieved_at),
@@ -687,7 +726,7 @@ async function metricHistoryTable(db:Queryable,{type,topicId,filters,metrics,lim
  const out=new Map<string,Row>();
  for(const m of resolved){
   const r=await db.query(`select distinct on (o.entity_id, o.period) o.entity_id, o.period, o.value, o.source from observations o
-   where o.entity_id = any($1::uuid[]) and o.metric = $2::text and o.metric_version = $3::int and o.period <> '' order by o.entity_id, o.period, o.retrieved_at desc`,[ids,m.key,m.obsVersion]);
+   where o.entity_id = any($1::uuid[]) and o.scope = 'public' and o.metric = $2::text and o.metric_version = $3::int and o.period <> '' order by o.entity_id, o.period, o.retrieved_at desc`,[ids,m.key,m.obsVersion]);
   for(const x of r.rows){const id=String(x.entity_id),k=id+'\u0000'+x.period;let row=out.get(k);if(!row){row={...base.get(id)!,period:String(x.period)};out.set(k,row);}
    row[m.column]=Number(x.value);row[m.column+'_source']=x.source;}
  }
@@ -705,7 +744,7 @@ export async function refreshLatestValues(q:Queryable,entityIds:string[]):Promis
  const ids=[...new Set(entityIds.filter(id=>UUID.test(id)))];if(!ids.length)return 0;
  await q.query(`with ids as (select unnest($1::uuid[]) as id),
   v as (select distinct on (o.entity_id, o.metric, o.metric_version) o.entity_id, o.metric, o.metric_version, o.value, o.period, o.source, o.retrieved_at
-   from observations o where o.entity_id = any($1::uuid[]) order by o.entity_id, o.metric, o.metric_version, o.period desc, o.retrieved_at desc),
+   from observations o where o.entity_id = any($1::uuid[]) and o.scope = 'public' order by o.entity_id, o.metric, o.metric_version, o.period desc, o.retrieved_at desc),
   m as (select v.entity_id, jsonb_object_agg(case when v.metric_version = 0 then v.metric else v.metric || '@' || v.metric_version end,
     coalesce(e.latest->'metrics'->(case when v.metric_version = 0 then v.metric else v.metric || '@' || v.metric_version end), '{}'::jsonb)
     || jsonb_build_object('value', v.value, 'period', v.period, 'source', v.source, 'retrievedAt', v.retrieved_at)) as j
@@ -724,7 +763,7 @@ export async function refreshLatestRanks(q:Queryable,type:string,metric:{key:str
  const slot=metricSlot(metric.key,metric.version);
  // Written to the ranks table (narrow rows), only where a rank changed; members that lost their value lose their rank.
  await q.query(`with v as (select distinct on (o.entity_id) o.entity_id, o.value from observations o join entities e on e.id = o.entity_id
-   where e.type = $1::text and o.metric = $2::text and o.metric_version = $3::int order by o.entity_id, o.period desc, o.retrieved_at desc),
+   where e.type = $1::text and o.scope = 'public' and e.scope = 'public' and o.metric = $2::text and o.metric_version = $3::int order by o.entity_id, o.period desc, o.retrieved_at desc),
   rk as (select entity_id, rank() over (order by value ${order==='asc'?'asc':'desc'})::int as rk, count(*) over ()::int as n from v),
   gone as (delete from metric_ranks m where m.type = $1::text and m.slot = $4::text and not exists (select 1 from rk where rk.entity_id = m.entity_id))
   insert into metric_ranks(entity_id, slot, type, rank, of) select entity_id, $4::text, $1::text, rk, n from rk
@@ -751,7 +790,8 @@ export async function refreshPages(db:Queryable,{type,ids}:{type?:string;ids?:st
  const t=type?normalizeType(type):null;
  // One plan per case (a combined "$1 is null or …" condition scanned every entity for each batch of ids and once ran
  // for ten hours), only rows whose value changes, and a whole type a few thousand rows at a time.
- const has=`exists (select 1 from observations o where o.entity_id=e.id)`;
+ // A page is public: a public member with public data (a tenant's member or values never make one).
+ const has=`(e.scope = 'public' and exists (select 1 from observations o where o.entity_id=e.id and o.scope = 'public'))`;
  if(list){await db.query(`update entities e set has_page=${has} where e.id = any($1::uuid[]) and e.has_page is distinct from ${has}`,[list]);return;}
  for(let after='00000000-0000-0000-0000-000000000000';;){
   const r=await db.query<{id:string}>(`select id from entities where ($1::text is null or type=$1::text) and id > $2::uuid order by id limit 5000`,[t,after]);

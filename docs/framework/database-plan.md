@@ -122,6 +122,21 @@ A model never aligns batch by batch. Its cost grows with the number of distinct 
 A column that maps to no field is not stored under an improvised name. The curator either maps it to an existing field
 or adds a defined field to the template, and the Auditor checks the addition.
 
+## 2b. Tenancy: public and private data, to the data point
+
+The platform serves many tenants. Besides the world's open data, a tenant may bring its own: uploads, and stores it
+connects (Drive, Dropbox, its own APIs). Every data point carries a **scope**, part of its provenance: `public`, or the
+tenant's id. The rules (`app/framework/tenancy.ts`):
+
+| Rule | What it means |
+|---|---|
+| Writing | Data from public sources is public. Data from a tenant's uploads and connections carries that tenant's scope, and so do its sources (`tenant:<id>/…`), so a private value can never overwrite a public one. |
+| Reading | A reader sees public data and their own tenant's. Public pages, rankings, ranks, snapshots and the public APIs read public data only. |
+| A tenant's facts about a public member | Never enter the public record. Values go in under the tenant's scope; attributes go to `tenant_attributes`. |
+| A tenant's own member | Created under its scope, never given a public page. |
+| Derived data | Follows the strictest of its inputs: all public → public; any input of tenant T → T; inputs of two tenants → refused (no one may see both). This holds for the Refinery's measures and for every tool that combines data. |
+| The database | Row-level security on every scoped table, for every connection other than the platform's own, so a program's mistake cannot show one tenant's data to another. |
+
 ## 3. The main database
 
 All data points of all classes live in one main database: Postgres by default, or a document database if a product
