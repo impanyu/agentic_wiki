@@ -13,7 +13,9 @@ type Row=Record<string,unknown>;
 export const SYSTEM_KEYS=new Set(['intro_checked_at','description_source']);
 const SOURCE='stored-data';
 type Item={key:string;samples:unknown[];kind:'attribute'|'metric';n:number};
-export type Outcome={to:'field';field:Field}|{to:'add';means:string;label:string;unit?:string;type?:string}|{to:'id'}|{to:'archive'};
+export type Outcome={to:'field';field:Field}|{to:'add';means:string;label:string;unit?:string;type?:string}|{to:'id'}|{to:'image'}|{to:'archive'};
+// An image under an attribute key belongs in the entity's own image (a built-in field of every member).
+const IMAGE_KEY=/^(image|image_url|img|photo|picture|thumbnail|logo_image)$/i;
 
 const textOf=(o:unknown)=>((o as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(x=>x.content||[]).map(x=>x.type==='output_text'?x.text||'':'').join('');
 async function ask(instructions:string,input:unknown):Promise<Row>{
@@ -71,8 +73,9 @@ async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],member
  const stored=new Map((await db.query<{column_name:string;field:string;decided_by:string}>('select column_name, field, decided_by from field_mappings where source=$1 and type=$2',[SOURCE,type])).rows.map(r=>[r.column_name,r]));
  const open:Item[]=[];
  for(const it of items){const s=stored.get(it.key);
-  if(s){if(s.decided_by==='id')out.set(it.key,{to:'id'});else if(s.field&&byKey.get(s.field))out.set(it.key,{to:'field',field:byKey.get(s.field)!});else if(!s.field)out.set(it.key,{to:'archive'});else open.push(it);continue;}
+  if(s){if(s.decided_by==='id')out.set(it.key,{to:'id'});else if(s.decided_by==='image')out.set(it.key,{to:'image'});else if(s.field&&byKey.get(s.field))out.set(it.key,{to:'field',field:byKey.get(s.field)!});else if(!s.field)out.set(it.key,{to:'archive'});else open.push(it);continue;}
   if(it.kind==='attribute'&&/Label$/.test(it.key)){out.set(it.key,{to:'archive'});continue;}
+  if(it.kind==='attribute'&&IMAGE_KEY.test(it.key)){out.set(it.key,{to:'image'});continue;}
   const m=matchColumn(it.key,it.samples,fields.filter(f=>f.kind===it.kind));
   if(m.decided&&(await dataAgrees(db,type,it.kind,it.key,m.decided.key))!==false){out.set(it.key,{to:'field',field:m.decided});continue;}
   open.push(it);
@@ -93,7 +96,10 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
     const to=String(d.to||'');
     if(to==='field'){const f=byKey.get(String(d.field||''));
      // A model's rename must fit the field's values and, where members hold both, agree with the data.
-     if(f&&f.kind===p.kind&&!qualifiersDiffer(p.key,f.key)&&valuesFit(f,p.samples)&&(await dataAgrees(db,type,p.kind,p.key,f.key))===true){out.set(p.key,{to:'field',field:f});continue;}}
+     // Measures need the data's agreement (members holding both); a text attribute that no member holds together with
+     // the field cannot conflict with it, so the model's judgement stands.
+     const agrees=f&&f.kind===p.kind&&!qualifiersDiffer(p.key,f.key)&&valuesFit(f,p.samples)?await dataAgrees(db,type,p.kind,p.key,f.key):false;
+     if(f&&(agrees===true||(agrees===null&&p.kind==='attribute'))){out.set(p.key,{to:'field',field:f});continue;}}
     if(to==='id'&&p.kind==='attribute'){out.set(p.key,{to:'id'});continue;}
     if(to==='archive'){out.set(p.key,{to:'archive'});continue;}
     // Kept as a new field when the data is real and held by enough members; otherwise archived.
@@ -123,7 +129,7 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
   if(same)out.set(it.key,{to:'field',field:same});else kept.set(it.key,{key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit});}
  if(!dryRun)for(const [k,o] of out)if(!stored.has(k))
   await db.query(`insert into field_mappings(source,type,column_name,field,decided_by) values ($1,$2,$3,$4,$5) on conflict (source,type,column_name) do update set field=excluded.field, decided_by=excluded.decided_by, updated_at=now()`,
-   [SOURCE,type,k,o.to==='field'?o.field.key:o.to==='add'?k:'',o.to==='field'?'data-align':o.to==='add'?'template-add':o.to==='id'?'id':'archive']);
+   [SOURCE,type,k,o.to==='field'?o.field.key:o.to==='add'?k:'',o.to==='field'?'data-align':o.to==='add'?'template-add':o.to==='id'?'id':o.to==='image'?'image':'archive']);
  return out;
 }
 
@@ -151,15 +157,16 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
  const items:Item[]=[...attrs.map(r=>({key:r.k,samples:r.s,kind:'attribute' as const,n:r.n})),...mets.map(r=>({key:r.k,samples:r.s,kind:'metric' as const,n:r.n}))];
  if(!items.length)return {type,clean:true};
  const d=await decide(db,type,items,fields,members,{model,dryRun});
- const renamed:string[]=[],added:string[]=[],ids:string[]=[],archived:string[]=[];
+ const renamed:string[]=[],added:string[]=[],ids:string[]=[],archived:string[]=[],images:string[]=[];
  for(const it of items){const o=d.get(it.key);if(!o)continue;
-  if(o.to==='field')renamed.push(it.key+'→'+o.field.key);else if(o.to==='add')added.push(it.key);else if(o.to==='id')ids.push(it.key);else archived.push(it.key);}
- if(dryRun)return {type,members,renamed,added,ids,archived};
+  if(o.to==='field')renamed.push(it.key+'→'+o.field.key);else if(o.to==='add')added.push(it.key);else if(o.to==='id')ids.push(it.key);else if(o.to==='image')images.push(it.key);else archived.push(it.key);}
+ if(dryRun)return {type,members,renamed,added,ids,images,archived};
  await addFields(db,type,items.filter(it=>d.get(it.key)?.to==='add').map(it=>{const o=d.get(it.key) as Extract<Outcome,{to:'add'}>;return {key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit,type:o.type};}));
  const {syncLatest}=await import('@/app/entity-db/repo');
  for(const it of items){const o=d.get(it.key);if(!o||o.to==='add'||(o.to==='field'&&o.field.key===it.key))continue;
   if(it.kind==='attribute'){
    if(o.to==='archive')await db.query(`insert into attribute_archive(entity_id,type,key,value) select id, type, $2::text, attributes->$2::text from entities where type=$1 and attributes ? $2::text on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[type,it.key]);
+   if(o.to==='image')await db.query(`update entities set image = coalesce(nullif(image,''), attributes->>$2::text) where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text)='string'`,[type,it.key]);
    // An identifier joins the entity's identifiers (an existing one is kept).
    if(o.to==='id')await db.query(`update entities set ids = case when ids ? $2::text then ids else ids || jsonb_build_object($2::text, attributes->>$2::text) end where type=$1 and attributes ? $2::text and jsonb_typeof(attributes->$2::text) in ('string','number')`,[type,it.key]).catch(()=>{});
    const to=o.to==='field'?o.field.key:'';
@@ -174,7 +181,7 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
    if(gone.rows.length)await syncLatest(db,[...new Set(gone.rows.map(r=>r.entity_id))],[{key:it.key,version:0}]).catch(()=>{});
   }
  }
- return {type,members,renamed,added,ids,archived};
+ return {type,members,renamed,added,ids,images,archived};
 }
 
 export async function alignAllData(db:EntityDb,{limit=5000,concurrency=6,model=true,dryRun=false,log=(e:Row)=>console.log('[data-align]',JSON.stringify(e))}:{limit?:number;concurrency?:number;model?:boolean;dryRun?:boolean;log?:(e:Row)=>void}={}):Promise<{classes:number;renamed:number;added:number;ids:number;archived:number;sample:Row[]}>{
