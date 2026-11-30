@@ -190,7 +190,10 @@ export async function refreshStats(){
  const db=await entityDb();
  // Members and pages per class: one scan every 20 minutes (pages read the counts, never count on a request).
  if(Date.now()-countsAt>20*60_000){countsAt=Date.now();const {refreshClassCounts}=await import('@/app/framework/data-internal');
-  void refreshClassCounts(db).catch(e=>console.error('[counts] failed',(e as Error).message));}const {refreshTopicStats}=await import('@/app/entity-db/pages');
+  void refreshClassCounts(db).catch(e=>console.error('[counts] failed',(e as Error).message));
+  // Directory nodes: a brief written as a description is moved to the brief; nodes without a reader description get one.
+  void import('@/app/entity-db/topic-text').then(async m=>{const moved=await m.separateBriefs(db);const written=await m.describeTopics(db,{limit:60});
+   if(moved||written)console.log('[topic-text]',JSON.stringify({moved,written}));}).catch(e=>console.error('[topic-text] failed',(e as Error).message));}const {refreshTopicStats}=await import('@/app/entity-db/pages');
  return refreshTopicStats(db).catch(e=>{console.error('[stats] failed',(e as Error).message);return 0;});
 }
 

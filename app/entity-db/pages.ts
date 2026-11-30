@@ -1,3 +1,4 @@
+import {readerText} from './topic-text';
 import type {Queryable,Row} from './client';
 import {metricTable,hybridSearch,inScope,scopeMetricCoverage,RANK_LIMIT} from './repo';
 import {ttlCache} from './ttl-cache';
@@ -321,7 +322,7 @@ export function topicTree(db:Queryable):Promise<TopicNode[]>{
  nodes.then(()=>{entry.ok=true;},()=>{if(treeCache===entry)treeCache=null;});return nodes;
 }
 const NODE_COLS=`t.id, t.parent_id, t.slug, t.name, t.description, coalesce(s.rankings,0)::int rankings, coalesce(s.types,0)::int types, coalesce(s.pages,0)::int pages`;
-const nodeOf=(x:Row):TopicNode=>({id:String(x.id),parentId:x.parent_id?String(x.parent_id):null,slug:String(x.slug),name:String(x.name),description:String(x.description||''),
+const nodeOf=(x:Row):TopicNode=>({id:String(x.id),parentId:x.parent_id?String(x.parent_id):null,slug:String(x.slug),name:String(x.name),description:readerText(String(x.description||'')),
  rankings:Number(x.rankings||0),types:Number(x.types||0),pages:Number(x.pages||0),href:topicPath(String(x.slug))});
 async function topicTreeUncached(db:Queryable):Promise<TopicNode[]>{
  if(!(await db.query('select 1 from topic_stats limit 1')).rows.length)await refreshTopicStats(db);
@@ -408,7 +409,7 @@ export async function pathMaps(db:Queryable,{fresh=false}:{fresh?:boolean}={}):P
 }
 async function buildPathMaps(db:Queryable):Promise<AddressTree>{
  const topics=(await db.query<{id:string;parent_id:string|null;slug:string;name:string;description:string}>("select id, parent_id, slug, name, description from topics where status <> 'archived'")).rows
-  .map(t=>({id:String(t.id),parentId:t.parent_id?String(t.parent_id):null,slug:String(t.slug),name:String(t.name),description:String(t.description||'')}));
+  .map(t=>({id:String(t.id),parentId:t.parent_id?String(t.parent_id):null,slug:String(t.slug),name:String(t.name),description:readerText(String(t.description||''))}));
  const paths=topicPaths(topics);const topicById=new Map(topics.map(t=>[t.id,t]));
  const nodes=new Map<string,NodeInfo>(),children=new Map<string,string[]>(),rankings=new Map<string,string>(),mainOf=new Map<string,string>();
  const add=(n:NodeInfo)=>{nodes.set(n.path,n);if(n.parent){const c=children.get(n.parent)??[];c.push(n.path);children.set(n.parent,c);}};

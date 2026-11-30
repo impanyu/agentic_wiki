@@ -167,7 +167,8 @@ export async function recordDecision(db:Queryable,topicId:string,d:Omit<Decision
  return entry;
 }
 export async function setTopicBrief(db:Queryable,topicId:string,brief:string){
- await db.query('update topics set description=$2::text, updated_at=now() where id=$1::uuid',[topicId,brief.slice(0,8000)]);
+ // The brief is the team's (scope.brief); the reader's description is separate (app/entity-db/topic-text.ts).
+ await db.query(`update topics set scope=scope || jsonb_build_object('brief',$2::text), updated_at=now() where id=$1::uuid`,[topicId,brief.slice(0,8000)]);
 }
 
 // Embeds ranking views that have no vector yet: the ranking as a whole and one per criterion. Saving a ranking

@@ -1,3 +1,4 @@
+import {readerText} from './topic-text';
 import type {EntityDb} from './client';
 // The site map's initialisation (scratchpad sitemap/out/*.json, merged): every page readers browse, what it shows
 // ({class, filters} or a hub), its main ranking (criteria, default, composite index) and its views, the pages
@@ -39,7 +40,7 @@ export async function importSiteMap(db:EntityDb,spec:SiteMapSpec,{dryRun=true,lo
   if(existing.has(p.slug)){
    await db.query(`update topics set name=$2::text, scope=(scope - 'convertedTo') || $3::jsonb, status='active', updated_at=now() where slug=$1::text`,[p.slug,p.name.slice(0,160),JSON.stringify(scope)]);out.pagesUpdated++;
   }else{
-   const r=await db.query<{id:string}>(`insert into topics(slug,name,description,scope,status) values ($1::text,$2::text,$3::text,$4::jsonb,'active') on conflict (slug) do update set name=excluded.name, scope=excluded.scope, status='active' returning id`,[p.slug,p.name.slice(0,160),p.purpose||'',JSON.stringify(scope)]);
+   const r=await db.query<{id:string}>(`insert into topics(slug,name,description,scope,status) values ($1::text,$2::text,$3::text,$4::jsonb,'active') on conflict (slug) do update set name=excluded.name, scope=excluded.scope, status='active' returning id`,[p.slug,p.name.slice(0,160),readerText(p.purpose||''),JSON.stringify(scope)]);
    existing.set(p.slug,r.rows[0].id);out.pagesCreated++;
   }
  }

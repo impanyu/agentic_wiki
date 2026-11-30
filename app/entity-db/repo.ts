@@ -881,7 +881,10 @@ export async function createTopic(db:Queryable,{parentId=null,slug,name,descript
  let s=slugify(slug||name);if(!s)throw Error('A topic needs a name.');
  // A topic's slug is a segment of its pages' addresses: never one of the site's own routes or a language code.
  if(RESERVED_SEGMENTS.has(s))s=s+'-topic';
- const r=await db.query(`insert into topics(parent_id,slug,name,description,scope) values ($1::uuid,$2::text,$3::text,$4::text,$5::jsonb) returning *`,[parentId,s,name.trim().slice(0,200),description.slice(0,4000),JSON.stringify(scope)]);
+ // A brief that arrives as the description goes to scope.brief; the description keeps only what a reader is shown.
+ const {splitTopicText}=await import('./topic-text');const parts=splitTopicText(description);
+ const sc=parts.brief&&!(scope as Row).brief?{...scope,brief:parts.brief.slice(0,8000)}:scope;
+ const r=await db.query(`insert into topics(parent_id,slug,name,description,scope) values ($1::uuid,$2::text,$3::text,$4::text,$5::jsonb) returning *`,[parentId,s,name.trim().slice(0,200),parts.description.slice(0,4000),JSON.stringify(sc)]);
  return topicRow(r.rows[0]);
 }
 export async function getTopic(db:Queryable,idOrSlug:string):Promise<Topic|null>{

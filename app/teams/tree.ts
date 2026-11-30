@@ -30,7 +30,9 @@ export async function loadTopicTree(db:Queryable,nodes:TreeNode[],{queue=true}:{
   let t=await getTopic(db,n.slug);
   if(!t){t=await createTopic(db,{slug:n.slug,name:n.name,description:n.description||'',parentId});created++;}
   else{
-   await db.query('update topics set name=$2::text, description=case when $3::text <> \'\' then $3::text else description end where id=$1::uuid',[t.id,n.name,n.description||'']);
+   const {splitTopicText}=await import('@/app/entity-db/topic-text');const parts=splitTopicText(n.description||'');
+   await db.query(`update topics set name=$2::text, description=case when $3::text <> '' then $3::text else description end,
+     scope=case when $4::text <> '' then scope || jsonb_build_object('brief',$4::text) else scope end where id=$1::uuid`,[t.id,n.name,parts.description,parts.brief||'']);
    if(t.parentId!==parentId){await setTopicParent(db,t.id,parentId);moved++;}
   }
   topics++;

@@ -149,7 +149,7 @@ test('addresses and CSV',()=>{
 // ───────────── page data builders against PGlite ─────────────
 const out=new URL('../node_modules/.cache/page-assembly-test/',import.meta.url);mkdirSync(out,{recursive:true});
 const write=(name,src,map={})=>{let js=tr(src);js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>map[spec]?`${pre}'${map[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);writeFileSync(new URL(name+'.mjs',out),js);};
-for(const f of ['client','scope','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','ttl-cache','snapshots','members'])write(f,readFileSync(`app/entity-db/${f}.ts`,'utf8'));
+for(const f of ['client','scope','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','ttl-cache','snapshots','members','topic-text'])write(f,readFileSync(`app/entity-db/${f}.ts`,'utf8'));
 writeFileSync(new URL('pure.mjs',out),tr(pure));
 write('paths',readFileSync('app/seo/paths.ts','utf8'),{'@/app/entity-db/reserved':'./reserved.mjs'});
 write('pack-rows',readFileSync('app/seo/pack-rows.ts','utf8'));
@@ -403,7 +403,7 @@ test('the team maintenance query (app/teams/manager.ts) runs on this schema',asy
 });
 
 test('a designed topic tree loads: topics in place (existing ones moved), leaves queued once with their brief',async()=>{
- const src=readFileSync('app/teams/tree.ts','utf8').replace(/^import \{enqueueTeam\} from '\.\/manager';$/m,'');
+ const src=readFileSync('app/teams/tree.ts','utf8').replace(/^import \{enqueueTeam\} from '\.\/manager';$/m,'').replaceAll("'@/app/entity-db/topic-text'","'./topic-text.mjs'");
  const mgr=readFileSync('app/teams/manager.ts','utf8');
  const enq=mgr.slice(mgr.indexOf('export async function enqueueTeam'),mgr.indexOf('\n}\n',mgr.indexOf('export async function enqueueTeam'))+3);
  writeFileSync(new URL('tree.mjs',out),tr(src.replace("import {createTopic,getTopic,setTopicParent} from '@/app/entity-db/repo';","import {createTopic,getTopic,setTopicParent} from './repo.mjs';")+'\n'+enq));
