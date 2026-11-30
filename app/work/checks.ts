@@ -57,6 +57,17 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
    where r.status='published' and coalesce(r.scope->'filters','{}'::jsonb)='{}'::jsonb and r.scope->>'type' is not null
     and (select count(*) from unnest(r.criteria) c where c !~ '${DESCRIPTIVE_SQL}'
       and exists (select 1 from observations o join entities e on e.id=o.entity_id where e.type=r.scope->>'type' and o.metric=split_part(c,'@',1) limit 1)) < 5`},
+ // A ranking narrowed by a field its members do not hold (or under a name that is not its class's field) shows only
+ // the few members that happen to carry that key: the field must be the template's and held by the members.
+ {id:'ranking-filter-fields',object:'class',kind:'data_verify',title:'A ranking filters on a field its members do not hold',severity:80,cooldown_days:3,
+  sql:`with f as (select r.slug, r.scope->>'type' t, k from rankings r, jsonb_object_keys(case when jsonb_typeof(r.scope->'filters')='object' then r.scope->'filters' else '{}'::jsonb end) k
+     where r.status='published' and r.scope->>'type' is not null),
+    held as (select t, k, exists (select 1 from class_fields c where c.type=tk.t and c.key=tk.k) field,
+      (select count(*) filter (where s.attributes ? tk.k)::float/nullif(count(*),0) from (select attributes from entities e where e.type=tk.t limit 2000) s) share
+     from (select distinct t, k from f) tk)
+   select distinct f.t target, 'the ranking '||f.slug||' filters on "'||f.k||'"'||case when not h.field then ', which is not a field of the class template' else ', which only '||round(coalesce(h.share,0)*100)||'% of members hold' end
+     ||': put the value under the template field every member has' detail
+   from f join held h on h.t=f.t and h.k=f.k where not h.field or coalesce(h.share,0) < 0.5`},
  {id:'page-thin-ranking',object:'page',kind:'page_refresh',title:'A page ranks by too few meaningful measures',severity:55,cooldown_days:7,
   sql:`select distinct t.slug target, r.slug||' ranks by fewer than 5 measures with data: choose criteria readers compare (never a year or date)' detail from rankings r join topics t on t.id=r.topic_id
    where r.status='published' and coalesce(r.scope->'filters','{}'::jsonb)='{}'::jsonb
