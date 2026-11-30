@@ -28,3 +28,12 @@ export async function enforcementMode(db:EntityDb):Promise<string>{
 export async function setEnforcementMode(db:EntityDb,mode:'off'|'record'|'enforce'):Promise<void>{
  await db.query(`insert into platform_state(key,value) values ('templates.enforce',jsonb_build_object('mode',$1::text)) on conflict (key) do update set value=excluded.value, updated_at=now()`,[mode]);
 }
+
+// Classes with writes outside their templates in the last day (template_violations), most first: each is aligned
+// again (data-align: renamed, added as a defined field, identifiers, archived) and its counts cleared.
+export async function realignViolations(db:EntityDb,{limit=10}:{limit?:number}={}):Promise<{classes:number;results:Row[]}>{
+ const types=(await db.query<{type:string}>(`select type from template_violations where last_at > now() - interval '1 day' group by type order by sum(n) desc limit $1`,[limit]).catch(()=>({rows:[]}))).rows.map(r=>r.type);
+ const {alignClassData}=await import('./data-align');const results:Row[]=[];
+ for(const t of types){try{const r=await alignClassData(db,t);results.push(r);await db.query('delete from template_violations where type=$1',[t]);}catch(e){results.push({type:t,error:(e as Error).message});}}
+ return {classes:types.length,results};
+}

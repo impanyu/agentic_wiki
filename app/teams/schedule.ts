@@ -97,7 +97,11 @@ export async function manageTeams(){
   void fetchPending(db,{budgetMs:50_000}).then(n=>{if(n)console.log('[site-index] fetched',n);}).catch(e=>console.error('[site-index] failed',(e as Error).message)).finally(()=>{siteFetching=false;});}
  // The database's copy of every class's allowed fields (template enforcement), every six hours.
  if(!fieldsRefreshing&&Date.now()-lastFieldsRefresh>6*3600e3){lastFieldsRefresh=Date.now();fieldsRefreshing=true;const {refreshClassFields}=await import('@/app/framework/class-fields');
-  void refreshClassFields(db).then(r=>console.log('[class-fields]',JSON.stringify(r))).catch(e=>console.error('[class-fields] failed',(e as Error).message)).finally(()=>{fieldsRefreshing=false;});}
+  // After the refresh, the classes with the most recent writes outside their templates are aligned again (the rework
+  // half of the loop: renamed, added as defined fields, or archived), and their counts cleared.
+  void refreshClassFields(db).then(async r=>{console.log('[class-fields]',JSON.stringify(r));
+   const {realignViolations}=await import('@/app/framework/class-fields');const a=await realignViolations(db,{limit:10});if(a.classes)console.log('[class-fields] realigned',JSON.stringify(a));})
+   .catch(e=>console.error('[class-fields] failed',(e as Error).message)).finally(()=>{fieldsRefreshing=false;});}
  // Every link readers can click must open: a sample of pages and all their links, every hour.
  {const every=Number(process.env.LINK_CHECK_MINUTES??60);if(every>0&&!linkChecking&&Date.now()-lastLinkCheck>every*60_000){lastLinkCheck=Date.now();linkChecking=true;const {linkCheck}=await import('@/app/ops/link-check');
   void linkCheck(db).then(r=>console.log('[links]',JSON.stringify(r))).catch(e=>console.error('[links] failed',(e as Error).message)).finally(()=>{linkChecking=false;});}}
