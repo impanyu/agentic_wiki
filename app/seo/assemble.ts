@@ -238,7 +238,8 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
   const k=item.startsWith('metric.')?item.slice(7):item;const f=d.metrics[k];
   if(!f){const s=scalarText(e.attributes?.[k]);if(s)cards.push({label:humanize(k),value:s});continue;}
   used.add(k);const c=criterionOf(def(k));const r=firstRanking(k);const outside=f.rank!=null&&f.rank>SHOWN_RANKS;
-  cards.push({label:c.label,value:f.value,format:c.format,...(c.unit?{unit:c.unit}:{}),...(c.currency?{currency:c.currency}:{}),year:f.period,order:c.order,
+  // A calendar-year card is a date: no unit, no period, no change against a previous period.
+  cards.push({label:c.label,value:f.value,format:c.format,...(c.calendar?{calendar:true,history:[]}:{}),...(c.unit?{unit:c.unit}:{}),...(c.currency?{currency:c.currency}:{}),...(c.calendar?{}:{year:f.period}),order:c.order,
    ...(f.rank!=null&&!outside?{rank:f.rank}:{}),...(f.of!=null&&!outside?{of:f.of}:{}),
    ...(outside?{note:'Outside the top '+countText(SHOWN_RANKS,locale)+(f.of?' of '+countText(f.of,locale):'')}:{}),
    history:sortPoints(f.history||[]),...(r?{href:rankingPath(r.slug)+(r.ranks[0]?.key===k?'':'?rank='+encodeURIComponent(k))}:{})});

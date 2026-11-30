@@ -76,7 +76,7 @@ export const topPercent=(rank:number,n:number)=>Math.max(1,Math.ceil(rank/Math.m
 
 // ───────────── stat cards ─────────────
 export type Change={delta:number;pct:number|null;from:string;good:boolean|null};
-export type StatCard={label:string;value:number|null;text:string;unit?:string;format:Format;decimals?:number;currency?:string;year?:string;
+export type StatCard={label:string;value:number|null;text:string;unit?:string;format:Format;decimals?:number;currency?:string;year?:string;calendar?:boolean;
  rank:number|null;of:number|null;order:'desc'|'asc';history:Point[];change:Change|null;href:string|null;note?:string};
 // The change against the previous period: the latest history point before the card's year, or (without a
 // year) the point before the last when the last one is the current value.
@@ -104,9 +104,10 @@ export function normalizeStats(raw:unknown):StatCard[]{
   if(value==null&&!text)continue;
   const order=asOrder(it.order),history=normalizePoints(it.history),year=evText(it.year)||undefined;
   const rank=parseNumber(it.rank),of=parseNumber(it.of),d=parseNumber(it.decimals);
-  out.push({label,value,text,format:asFormat(it.format),order,history,year,
+  const calendar=it.calendar===true;
+  out.push({label,value,text,format:asFormat(it.format),order,history:calendar?[]:history,year:calendar?undefined:year,...(calendar?{calendar:true}:{}),
    rank:rank!=null&&rank>=1?Math.round(rank):null,of:of!=null&&of>=1?Math.round(of):null,
-   change:changeOf(value,year,history,order),href:safeHref(it.href),
+   change:calendar?null:changeOf(value,year,history,order),href:safeHref(it.href),
    ...(evText(it.unit)?{unit:evText(it.unit)}:{}),...(d!=null&&d>=0?{decimals:Math.min(6,Math.round(d))}:{}),
    ...(typeof it.currency==='string'&&/^[A-Za-z]{3}$/.test(it.currency)?{currency:it.currency.toUpperCase()}:{}),
    ...(evText(it.note)?{note:evText(it.note)}:{})});
