@@ -103,7 +103,7 @@ const OMIT='\u0001';
 export function fill(pattern:string,values:Record<string,string>):string|null{
  let missing=false;
  const s=String(pattern||'').replace(PLACEHOLDER,(_m,k:string)=>{const v=values[k];if(v==null||v===''){missing=true;return '';}return v;});
- const t=s.replace(/\s*\(\u0001\)|\u0001/g,'');
+ const t=s.replace(/\s*\(\s*\u0001\s*\)|\s*\u0001/g,'');
  return missing||!t.trim()?null:t.trim();
 }
 // How an incoming relation reads from this entity's side ("located_in" pointing here: "Contains").
