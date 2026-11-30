@@ -184,13 +184,15 @@ export async function startFastLaneOnce(){
 
 // Topic counts (rankings, types, pages over each subtree) for the tree pages, every three minutes.
 let statsAt=0;
-let countsAt=0;
+let countsAt=0,measuresAt=0;
 export async function refreshStats(){
  if(Date.now()-statsAt<3*60_000)return 0;statsAt=Date.now();
  const db=await entityDb();
  // Members and pages per class: one scan every 20 minutes (pages read the counts, never count on a request).
  if(Date.now()-countsAt>20*60_000){countsAt=Date.now();const {refreshClassCounts}=await import('@/app/framework/data-internal');
   void refreshClassCounts(db).catch(e=>console.error('[counts] failed',(e as Error).message));
+  if(Date.now()-measuresAt>60*60_000){measuresAt=Date.now();const {refreshClassMeasures}=await import('@/app/framework/data-internal');
+   void refreshClassMeasures(db).then(n=>console.log('[measures] summarized',n)).catch(e=>console.error('[measures] failed',(e as Error).message));}
   // Directory nodes: a brief written as a description is moved to the brief; nodes without a reader description get one.
   void import('@/app/entity-db/topic-text').then(async m=>{const moved=await m.separateBriefs(db);const written=await m.describeTopics(db,{limit:60});
    if(moved||written)console.log('[topic-text]',JSON.stringify({moved,written}));}).catch(e=>console.error('[topic-text] failed',(e as Error).message));

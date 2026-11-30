@@ -96,9 +96,13 @@ async function teamState(type:string,topicId:string|null){
  const editorId=await topicEditorId(db,topicId);
  const types=(await listEntityTypes(db,topicId)).filter(t=>!type||t.type===normalizeType(type));
  const counts=await typeCounts(db);
- const metrics=(await db.query(`select o.metric, count(distinct o.entity_id)::int entities, min(o.period) first, max(o.period) last, m.label, m.unit, m.kind
-  from observations o join entities e on e.id=o.entity_id left join metrics m on m.key=o.metric and m.version=1
-  where e.type = any($1::text[]) group by o.metric, m.label, m.unit, m.kind order by o.metric limit 200`,[type?[normalizeType(type)]:types.map(t=>t.type)])).rows;
+ // From the measures summary (refreshed in the background), not a scan of every value on each call.
+ const {classMeasures}=await import('@/app/framework/data-internal');
+ const cm=await classMeasures(db,type?[normalizeType(type)]:types.map(t=>t.type));
+ const byMetric=new Map<string,{metric:string;entities:number;first:string;last:string}>();
+ for(const r of cm){const x=byMetric.get(r.metric);if(!x)byMetric.set(r.metric,{metric:r.metric,entities:r.entities,first:r.first,last:r.last});else{x.entities+=r.entities;if(r.first<x.first)x.first=r.first;if(r.last>x.last)x.last=r.last;}}
+ const defs=new Map((await db.query<{key:string;label:string;unit:string;kind:string}>(`select key, label, unit, kind from metrics where version=1 and key = any($1::text[])`,[[...byMetric.keys()]])).rows.map(r=>[r.key,r]));
+ const metrics=[...byMetric.values()].slice(0,200).map(x=>({...x,label:defs.get(x.metric)?.label??null,unit:defs.get(x.metric)?.unit??null,kind:defs.get(x.metric)?.kind??null}));
  return {
   topic:topicId?await topicBrief(db,topicId):null,
   // The trunk at this node (its one division criterion and its subtopics) and this topic's tags (interfaces) with members.
@@ -140,9 +144,8 @@ async function observationChecks(db:Awaited<ReturnType<typeof entityDb>>,type:st
    from (select distinct on (o.entity_id, o.metric) o.entity_id, o.metric, o.value from observations o join entities t on t.id=o.entity_id where t.type=$1::text order by o.entity_id, o.metric, o.period desc) o join entities e on e.id=o.entity_id where o.value>0),
   m as (select metric, percentile_cont(0.5) within group (order by value) med from v where rn<=20 group by metric having count(*)>=10)
   select v.metric, v.name, v.value, m.med from v join m using (metric) where v.rn<=5 and v.value > 20*m.med order by v.metric, v.value desc limit 15`,[type])).rows;
-  const rows=(await db.query(`select o.metric, count(distinct o.entity_id)::int entities, min(o.period) first, max(o.period) last, count(distinct o.period)::int periods, count(*)::int observations,
-   bool_and(o.source like 'derived:%') derived
-   from observations o join entities e on e.id=o.entity_id where e.type=$1::text and (cardinality($2::text[])=0 or o.metric=any($2::text[])) group by o.metric order by o.metric`,[type,keys])).rows;
+  const {classMeasures}=await import('@/app/framework/data-internal');
+  const rows=(await classMeasures(db,[type])).filter(r=>!keys.length||keys.includes(r.metric));
   const ms=rows.map(r=>String(r.metric)),partial=rows.filter(r=>Number(r.entities)<total).map(r=>String(r.metric));
   const latest=ms.length?(await db.query<{metric:string;period:string;n:number}>(`select metric, period, count(*)::int n from (select distinct on (o.entity_id, o.metric) o.metric, o.period
    from observations o join entities e on e.id=o.entity_id where e.type=$1::text and o.metric=any($2::text[]) order by o.entity_id, o.metric, o.period desc) x group by metric, period`,[type,ms])).rows:[];

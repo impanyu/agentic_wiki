@@ -625,6 +625,12 @@ export const MIGRATIONS:Migration[]=[
       exception when lock_not_available then perform pg_sleep(2); end; end loop;
     end loop; end $$`,
  ]},
+ // Each class's measures summarized by a background pass (app/framework/data-internal.ts refreshClassMeasures): the
+ // agents' tools read it instead of scanning every value of the class on each call (calls of minutes, dozens at once).
+ {version:51,name:'class measures',statements:()=>[
+  `create table if not exists class_measures(type text not null, metric text not null, entities integer not null, first text, last text, periods integer not null default 0,
+    observations integer not null default 0, derived boolean not null default false, counted_at timestamptz not null default now(), primary key(type, metric))`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

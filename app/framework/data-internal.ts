@@ -145,6 +145,22 @@ export async function countTopicMembers(db:Queryable,topicId:string):Promise<num
    + (select count(*) from entities e where e.topic_id=$1::uuid and not exists (select 1 from entity_types t where t.type=e.type and t.topic_id=$1::uuid)) n`,[topicId])).rows[0];
  return Number(r?.n||0);
 }
+// The measures of every class, summarized in one pass over the values (the agents' tools read class_measures).
+export async function refreshClassMeasures(db:Queryable):Promise<number>{
+ const rows=(await db.query<{type:string}>(`insert into class_measures(type, metric, entities, first, last, periods, observations, derived, counted_at)
+   select e.type, o.metric, count(distinct o.entity_id)::int, min(o.period), max(o.period), count(distinct o.period)::int, count(*)::int, bool_and(o.source like 'derived:%'), now()
+   from observations o join entities e on e.id=o.entity_id where o.scope='public' group by e.type, o.metric
+   on conflict (type, metric) do update set entities=excluded.entities, first=excluded.first, last=excluded.last, periods=excluded.periods,
+    observations=excluded.observations, derived=excluded.derived, counted_at=excluded.counted_at returning type`)).rows;
+ await db.query(`delete from class_measures where counted_at < now() - interval '1 minute'`);
+ return rows.length;
+}
+// A class's measures (from the summary; counted once directly on a new database).
+export async function classMeasures(db:Queryable,types:string[]):Promise<{type:string;metric:string;entities:number;first:string;last:string;periods:number;observations:number;derived:boolean}[]>{
+ if(!(await db.query('select 1 from class_measures limit 1')).rows.length)await refreshClassMeasures(db);
+ return (await db.query<{type:string;metric:string;entities:number;first:string;last:string;periods:number;observations:number;derived:boolean}>(
+  `select type, metric, entities, first, last, periods, observations, derived from class_measures where type = any($1::text[]) order by metric`,[types])).rows;
+}
 // The counting pass: one scan of the entities table, for every class at once.
 export async function refreshClassCounts(db:Queryable):Promise<number>{
  const rows=(await db.query<{type:string}>(`insert into class_counts(type, members, pages, counted_at)
