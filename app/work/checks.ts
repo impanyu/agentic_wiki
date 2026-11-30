@@ -45,7 +45,7 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
   sql:`select et.type target, 'the member list is confirmed by '||coalesce(g.n,0)||' independent list(s) of the 2 needed: compare it with official registries, directories, federations or Wikidata and load what is missing' detail
    from entity_types et left join lateral (select count(*) n from jsonb_array_elements(case when jsonb_typeof(et.schema->'universe'->'checks')='array' then et.schema->'universe'->'checks' else '[]'::jsonb end) c
      where (c->>'at')::timestamptz > now() - interval '180 days' and (c->>'listed')::numeric > 0 and (c->>'matched')::numeric/(c->>'listed')::numeric >= 0.9) g on true
-   where et.schema->>'kind'='class' and coalesce(g.n,0) < 2 and exists (select 1 from entities e where e.type=et.type)
+   where et.schema->>'kind'='class' and coalesce(g.n,0) < 2 and coalesce((select c.members from class_counts c where c.type=et.type),0)>0
    order by (et.topic_id is not null) desc, et.type`},
  {id:'class-over-expected',object:'class',kind:'data_verify',title:'More members than the class can have (duplicates or members that do not belong)',severity:85,cooldown_days:1,sql:'fn:overExpected'},
  {id:'class-source-scales',object:'class',kind:'data_verify',title:'One measure in different units across sources (medians 100x apart)',severity:85,cooldown_days:3,sql:'fn:sourceScales'},
@@ -143,9 +143,9 @@ async function runFn(db:Queryable,name:string,limit:number):Promise<{target:stri
  if(name==='classGaps'){
   // Classes with members whose members mostly lack the declared measures (checked 60 at a time, classes with pages
   // and large classes first; a class checked in the last 7 days waits).
-  const rows=(await db.query<{type:string}>(`select et.type from entity_types et where et.schema->>'kind'='class' and exists (select 1 from entities e where e.type=et.type)
+  const rows=(await db.query<{type:string}>(`select et.type from entity_types et where et.schema->>'kind'='class' and coalesce((select c.members from class_counts c where c.type=et.type),0)>0
     and not exists (select 1 from work_tasks w where w.target=et.type and w.kind in ('class_fields','class_members') and w.created_at > now() - interval '7 days')
-   order by (et.topic_id is not null) desc, (select count(*) from entities e where e.type=et.type) desc limit $1::int`,[Math.min(limit,60)])).rows;
+   order by (et.topic_id is not null) desc, coalesce((select c.members from class_counts c where c.type=et.type),0) desc limit $1::int`,[Math.min(limit,60)])).rows;
   const out:{target:string;detail:string;payload?:Row}[]=[];
   for(const r of rows){const g=await classGapsOf(db,r.type);if(!g||g.metricsCovered>=wantCovered(g.metrics))continue;
    out.push({target:r.type,detail:`only ${g.metricsCovered} of ${g.metrics} declared measures are collected for most members: collect every one a source has`,payload:{missingMetrics:g.missingMetrics}});}
