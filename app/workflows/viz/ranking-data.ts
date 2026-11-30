@@ -67,7 +67,10 @@ export function summarize(ranked:Entry[],missing:Entry[],c:Pick<Criterion,'forma
  // Shares of a total only make sense for quantities that add up (people, money, tonnes, area, counts); a height, a
  // length, a speed, a temperature, a rate per something, a score or an age is averaged instead.
  const intensive=/^(m|km|cm|mm|ft|mi|in|nmi|°[cf]?|k|km\/h|m\/s|mph|kn|years?|yr|hpa|db|ghz|mhz|hz|nits|ppi|mp|mah|kg\/m3)$|per |\/|score|index|rating|ratio|rank|grade|density|rate/i;
- const aggregate=c.format==='percent'||c.format==='decimal'||intensive.test(String(c.unit||'').trim())?'average':'sum';
+ // Counts of things a member collects (credits, claims, followers, language editions, citations, awards…) overlap
+ // between members and add up to no whole: a share of their total means nothing ("62 award claims, 0.37%").
+ const collected=/^(claims?|credits?|languages?|editions?|followers?|subscribers?|views?|likes?|awards?|nominations?|citations?|papers?|publications?|appearances?|mentions?|links?|backlinks?|reviews?|stars?|works?|titles?|episodes?|films?|albums?|songs?|books?|articles?|caps?|wins?|goals?|trophies|honours?|honors?)$/i;
+ const aggregate=c.format==='percent'||c.format==='decimal'||intensive.test(String(c.unit||'').trim())||collected.test(String(c.unit||'').trim())?'average':'sum';
  return {top:ranked[0]??null,median:median(vals),aggregate,aggregateValue:vals.length?aggregate==='sum'?sum:sum/vals.length:null,ranked:ranked.length,total:ranked.length+missing.length,
   max:vals.length?Math.max(...vals):0,min:vals.length?Math.min(...vals):0};
 }

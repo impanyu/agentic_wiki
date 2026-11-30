@@ -66,6 +66,8 @@ test('summary: top, median, sum or average, counts; share and percentile',()=>{
  assert.deepEqual(m.shareOf(ranked[0],avg,'en-US'),{kind:'top',text:'20%'});assert.deepEqual(m.shareOf(ranked[4],avg,'en-US'),{kind:'top',text:'100%'});
  assert.equal(m.shareOf(missing[0],s,'en-US'),null);
  assert.equal(m.median([4,1,3,2]),2.5);assert.equal(m.median([]),null);
+ assert.equal(m.summarize(ranked,missing,{format:'number',unit:'claims'}).aggregate,'average','counts a member collects add up to no whole');
+ assert.equal(m.summarize(ranked,missing,{format:'number',unit:'people'}).aggregate,'sum');
  const empty=m.summarize([],[],{format:'number'});assert.equal(empty.top,null);assert.equal(empty.aggregateValue,null);
 });
 
