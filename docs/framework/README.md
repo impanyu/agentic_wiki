@@ -103,6 +103,30 @@ source means before choosing it. The Presentation layer reads the Data layer's t
 translate a question into exact reads. Only the Presentation layer's translator uses a model to read; the layers below
 answer by program.
 
+## What readers never see (Presentation guards, every project)
+
+Pages are assembled from data written by agents and sources, so the Presentation layer holds a few rules that keep
+the platform's workings off the page (`app/seo/assemble.ts`, `app/entity-db/topic-text.ts`):
+
+- **Placeholders**: a sentence or title whose placeholder cannot be filled is dropped, never shown with braces.
+- **Sources** are named by their publisher: our own calculations as "RankWiki calculation", Wikidata as Wikidata;
+  query codes, file names and internal keys are removed; addresses stay as links.
+- **Internal names** (field keys, paths) in definitions, methods and formulas are written as their labels or words.
+- **Notes about our own work** (the collector, coverage being improved, what will be added) and instructions to agents
+  are dropped from descriptions; a description keeps only its sentences for readers.
+- **Identifiers** are a page's links, not facts; a value still written as an identifier is not shown.
+- **Members without a page** (no real name yet, or nothing to read) are neither listed nor ranked on readers' pages.
+- **Dates and periods** read as dates and words ("21 Nov 1956", "all time"); dates are never shown as ranks.
+
+## Refinery rules every project gets
+
+- **Unit scale, value by value** (`app/framework/unit-scale.ts`): one member's value from two sources a power of ten
+  apart (100, 1,000, 10,000, 1,000,000, as the unit allows) keeps the value that fits the class; the other is archived.
+- **Unit scale, source by source**: a source consistently a power of ten off the class's other sources on shared
+  members is rescaled (the source covering fewer members), originals archived. Daily.
+- **Derived measures declare themselves**: a measure the Refinery computes for a class is a field of that class and its
+  subclasses (the template check counts it as declared).
+
 ## In RankWiki's code
 
 | Part | Where |
