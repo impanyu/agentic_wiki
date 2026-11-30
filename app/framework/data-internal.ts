@@ -11,7 +11,7 @@ const obj=(v:unknown):Row=>v&&typeof v==='object'&&!Array.isArray(v)?v as Row:{}
 import {slugify} from '@/app/seo/urls';
 const iso=(d:unknown)=>d instanceof Date?d.toISOString():d==null?null:String(d);
 
-export type TableArgs={type?:string;topicId?:string;filters?:Record<string,unknown>;metrics:string[];period?:string;limit?:number};
+export type TableArgs={type?:string;topicId?:string;filters?:Record<string,unknown>;metrics:string[];period?:string;limit?:number;pagesOnly?:boolean};
 // A table of members by measures: each member's value, rank, period and source per measure (period "all": every
 // period, long form), the members ranked within the top `limit` on at least one measure.
 export const table=(db:Queryable,a:TableArgs)=>metricTable(db,a);

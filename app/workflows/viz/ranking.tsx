@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Search,ArrowDownWideNarrow,ArrowUpNarrowWide,ChartColumn,LayoutGrid,ChartPie,Sun,Map as MapIcon,Box,ChartScatter,TrendingUp,ChartNoAxesColumn,SquareSplitVertical,Grid3x3,ChartSpline,ArrowDownUp,Radar,ChartLine,ListOrdered,Play,type LucideIcon} from 'lucide-react';
 import type {VizProps} from './types';
-import {type Entry,type Criterion,type Summary,normalizeCriteria,toEntries,rankEntries,summarize,makeFormatter,shareOf,groupsOf,linkParts,parseNumber,periodKeyOf,rowPeriods,rankablePeriods,yearsOf,defaultYear,rowsAt,seriesOf,LATEST} from './ranking-data';
+import {periodLabel,type Entry,type Criterion,type Summary,normalizeCriteria,toEntries,rankEntries,summarize,makeFormatter,shareOf,groupsOf,linkParts,parseNumber,periodKeyOf,rowPeriods,rankablePeriods,yearsOf,defaultYear,rowsAt,seriesOf,LATEST} from './ranking-data';
 import {useAskLink,useRankingView} from '@/app/seo/link-context';
 import {geoKind,geoKeyOf,registerGeo,baseRegion,pointOf,geoAspect,type GeoData} from './ranking-geo';
 import {useTheme} from '@/app/theme';
@@ -257,7 +257,7 @@ export default function Ranking({props,setValue,fire,ctx}:VizProps){
    </div>
    <div className="wf-rank-picker">
     {periods.length>1&&<label className="wf-rank-select wf-rank-period"><span>{t('Year')}</span><select value={period} onChange={ev=>choosePeriod(ev.target.value)}>
-     {periods.map(p=><option key={p} value={p}>{p}</option>)}</select></label>}
+     {periods.map(p=><option key={p} value={p}>{periodLabel(p)}</option>)}</select></label>}
     {allCriteria.length>1&&(pills
      ?<div className="wf-rank-pills" role="radiogroup" aria-label={t('Rank by')}>{allCriteria.map(x=><button key={x.key} type="button" role="radio" aria-checked={x.key===c.key} className={x.key===c.key?'on':''} onClick={()=>choose(x.key)}>{x.label}</button>)}</div>
      :allCriteria.length>CRIT_SEARCH_OVER

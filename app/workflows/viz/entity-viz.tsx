@@ -5,7 +5,7 @@
 import {useId,useMemo} from 'react';
 import {ArrowDownWideNarrow,ArrowUpNarrowWide,ExternalLink} from 'lucide-react';
 import type {VizProps} from './types';
-import {makeFormatter,linkParts,median} from './ranking-data';
+import {makeFormatter,linkParts,median,periodLabel} from './ranking-data';
 import {useAskLink} from '@/app/seo/link-context';
 import {normalizeStats,changeText,sparkSeries,sparkPath,ordinal,topPercent,rankPeers,positionOf,scaleOf,scaleX,ticksOf,beeswarm,dotRadius,
  findPeer,neighbours,normalizeEvents,formatDate,asFormat,asOrder,EV_MEDAL,type StatCard,type Peer} from './entity-data';
@@ -71,7 +71,7 @@ export function StatCards({props,ctx}:VizProps){
      <div className="wf-ev-card-meta">
       {c.change&&<span className={'wf-ev-delta'+(c.change.good==null?'':c.change.good?' up':' down')} title={t('Change since {period}',{period:c.change.from})}>
        {c.change.delta>0?'▲':c.change.delta<0?'▼':'■'} {changeText(c.change,c,locale)}<span className="wf-ev-delta-from"> {t('vs {period}',{period:c.change.from})}</span></span>}
-      {c.year&&<span className="wf-ev-card-year">{c.year}</span>}
+      {c.year&&<span className="wf-ev-card-year">{periodLabel(String(c.year))}</span>}
       {c.order==='asc'&&<span className="wf-ev-card-year">{t('lower is better')}</span>}
      </div>
      {c.note&&<div className="wf-ev-card-note">{c.note}</div>}

@@ -7,7 +7,7 @@ import type {Queryable} from './client';
 export type SnapshotKind='ranking'|'entity';
 // The shape of a stored page: raised when what a page's data holds changes (fields removed or added at build), so
 // copies built before are rebuilt on their next view instead of being served.
-export const PAGE_DATA_VERSION=2;
+export const PAGE_DATA_VERSION=3;
 export async function readSnapshot<T>(db:Queryable,kind:SnapshotKind,key:string):Promise<T|null>{
  try{const r=await db.query<{data:T;version:number}>('select data, version from page_data where kind = $1::text and key = $2::text',[kind,key]);const d=r.rows[0];
   return d&&Number(d.version)===PAGE_DATA_VERSION?d.data??null:null;}

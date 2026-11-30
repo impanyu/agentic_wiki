@@ -117,8 +117,19 @@ export function fill(pattern:string,values:Record<string,string>):string|null{
 // Words for readers in definitions, methods and formulas: an internal path in brackets ("(summary_stats.h_index)")
 // is dropped; a measure's key becomes its label (when known), any other internal name plain words.
 export function plainText(s:string,label:(key:string)=>string|undefined=()=>undefined):string{
- return String(s||'').replace(/\s*\((?:[a-z0-9]+_[a-z0-9_.]*|[a-z0-9_]+\.[a-z0-9_.]+)\)/g,'')
+ // Addresses are left as they are (they become links).
+ return String(s||'').split(/(https?:\/\/\S+)/).map((part,i)=>i%2?part:plainWords(part,label)).join('');
+}
+function plainWords(s:string,label:(key:string)=>string|undefined):string{
+ return s.replace(/\s*\((?:[a-z0-9]+_[a-z0-9_.]*|[a-z0-9_]+\.[a-z0-9_.]+)\)/g,'')
   .replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g,k=>label(k)||k.replace(/_/g,' '));
+}
+// Sentences about our own work (the collector, coverage being improved, what will be added) are notes for the team,
+// not for readers: they are dropped from what readers see; the rest is written in plain words.
+const WORK_NOTE=/\b(the (collector|curator|editor|team|agent)s?\b|collectors?\b.*\b(work|improv)|working to (improve|add|expand)|coverage is (currently )?(limited|partial|incomplete)|will be (added|collected|expanded|improved)|being (collected|built|expanded)|TODO|placeholder)/i;
+export function readerSentences(text:string,label?:(key:string)=>string|undefined):string{
+ const parts=String(text||'').split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/);
+ return parts.filter(x=>!WORK_NOTE.test(x)).map(x=>plainText(x,label)).join(' ').replace(/\s{2,}/g,' ').trim();
 }
 // A source as a reader should see it: the publisher, not our query. "derived:summit_index@v6" is our own calculation;
 // "Wikidata SPARQL (P31=Q11424, P495=Q30)" is Wikidata; file names, query codes and internal keys are dropped.
@@ -399,7 +410,7 @@ export function assembleRankingPage(x:RankingPageInput,locale='en'):RankingPageM
  const defaultKey=withData.find(k=>k.key===cfg.default||k.column===cfg.default)?.column||loaded[0]?.key||'';
  const values:Record<string,string>={count:countText(count,locale),'type.label':x.type.label,'type.plural':x.type.plural||x.type.label,title:x.def.title,
   criteria:listText(loaded.map(c=>lowerLabel(c.label)),locale),...(sources.length?{source:sources.join('; ')}:{}),...(x.type.expected?{expected:countText(x.type.expected,locale)}:{})};
- const lead=(str(cfg.lead)&&fill(str(cfg.lead),values))||fill('{count} {type.plural}, ranked by {criteria}.',values);
+ const lead=(str(cfg.lead)&&readerSentences(fill(str(cfg.lead),values)||''))||fill('{count} {type.plural}, ranked by {criteria}.',values);
  const about:string[]=[];
  for(const c of x.columns){
   const d=def(c.key),p=periodsOf(c.column),src=sourcesOf(c.column),cr=criterionOf(d);
@@ -412,7 +423,7 @@ export function assembleRankingPage(x:RankingPageInput,locale='en'):RankingPageM
    +(p.length?(p.length>1?'Years '+p[0]+'–'+p[p.length-1]:'Year '+p[0])+'. ':'')
    +countText(c.count,locale)+' ranked'+(count&&c.count<count?' of '+countText(count,locale):'')+(cr.order==='asc'?'; lower ranks first':'')+'.');
  }
- about.push(...fillAll(cfg.about,values));
+ about.push(...fillAll(cfg.about,values).map(t=>readerSentences(t)).filter(Boolean));
  about.push(`Rankings list the top ${countText(SHOWN_RANKS,locale)} on each criterion; ranks are computed over every ${x.type.label||'entity'} in scope.`);
  const title=x.def.title||humanize(x.type.plural||x.def.slug)+' ranking';
  return {title,lead,criteria,rows,defaultKey,...(groupKey?{groupKey}:{}),about,sources,periods,count,

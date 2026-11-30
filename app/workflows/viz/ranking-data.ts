@@ -202,6 +202,8 @@ export function fixAntimeridian(geometry:{type:string;coordinates:any}):{type:st
 // A ranking's rows may be in long form: one row per entity and period ({name, period: "2019", population…}).
 // The reader then picks a period, or "latest" (each entity's most recent value of each criterion).
 export const LATEST='latest';
+// A period as readers read it: "all_time" is "all time" (the stored code stays the key).
+export const periodLabel=(p:string)=>String(p||'').replace(/_/g,' ');
 const periodText=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?String(v):typeof v==='string'?v.trim():'';
 export const comparePeriods=(a:string,b:string)=>{const x=Number(a),y=Number(b);return Number.isFinite(x)&&Number.isFinite(y)&&a!==''&&b!==''?x-y:a.localeCompare(b);};
 // The period column, when the rows are in long form (an explicit key, else "period" or "year" with entities repeating).

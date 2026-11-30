@@ -106,7 +106,7 @@ export async function buildRankingPage(db:Queryable,slug:string,preview=false,th
  const period=typeof def.config.period==='string'&&def.config.period?def.config.period:'all';
  // Data through the Data layer's internal API (the table of members by measures, members' display basics).
  const {table:dataTable,memberCards}=await import('@/app/framework/data-internal');
- const table=criteria.length?await dataTable(db,{type:def.scope.type,filters:def.scope.filters,metrics:criteria,period}):{metrics:[],rows:[],period};
+ const table=criteria.length?await dataTable(db,{type:def.scope.type,filters:def.scope.filters,metrics:criteria,period,pagesOnly:true}):{metrics:[],rows:[],period};
  const ids=[...new Set(table.rows.map(r=>String(r.entity_id)))];
  const group=typeof def.config.group==='string'?def.config.group:'';
  const entities:RankingPageInput['entities']={};
@@ -141,7 +141,7 @@ export async function loadEntityPageByNum(db:Queryable,num:string,{fresh=false}:
 // member of a type: computed once and shared for a few minutes, so a page of a large type is not 3 s of table scans.
 type MetricTableArgs=Parameters<typeof metricTable>[1];
 const typeTables=ttlCache<Awaited<ReturnType<typeof metricTable>>>(5*60_000,3000,24*3600_000);
-const sharedTable=(db:Queryable,args:MetricTableArgs)=>typeTables.get(JSON.stringify(args),()=>metricTable(db,args));
+const sharedTable=(db:Queryable,args:MetricTableArgs)=>{const a={...args,pagesOnly:true};return typeTables.get(JSON.stringify(a),()=>metricTable(db,a));};
 // By type and name (the older address form, and lookups by name).
 export async function loadEntityPage(db:Queryable,type:string,slug:string,{fresh=false}:{fresh?:boolean}={}):Promise<EntityPageLoad|null>{
  const found=await findEntityBySlug(db,type,slug);if(!found)return null;
@@ -287,7 +287,7 @@ async function rankingCards(db:Queryable,defs:RankingDef[]):Promise<FeaturedRank
  for(const def of defs){
   const lead=String(def.config?.default||def.criteria[0]);const infos=await metricInfos(db,def.criteria.map(c=>c.split('@')[0]));
   const info=infos[lead.split('@')[0]];
-  const t=await metricTable(db,{type:def.scope.type,filters:def.scope.filters,metrics:[lead],limit:3}).catch(()=>null);
+  const t=await metricTable(db,{type:def.scope.type,filters:def.scope.filters,metrics:[lead],limit:3,pagesOnly:true}).catch(()=>null);
   const col=t?.metrics[0]?.column;
   const rows=(t?.rows||[]).filter(r=>typeof r.rank==='number').slice(0,3);
   const pages=await withPages(db,rows.map(r=>String(r.entity_id)));

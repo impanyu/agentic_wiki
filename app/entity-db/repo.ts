@@ -596,12 +596,13 @@ export type MetricTable={metrics:MetricColumn[];rows:Row[];period:string};
 // Rankings stop at RANK_LIMIT: rows are the entities ranked within the top RANK_LIMIT on at least one of the
 // metrics (ranks are computed over the whole scope, so every listed rank is exact).
 export const RANK_LIMIT=1000;
-export async function metricTable(db:Queryable,{type,topicId,filters,metrics,period='latest',limit=RANK_LIMIT}:{type?:string;topicId?:string;filters?:Record<string,unknown>;metrics:string[];period?:string;limit?:number}):Promise<MetricTable>{
+// pagesOnly: only members with a page (readers' rankings list and rank only what a reader can open).
+export async function metricTable(db:Queryable,{type,topicId,filters,metrics,period='latest',limit=RANK_LIMIT,pagesOnly=false}:{type?:string;topicId?:string;filters?:Record<string,unknown>;metrics:string[];period?:string;limit?:number;pagesOnly?:boolean}):Promise<MetricTable>{
  if(!metrics.length)throw Error('Name at least one metric.');if(metrics.length>12)throw Error('At most 12 metrics per table.');
- if(period==='all')return metricHistoryTable(db,{type,topicId,filters,metrics,limit});
+ if(period==='all')return metricHistoryTable(db,{type,topicId,filters,metrics,limit,pagesOnly});
  const resolved:ResolvedMetric[]=[];for(const m of metrics)resolved.push(await resolveMetric(db,m));
  const per=period&&period!=='latest'?String(period):'';
- const p=new Params();const where=await scopeSql(db,p,{type,topicId,filters});
+ const p=new Params();const where=(await scopeSql(db,p,{type,topicId,filters}))+(pagesOnly?' and e.has_page':'');
  const keys=p.add(resolved.map(m=>m.key)),vers=p.add(resolved.map(m=>m.obsVersion)),dirs=p.add(resolved.map(m=>m.def?.order||'desc')),cols=p.add(resolved.map(m=>m.column));
  const r=await db.query(`with ents as (select e.id, e.name, e.type, e.ids from entities e where ${where}),
   wanted as (select * from unnest(${keys}::text[], ${vers}::int[], ${dirs}::text[], ${cols}::text[]) w(key, ver, dir, col)),
@@ -762,8 +763,8 @@ export async function entityRelations(db:Queryable,id:string){
 // Every period, in long form: one row per entity and period (entity_id, name, type, [wikidata], period, then
 // <m> and <m>_source per metric) for the entities a latest table would list. The ranking component ranks any
 // period from it and draws the time views.
-async function metricHistoryTable(db:Queryable,{type,topicId,filters,metrics,limit}:{type?:string;topicId?:string;filters?:Record<string,unknown>;metrics:string[];limit:number}):Promise<MetricTable>{
- const latest=await metricTable(db,{type,topicId,filters,metrics,period:'latest',limit});
+async function metricHistoryTable(db:Queryable,{type,topicId,filters,metrics,limit,pagesOnly=false}:{type?:string;topicId?:string;filters?:Record<string,unknown>;metrics:string[];limit:number;pagesOnly?:boolean}):Promise<MetricTable>{
+ const latest=await metricTable(db,{type,topicId,filters,metrics,period:'latest',limit,pagesOnly});
  const ids=latest.rows.map(r=>String(r.entity_id));if(!ids.length)return {...latest,period:'all',rows:[]};
  const resolved:ResolvedMetric[]=[];for(const m of metrics)resolved.push(await resolveMetric(db,m));
  const base=new Map(latest.rows.map(r=>[String(r.entity_id),{entity_id:r.entity_id,name:r.name,type:r.type,...(r.wikidata?{wikidata:r.wikidata}:{})}]));

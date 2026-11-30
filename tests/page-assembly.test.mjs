@@ -452,3 +452,12 @@ test('a date stored as a number reads as the date, and is not ranked',()=>{
  assert.match(a.makeFormatter(c,[19561121],'en')(19561121),/1956/);
  assert.doesNotMatch(a.makeFormatter(c,[19561121],'en')(19561121),/19,561/);
 });
+
+test('notes about our own work never reach readers',()=>{
+ assert.equal(a.readerSentences('Data coverage is currently limited. The collector is working to improve coverage. The ranking uses credited_roles and award_wins.'),'The ranking uses credited roles and award wins.');
+ assert.equal(a.readerSentences('Lakes ranked by area.'),'Lakes ranked by area.');
+});
+
+test('plain words leave addresses alone',()=>{
+ assert.equal(a.plainText('See https://www.numbeo.com/rankings_current.jsp for credited_roles.'),'See https://www.numbeo.com/rankings_current.jsp for credited roles.');
+});
