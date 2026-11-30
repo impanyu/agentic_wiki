@@ -90,7 +90,8 @@ export async function buildRankingPage(db:Queryable,slug:string,preview=false,th
  const def0=await getRankingDefinition(db,slug,preview);if(!def0)return null;
  const def=await withCoveredCriteria(db,def0);
  const own=def.criteria.filter(c=>themeOf(def,c)===theme);
- const criteria=(own.length?own:def.criteria).slice(0,12);
+ // Only valid measure keys (a malformed one is skipped, never the whole page).
+ const criteria=(own.length?own:def.criteria).filter(k=>/^[a-z][a-z0-9_]*(@\d+)?$/.test(String(k))).slice(0,12);
  const rest=def.criteria.filter(c=>!criteria.includes(c));
  const restDefs=rest.length?await metricInfos(db,rest.map(c=>c.split('@')[0])):{};
  const more=rest.map(c=>{const d=restDefs[c.split('@')[0]];return {key:c.replace('@','_v'),label:d?.label||c,theme:themeOf(def,c)};});
