@@ -127,6 +127,8 @@ test('hybridSearch: vector + text + filters fused by RRF; text-only fallback',as
  assert.equal(r.mode,'text');assert.deepEqual(r.results.map(x=>x.name).sort(),['Jupiter','Mars']);
  // with embeddings
  emb.setEmbedder(fakeEmbed);
+ // Only members with a page get vectors (the meaning index covers pages).
+ await db.query("update entities set has_page=true where type='planet'");
  const done=await repo.embedPending(db,1000);assert.ok(done.entities>=4);
  r=await repo.hybridSearch(db,{query:'ocean life',type:T,limit:4});
  assert.equal(r.mode,'hybrid');assert.equal(r.results[0].name,'Earth');assert.ok(r.results[0].matchedBy.includes('vector'));assert.ok(r.results[0].matchedBy.includes('text'));

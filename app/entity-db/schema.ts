@@ -580,6 +580,11 @@ export const MIGRATIONS:Migration[]=[
  {version:47,name:'class counts',statements:()=>[
   `create table if not exists class_counts(type text primary key, members integer not null default 0, pages integer not null default 0, counted_at timestamptz not null default now())`,
  ]},
+ // The meaning index covers members with a page only, at half precision (a quarter of the old index; the full-precision
+ // index over every member was 10 GB and every new vector rewrote it). Built concurrently by hand on large databases first.
+ {version:48,name:'page vectors',statements:(dim)=>[
+  `create index if not exists entities_embedding_page on entities using hnsw ((embedding::halfvec(${dim})) halfvec_cosine_ops) where has_page and embedding is not null`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

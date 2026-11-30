@@ -549,7 +549,8 @@ export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,l
  const embed=getEmbedder();let mode='text';
  if(embed){
   try{const dim=await storedEmbedDim(db);const [v]=await embed([text]);const vec=toVector(v,dim);
-   await run('vector',(p,where)=>`select e.id from entities e where ${where} and e.embedding is not null order by e.embedding <=> ${p.add(vec)}::vector limit ${p.add(k)}::int`);mode='hybrid';
+   // The meaning index (entities_embedding_page) covers members with a page, at half precision: the query matches it.
+   await run('vector',(p,where)=>`select e.id from entities e where ${where} and e.has_page and e.embedding is not null order by (e.embedding::halfvec(${dim})) <=> ${p.add(vec)}::halfvec(${dim}) limit ${p.add(k)}::int`);mode='hybrid';
   }catch(e){console.warn('entity-db: query embedding failed, using text search',(e as Error).message);}
  }
  const w=words(text);
@@ -867,7 +868,7 @@ export async function promoteAttribute(db:EntityDb,{type,attribute,metric,unit='
 export async function embedPending(db:Queryable,limit=256,batch=64):Promise<{entities:number;topics:number;skipped:boolean}>{
  const embed=getEmbedder();if(!embed)return {entities:0,topics:0,skipped:true};
  const dim=await storedEmbedDim(db);let entities=0,topics=0;
- const ents=await db.query<{id:string;name:string;type:string;aliases:string[];description:string;attributes:Row}>('select id, name, type, aliases, description, attributes from entities where embedding is null order by updated_at limit $1::int',[limit]);
+ const ents=await db.query<{id:string;name:string;type:string;aliases:string[];description:string;attributes:Row}>('select id, name, type, aliases, description, attributes from entities where embedding is null and has_page order by updated_at limit $1::int',[limit]);
  for(let i=0;i<ents.rows.length;i+=batch){const chunk=ents.rows.slice(i,i+batch);const vecs=await embed(chunk.map(entityText));
   for(const [j,e] of chunk.entries()){await db.query('update entities set embedding = $2::vector where id = $1::uuid',[e.id,toVector(vecs[j],dim)]);entities++;}}
  const tops=await db.query<{id:string;name:string;description:string}>('select id, name, description from topics where embedding is null limit $1::int',[Math.max(1,limit-entities)]);

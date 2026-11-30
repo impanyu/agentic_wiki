@@ -43,8 +43,10 @@ const INDEXES={
    if(!getEmbedder()){const {embedder}=await import('@/app/llm');setEmbedder(t=>embedder()(t));}
    const e=await getEmbedder()!([like]).then(v=>v[0]).catch(()=>[] as number[]);if(e?.length)vec='['+e.join(',')+']';}
   if(!vec)return {ids:[],scores:new Map<string,number>()};
-  const r=(await db.query<{id:string;d:number}>(`select id, embedding <=> $1::vector d from entities where embedding is not null and ent_norm(name) <> ent_norm($2)
-    and ($3::text[] is null or type = any($3::text[]) or also_types && $3::text[]) order by embedding <=> $1::vector limit $4`,[vec,like,types,Math.min(2000,limit*5)])).rows;
+  // The meaning index covers members with a page, at half precision (entities_embedding_page): the query matches it.
+  const dim=vec.split(',').length;
+  const r=(await db.query<{id:string;d:number}>(`select id, (embedding::halfvec(${dim})) <=> $1::halfvec(${dim}) d from entities where has_page and embedding is not null and ent_norm(name) <> ent_norm($2)
+    and ($3::text[] is null or type = any($3::text[]) or also_types && $3::text[]) order by (embedding::halfvec(${dim})) <=> $1::halfvec(${dim}) limit $4`,[vec,like,types,Math.min(2000,limit*5)])).rows;
   return {ids:r.map(x=>x.id),scores:new Map(r.map(x=>[x.id,1-Number(x.d)]))};},
  // A published ranking's stored member set (its definition through the class tree, materialized).
  async ranking(db:Queryable,slug:string){
