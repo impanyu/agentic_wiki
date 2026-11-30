@@ -13,6 +13,7 @@
 //   GET /api/v1/rankings/{slug}                   a published ranking
 //   GET /api/v1/search?q=…                        anything by words
 type Row=Record<string,unknown>;
+import {parseListParams} from '@/app/framework/rest-params';
 const json=(body:unknown,status=200,maxAge=300)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8',
  'access-control-allow-origin':'*','cache-control':status===200?`public, max-age=${maxAge}, s-maxage=${maxAge*6}`:'no-store'}});
 const fail=(status:number,message:string)=>json({error:message},status);
@@ -21,23 +22,6 @@ const fail=(status:number,message:string)=>json({error:message},status);
 const cache=new Map<string,{at:number;body:unknown}>();const TTL=300_000;
 const hits=new Map<string,{at:number;n:number}>();
 function limited(ip:string):boolean{const now=Date.now();const h=hits.get(ip);if(!h||now-h.at>60_000){hits.set(ip,{at:now,n:1});return false;}h.n++;return h.n>120;}
-
-export function parseListParams(sp:URLSearchParams):Row{
- const where:Row={};
- for(const [k,v] of sp.entries()){const m=/^where\[([^\]]+)\](?:\[(gt|gte|lt|lte|ne|eq)\])?$/.exec(k);if(!m)continue;
-  const val:unknown=v.includes(',')?v.split(',').map(s=>s.trim()):/^-?\d+(\.\d+)?$/.test(v)?Number(v):v;
-  if(m[2]){const op={gt:'>',gte:'>=',lt:'<',lte:'<=',ne:'!=',eq:'='}[m[2]]!;where[m[1]]={...((where[m[1]]&&typeof where[m[1]]==='object'&&!Array.isArray(where[m[1]]))?where[m[1]] as Row:{}),[op]:val};}
-  else where[m[1]]=val;}
- const sort=sp.get('sort');const q:Row={};
- if(sp.get('fields'))q.fields=sp.get('fields')!.split(',').map(s=>s.trim()).filter(Boolean);
- if(sort)q.sort=sort.startsWith('-')?sort.slice(1)+' desc':sort.replace(/^\+/,'')+' asc';
- if(Object.keys(where).length)q.where=where;
- for(const k of ['period','like'])if(sp.get(k))q[k]=sp.get(k);
- if(sp.get('q'))q.search=sp.get('q');
- if(sp.get('related'))q.related={to:sp.get('related'),...(sp.get('by')?{by:sp.get('by')}:{})};
- q.limit=Math.min(200,Math.max(1,Number(sp.get('limit'))||50));q.offset=Math.max(0,Number(sp.get('offset'))||0);
- return q;
-}
 
 async function answer(path:string[],sp:URLSearchParams):Promise<{status:number;body:unknown;maxAge?:number}>{
  const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
