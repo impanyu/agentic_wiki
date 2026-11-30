@@ -106,6 +106,32 @@ export async function resolveOpenAlexNames(db:Queryable,{batch=5000}:{batch?:num
  return {named,failed};
 }
 
+// Members named in another script on an English site ("Авиакатастрофа в Либерии…"): when their Wikidata item has an
+// English label, it becomes the name and the original stays an alias (readers of other languages see translations).
+export async function resolveEnglishNames(db:Queryable,{batch=2000}:{batch?:number}={}):Promise<{named:number}>{
+ const {getState,setState}=await import('@/app/teams/manager');const st=(await getState(db,'en-names.cursor'))||{};
+ if(st.doneAt&&Date.now()-Date.parse(String(st.doneAt))<7*86400_000)return {named:0};
+ const rows=(await db.query<{id:string;q:string;name:string}>(`select id, ids->>'wikidata' q, name from entities where has_page and ids ? 'wikidata'
+   and name ~ '[\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]'
+   and id > $2::uuid order by id limit $1`,[batch,String(st.after||'00000000-0000-0000-0000-000000000000')]).catch(()=>({rows:[] as {id:string;q:string;name:string}[]}))).rows;
+ // A pass over every such member, then a week's rest (new members are named at load).
+ if(!rows.length){await setState(db,'en-names.cursor',{after:null,doneAt:new Date().toISOString()});return {named:0};}
+ await setState(db,'en-names.cursor',{after:rows[rows.length-1].id});
+ const {createFetcher}=await import('@/app/public-data/fetcher');const {httpsTransport}=await import('@/app/public-data/transport');
+ const h=createFetcher({transport:httpsTransport,cacheMs:0});let named=0;const renamed:string[]=[];
+ for(let i=0;i<rows.length;i+=50){const part=rows.slice(i,i+50).filter(r=>/^Q[1-9]\d*$/.test(r.q));if(!part.length)continue;
+  const j=await h.json('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetentities',ids:part.map(r=>r.q).join('|'),props:'labels',languages:'en|en-gb|en-us',format:'json'}),{noCache:true,retries:2,timeoutMs:60_000}).catch(()=>null);
+  if(!j?.entities)continue;
+  for(const r of part){const en=pickLabel(j.entities[r.q]?.labels,['en','en-gb','en-us']);
+   if(!en||en===r.name||/^Q\d+$/.test(en))continue;
+   const u=await db.query(`update entities set name=$2, aliases=ent_merge_aliases($2, aliases || array[$3::text]), updated_at=now() where id=$1::uuid and name=$3`,[r.id,en.slice(0,300),r.name]).catch(()=>({rowCount:0}));
+   if((u as {rowCount?:number}).rowCount){named++;renamed.push(r.id);}}
+ }
+ if(renamed.length){const {refreshPages}=await import('@/app/entity-db/repo');await refreshPages(db as never,{ids:renamed}).catch(()=>{});}
+ console.log('[en-names]',JSON.stringify({named,batch:rows.length}));
+ return {named};
+}
+
 // Attribute values that are Wikidata item ids ("country": "Q1014") are names to readers and to filters (a ranking
 // narrowed to Liberia matches "Liberia"): each becomes the name of the member holding that item (our own spelling),
 // else the item's label. Keys that are identifiers themselves (wikidata_id, *_qid) are left to alignment (ids).
