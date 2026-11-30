@@ -42,3 +42,39 @@ export async function resolveScaleConflicts(db:Queryable,{limit=2000,dryRun=fals
   await syncLatest(db,[...touched.keys()],metrics).catch(()=>{});}
  return {checked:scaled.length,archived,sample};
 }
+
+// A whole source in another scale: on the members it shares with the class's other sources, its values are a power of
+// ten apart from theirs, consistently (the median ratio within 2 % of 100 for a UNESCO dump giving parks' areas in
+// hectares as km²). The source covering fewer members is rescaled (its originals archived); a factor its unit cannot
+// be mixed up by is left alone. Run daily (it compares sources member by member).
+export async function resolveSourceScales(db:Queryable,{dryRun=false}:{dryRun?:boolean}={}):Promise<{found:{type:string;metric:string;source:string;factor:number;members:number}[];rescaled:number}>{
+ const rows=(await db.query<{type:string;metric:string;source:string;n:number;r:number;own:number;others:number}>(`
+  with a as (select e.type, o.metric, o.source, o.entity_id, o.period, o.value from observations o join entities e on e.id=o.entity_id
+    where o.value > 0 and o.scope='public' and o.source not like 'derived:%' and e.type not in ('thing','place','organization','person','product','event','creative_work')),
+   s as (select a.type, a.metric, a.source, count(distinct a.entity_id)::int n, percentile_cont(0.5) within group (order by a.value/b.value) r
+    from a join a b on b.entity_id=a.entity_id and b.metric=a.metric and b.source<>a.source
+     and (b.period=a.period or b.period in ('','latest') or a.period in ('','latest'))
+    group by 1,2,3 having count(distinct a.entity_id) >= 10),
+   c as (select type, metric, source, count(distinct entity_id)::int m from a group by 1,2,3)
+  select s.type, s.metric, s.source, s.n, s.r::float8 r, c.m own,
+   (select coalesce(sum(c2.m),0)::int from c c2 where c2.type=s.type and c2.metric=s.metric and c2.source<>s.source) others
+  from s join c using (type, metric, source) where s.r > 50 or s.r < 0.02`)).rows;
+ const units=new Map((await db.query<{key:string;unit:string}>(`select distinct on (key) key, coalesce(unit,'') unit from metrics where key = any($1::text[]) order by key, version desc`,[[...new Set(rows.map(r=>r.metric))]])).rows.map(r=>[r.key,r.unit.toLowerCase()]));
+ const allowed=(metric:string)=>{const u=units.get(metric)||'';const area=/km2|km²|m2|m²|hectare|\bha\b|acre|sq/.test(u)||/(^|_)area($|_)/.test(metric);
+  const pct=/%|percent|pct|share|ratio|rate/.test(u)||/(_pct|_rate|_share|accuracy)$/.test(metric);return new Set([3,6,...(area?[2,4]:[]),...(pct?[2]:[])]);};
+ const found:{type:string;metric:string;source:string;factor:number;members:number}[]=[];let rescaled=0;
+ for(const r of rows){
+  const k=Math.log10(r.r),n=Math.round(k);
+  if(Math.abs(k-n)>0.01||!allowed(r.metric).has(Math.abs(n))||r.own>=r.others)continue;
+  const factor=10**n;found.push({type:r.type,metric:r.metric,source:r.source,factor,members:r.own});
+  if(dryRun)continue;
+  const moved=(await db.query<{entity_id:string}>(`with t as (select o.entity_id, o.metric, o.period, o.source, o.value, o.retrieved_at from observations o join entities e on e.id=o.entity_id
+     where e.type=$1::text and o.metric=$2::text and o.source=$3::text),
+    arch as (insert into observation_archive(entity_id,metric,value,period,source,retrieved_at) select entity_id,metric,value,period,source,retrieved_at from t returning 1)
+    update observations o set value = o.value / $4::float8 from t where o.entity_id=t.entity_id and o.metric=t.metric and o.period=t.period and o.source=t.source returning o.entity_id`,
+    [r.type,r.metric,r.source,factor])).rows;
+  rescaled+=moved.length;
+  if(moved.length){const {syncLatest}=await import('@/app/entity-db/repo');await syncLatest(db,[...new Set(moved.map(m=>m.entity_id))],[{key:r.metric,version:0}]).catch(()=>{});}
+ }
+ return {found,rescaled};
+}

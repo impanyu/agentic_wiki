@@ -12,12 +12,17 @@ const IMPERATIVE=/^(cover|include|collect|use|add|build|create|track|gather|focu
 
 export function isReaderText(t:string):boolean{
  const s=t.trim();
- return !!s&&s.length<=400&&!s.includes('\n')&&!POLICY.test(s)&&!LABELS.test(s)&&!IMPERATIVE.test(s);
+ return !!s&&s.length<=400&&!s.includes('\n')&&!POLICY.test(s)&&!LABELS.test(s)&&!s.split(/(?<=[.!?])\s+/).some(x=>IMPERATIVE.test(x));
 }
 // What a reader is shown: the description when it is one, else nothing.
 export function readerText(description:string|null|undefined):string{
  const first=String(description||'').trim().split(/\n\s*\n/)[0].trim();
- return isReaderText(first)?first:'';
+ if(isReaderText(first))return first;
+ // A description that goes on into instructions or policy keeps its sentences for readers ("Water resources by
+ // country on availability and stress. Cover the worldwide set using …" → its first sentence).
+ const kept=first.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(x=>isReaderText(x));
+ const t=kept.join(' ').trim();
+ return kept.length&&t.length>=20&&t.length<=400?t:'';
 }
 // Splitting a text that arrived as a description: the reader part, and the brief (the whole text when it is not a
 // plain description).

@@ -43,6 +43,8 @@ async function handlePost(request:Request){
   // Values recorded in the wrong unit scale ({limit, dryRun}): app/framework/unit-scale.ts.
   if(b.action==='unit_scale'){const {resolveScaleConflicts}=await import('@/app/framework/unit-scale');const x=b as {limit?:number;dryRun?:boolean};
    return Response.json(await resolveScaleConflicts(db,{limit:Math.min(20000,Number(x.limit)||2000),dryRun:x.dryRun!==false}));}
+  if(b.action==='source_scale'){const {resolveSourceScales}=await import('@/app/framework/unit-scale');
+   return Response.json(await resolveSourceScales(db,{dryRun:(b as {dryRun?:boolean}).dryRun!==false}));}
   if(b.action==='qa'){const {checkRanking}=await import('@/app/teams/qa');const {listRankingDefs}=await import('@/app/teams/config');
    const want=new Set(((b as {slugs?:string[]}).slugs||[]).map(String).slice(0,20));const out:Record<string,unknown>={};
    for(const d of (await listRankingDefs(db)).filter(x=>want.has(x.slug)))out[d.slug]=await checkRanking(db,d).catch(e=>({error:(e as Error).message}));

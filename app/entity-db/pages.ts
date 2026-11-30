@@ -6,7 +6,7 @@ import {snapshot} from './snapshots';
 import {packRows,unpackRows,isPacked,type PackedRows} from '@/app/seo/pack-rows';
 import {slugify,questionKey} from '@/app/seo/urls';
 import {topicPaths,canonicalPath,type PathMaps} from '@/app/seo/paths';
-import {formatMetric,entityImage,entityPath,rankingPath,defaultTemplate,mentionKey,type MetricInfo,type MetricFact,type EntityPageData,type Template,type RankingDef,type RankingPageInput,type Point} from '@/app/seo/assemble';
+import {formatMetric,humanize,entityImage,entityPath,rankingPath,defaultTemplate,mentionKey,type MetricInfo,type MetricFact,type EntityPageData,type Template,type RankingDef,type RankingPageInput,type Point} from '@/app/seo/assemble';
 // Reads for the database-driven pages (/rankings/<slug>, /e/<type>/<slug>), the sitemap and link
 // resolution. Read-only; everything a page shows comes from here, assembled by app/seo/assemble.ts.
 const iso=(d:unknown)=>d instanceof Date?d.toISOString():d==null?null:String(d);
@@ -292,8 +292,10 @@ async function rankingCards(db:Queryable,defs:RankingDef[]):Promise<FeaturedRank
   const col=t?.metrics[0]?.column;
   const rows=(t?.rows||[]).filter(r=>typeof r.rank==='number').slice(0,3);
   const pages=await withPages(db,rows.map(r=>String(r.entity_id)));
-  out.push({slug:def.slug,href:rankingPath(def.slug),title:def.title,criterion:info?.label||lead,
-   criteria:def.criteria.slice(0,4).map(c=>infos[c.split('@')[0]]?.label||c),more:Math.max(0,def.criteria.length-4),
+  // A measure without a label of its own is named by its key in words ("area km2"), never by the key itself.
+  const named=(k:string)=>{const l=infos[k.split('@')[0]]?.label;return l&&l!==k.split('@')[0]?l:humanize(k.split('@')[0]);};
+  out.push({slug:def.slug,href:rankingPath(def.slug),title:def.title,criterion:named(lead),
+   criteria:def.criteria.slice(0,4).map(named),more:Math.max(0,def.criteria.length-4),
    top:rows.map(r=>({rank:Number(r.rank),name:String(r.name),href:pages.has(String(r.entity_id))?entityPath(String(r.type),String(r.name),pages.get(String(r.entity_id))):null,
     value:info&&col&&typeof r[col]==='number'?formatMetric(info,r[col] as number):col&&r[col]!=null?String(r[col]):''}))});
  }
