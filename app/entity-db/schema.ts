@@ -631,6 +631,12 @@ export const MIGRATIONS:Migration[]=[
   `create table if not exists class_measures(type text not null, metric text not null, entities integer not null, first text, last text, periods integer not null default 0,
     observations integer not null default 0, derived boolean not null default false, counted_at timestamptz not null default now(), primary key(type, metric))`,
  ]},
+ // The Raw data layer's source database (app/raw/registry.ts): each studied source's spec, its live check, the keeper's notes.
+ {version:52,name:'raw sources',statements:()=>[
+  `create table if not exists raw_sources(id text primary key, spec jsonb not null, problems text[] not null default '{}', status text not null default 'unchecked',
+    error text not null default '', rows_seen integer not null default 0, checked_at timestamptz, ok_at timestamptz, notes jsonb not null default '[]'::jsonb,
+    updated_at timestamptz not null default now())`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

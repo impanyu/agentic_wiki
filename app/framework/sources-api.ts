@@ -15,11 +15,17 @@ export async function sourcesApi(db:EntityDb,path:string[],q:URLSearchParams):Pr
  if(!root)return {status:200,maxAge:3600,body:{version:'v1',layer:'sources',apis:[
   {path:'/api/raw/v1/catalog',means:'Search every ready source: connector operations, verified sources and statistics dataflows, ranked by match and recent health.',params:{what:'the fields wanted, comma-separated',kind:'the kind of thing',country:'a country it must cover',limit:'≤50'}},
   {path:'/api/raw/v1/sources/{source}',means:'One source: its operations with parameters, what it provides, its native fields with meanings and units.'},
+  {path:'/api/raw/v1/studied',means:'The studied sources: each one\'s publisher, terms, operations with parameters and returned fields (meanings, units), examples, pitfalls, and its live check.'},
   {path:'/api/raw/v1/health',means:'How a site\'s calls went over the last 14 days.',params:{host:'site'}}]}};
  if(root==='catalog'){const {searchCatalog}=await import('./source-catalog');
   const what=q.get('what')||q.get('q')||'';if(!what&&!q.get('kind'))return {status:400,body:{error:'Say what you want: what=…'}};
   const r=await searchCatalog(db,{what,kind:q.get('kind')||'',country:q.get('country')||''},Math.min(50,Number(q.get('limit'))||20));
   return {status:200,body:{shape:'records',data:r,count:r.length,provenance:{source:'catalog',operation:'search',retrievedAt:at()}}};}
+ // A studied source: its full spec (operations, parameters, fields, examples, pitfalls) and its live check state.
+ if(root==='studied'){const r=await import('@/app/raw/registry');
+  if(!rest.length)return {status:200,body:{shape:'records',data:(await db.query<Row>(`select id, spec->>'name' name, spec->>'publisher' publisher, (spec->>'firstHand')::boolean first_hand, status, ok_at from raw_sources order by id`)).rows,provenance:{source:'raw_sources',operation:'list',retrievedAt:at()}}};
+  const d=await r.rawSpec(db,rest.join('/'));if(!d||'error' in d)return {status:404,body:d};
+  return {status:200,maxAge:600,body:{shape:'document',data:{...d,notes:undefined},provenance:{source:'raw_sources',operation:'spec',retrievedAt:at()}}};}
  if(root==='sources'&&rest.length){const {describeSource}=await import('@/app/sources/get');const d=await describeSource(rest.join('/'),AbortSignal.timeout(30_000));
   if(!d.adapter&&!(d.operations||[]).length)return {status:404,body:{error:'No source '+rest.join('/')+'. Search the catalog.'}};
   return {status:200,maxAge:3600,body:{shape:'document',data:d,provenance:{source:'catalog',operation:'describe',retrievedAt:at()}}};}

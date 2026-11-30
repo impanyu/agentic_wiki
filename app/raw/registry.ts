@@ -1,0 +1,51 @@
+import type {Queryable} from '@/app/entity-db/client';
+import {specProblems,type SourceSpec} from './spec';
+import {openalexSpec} from './sources/openalex';
+// The Raw data layer's source database (raw_sources): every studied source's spec, mirrored from code, with the state
+// of its live check and the keeper's notes. Collectors read it (raw_spec) to pinpoint where data is and how to get it;
+// the keeper writes notes (raw_note) when a source changes; the scheduled check runs each source's own call.
+export const SPECS:SourceSpec[]=[openalexSpec];
+
+export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
+ const incomplete:string[]=[];
+ for(const s of SPECS){const p=specProblems(s);if(p.length)incomplete.push(s.id+': '+p.join('; '));
+  await db.query(`insert into raw_sources(id, spec, problems, updated_at) values ($1::text, $2::jsonb, $3::text[], now())
+   on conflict (id) do update set spec=excluded.spec, problems=excluded.problems, updated_at=now()`,[s.id,JSON.stringify(s),p]);}
+ return {synced:SPECS.length,incomplete};
+}
+
+// Each source's live check: its own small call, which must return at least minRows rows carrying the named fields.
+// A failure (or fields gone) is recorded and handed to the source keeper.
+export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):Promise<{checked:number;failed:{id:string;error:string}[]}>{
+ const {callPublicSource}=await import('@/app/public-data/service');
+ const failed:{id:string;error:string}[]=[];let checked=0;
+ for(const s of SPECS.filter(x=>!only?.length||only.includes(x.id))){
+  checked++;let error='';let rows=0;
+  try{
+   const r=await callPublicSource(s.id,s.check.operation,s.check.args,{userId:'system'}) as {rows?:Record<string,unknown>[]}|Record<string,unknown>[];
+   const list=Array.isArray(r)?r:Array.isArray((r as {rows?:unknown[]})?.rows)?(r as {rows:Record<string,unknown>[]}).rows:[];
+   rows=list.length;
+   if(rows<s.check.expect.minRows)error=`returned ${rows} rows (at least ${s.check.expect.minRows} expected)`;
+   else{const missing=s.check.expect.fields.filter(f=>!list.some(x=>x&&x[f]!=null&&x[f]!==''));if(missing.length)error='fields missing from the rows: '+missing.join(', ');}
+  }catch(e){error=(e as Error).message.slice(0,500);}
+  await db.query(`update raw_sources set checked_at=now(), status=$2::text, error=$3::text, rows_seen=$4::int, ok_at=case when $2::text='ok' then now() else ok_at end where id=$1::text`,[s.id,error?'failing':'ok',error,rows]);
+  if(error){failed.push({id:s.id,error});
+   const {enqueue}=await import('@/app/work/queue');
+   await enqueue(db,{kind:'source_upkeep',pool:'keeper',target:'source:'+s.id,priority:7,requestedBy:'raw-check',payload:{check:s.check,error}}).catch(()=>{});}
+ }
+ return {checked,failed};
+}
+
+// The collectors' and the keeper's view of a source: its spec, its check state, the keeper's notes.
+export async function rawSpec(db:Queryable,id:string):Promise<Record<string,unknown>|null>{
+ const r=(await db.query<Record<string,unknown>>(`select id, spec, status, error, checked_at, ok_at, rows_seen, problems, notes from raw_sources where id=$1::text`,[id])).rows[0];
+ if(r)return r;
+ const list=(await db.query<{id:string;name:string}>(`select id, spec->>'name' name from raw_sources order by id`)).rows;
+ return {error:'No studied source "'+id+'".',studied:list};
+}
+// A keeper's finding about a source, kept with it (newest first; the spec in code is updated from them).
+export async function rawNote(db:Queryable,id:string,note:{saw:string;call?:string;specShouldSay?:string},by:string):Promise<{ok:boolean}>{
+ const r=await db.query(`update raw_sources set notes=jsonb_build_array(jsonb_build_object('at',now(),'by',$3::text,'saw',$2::jsonb->>'saw','call',$2::jsonb->>'call','specShouldSay',$2::jsonb->>'specShouldSay'))||notes
+  where id=$1::text returning 1`,[id,JSON.stringify(note),by]);
+ return {ok:r.rows.length>0};
+}

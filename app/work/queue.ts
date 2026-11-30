@@ -2,7 +2,7 @@ import type {Queryable} from '@/app/entity-db/client';
 // The work queue. A task is one piece of agent work: a kind (what to do), a target (a class key of the class tree, or a
 // page — a topic slug of the site map), a pool (who does it), a priority. One open task per kind and target: asking
 // again adds the request to the open task (its payload's requests), never a second task.
-export type Pool='collector'|'editor'|'reviewer'|'manager';
+export type Pool='collector'|'editor'|'reviewer'|'manager'|'keeper';
 export type Task={id:string;kind:string;pool:Pool;target:string;priority:number;status:string;payload:Record<string,unknown>;parent_id:string|null;requested_by:string;attempts:number;result:Record<string,unknown>|null;created_at:string};
 export const INSTANCE=process.env.RANKWIKI_INSTANCE||(process.env.RANKWIKI_ROLE||'app')+':'+(process.env.PORT||'');
 

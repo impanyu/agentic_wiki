@@ -1,0 +1,52 @@
+import type {SourceSpec} from '../spec';
+// OpenAlex, studied 2026-11-30 (docs: developers.openalex.org; live calls).
+export const openalexSpec:SourceSpec={
+ id:'openalex',name:'OpenAlex',publisher:'OurResearch (non-profit)',firstHand:true,
+ homepage:'https://openalex.org',docs:'https://developers.openalex.org',
+ terms:{licence:'CC0 (public domain)',use:'Free for any use; no attribution required (appreciated).',attribution:'OpenAlex'},
+ access:{auth:'key',keyEnv:'OPENALEX_API_KEY',rateLimit:'Metered by cost: without a key one shared $0.10/day per IP (≈1,000 list calls); with a free key $1/day per key (≈10,000). Headers x-ratelimit-remaining-usd tell what is left.',
+  notes:'Page numbers reach the first 10,000 results only; beyond, cursor paging (the tool does both). select= trims the fields returned (cheaper and faster).'},
+ updates:'Continuously; a new snapshot about monthly. Counts (works, citations) move daily.',
+ coverage:'Worldwide scholarly record: ~250 M works, ~90 M authors, ~110 K institutions, ~250 K sources (journals, repositories, conferences), topics, publishers, funders.',
+ operations:{
+  search:{means:'List entities of one kind, filtered and sorted: the top institutions of a country by output, the most cited works on a topic, the authors of an institution.',
+   params:{
+    entity:{type:'string',means:'What to list.',values:['works','authors','institutions','sources','topics','publishers','funders'],required:true},
+    filter:{type:'string',means:'OpenAlex filter, comma-separated field:value pairs (AND); | for OR inside a value; ranges with "-" or ">" "<". Common: country_code:de, type:education (institutions), publication_year:2020-2024, topics.id:T10028, last_known_institutions.id:I136199984, works_count:>1000.',example:'country_code:de,type:education'},
+    query:{type:'string',means:'Full-text search over names and titles.',example:'graphene'},
+    sort:{type:'string',means:'Order, descending.',values:['cited_by_count','works_count','relevance','publication_year']},
+    count:{type:'integer',means:'How many results (up to 20,000; fetched 200 a page in order).',example:'500'},
+   },
+   returns:{shape:'records',paging:'all requested results in order (page numbers to 10,000, cursor beyond with a key)',fields:[
+    {name:'id',means:'OpenAlex id (W…, A…, I…, S…, T…)',type:'id'},
+    {name:'name / title',means:'Display name (title for works)',type:'string'},
+    {name:'works',means:'Number of works (output) in OpenAlex',type:'number'},
+    {name:'citedBy',means:'Citations received by those works (all time)',type:'number'},
+    {name:'hIndex',means:'h-index from OpenAlex summary_stats (authors, institutions, sources)',type:'number'},
+    {name:'i10Index',means:'Works with at least 10 citations',type:'number'},
+    {name:'meanCitedness2yr',means:'Mean citations in the last two years of works from the two years before (a journal-impact-like measure)',type:'number'},
+    {name:'country',means:'ISO 3166-1 alpha-2 country (institutions; authors: of their last institution)',type:'string'},
+    {name:'type',means:'Institution type (education, healthcare, company, government, facility, nonprofit, archive, other) or work type',type:'string'},
+    {name:'ror / orcid / issn / doi',means:'Global identifiers of the entity',type:'id'},
+    {name:'year',means:'Publication year (works)',type:'number'},
+   ]},
+   examples:[
+    {args:{entity:'institutions',filter:'country_code:de,type:education',sort:'works_count',count:100},finds:'Germany\'s 100 universities by output, with citations and h-index.'},
+    {args:{entity:'works',filter:'topics.id:T10028,publication_year:2020-2024',sort:'cited_by_count',count:50},finds:'The most cited recent works on a topic.'},
+    {args:{entity:'authors',filter:'last_known_institutions.id:I136199984',sort:'cited_by_count',count:100},finds:'An institution\'s most cited researchers.'},
+   ],
+   pitfalls:['citedBy is all-time, not a 5-year count: never store it under a "last 5 years" field.','An author\'s country is that of their last known institution, not their nationality.','works cannot be sorted by works_count.','Institution type "education" includes colleges and polytechnics, not only universities: filter or check names.']},
+  group_by:{means:'Count entities grouped by a field, largest groups first: which institutions, countries or years publish most on a topic.',
+   params:{
+    entity:{type:'string',means:'What to count, usually works.',values:['works','authors','institutions','sources','topics','publishers','funders'],required:true},
+    groupBy:{type:'string',means:'Field to group by.',example:'authorships.institutions.lineage',required:true},
+    filter:{type:'string',means:'OpenAlex filter (as in search).'},
+    query:{type:'string',means:'Full-text search.'},
+    count:{type:'integer',means:'How many groups (up to 200).'},
+   },
+   returns:{shape:'records',fields:[{name:'key',means:'The group value (an id or a code)',type:'string'},{name:'name',means:'The group\'s display name',type:'string'},{name:'count',means:'Entities in the group',type:'number'}]},
+   examples:[{args:{entity:'works',groupBy:'authorships.countries',filter:'topics.id:T10028',count:50},finds:'Countries publishing most on a topic.'}],
+   pitfalls:['Groups are capped at 200 per call.']},
+ },
+ check:{operation:'search',args:{entity:'institutions',filter:'country_code:de,type:education',sort:'works_count',count:3},expect:{minRows:3,fields:['id','name','works','citedBy']}},
+};

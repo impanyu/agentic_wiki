@@ -5,7 +5,7 @@ import type {Pool,Task} from './queue';
 // when it is done (next). Inside a task the agent decides how to work; the edges are fixed.
 type Row=Record<string,unknown>;
 export type Next={kind:string;target:string;priority?:number;payload?:Row};
-export type Kind={pool:Pool;title:string;target:'class'|'page'|'none';instructions:string;tools?:string[];budget:{rounds:number;calls:number};
+export type Kind={pool:Pool;title:string;target:'class'|'page'|'source'|'none';instructions:string;tools?:string[];budget:{rounds:number;calls:number};
  gate?:(db:Queryable,t:Task)=>Promise<string|undefined>;next?:(db:Queryable,t:Task,result:Row)=>Promise<Next[]>};
 
 // ───────────── context ─────────────
@@ -92,6 +92,8 @@ export const KINDS:Record<string,Kind>={
  source_repair:{pool:'collector',title:'repair a failed collection',target:'class',budget:{rounds:40,calls:100},
   instructions:CLASS_NOTE+' Task: a collection rule of this class failed or drifted (task.payload: the recipe and error). Inspect the source again, fix the recipe or move it to the best alternative source, run it until it succeeds, retract data from a source you abandon.',
   gate:(db,t)=>dataGate(db,t.target,{minShare:0})},
+ source_upkeep:{pool:'keeper',title:'keep a source exact',target:'source',budget:{rounds:30,calls:60},
+  instructions:'Task: a source of the Raw data layer needs you (task.payload: its failed live check or a finding). Read its spec (raw_spec), call it, find what changed, and record it with raw_note (what you saw, the call that shows it, what the spec should say now). If it is gone or refuses automated access, find the official alternative and record it.'},
  source_review:{pool:'collector',title:'review the class\'s sources',target:'class',budget:{rounds:40,calls:90},
   instructions:CLASS_NOTE+' Task: the periodic source review. Open every source of the class again (reachable, current, same format), replace dead or superseded ones, look for better or missing sources (markets not covered), and record each check (record_sources).',
   // Accepted when this class's own data has no open problems (not the whole topic's).
@@ -141,7 +143,8 @@ export const KINDS:Record<string,Kind>={
 // Which kinds each pool may ask of others (an agent's requests are checked against this).
 export const MAY_REQUEST:Record<Pool,string[]>={
  editor:['class_attribute','class_index','class_members','class_fields','data_verify','arbitrate','page_fix','page_view','page_retire','page_review'],
- collector:['page_refresh','arbitrate','data_verify','class_index','class_members','class_fields','class_spec','source_repair','class_evolution'],
+ collector:['page_refresh','arbitrate','data_verify','class_index','class_members','class_fields','class_spec','source_repair','class_evolution','source_upkeep'],
  reviewer:['page_fix','data_verify','class_attribute','arbitrate'],
+ keeper:['source_upkeep','arbitrate'],
  manager:Object.keys(KINDS),
 };

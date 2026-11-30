@@ -12,7 +12,7 @@ const RESULT={type:'object',additionalProperties:false,required:['summary','requ
  requests:{type:'array',items:{type:'object',additionalProperties:false,required:['kind','target','why','details'],properties:{kind:{type:'string'},target:{type:'string'},why:{type:'string'},details:{type:'string'}}}},
  verdict:{type:'object',additionalProperties:false,required:['approved','issues'],properties:{approved:{type:'boolean'},
   issues:{type:'array',items:{type:'object',additionalProperties:false,required:['owner','target','problem','fix'],properties:{owner:{type:'string',enum:['editor','collector']},target:{type:'string'},problem:{type:'string'},fix:{type:'string'}}}}}}}};
-const sizes=():Record<Pool,number>=>{const out:Record<Pool,number>={collector:2,editor:1,reviewer:1,manager:1};
+const sizes=():Record<Pool,number>=>{const out:Record<Pool,number>={collector:2,editor:1,reviewer:1,manager:1,keeper:1};
  for(const p of String(process.env.WORK_POOLS||'').split(',')){const [k,v]=p.split(':');if(k in out&&Number.isFinite(Number(v)))out[k as Pool]=Math.max(0,Number(v));}
  // The pools are shared by WORK_INSTANCES worker processes (rankwiki-teams@1..N): each runs its share, so one process
  // failing (out of memory) interrupts a fraction of the running work, not all of it.
@@ -68,8 +68,8 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
 
 async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  const def=KINDS[t.kind];if(!def){await finish(db,t.id,'failed',{error:'unknown kind'});return;}
- const {RULES,COLLECTOR,EDITOR_BUILD,REVIEWER,MANAGER}=await import('@/app/teams/charter');
- const base={collector:COLLECTOR,editor:EDITOR_BUILD,reviewer:REVIEWER,manager:MANAGER}[def.pool];
+ const {RULES,COLLECTOR,EDITOR_BUILD,REVIEWER,MANAGER,KEEPER}=await import('@/app/teams/charter');
+ const base={collector:COLLECTOR,editor:EDITOR_BUILD,reviewer:REVIEWER,manager:MANAGER,keeper:KEEPER}[def.pool];
  // The target's context, and the page the tools work on.
  const cls=t.target.startsWith('class:')?t.target.slice(6):def.target==='class'?t.target:'';
  const klass=cls?await classInfo(db,cls):null;
