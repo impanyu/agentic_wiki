@@ -188,18 +188,18 @@ RankWiki's current design, and patterns for other products, are in `planner/rank
 ## The Data layer's APIs, and pages that read them
 
 Reading data is the Data layer's interface. Its APIs are the one way anything outside the layer reads data: pages,
-agents and outside programs. The Presentation layer has no APIs of its own.
+agents and outside programs. Internally they are a function (`dataApi`), externally a REST service (`/api/data/v1`).
 
 **Address grammar** (the same for data addresses and page addresses). The path names classes from broad to narrow (any
 ancestor may be left out), then a member, then a measure. The query string holds everything else:
 
 ```
-/api/v1/data/place/water_body/lake?country=Canada&area[gte]=1000&sort=-area&fields=area,depth&limit=10
-/api/v1/data/place/country/china                  one member
-/api/v1/data/place/country/china/population       one measure over time
-/api/v1/schema/place/country                      the template and the subclasses
-/api/v1/schema?q=lakes                            classes by name
-/api/v1/search?q=…                                keyword, every class
+/api/data/v1/place/water_body/lake?country=Canada&area[gte]=1000&sort=-area&fields=area,depth&limit=10
+/api/data/v1/place/country/china                  one member
+/api/data/v1/place/country/china/population       one measure over time
+/api/data/v1/schema/place/country                 the template and the subclasses
+/api/data/v1/schema?q=lakes                       classes by name
+/api/data/v1/search?q=…                           keyword, every class
 ```
 
 Reserved words: `fields sort limit offset period ranking q like related by`. Any other parameter is a condition on a
@@ -207,12 +207,13 @@ field: `field=value`, `field=a,b` (any of), `field[gt|gte|lt|lte|ne]=value`.
 
 **Exact only.** The address is the query, read by the interpreter, a program. No agent is involved; a field that is not
 in the template is an error, not a guess. A question in words belongs to the Presentation layer: its translator
-(`app/framework/ask.ts`, `/api/question?q=largest lakes in Canada`) finds the classes by name (`/api/v1/schema?q=`), reads
-their templates, has a model write one query, and reads it as an exact address. The answer carries that address, so the
-caller can reuse it without the model.
+(`app/framework/ask.ts`, `/api/question?q=largest lakes in Canada`) finds the classes by name (`/api/data/v1/schema?q=`),
+reads their templates (what every field means), has a model write one to four reads (a composite query: "compare China
+and India" is two), and runs each as an exact address. The answer lists the parts with their addresses, so the caller
+can reuse them without the model.
 
 **Named queries.** A project adds query templates with `{parameters}` for questions the raw addresses do not answer
-simply, served at `/api/v1/{name}/…`. The collector defines them (`define_api`); they are records of the system class
+simply, served at `/api/data/v1/{name}/…`. The collector defines them (`define_api`); they are records of the system class
 `api`.
 
 **Caching.** Answers are cached by API and parameters, shared by pages and outside callers.

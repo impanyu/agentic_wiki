@@ -33,7 +33,7 @@ is general and easy to use: whatever RankWiki needs that is not project-specific
 |---|---|---|
 | Sources | Hundreds to thousands of ready sources (public APIs, statistics agencies, registries, open data, search, web extraction), each exposed on its own and returning named, meaningful, stable data; a searchable catalog of what each offers, how to call it and what it returns (`source_catalog`, `source_describe`, `source_profile`); source health. The layer never chooses or combines sources | Which sources serve which class (the collector searches the catalog, chooses, and fixes it in recipes); new sources the catalog lacks |
 | Data | The stores (main database, files, vector, keyword, graph, place) and their create/read/update/delete tools; the system classes (`system-classes.ts`); the common class templates (`common-classes.ts`); the write door, alignment and the database's enforcement of templates; the query language and its interpreter (a program); the data APIs and their address grammar (`data-api.ts`, `rest-params.ts`), all exact | The domain classes and their templates (collector); named queries for questions the raw addresses do not answer simply |
-| Presentation | The combining: page classes name the data APIs their parts read; the question translator (`ask.ts`, `/api/question`: words → an exact data address, the only smart part of reading); page components (tables, rankings, charts, cards, maps, `app/workflows/viz`); the framework's page classes (home, directory, ranking, member, search) and assemblies; the page address grammar (path broad to narrow, query string for the view); languages, search engines' needs (sitemaps, structured data), caching | The project's own page classes; the site map (which pages exist, where); the look |
+| Presentation | The combining: page classes name the data APIs their parts read; the question translator (`ask.ts`, `/api/question`: words → one or more exact Data reads, combined — the only smart part of reading); page components (tables, rankings, charts, cards, maps, `app/workflows/viz`); the framework's page classes (home, directory, ranking, member, search) and assemblies; the page address grammar (path broad to narrow, query string for the view); languages, search engines' needs (sitemaps, structured data), caching | The project's own page classes; the site map (which pages exist, where); the look |
 | Auditor | The general checks (template fit, empty classes, unit jumps, outliers, rankings filtering on fields members lack, thin pages…) and the check engine | Checks for the project's own kinds of problem (`propose_check`) |
 | Orchestrator | Work queue, pools, scheduling, budget, model capacity | The project's plan and priorities |
 
@@ -42,6 +42,25 @@ The Data layer answers exact queries only (a program). The Presentation layer co
 layer's APIs (the same ones outside programs use, inside the server), and its question translator is the one place a
 model turns words into a query.
 
+## Each layer is a product
+
+Each layer stands on its own and could be offered alone. It has two entry points:
+
+- **Internal**: functions in the server, for the layer above and for programs and agents (no network). A collector's
+  recipe calls the Sources layer's functions; pages and the question translator call the Data layer's.
+- **External**: a REST service, for outside programs.
+
+| Layer | Internal | External (REST) |
+|---|---|---|
+| Sources | `searchCatalog` (`source-catalog.ts`), `describeSource`, `sourceGet` (`app/sources/get.ts`) | `/api/sources/v1`: the catalog, a source's description (operations, parameters, formats, native fields), health. Fetching stays internal: we are not an open relay to other sites |
+| Data | `dataApi(name, params)` (`data-api.ts`) | `/api/data/v1` (also `/api/v1`): exact reads by class path, member, measure; templates; keyword search; named queries |
+| Presentation | `ask(question)` (`ask.ts`), page assemblies (`presentation.ts`) | `/api/question?q=…`: a question in words → one or more exact Data reads, combined |
+
+**Each layer understands the one below.** The Data layer's collector reads the Sources catalog to know what each
+source means before choosing it. The Presentation layer reads the Data layer's templates (every field's meaning) to
+translate a question into exact reads. Only the Presentation layer's translator uses a model to read; the layers below
+answer by program.
+
 ## In RankWiki's code
 
 | Part | Where |
@@ -49,7 +68,9 @@ model turns words into a query.
 | Sources | `app/public-data/`, `app/data-tools/`, `app/search/site-index.ts`, recipes (`app/teams/recipes`) |
 | Data | `app/entity-db/` (entities, observations, class tree, dedup, units) |
 | Refinery | derived metrics and composites (`repo.ts`), `dedup.ts`, `units.ts`, `country-subsets.ts` |
-| Data APIs | `app/framework/data-api.ts` (raw and ask), `rest-params.ts` (address grammar), `app/api/v1` (REST) |
+| Sources API | `app/framework/source-catalog.ts`, `sources-api.ts`, `app/api/sources/v1` (REST) |
+| Data APIs | `app/framework/data-api.ts`, `rest-params.ts` (address grammar), `app/api/data/v1` and `app/api/v1` (REST) |
+| Question API | `app/framework/ask.ts`, `app/api/question` (REST) |
 | Presentation | `app/framework/presentation.ts` (page classes, assemblies), rankings, `pages.ts`, `app/rankings/`, `app/e/`, `app/seo/`, components in `app/workflows/viz` |
 | Auditor | `app/work/checks.ts`, `completeness.ts`, gates in `app/work/kinds.ts`, reviewer pool |
 | Orchestrator | manager pool; `app/work/queue.ts`, `runner.ts`, `triggers.ts`; planning imports `site-map.ts`, `class-specs.ts`; methods in `docs/framework/planner/` |

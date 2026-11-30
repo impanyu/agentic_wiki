@@ -1,16 +1,20 @@
-// The Presentation layer's question translator: the only smart part of reading data. A reader's (or program's)
-// question in words is turned into an exact address of the Data layer's APIs and answered through it:
-//  1. classes that may hold the answer: /api/v1/schema?q=words (exact keyword search over class names);
-//  2. their templates: /api/v1/schema/{class};
-//  3. a model writes one query from those templates (a class and its own fields only);
-//  4. the query, written as an exact address, is read: /api/v1/data/{class path}?conditions. A wrong field is refused
-//     by the Data layer, never guessed. Nothing answers → /api/v1/search?q=words.
-// The answer carries the address, so the caller can reuse it without the model. Answers are cached by the question.
+// The Presentation layer's question translator: its one smart part. A question in words — from a reader or a program —
+// becomes one or more exact reads of the Data layer, combined into one answer (a composite query):
+//  1. the classes that may hold the answer: dataApi schema?q=words (exact keyword search over class names);
+//  2. what they mean: their templates (fields with kinds, units and meanings) — the Presentation layer must understand
+//     what the Data layer holds to translate into it;
+//  3. a model writes the reads: up to 4, each a members query (a class, conditions, order, fields), one member, or one
+//     member's measure over time — "compare China and India" is two member reads, "largest lakes in Canada and Russia"
+//     two members queries;
+//  4. each read runs as an exact address (a wrong field is refused by the Data layer, never guessed); the answer lists
+//     the parts with their addresses, so a caller can reuse them without the model. Nothing answers → keyword search.
+// Internal entry point: ask(); external: /api/question. Answers are cached by the question.
 import {dataApi,classPath} from './data-api';
 type Row=Record<string,unknown>;
+type Read={find?:string;where?:Row;sort?:string;fields?:string[];period?:string;limit?:number;member?:string;class?:string;measure?:string;label?:string};
 const OPS:Record<string,string>={'>':'gt','>=':'gte','<':'lt','<=':'lte','!=':'ne','=':'eq'};
 
-// A query as the parameters of the members API.
+// A members query as the parameters of the members API.
 export function queryParams(q:Row):Record<string,string>{
  const p:Record<string,string>={};
  for(const [k,v] of Object.entries((q.where||{}) as Row)){
@@ -28,28 +32,46 @@ export async function ask(text:string,limit=20):Promise<{status:number;body:unkn
  const v=answer(text,limit);cache.set(key,{at:Date.now(),v});if(cache.size>3000)cache.delete(cache.keys().next().value!);
  v.then(r=>{if(r.status!==200)cache.delete(key);},()=>cache.delete(key));return v;
 }
+
+async function runRead(r:Read,limit:number):Promise<{label:string;address:string;status:number;answer:Row}|null>{
+ const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
+ const cls=String(r.find||r.class||'');if(!cls)return null;
+ const path=(await classPath(db,cls)).join('/');
+ if(r.member){
+  const name=r.member.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const a=r.measure?await dataApi('series',{class:cls,member:r.member,measure:r.measure}):await dataApi('member',{class:cls,member:r.member});
+  return {label:r.label||r.member+(r.measure?' · '+r.measure:''),address:'/api/data/v1/'+path+'/'+name+(r.measure?'/'+r.measure:''),status:a.status,answer:a.body as Row};}
+ const params=queryParams({...r,limit:Math.min(limit,Number(r.limit)||limit)} as Row);
+ const a=await dataApi('members',{...params,class:cls});
+ return {label:r.label||cls,address:'/api/data/v1/'+path+'?'+new URLSearchParams(params).toString(),status:a.status,answer:a.body as Row};
+}
+
 async function answer(text:string,limit:number):Promise<{status:number;body:unknown}>{
  if(!text.trim())return {status:400,body:{error:'Ask in words: ?q=…'}};
  const found=((await dataApi('schema',{q:text,limit:'6'})).body as Row)?.data as Row[]|undefined||[];
  const classes=await Promise.all(found.map(async c=>{const d=((await dataApi('schema',{class:String(c.type)})).body as Row)?.data as Row|undefined;
-  return {class:c.type,label:c.label,means:String(c.description||'').slice(0,160),members:c.members,
-   fields:((d?.fields||[]) as Row[]).slice(0,120).map(f=>String(f.key)+(f.unit?' ('+f.unit+')':''))};}));
- let q:Row|null=null;
+  return {class:c.type,label:c.label,means:String(c.description||'').slice(0,200),members:c.members,
+   fields:((d?.fields||[]) as Row[]).slice(0,120).map(f=>({key:f.key,kind:f.kind,unit:f.unit||undefined,means:String(f.means||f.label||'').slice(0,80)||undefined}))};}));
+ let reads:Read[]=[];
  if(classes.length){
   const {respond}=await import('@/app/llm');
   const textOf=(o:unknown)=>((o as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(x=>x.content||[]).map(x=>x.type==='output_text'?x.text||'':'').join('');
   const j=await respond({class:'fast',store:false,
-   instructions:'Turn the question into one query over the data. Choose the class that holds the answer and use only its listed fields. Query: {"find":"<class>","where":{"<field>":"<value>" or {">":n}},"sort":"<field> desc|asc","fields":["<field>",…],"period":"<year, optional>","limit":n}. Conditions on places use the field holding the place (country, continent, region…). JSON only: {"query":{…}} or {"query":null} when no class fits.',
-   input:JSON.stringify({question:text,classes}),text:{format:{type:'json_object'}},max_output_tokens:600} as never).then(o=>JSON.parse(textOf(o)) as Row).catch(():Row=>({}));
-  q=j.query&&typeof j.query==='object'?j.query as Row:null;
+   instructions:`Turn the question into reads of the data (1 to 4; more than one only when the question asks for several things, such as a comparison). Use only the listed classes and each class's own fields (their meanings say what they hold). A read is one of:
+- members of a class: {"find":"<class>","where":{"<field>":"<value>" or {">":n}},"sort":"<field> desc|asc","fields":["<field>",…],"period":"<year, optional>","limit":n,"label":"<what it shows>"}
+- one member: {"class":"<class>","member":"<its name>","label":"…"}
+- one member's measure over time: {"class":"<class>","member":"<name>","measure":"<field>","label":"…"}
+Conditions on places use the field holding the place (country, continent, region…). JSON only: {"reads":[…]} or {"reads":[]} when no class fits.`,
+   input:JSON.stringify({question:text,classes}),text:{format:{type:'json_object'}},max_output_tokens:900} as never).then(o=>JSON.parse(textOf(o)) as Row).catch(():Row=>({}));
+  reads=(Array.isArray(j.reads)?j.reads as Read[]:[]).filter(r=>r&&typeof r==='object').slice(0,4);
  }
- if(q&&typeof q.find==='string'){
-  const params={...queryParams({...q,limit:Math.min(limit,Number(q.limit)||limit)}),class:q.find};
-  const r=await dataApi('members',params);
-  if(r.status===200&&Number((r.body as Row).count||0)>0){
-   const {class:_c,...rest}=params;void _c;const path=(await import('@/app/entity-db/client').then(m=>m.entityDb()).then(db=>classPath(db,String(q!.find)))).join('/');
-   return {status:200,body:{...(r.body as Row),asked:text,address:'/api/v1/data/'+path+'?'+new URLSearchParams(rest).toString()}};}
- }
+ const parts=(await Promise.all(reads.map(r=>runRead(r,limit).catch(()=>null)))).filter((p):p is NonNullable<typeof p>=>!!p);
+ const good=parts.filter(p=>p.status===200&&(p.answer.shape==='document'||Number(p.answer.count||0)>0));
+ if(good.length){const first=good[0].answer;
+  return {status:200,body:{asked:text,parts:good.map(p=>({label:p.label,address:p.address,...p.answer})),
+   // The first part's data at the top as well (a single-read answer reads like any data answer).
+   shape:first.shape,data:first.data,count:first.count,address:good[0].address,
+   ...(parts.length>good.length?{refused:parts.filter(p=>!good.includes(p)).map(p=>({label:p.label,address:p.address,error:p.answer?.error}))}:{})}};}
  const r=await dataApi('search',{q:text,limit:String(limit)});
- return {status:r.status,body:{...(r.body as Row),asked:text,address:'/api/v1/search?'+new URLSearchParams({q:text}).toString(),note:'No class answered the question exactly; these are keyword matches.'}};
+ return {status:r.status,body:{...(r.body as Row),asked:text,address:'/api/data/v1/search?'+new URLSearchParams({q:text}).toString(),note:'No class answered the question exactly; these are keyword matches.'}};
 }
