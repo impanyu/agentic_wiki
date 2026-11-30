@@ -21,7 +21,7 @@ async function judge(parent:{name:string;trail:string;holds:string},children:Chi
 export async function auditPlacement(db:Queryable,{parents=12,dryRun=false,slugs}:{parents?:number;dryRun?:boolean;slugs?:string[]}={}):Promise<{audited:number;failed:string[];moved:{slug:string;from:string;to:string;why:string}[]}>{
  const {readerText}=await import('@/app/entity-db/topic-text');const {setTopicParent}=await import('@/app/entity-db/repo');
  // The upper levels (roots and their children): where a misplaced node can go.
- const upper=(await db.query<{id:string;slug:string;name:string;parent:string|null}>(`select t.id, t.slug, t.name, p.name parent from topics t left join topics p on p.id=t.parent_id
+ const upper=(await db.query<{id:string;slug:string;name:string;parent:string|null;root:string}>(`select t.id, t.slug, t.name, p.name parent, coalesce(p.slug, t.slug) root from topics t left join topics p on p.id=t.parent_id
    where t.status <> 'archived' and (t.parent_id is null or p.parent_id is null) order by t.parent_id nulls first, t.name`)).rows;
  const destinations=upper.map(u=>({slug:u.slug,name:u.name,trail:u.parent?u.parent+' › '+u.name:u.name}));
  const bySlug=new Map(upper.map(u=>[u.slug,u]));
@@ -35,7 +35,12 @@ export async function auditPlacement(db:Queryable,{parents=12,dryRun=false,slugs
   const children=(await db.query<Child>(`select id, slug, name, coalesce(description,'') description from topics where parent_id=$1::uuid and status <> 'archived' order by name limit 120`,[p.id])).rows
    .map(c=>({...c,description:readerText(c.description)}));
   let moves:Move[]=[];
-  try{moves=await judge({name:p.name,trail:p.parent?p.parent+' › '+p.name:p.name,holds:readerText(p.description)},children,destinations);}catch(e){failed.push(p.name+': '+(e as Error).message.slice(0,120));continue;}
+  // Two independent judgments: a child moves only when both move it to the same branch of the site.
+  try{const sec={name:p.name,trail:p.parent?p.parent+' › '+p.name:p.name,holds:readerText(p.description)};
+   const [a,b]=await Promise.all([judge(sec,children,destinations),judge(sec,children,destinations)]);
+   const rootOf=(slug:string)=>bySlug.get(slug)?.root;
+   moves=a.filter(m=>rootOf(m.to)&&b.some(x=>x.slug===m.slug&&rootOf(x.to)===rootOf(m.to)));}
+  catch(e){failed.push(p.name+': '+(e as Error).message.slice(0,120));continue;}
   for(const m of moves.slice(0,10)){
    const c=children.find(x=>x.slug===m.slug),to=bySlug.get(m.to);
    if(!c||!to||to.id===p.id||to.id===c.id)continue;

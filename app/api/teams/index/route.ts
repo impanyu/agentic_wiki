@@ -72,6 +72,11 @@ async function handlePost(request:Request){
    const slugs=r.slugs?.length?r.slugs.slice(0,200):r.type?(await db.query<{slug:string}>(`select slug from rankings where slug is not null and status='published' and scope->>'type'=$1::text limit 300`,[r.type])).rows.map(x=>x.slug):[];
    const done:string[]=[],failed:string[]=[];for(const s of slugs){try{await loadRankingPage(db,s,{fresh:true});done.push(s);}catch(e){failed.push(s+': '+(e as Error).message);}}
    return Response.json({done:done.length,failed});}
+  // A class's saved recipes run again now ({type, names?}), in the background.
+  if(b.action==='rerun_recipes'){const x=b as {type?:string;names?:string[]};const {runRecipe}=await import('@/app/teams/recipes');
+   const {listRecipes}=await import('@/app/teams/config');const recs=(await listRecipes(db,String(x.type||''))).filter(r=>!x.names?.length||x.names.includes(r.name));
+   void (async()=>{for(const rec of recs){const r=await runRecipe(db,rec).catch(e=>({ok:false,error:String((e as Error).message)}));console.log('[rerun-recipe]',rec.type,rec.name,JSON.stringify(r).slice(0,600));}})();
+   return Response.json({running:recs.map(r=>r.name)});}
   if(b.action==='recipe'){
    // An operator's recipe ({type, name, description, steps, run}): saved like a collector's; run=true runs it now in
    // the background, again while the source is only partly loaded (bulk files load over several runs).

@@ -61,12 +61,27 @@ export async function pairsAgree(db:EntityDb,type:string,pairs:[string,string][]
 // medals, male life expectancy vs life expectancy), or that name different aggregates (GNI vs GDP), are different
 // fields even when their numbers happen to agree.
 const QUALIFIERS=['summer','winter','male','female','men','women','boys','girls','urban','rural','adult','adults','child','children','youth','elderly','ppp','capita','growth','net','gross','real','export','exports','import','imports','private','public','primary','secondary','tertiary','min','max','minimum','maximum','average','median','mean'];
-const RIVALS=[['gni','gdp'],['co2','methane','ghg'],['births','deaths'],['land','water','total']];
+// Words that name opposite or different things: keys that differ in them are never the same field.
+const RIVALS=[['gni','gdp'],['co2','methane','ghg'],['births','deaths'],['birth','death'],['land','water','total'],['start','end'],['begin','end'],['first','last'],
+ ['opening','closing'],['opened','closed'],['founded','dissolved'],['entries','starts'],['wins','losses'],['home','away'],['high','low'],['upper','lower'],
+ ['arrivals','departures'],['inbound','outbound'],['buy','sell'],['bid','ask'],['height','width','depth','length'],['latitude','longitude'],['lat','lon','lng']];
 export function qualifiersDiffer(a:string,b:string):boolean{
  const w=(k:string)=>new Set(k.toLowerCase().replace(/([a-z])([A-Z])/g,'$1 $2').split(/[^a-z0-9]+/).filter(Boolean));
  const x=w(a),y=w(b);
  if(QUALIFIERS.some(q=>x.has(q)!==y.has(q)))return true;
  return RIVALS.some(g=>{const i=g.filter(v=>x.has(v)),j=g.filter(v=>y.has(v));return i.length>0&&j.length>0&&i.join()!==j.join();});
+}
+
+// When no data can show that two keys hold the same thing (the field is still empty), their names must say the same
+// thing: the words either has beyond the other are only filler or units, both ways ("area_km2" = "area"; not
+// "citations" = "citations_5y", "states" = "country", "country_code" = "country").
+const FORM=new Set(['code','name','label','id','iso','url']);
+export function sameName(key:string,f:Field):boolean{
+ if((f.match||[]).some(m=>norm(m)===norm(key)))return true;
+ const ws=(s:string)=>norm(s).split(' ').filter(Boolean).map(w=>w.length>3&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w);
+ const a=ws(key),b=ws(f.key),A=new Set(a),B=new Set(b);
+ const loose=(w:string)=>FILLER.has(w)&&!FORM.has(w);
+ return a.some(w=>B.has(w))&&a.every(w=>B.has(w)||loose(w))&&b.every(w=>A.has(w)||loose(w))&&!qualifiersDiffer(key,f.key);
 }
 
 export function noMoreThan(key:string,f:Field):boolean{
@@ -85,7 +100,8 @@ async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],member
   if(it.kind==='attribute'&&/Label$/.test(it.key)){out.set(it.key,{to:'archive'});continue;}
   if(it.kind==='attribute'&&IMAGE_KEY.test(it.key)){out.set(it.key,{to:'image'});continue;}
   const m=matchColumn(it.key,it.samples,fields.filter(f=>f.kind===it.kind));
-  if(m.decided&&(await dataAgrees(db,type,it.kind,it.key,m.decided.key))!==false){out.set(it.key,{to:'field',field:m.decided});continue;}
+  if(m.decided&&!qualifiersDiffer(it.key,m.decided.key)){const ag=await dataAgrees(db,type,it.kind,it.key,m.decided.key);
+   if(ag===true||(ag===null&&sameName(it.key,m.decided))){out.set(it.key,{to:'field',field:m.decided});continue;}}
   open.push(it);
  }
  if(open.length&&model){
@@ -110,7 +126,7 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|aliases|archive","field":"…","
      const agrees=f&&f.kind===p.kind&&!qualifiersDiffer(p.key,f.key)&&valuesFit(f,p.samples)?await dataAgrees(db,type,p.kind,p.key,f.key):false;
      // With no data to compare, the key must say no more than the field (extra words only filler: "official website"
      // is website; "nylon line capacity" is not line capacity, nor is a bare "url" a website), or be one of its match words.
-     if(f&&(agrees===true||(agrees===null&&p.kind==='attribute'&&noMoreThan(p.key,f)))){out.set(p.key,{to:'field',field:f});continue;}}
+     if(f&&(agrees===true||(agrees===null&&p.kind==='attribute'&&noMoreThan(p.key,f)&&sameName(p.key,f)))){out.set(p.key,{to:'field',field:f});continue;}}
     if(to==='id'&&p.kind==='attribute'){out.set(p.key,{to:'id'});continue;}
     if(to==='aliases'&&p.kind==='attribute'){out.set(p.key,{to:'aliases'});continue;}
     if(to==='archive'){out.set(p.key,{to:'archive'});continue;}
@@ -189,6 +205,10 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
      where type=$1 and attributes ? $2::text and attributes ? $3::text and attributes->$2::text is distinct from attributes->$3::text on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[type,it.key,to]);
    await db.query(`update entities set attributes = (attributes - $2::text) || case when $3::text = '' or attributes ? $3::text then '{}'::jsonb else jsonb_build_object($3::text, attributes->$2::text) end where type=$1 and attributes ? $2::text`,[type,it.key,to]);
   }else if(o.to==='field'){
+   // A value that collides with one the field already holds is archived, not dropped.
+   await db.query(`insert into observation_archive(entity_id,metric,value,period,source,retrieved_at) select o.entity_id,o.metric,o.value,o.period,o.source,o.retrieved_at
+     from observations o join entities e on e.id=o.entity_id where e.type=$1 and o.metric=$2::text
+      and exists (select 1 from observations x where x.entity_id=o.entity_id and x.metric=$3::text and x.metric_version=0 and x.period=o.period and x.source=o.source)`,[type,it.key,o.field.key]);
    const moved=await db.query<{entity_id:string}>(`with src as (delete from observations o using entities e where o.entity_id=e.id and o.metric=$2::text and e.type=$1 returning o.*)
      insert into observations(entity_id,metric,metric_version,value,period,source,retrieved_at) select entity_id,$3::text,0,value,period,source,retrieved_at from src on conflict do nothing returning entity_id`,[type,it.key,o.field.key]);
    if(moved.rows.length)await syncLatest(db,[...new Set(moved.rows.map(r=>r.entity_id))],[{key:o.field.key,version:0}]).catch(()=>{});
