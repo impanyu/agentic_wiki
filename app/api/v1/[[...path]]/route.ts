@@ -58,7 +58,7 @@ async function answer(path:string[],sp:URLSearchParams):Promise<{status:number;b
   const scope=(d.scope||{}) as Row;const criteria=(d.criteria||[]) as string[];const by=sp.get('by')||criteria[0]||'';
   const order=by?(await db.query<{o:string}>(`select sort_order o from metrics where key=$1 order by version desc limit 1`,[by])).rows[0]?.o||'desc':'desc';
   const p=parseListParams(sp);
-  const r=await run({find:String(scope.type||'*'),...p,where:{...((scope.filters||{}) as Row),...((p.where||{}) as Row)},fields:(p.fields as string[]|undefined)||criteria,...(by?{sort:by+' '+order}:{})});
+  const r=await run({find:String(scope.type||'*'),...p,where:{...((p.where||{}) as Row),ranking:id},fields:(p.fields as string[]|undefined)||criteria,...(by?{sort:by+' '+order}:{})});
   return {...r,body:{...(r.body as Row),ranking:{slug:d.slug,title:d.title,criteria,by}}};}
  if(root==='search')return run({find:'*',...parseListParams(sp),search:sp.get('q')||''});
  return {status:404,body:{error:'Unknown endpoint. See /api/v1.'}};

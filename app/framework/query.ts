@@ -6,6 +6,7 @@
 //   like: "iPhone 17" or a description             — the members most similar in meaning
 //   search: "electric sedan"                        — the members matching the words
 //   where: {name: "Lake Baikal"}                    — by name or alias
+//   where: {ranking: "slug"}                         — the members of a published ranking
 // The interpreter splits a query into lookups on the indexes it needs (class and conditions, name, keyword, meaning,
 // graph), combines them and reads the fields from the storages; its answer lists the plan.
 export type DataQuery={find:string;fields?:string[];where?:Record<string,unknown>;period?:string;sort?:string;limit?:number;offset?:number;

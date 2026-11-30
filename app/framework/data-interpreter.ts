@@ -43,6 +43,9 @@ const INDEXES={
   const r=(await db.query<{id:string;d:number}>(`select id, embedding <=> $1::vector d from entities where embedding is not null and ent_norm(name) <> ent_norm($2)
     and ($3::text[] is null or type = any($3::text[]) or also_types && $3::text[]) order by embedding <=> $1::vector limit $4`,[vec,like,types,Math.min(2000,limit*5)])).rows;
   return {ids:r.map(x=>x.id),scores:new Map(r.map(x=>[x.id,1-Number(x.d)]))};},
+ // A published ranking's stored member set (its definition through the class tree, materialized).
+ async ranking(db:Queryable,slug:string){
+  return (await db.query<{id:string}>(`select m.entity_id id from ranking_members m join rankings r on r.id=m.ranking_id where r.slug=$1`,[slug])).rows.map(r=>r.id);},
  async related(db:Queryable,to:string,by:string){
   const t=(await db.query<{id:string}>(`select id from entities where name_keys && ent_keys($1::text,'{}'::text[]) order by (ids ? 'wikidata') desc limit 1`,[to])).rows[0];
   if(!t)return [];
@@ -58,11 +61,13 @@ export async function answerFromStore(db:Queryable,q:DataQuery):Promise<Row>{
  const fields=(q.fields||[]).map(f=>f.trim()).filter(Boolean);
  const known=new Map((await db.query<{key:string;unit:string}>(`select distinct on (key) key, unit from metrics where key = any($1::text[]) order by key, version desc`,[fields])).rows.map(r=>[r.key,r]));
  const where={...(q.where||{})} as Row;const name=typeof where.name==='string'?String(where.name):'';delete where.name;
+ const ranking=typeof where.ranking==='string'?String(where.ranking):'';delete where.ranking;
 
  // 1. Plan: one lookup per angle the query asks from (a class or conditions always go through the scope index).
  const plan:Hits[]=[];
  const lookups:Promise<void>[]=[];
  if(type||Object.keys(where).length)lookups.push(INDEXES.scope(db,type,where).then(ids=>{plan.push({index:'class+conditions',condition:{class:type,where},ids});}));
+ if(ranking)lookups.push(INDEXES.ranking(db,ranking).then(ids=>{plan.push({index:'ranking members',condition:ranking,ids});}));
  if(name)lookups.push(INDEXES.name(db,name,types).then(ids=>{plan.push({index:'name',condition:name,ids});}));
  if(q.search)lookups.push(INDEXES.keyword(db,q.search,types).then(h=>{plan.push({index:'keyword',condition:q.search,...h});}));
  if(q.like)lookups.push(INDEXES.meaning(db,q.like,types,limit).then(h=>{plan.push({index:'meaning',condition:q.like,...h});}));
