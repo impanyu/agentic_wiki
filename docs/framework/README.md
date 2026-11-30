@@ -70,7 +70,7 @@ platform's key, or a user's own sign-in), and its terms. Rules:
 - Writing to a user's store needs that user's own authorization for that connection.
 - RankWiki uses public data only (its edition has no user connections); the framework keeps them for other projects.
 
-**Each layer understands the one below.** The Data layer's collector reads the Sources catalog to know what each
+**Each layer understands the one below.** The Data layer's collector reads the Raw data catalog to know what each
 source means before choosing it. The Presentation layer reads the Data layer's templates (every field's meaning) to
 translate a question into exact reads. Only the Presentation layer's translator uses a model to read; the layers below
 answer by program.
@@ -82,7 +82,7 @@ answer by program.
 | Raw data | `app/public-data/`, `app/sources/`, `app/connectors/`, `app/storage/`, `app/data-tools/`, `app/search/site-index.ts`, recipes (`app/teams/recipes`) |
 | Data | `app/entity-db/` (entities, observations, class tree, dedup, units) |
 | Refinery | derived metrics and composites (`repo.ts`), `dedup.ts`, `units.ts`, `country-subsets.ts` |
-| Sources API | `app/framework/source-catalog.ts`, `sources-api.ts`, `app/api/raw/v1` (REST) |
+| Raw data API | `app/framework/source-catalog.ts`, `sources-api.ts`, `app/api/raw/v1` (REST) |
 | Data APIs | `app/framework/data-api.ts`, `rest-params.ts` (address grammar), `app/api/data/v1` and `app/api/v1` (REST) |
 | Question API | `app/framework/ask.ts`, `app/api/question` (REST) |
 | Presentation | `app/framework/presentation.ts` (page classes, assemblies), rankings, `pages.ts`, `app/rankings/`, `app/e/`, `app/seo/`, components in `app/workflows/viz` |
@@ -132,7 +132,7 @@ reads the current state before it works (team_state).
   (class_evolution, manager approves); each new class enters the lifecycle, its template building on its parent's;
   its page hangs under its parent's page. The manager orders all of it by reader demand.
 
-## Sources and data are decoupled
+## Raw data and data are decoupled
 - **Raw data layer (the platform's, shared by every project):** one *source profile* per source — how to reach it
   (api, bulk download, page, rendered page; key, rate limits, terms), how to fetch it (the steps, paging), what it
   holds in its own terms (its native fields with types and units, coverage, update frequency) and a verified sample.
