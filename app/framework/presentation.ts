@@ -1,7 +1,8 @@
 import type {EntityDb} from '@/app/entity-db/client';
 import {DATA_APIS,projectApis} from './data-api';
-// The Presentation layer. It has no APIs of its own: data is read through the Data layer's APIs (app/framework/
-// data-api.ts). It holds page classes — templates whose parts each name where their data comes from — and the
+// The Presentation layer. It reads data only through the Data layer's exact APIs (app/framework/data-api.ts) and does
+// the combining: each page class knows which APIs its parts read. Its one smart part is the question translator
+// (ask.ts, /api/question): words → an exact Data layer address. It holds page classes — templates whose parts each name where their data comes from — and the
 // framework's page components (app/workflows/viz: tables, rankings, charts, cards, maps).
 //  - A part reads a data API (members, member, series, schema, search, ask, or a project's named query), or one of the
 //    framework's page assemblies below, which combine several reads into a page's shape and keep a stored copy
@@ -20,12 +21,14 @@ export const ASSEMBLIES:{name:string;means:string;params:Record<string,string>}[
  {name:'entity_view',means:'A member\'s page: the member, its class template, its ranks, relations and texts.',params:{num:'page number',type:'class (older addresses)',slug:'name slug'}},
  {name:'nav',means:'What an address of the site map is: a directory, a ranking, or a move.',params:{path:'address'}},
  {name:'topic',means:'A directory node: its children and their counts.',params:{slug:'node',rankings:'0 to leave out its rankings'}},
+ {name:'ask',means:'A question in words, turned into an exact Data layer address and answered (the layer\'s only smart part; also at /api/question).',params:{q:'the question'}},
 ];
 type Answer={status:number;body:unknown};
 const LOAD:Record<string,(db:EntityDb,p:Params,fresh:boolean)=>Promise<unknown>>={
  ranking_view:async(db,p,fresh)=>{const {loadRankingPage}=await import('@/app/entity-db/pages');return loadRankingPage(db,p.slug,{fresh,theme:p.theme||''});},
  entity_view:async(db,p,fresh)=>{const {loadEntityPage,loadEntityPageByNum}=await import('@/app/entity-db/pages');return p.num?loadEntityPageByNum(db,p.num,{fresh}):loadEntityPage(db,p.type,p.slug,{fresh});},
  nav:async(db,p)=>{const {resolvePath}=await import('@/app/entity-db/pages');return resolvePath(db,p.path.split('/'));},
+ ask:async(_db,p)=>{const {ask}=await import('./ask');const r=await ask(p.q||'');return r.status===200?r.body:null;},
  topic:async(db,p)=>{const {loadTopicNav}=await import('@/app/entity-db/pages');return loadTopicNav(db,p.slug||null,{rankings:p.rankings!=='0'});},
 };
 const TTL:Record<string,number>={ranking_view:600,entity_view:600,nav:300,topic:300};

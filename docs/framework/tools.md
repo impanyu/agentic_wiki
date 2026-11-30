@@ -135,16 +135,18 @@ A write that fails a check is refused with the reason.
 
 A page rule binds components to `store.query` calls (read-only).
 
-## One query language, two interpreters
+## One query language, one interpreter
 
-A query says what is wanted, never where: `{find, fields, where, period, sort, limit, related, like}` (`app/framework/query.ts`).
+A query says what is wanted: `{find, fields, where, period, sort, limit, related, like}` (`app/framework/query.ts`).
 
-- **Data layer** (`data_query`, `app/framework/data-interpreter.ts`): answers from our own stores.
-- **Sources layer** (`source_query`, `app/framework/source-interpreter.ts`): answers from the outside world in two steps.
-  1. *Find*: the data map (`source_index`: every connector operation, verified profile and statistics-agency dataflow) ranks the sources that offer it.
-  2. *Get*: a model fills the chosen operation's parameters from the query; the first plan that returns data answers.
-- Both return the same envelope: shape, data, ref, count, schema, provenance, paging. The Sources layer's answer is already on our servers and also lists `candidates` and `tried`.
-- The data map is rebuilt after each onboarding run that verifies sources.
+- **Data layer** (`data_query`, `app/framework/data-interpreter.ts`, served as exact addresses by `data-api.ts`): a
+  program answers from our own stores. No model.
+- **Sources layer**: no interpreter. It exposes each source on its own and a searchable catalog (`source_catalog`,
+  `app/framework/source-catalog.ts`: every connector operation, verified profile and statistics-agency dataflow, ranked
+  by match and recent health). The collector chooses a source, reads its operations and formats (`source_describe`,
+  `source_profile`), fetches it (`source_get`) and fixes the choice in a recipe.
+- **Presentation layer**: the question translator (`app/framework/ask.ts`) turns words into an exact Data layer address.
+- The catalog is rebuilt after each onboarding run that verifies sources.
 - Statistics agencies whose site address does not reveal their SDMX service are listed in `SDMX_ENDPOINTS` (each checked to list its dataflows).
 
 ## Across layers

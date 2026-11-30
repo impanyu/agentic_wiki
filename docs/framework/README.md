@@ -31,15 +31,16 @@ is general and easy to use: whatever RankWiki needs that is not project-specific
 
 | Layer | Fixed by the framework (every application) | Designed by each project's agents |
 |---|---|---|
-| Sources | Hundreds to thousands of ready sources (public APIs, statistics agencies, registries, open data, search, web extraction), each returning named, meaningful, stable data; source health; the data map | Which sources serve which class (recipes); new sources the map lacks |
-| Data | The stores (main database, files, vector, keyword, graph, place) and their create/read/update/delete tools; the system classes (`system-classes.ts`); the common class templates (`common-classes.ts`); the write door, alignment and the database's enforcement of templates; the query language; the data APIs and their address grammar (`data-api.ts`, `rest-params.ts`): raw (exact) and ask (an agent writes the query) | The domain classes and their templates (collector); named queries for questions the raw addresses do not answer simply |
-| Presentation | Page components (tables, rankings, charts, cards, maps, `app/workflows/viz`); the framework's page classes (home, directory, ranking, member, search) and assemblies; the page address grammar (path broad to narrow, query string for the view); languages, search engines' needs (sitemaps, structured data), caching | The project's own page classes; the site map (which pages exist, where); the look |
+| Sources | Hundreds to thousands of ready sources (public APIs, statistics agencies, registries, open data, search, web extraction), each exposed on its own and returning named, meaningful, stable data; a searchable catalog of what each offers, how to call it and what it returns (`source_catalog`, `source_describe`, `source_profile`); source health. The layer never chooses or combines sources | Which sources serve which class (the collector searches the catalog, chooses, and fixes it in recipes); new sources the catalog lacks |
+| Data | The stores (main database, files, vector, keyword, graph, place) and their create/read/update/delete tools; the system classes (`system-classes.ts`); the common class templates (`common-classes.ts`); the write door, alignment and the database's enforcement of templates; the query language and its interpreter (a program); the data APIs and their address grammar (`data-api.ts`, `rest-params.ts`), all exact | The domain classes and their templates (collector); named queries for questions the raw addresses do not answer simply |
+| Presentation | The combining: page classes name the data APIs their parts read; the question translator (`ask.ts`, `/api/question`: words → an exact data address, the only smart part of reading); page components (tables, rankings, charts, cards, maps, `app/workflows/viz`); the framework's page classes (home, directory, ranking, member, search) and assemblies; the page address grammar (path broad to narrow, query string for the view); languages, search engines' needs (sitemaps, structured data), caching | The project's own page classes; the site map (which pages exist, where); the look |
 | Auditor | The general checks (template fit, empty classes, unit jumps, outliers, rankings filtering on fields members lack, thin pages…) and the check engine | Checks for the project's own kinds of problem (`propose_check`) |
 | Orchestrator | Work queue, pools, scheduling, budget, model capacity | The project's plan and priorities |
 
-**Data APIs live in the Data layer.** Reading data is the Data layer's interface; the Presentation layer has no APIs
-of its own. Pages read through the same data APIs as outside programs (inside the server, no network), and combine
-them in page assemblies.
+**Simple layers, smart in one place.** The Sources layer exposes sources and a catalog; it does not choose or combine.
+The Data layer answers exact queries only (a program). The Presentation layer combines: its pages read the Data
+layer's APIs (the same ones outside programs use, inside the server), and its question translator is the one place a
+model turns words into a query.
 
 ## In RankWiki's code
 

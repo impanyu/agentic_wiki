@@ -198,20 +198,18 @@ ancestor may be left out), then a member, then a measure. The query string holds
 /api/v1/data/place/country/china                  one member
 /api/v1/data/place/country/china/population       one measure over time
 /api/v1/schema/place/country                      the template and the subclasses
+/api/v1/schema?q=lakes                            classes by name
 /api/v1/search?q=…                                keyword, every class
-/api/v1/ask?q=largest lakes in Canada             a question in words
 ```
 
 Reserved words: `fields sort limit offset period ranking q like related by`. Any other parameter is a condition on a
 field: `field=value`, `field=a,b` (any of), `field[gt|gte|lt|lte|ne]=value`.
 
-**Two kinds of API.**
-
-- **Raw APIs** are exact. The address is the query; no agent is involved. A field that is not in the template is an
-  error, not a guess.
-- **Ask** is loose. The words find the classes they name; a model writes a raw query from those classes' templates;
-  the query is checked and run. The answer carries the raw query and its exact address, so the caller can reuse it
-  without the model. When no class answers, ask falls back to the keyword search.
+**Exact only.** The address is the query, read by the interpreter, a program. No agent is involved; a field that is not
+in the template is an error, not a guess. A question in words belongs to the Presentation layer: its translator
+(`app/framework/ask.ts`, `/api/question?q=largest lakes in Canada`) finds the classes by name (`/api/v1/schema?q=`), reads
+their templates, has a model write one query, and reads it as an exact address. The answer carries that address, so the
+caller can reuse it without the model.
 
 **Named queries.** A project adds query templates with `{parameters}` for questions the raw addresses do not answer
 simply, served at `/api/v1/{name}/…`. The collector defines them (`define_api`); they are records of the system class
@@ -221,8 +219,8 @@ simply, served at `/api/v1/{name}/…`. The collector defines them (`define_api`
 
 ### Pages
 
-A page class is a template. Each part names where its data comes from: a data API, or one of the framework's page
-assemblies, which combine several reads into a page's shape and keep a stored copy (page_data) rebuilt when the data
+A page class is a template. The Presentation layer does the combining: each part names where its data comes from, a
+data API, or one of the framework's page assemblies, which combine several reads into a page's shape and keep a stored copy (page_data) rebuilt when the data
 under it changes (`ranking_view`, `entity_view`, `nav`, `topic`). A page holds only its class and its parameters.
 
 | | Framework (every project) | Project |

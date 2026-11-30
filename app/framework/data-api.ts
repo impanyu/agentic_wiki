@@ -2,19 +2,17 @@ import type {EntityDb} from '@/app/entity-db/client';
 import {parseListParams,fill} from './rest-params';
 export {fill};
 // The Data layer's APIs: the one way anything outside the layer reads its data — pages, agents and outside programs.
-// Two kinds:
-//  - raw APIs: exact. The address is the query: the path names classes from broad to narrow (any ancestors may be left
-//    out), then a member, then a measure; the query string holds conditions, order, fields and paging
-//    (app/framework/rest-params.ts). No agent is involved; a wrong field name is an error, not a guess.
+// They are exact: the address is the query. No agent is involved; a wrong field name is an error, not a guess. (A
+// question in words is the Presentation layer's: /api/question turns it into one of these addresses.)
+// The path names classes from broad to narrow (any ancestors may be left out), then a member, then a measure; the query
+// string holds conditions, order, fields and paging (app/framework/rest-params.ts):
 //      /api/v1/data/place/water_body/lake?country=Canada&sort=-area&fields=area,depth&limit=10
 //      /api/v1/data/place/country/china                 one member
 //      /api/v1/data/place/country/china/population       one measure of it over time
 //      /api/v1/schema/place/country                     the class's template and its subclasses
-//      /api/v1/search?q=…                               keyword, every class
-//  - ask: loose. /api/v1/ask?q=largest lakes in Canada. The words are turned into a raw query (the class found by
-//    words, its fields from its template; a model writes the query), which is checked and run; the answer carries the
-//    raw query, so a caller can reuse it as an exact address.
-// A project adds named queries (its editor's query templates with {parameters}), served at /api/v1/{name}/….
+//      /api/v1/schema?q=lakes                           classes by name
+//      /api/v1/search?q=…                               members by keyword, every class
+// A project adds named queries (its collector's query templates with {parameters}), served at /api/v1/{name}/….
 // Answers are cached by API and parameters.
 type Row=Record<string,unknown>;
 type Params=Record<string,string>;
@@ -28,11 +26,10 @@ export const DATA_APIS:ApiDef[]=[
  {name:'members',path:'/api/v1/data/{class path}',means:'Members of a class: conditions, order, fields, paging, keyword, meaning, relations, a published ranking\'s members.',params:{'{field}':'value, a,b (any of) or [gt|gte|lt|lte|ne]=value',sort:'-field',fields:'a,b',period:'period',ranking:'ranking slug',q:'words',like:'meaning',related:'member',by:'relation',limit:'page size (≤200)',offset:'start'},public:true,cacheSeconds:300,owner:'framework'},
  {name:'member',path:'/api/v1/data/{class path}/{member}',means:'One member: names, identifiers, attributes, latest measures with sources, relations.',params:{member:'name slug, Wikidata QID or key:value'},public:true,cacheSeconds:300,owner:'framework'},
  {name:'series',path:'/api/v1/data/{class path}/{member}/{measure}',means:'One measure of one member over time.',params:{},public:true,cacheSeconds:300,owner:'framework'},
- {name:'schema',path:'/api/v1/schema/{class path}',means:'A class: its template (fields with kinds, units, meanings) and its subclasses with member counts; /api/v1/schema lists the top classes.',params:{},public:true,cacheSeconds:3600,owner:'framework'},
+ {name:'schema',path:'/api/v1/schema/{class path}',means:'A class: its template (fields with kinds, units, meanings) and its subclasses with member counts; /api/v1/schema lists the top classes, /api/v1/schema?q=words the classes whose names match.',params:{q:'words (classes by name)'},public:true,cacheSeconds:3600,owner:'framework'},
  {name:'search',path:'/api/v1/search',means:'Members of any class matching words.',params:{q:'words',limit:'page size'},public:true,cacheSeconds:300,owner:'framework'},
- {name:'ask',path:'/api/v1/ask',means:'A question in words, turned into a raw query by an agent and answered; the answer includes the raw query.',params:{q:'the question',limit:'page size'},public:true,cacheSeconds:3600,owner:'framework'},
 ];
-const RESERVED_ROOTS=new Set(['data','schema','search','ask']);
+const RESERVED_ROOTS=new Set(['data','schema','search','ask']);// ask is the Presentation layer's (/api/question)
 
 async function run(db:EntityDb,q:Row):Promise<ApiAnswer>{
  const {answerFromStore}=await import('./data-interpreter');const {queryProblem}=await import('./query');
@@ -72,6 +69,11 @@ const HANDLERS:Record<string,(db:EntityDb,p:Params)=>Promise<ApiAnswer>>={
  schema:async(db,p)=>{const at_=at();
   const sub=async(t:string)=>(await db.query<Row>(`select et.type, et.label, (select count(*) from entities e where e.type=et.type)::int members from entity_types et
     where coalesce(et.schema->>'extends','')=$1 and et.schema->>'kind'='class' and coalesce(et.schema->>'retiredInto','')='' order by et.label`,[t])).rows;
+  if(!p.class&&p.q){const words=p.q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2).slice(0,10);
+   const r=words.length?(await db.query<Row>(`select et.type, et.label, coalesce(et.description,'') description, (select count(*) from entities e where e.type=et.type)::int members from entity_types et
+     where et.schema->>'kind'='class' and coalesce(et.schema->>'retiredInto','')='' and to_tsvector('english', et.label||' '||et.type||' '||coalesce(et.description,'')) @@ to_tsquery('english', $1)
+     order by ts_rank(to_tsvector('english', et.label||' '||et.type), to_tsquery('english', $1)) desc, 4 desc limit $2`,[words.join(' | '),Math.min(50,Number(p.limit)||10)])).rows:[];
+   return {status:200,body:{shape:'records',data:r,count:r.length,provenance:{source:'local',operation:'schema',retrievedAt:at_}}};}
   if(!p.class)return {status:200,maxAge:3600,body:{shape:'records',data:await sub(''),provenance:{source:'local',operation:'schema',retrievedAt:at_}}};
   const c=(await db.query<Row>(`select type, label, description from entity_types where type=$1`,[p.class])).rows[0];
   const {classFields}=await import('./alignment');
@@ -85,40 +87,7 @@ const HANDLERS:Record<string,(db:EntityDb,p:Params)=>Promise<ApiAnswer>>={
   const unit=(await db.query<{unit:string}>(`select unit from metrics where key=$1 order by version desc limit 1`,[p.measure])).rows[0]?.unit||'';
   return {status:200,body:{shape:'records',data:r,count:r.length,member:{id:e.id,name:e.name,type:e.type},measure:{key:p.measure,unit},provenance:{source:'local',operation:'series',retrievedAt:at()},paging:{complete:true}}};},
  search:async(db,p)=>run(db,{find:'*',...parseListParams(sp(p)),search:p.q||''}),
- ask:async(db,p)=>ask(db,p.q||'',Math.min(200,Number(p.limit)||20)),
 };
-
-// ask: words → the classes they name (keyword over class names and descriptions, members as tie-break) → a model writes
-// a raw query from those classes' templates → checked and run. Unanswerable → the keyword search.
-export async function ask(db:EntityDb,text:string,limit=20):Promise<ApiAnswer>{
- const words=text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2).slice(0,10);
- if(!words.length)return {status:400,body:{error:'Ask in words: ?q=…'}};
- const classes=(await db.query<{type:string;label:string;description:string}>(`select et.type, et.label, coalesce(et.description,'') description from entity_types et
-   where et.schema->>'kind'='class' and coalesce(et.schema->>'retiredInto','')='' and to_tsvector('english', et.label||' '||et.type||' '||coalesce(et.description,'')) @@ to_tsquery('english', $1)
-   order by ts_rank(to_tsvector('english', et.label||' '||et.type), to_tsquery('english', $1)) desc, (select count(*) from entities e where e.type=et.type) desc limit 6`,[words.join(' | ')])).rows;
- const {classFields}=await import('./alignment');
- const cands=await Promise.all(classes.map(async c=>({class:c.type,label:c.label,means:c.description.slice(0,160),fields:(await classFields(db,c.type)).slice(0,120).map(f=>f.key+(f.unit?' ('+f.unit+')':''))})));
- let q:Row|null=null;
- if(cands.length){
-  const {respond}=await import('@/app/llm');
-  const textOf=(o:unknown)=>((o as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(x=>x.content||[]).map(x=>x.type==='output_text'?x.text||'':'').join('');
-  const j=await respond({class:'fast',store:false,
-   instructions:'Turn the question into one query over the data. Choose the class that holds the answer and use only its listed fields. Query: {"find":"<class>","where":{"<field>":"<value>" or {">":n}},"sort":"<field> desc|asc","fields":["<field>",…],"period":"<year, optional>","limit":n}. Conditions on places use the field holding the place (country, continent, region…). JSON only: {"query":{…}} or {"query":null} when no class fits.',
-   input:JSON.stringify({question:text,classes:cands}),text:{format:{type:'json_object'}},max_output_tokens:600} as never).then(o=>JSON.parse(textOf(o)) as Row).catch(():Row=>({}));
-  q=j.query&&typeof j.query==='object'?{...(j.query as Row),limit:Math.min(limit,Number((j.query as Row).limit)||limit)}:null;
- }
- if(q){const r=await run(db,q);if(r.status===200&&Number((r.body as Row).count||0)>0)return {...r,body:{...(r.body as Row),asked:text,query:q,address:address(q)}};}
- const r=await run(db,{find:'*',search:text,limit});
- return {...r,body:{...(r.body as Row),asked:text,query:null,note:'No class answered the question exactly; these are keyword matches.'}};
-}
-// A raw query written as its exact address (for reuse).
-function address(q:Row):string{
- const s=new URLSearchParams();
- for(const [k,v] of Object.entries((q.where||{}) as Row)){if(v&&typeof v==='object'&&!Array.isArray(v)){for(const [op,x] of Object.entries(v as Row))s.set(k+'['+({'>':'gt','>=':'gte','<':'lt','<=':'lte','!=':'ne','=':'eq'}[op]||op)+']',String(x));}else s.set(k,Array.isArray(v)?v.join(','):String(v));}
- if(q.sort){const [f,d]=String(q.sort).split(' ');s.set('sort',(d==='desc'?'-':'')+f);}
- if(Array.isArray(q.fields))s.set('fields',(q.fields as string[]).join(','));if(q.period)s.set('period',String(q.period));if(q.limit)s.set('limit',String(q.limit));
- return '/api/v1/data/'+q.find+'?'+s.toString();
-}
 
 // The project's named queries (its editor's), stored as records of the system class "api".
 export async function projectApis(db:EntityDb):Promise<ApiDef[]>{
@@ -154,9 +123,9 @@ export async function dataApi(name:string,params:Params,{fresh=false}:{fresh?:bo
 export async function routeAddress(path:string[],q:URLSearchParams):Promise<{name:string;params:Params}|{error:string}>{
  const segs=path.map(s=>decodeURIComponent(s));const p:Params=Object.fromEntries(q.entries());const [root,...rest]=segs;
  if(!root)return {name:'index',params:{}};
- if(root==='search'||root==='ask')return {name:root,params:p};
+ if(root==='search')return {name:root,params:p};
  const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
- if(root==='schema'){if(!rest.length)return {name:'schema',params:{}};const r=await resolveClassPath(db,rest);if('error' in r)return r;if(r.rest.length)return {error:'A schema address names classes only.'};return {name:'schema',params:{class:r.type}};}
+ if(root==='schema'){if(!rest.length)return {name:'schema',params:p.q?{q:p.q}:{}};const r=await resolveClassPath(db,rest);if('error' in r)return r;if(r.rest.length)return {error:'A schema address names classes only.'};return {name:'schema',params:{class:r.type}};}
  if(root==='data'){const r=await resolveClassPath(db,rest);if('error' in r)return r;
   if(!r.rest.length)return {name:'members',params:{...p,class:r.type}};
   if(r.rest.length===1)return {name:'member',params:{class:r.type,member:r.rest[0]}};
