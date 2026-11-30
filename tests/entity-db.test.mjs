@@ -730,6 +730,13 @@ test('stored data aligned with a model: a wrong rename is refused by the data, r
  }finally{delete globalThis.__llm;}
 });
 
+test('qualified or rival quantities are different fields even when their numbers agree',async()=>{
+ const {qualifiersDiffer:q}=await import(new URL('data-align.mjs',out));
+ assert.equal(q('summer_total_medals','total_medals'),true);assert.equal(q('gni_per_capita_ppp','gdp_per_capita_ppp'),true);
+ assert.equal(q('life_expectancy_male','life_expectancy_years'),true);assert.equal(q('methane_emissions_mt','co2_emissions_mt'),true);
+ assert.equal(q('nominal_gdp','gdp'),false);assert.equal(q('trade_pct_gdp','trade_openness_pct'),false);assert.equal(q('summer_gold_medals','gold_medals_summer'),false);
+});
+
 test('the database enforces the templates: record counts fields outside the class template, enforce refuses them',async()=>{
  await db.query(`insert into class_fields(type,key,kind) values ('volcano','country','attribute'),('volcano','latitude','attribute'),('volcano','elevation','metric') on conflict do nothing`);
  const st=async m=>db.query(`insert into platform_state(key,value) values ('templates.enforce',jsonb_build_object('mode',$1::text)) on conflict (key) do update set value=excluded.value`,[m]);

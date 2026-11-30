@@ -54,6 +54,18 @@ export async function pairsAgree(db:EntityDb,type:string,pairs:[string,string][]
  return res;
 }
 
+// Words that qualify a quantity: two keys where one carries such a word and the other does not (summer medals vs
+// medals, male life expectancy vs life expectancy), or that name different aggregates (GNI vs GDP), are different
+// fields even when their numbers happen to agree.
+const QUALIFIERS=['summer','winter','male','female','men','women','boys','girls','urban','rural','adult','adults','child','children','youth','elderly','ppp','capita','growth','net','gross','real','export','exports','import','imports','private','public','primary','secondary','tertiary','min','max','minimum','maximum','average','median','mean'];
+const RIVALS=[['gni','gdp'],['co2','methane','ghg'],['births','deaths'],['land','water','total']];
+export function qualifiersDiffer(a:string,b:string):boolean{
+ const w=(k:string)=>new Set(k.toLowerCase().replace(/([a-z])([A-Z])/g,'$1 $2').split(/[^a-z0-9]+/).filter(Boolean));
+ const x=w(a),y=w(b);
+ if(QUALIFIERS.some(q=>x.has(q)!==y.has(q)))return true;
+ return RIVALS.some(g=>{const i=g.filter(v=>x.has(v)),j=g.filter(v=>y.has(v));return i.length>0&&j.length>0&&i.join()!==j.join();});
+}
+
 async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],members:number,{model,dryRun}:{model:boolean;dryRun:boolean}):Promise<Map<string,Outcome>>{
  const out=new Map<string,Outcome>();const byKey=new Map(fields.map(f=>[f.key,f]));
  const stored=new Map((await db.query<{column_name:string;field:string;decided_by:string}>('select column_name, field, decided_by from field_mappings where source=$1 and type=$2',[SOURCE,type])).rows.map(r=>[r.column_name,r]));
@@ -70,7 +82,7 @@ async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],member
   const defs=new Map((await db.query<{key:string;label:string;unit:string;description:string}>(`select distinct on (key) key, label, coalesce(unit,'') unit, coalesce(description,'') description from metrics where key = any($1::text[]) order by key, version desc`,[open.filter(i=>i.kind==='metric').map(i=>i.key)])).rows.map(r=>[r.key,r]));
   for(let i=0;i<open.length;i+=40){const part=open.slice(i,i+40);
    const j=await ask(`Entities of the class "${type}" hold values under keys that are not fields of its template. Decide each key:
-- "field": the template field that means exactly the same thing: the same property or quantity, the same unit and the same basis. A related but different quantity is NOT the same: another gas, disease, vaccine, age group, sex, period length, a total vs a share or per-person figure, a sub-index vs an index, a narrower or qualified key. When unsure, do not choose "field".
+- "field": the template field that means exactly the same thing: the same property or quantity, the same unit and the same basis. A related but different quantity is NOT the same: another gas, disease, vaccine, age group, sex, season (summer medals are not total medals), aggregate (GNI is not GDP), period length, a total vs a share or per-person figure, a sub-index vs an index, a narrower or qualified key. When unsure, do not choose "field".
 - "add": real information about the members that readers of a "${type}" page would want and the template lacks. Give a one-sentence meaning, a short label, and for text its type (text, number, date, url, entity).
 - "id": an identifier or code of the member in another catalogue or database.
 - "archive": bookkeeping: links to source pages, display labels of other keys (keys ending in Label), coordinates already held as latitude and longitude, query leftovers, page or wiki artefacts, values about something other than the member, or a duplicate of another key in a different form.
@@ -81,7 +93,7 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
     const to=String(d.to||'');
     if(to==='field'){const f=byKey.get(String(d.field||''));
      // A model's rename must fit the field's values and, where members hold both, agree with the data.
-     if(f&&f.kind===p.kind&&valuesFit(f,p.samples)&&(await dataAgrees(db,type,p.kind,p.key,f.key))===true){out.set(p.key,{to:'field',field:f});continue;}}
+     if(f&&f.kind===p.kind&&!qualifiersDiffer(p.key,f.key)&&valuesFit(f,p.samples)&&(await dataAgrees(db,type,p.kind,p.key,f.key))===true){out.set(p.key,{to:'field',field:f});continue;}}
     if(to==='id'&&p.kind==='attribute'){out.set(p.key,{to:'id'});continue;}
     if(to==='archive'){out.set(p.key,{to:'archive'});continue;}
     // Kept as a new field when the data is real and held by enough members; otherwise archived.
@@ -107,7 +119,7 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
  for(const [k,v] of await pairsAgree(db,type,pairs.filter(p=>adds.find(a=>a.key===p[0])!.kind==='attribute'),'attribute'))agree.set(k,v);
  const byField=new Map(fields.map(f=>[f.key,f]));const kept=new Map<string,Field>();
  for(const it of adds){const o=out.get(it.key) as Extract<Outcome,{to:'add'}>;
-  const same=pairs.filter(p=>p[0]===it.key&&agree.get(p[0]+'|'+p[1])).map(p=>byField.get(p[1])||kept.get(p[1])).find(Boolean);
+  const same=pairs.filter(p=>p[0]===it.key&&agree.get(p[0]+'|'+p[1])&&!qualifiersDiffer(p[0],p[1])).map(p=>byField.get(p[1])||kept.get(p[1])).find(Boolean);
   if(same)out.set(it.key,{to:'field',field:same});else kept.set(it.key,{key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit});}
  if(!dryRun)for(const [k,o] of out)if(!stored.has(k))
   await db.query(`insert into field_mappings(source,type,column_name,field,decided_by) values ($1,$2,$3,$4,$5) on conflict (source,type,column_name) do update set field=excluded.field, decided_by=excluded.decided_by, updated_at=now()`,
