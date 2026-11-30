@@ -5,7 +5,8 @@ import {safeImageUrl} from './rich-helpers';
 
 type Obj=Record<string,unknown>;
 export type Format='number'|'compact'|'percent'|'currency'|'decimal';
-export type Criterion={key:string;label:string;unit?:string;order:'desc'|'asc';format:Format;decimals?:number;currency?:string;description?:string;year?:string;theme?:string;remote?:boolean};
+// calendar: the values are calendar years (written 1893, never "1,893 year").
+export type Criterion={key:string;label:string;unit?:string;order:'desc'|'asc';format:Format;decimals?:number;currency?:string;description?:string;year?:string;theme?:string;remote?:boolean;calendar?:boolean};
 export type Entry={index:number;row:Obj;name:string;question:string;value:number|null;rank:number|null;group:string|null;image:string|null;code:string|null};
 export type Summary={top:Entry|null;median:number|null;aggregate:'sum'|'average';aggregateValue:number|null;ranked:number;total:number;max:number;min:number};
 
@@ -29,7 +30,7 @@ export function normalizeCriteria(raw:unknown):Criterion[]{
   if(!isObj(c)||typeof c.key!=='string'||!c.key||seen.has(c.key))continue;seen.add(c.key);
   const d=parseNumber(c.decimals);
   out.push({key:c.key,label:text(c.label)||c.key,order:c.order==='asc'?'asc':'desc',format:FORMATS.includes(c.format as Format)?c.format as Format:'number',
-   ...(text(c.unit)?{unit:text(c.unit)}:{}),...(d!=null&&d>=0?{decimals:Math.min(6,Math.round(d))}:{}),
+   ...(text(c.unit)?{unit:text(c.unit)}:{}),...(c.calendar===true?{calendar:true}:{}),...(d!=null&&d>=0?{decimals:Math.min(6,Math.round(d))}:{}),
    ...(typeof c.currency==='string'&&/^[A-Za-z]{3}$/.test(c.currency)?{currency:c.currency.toUpperCase()}:{}),
    ...(text(c.description)?{description:text(c.description)}:{}),...(text(c.year)?{year:text(c.year)}:{}),...(text(c.theme)?{theme:text(c.theme)}:{}),...(c.remote===true?{remote:true}:{})});
  }
@@ -84,7 +85,8 @@ export const YEAR_KEY=/(^|_)year$|^year_|^year$/;
 export const isCalendarYear=(key:string|undefined)=>!!key&&YEAR_KEY.test(String(key).split('@')[0].replace(/_v\d+$/,''));
 // A year reads as the year itself ("2000", "2000年"), never as a quantity ("2K", "2,000").
 const yearText=(n:number,locale:string)=>{const y=String(Math.round(n));return /^(zh|ja)/i.test(locale)?y+'年':/^ko/i.test(locale)?y+'년':y;};
-export function makeFormatter(c:Pick<Criterion,'format'|'decimals'|'currency'|'unit'>&{key?:string},values:number[],locale:string,opts:{unit?:boolean;compact?:boolean}={}):(n:number|null)=>string{
+export function makeFormatter(c:Pick<Criterion,'format'|'decimals'|'currency'|'unit'|'calendar'>&{key?:string},values:number[],locale:string,opts:{unit?:boolean;compact?:boolean}={}):(n:number|null)=>string{
+ if(c.calendar)return n=>n==null||!Number.isFinite(n)?'—':Number.isInteger(n)?yearText(n,locale):intl(locale,{maximumFractionDigits:1}).format(n);
  if(isCalendarYear(c.key)&&values.every(v=>Number.isInteger(v)&&v>-5000&&v<3000))return n=>n==null||!Number.isFinite(n)?'—':yearText(n,locale);
  // A measure whose unit is "year" and whose values are all whole years of the calendar (inception, founding, first
  // performance) is a date, not a quantity: 1893, never "1,893 year". Durations ("64.8 years", ages) stay numbers.

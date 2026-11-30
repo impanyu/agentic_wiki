@@ -93,7 +93,7 @@ export function Position({props,ctx}:VizProps){
  const peers=useMemo(()=>rankPeers(props.values??props.rows,order),[props.values,props.rows,order]);
  const pos=useMemo(()=>positionOf(peers,props.highlight,order),[peers,props.highlight,order]);
  const values=useMemo(()=>peers.map(p=>p.value),[peers]);
- const c={format:asFormat(props.format),unit:str(props.unit)||undefined,decimals:typeof props.decimals==='number'?props.decimals:undefined,currency:str(props.currency)||undefined};
+ const c={format:asFormat(props.format),unit:str(props.unit)||undefined,decimals:typeof props.decimals==='number'?props.decimals:undefined,currency:str(props.currency)||undefined,calendar:props.calendar===true};
  const fmt=makeFormatter(c,values,locale);
  const axisFmt=makeFormatter(c,values,locale,{unit:false,compact:true});
  const scale=useMemo(()=>scaleOf(values,props.log===true?true:props.log===false?false:'auto'),[values,props.log]);
@@ -155,7 +155,7 @@ export function PeerCompare({props,ctx}:VizProps){
  const top=props.top===false?0:typeof props.top==='number'?Math.max(0,Math.min(10,Math.floor(props.top))):3;
  const at=findPeer(peers,props.highlight);
  const rows=useMemo(()=>neighbours(peers,at,around,top),[peers,at,around,top]);
- const c={format:asFormat(props.format),unit:str(props.unit)||undefined,decimals:typeof props.decimals==='number'?props.decimals:undefined,currency:str(props.currency)||undefined};
+ const c={format:asFormat(props.format),unit:str(props.unit)||undefined,decimals:typeof props.decimals==='number'?props.decimals:undefined,currency:str(props.currency)||undefined,calendar:props.calendar===true};
  const values=peers.map(p=>p.value);
  const fmt=makeFormatter(c,values,locale);
  const maxAbs=values.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;

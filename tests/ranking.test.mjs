@@ -53,6 +53,8 @@ test('formats: number, compact, percent, currency, decimal, units',()=>{
  assert.equal(f({format:'number'},[1],null),'—');
  assert.equal(m.makeFormatter({format:'number',unit:'people'},[1],'en-US',{unit:false})(5),'5');
  assert.equal(m.makeFormatter({format:'number',unit:'year'},[1893,1901],'en-US')(1893),'1893','a calendar year by unit');
+ assert.equal(m.makeFormatter({format:'number',calendar:true},[1893,250],'en-US')(1893),'1893','a calendar measure is a year whatever its range');
+ assert.equal(m.normalizeCriteria([{key:'inception',calendar:true}])[0].calendar,true);
  assert.notEqual(m.makeFormatter({format:'number',unit:'years'},[64.8],'en-US')(64.8),'64.8'.replace('.',''),'a duration stays a number');
  assert.equal(m.makeFormatter({format:'number'},[1],'en-US',{compact:true})(25_000),'25K');
  assert.equal(m.makeFormatter({format:'number'},[1],'not a locale!!')(1000),'1,000');

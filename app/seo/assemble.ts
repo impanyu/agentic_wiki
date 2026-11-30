@@ -35,8 +35,10 @@ export function criterionOf(d:MetricInfo,extra:{key?:string;year?:string}={}):Cr
  const format:Format=asked==='currency'||(!asked&&currency)?'currency':asked||(unit==='%'?'percent':'number');
  // A calendar year ranks earliest first (the oldest is first), whatever the definition says.
  const year=/(^|_)year$|^year_|^year$/.test(String(d.key||''));
- return {key:extra.key||d.key,label:d.label||d.key,order:year||d.order==='asc'?'asc':'desc',format:year?'number':format,
-  ...(format==='currency'?{currency:currency||'USD'}:format==='percent'||!unit?{}:{unit}),...(dm?{decimals:Number(dm[1])}:{}),
+ // A measure in calendar years (unit "year": inception, founding, creation) is a date: written as a year, no unit.
+ const calendar=year||/^(year|yr|ad|ce)$/i.test(unit);
+ return {key:extra.key||d.key,label:d.label||d.key,order:year||d.order==='asc'?'asc':'desc',format:calendar?'number':format,...(calendar?{calendar:true}:{}),
+  ...(format==='currency'?{currency:currency||'USD'}:format==='percent'||!unit||calendar?{}:{unit}),...(dm?{decimals:Number(dm[1])}:{}),
   // A derived measure says how it is computed, shown with it ("Score from 0 to 100, higher is better: …").
   ...(d.formula||d.description?{description:[d.formula,d.description].filter(Boolean).join(' ')}:{}),...(extra.year?{year:extra.year}:{})};
 }
@@ -245,7 +247,7 @@ export function assembleEntityPage(d:EntityPageData,locale='en'):EntityPageModel
   if(f&&!inList)list.push({name:e.name,value:f.value});
   return {list,outside:!!f&&!inList};
  };
- const measure=(k:string)=>{const c=criterionOf(def(k));return {label:c.label,format:c.format,order:c.order,...(c.unit?{unit:c.unit}:{}),...(c.currency?{currency:c.currency}:{}),...(d.metrics[k]?.period?{year:d.metrics[k].period}:{})};};
+ const measure=(k:string)=>{const c=criterionOf(def(k));return {label:c.label,format:c.format,order:c.order,...(c.calendar?{calendar:true}:{}),...(c.unit?{unit:c.unit}:{}),...(c.currency?{currency:c.currency}:{}),...(d.metrics[k]?.period?{year:d.metrics[k].period}:{})};};
  const outsideNote=(k:string)=>{const f=d.metrics[k];return 'Among the top '+countText(SHOWN_RANKS,locale)+' '+(d.type.plural||'entities')+'; '+e.name+' is outside them'+(f?.rank&&f.of?' ('+ordinal(f.rank,locale)+' of '+countText(f.of,locale)+')':'')+'.';};
  // Every entity page lists every rank it holds, always first after the key figures (the platform adds the section when
  // a template leaves it out and moves it to the front when a template places it later),
