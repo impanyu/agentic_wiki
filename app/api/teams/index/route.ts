@@ -43,6 +43,8 @@ async function handlePost(request:Request){
   // Values recorded in the wrong unit scale ({limit, dryRun}): app/framework/unit-scale.ts.
   if(b.action==='unit_scale'){const {resolveScaleConflicts}=await import('@/app/framework/unit-scale');const x=b as {limit?:number;dryRun?:boolean};
    return Response.json(await resolveScaleConflicts(db,{limit:Math.min(20000,Number(x.limit)||2000),dryRun:x.dryRun!==false}));}
+  if(b.action==='extremes'){const {resolveIsolatedExtremes}=await import('@/app/framework/unit-scale');const x=b as {dryRun?:boolean;limit?:number};
+   return Response.json(await resolveIsolatedExtremes(db,{dryRun:x.dryRun!==false,limit:Math.min(2000,Number(x.limit)||200)}));}
   if(b.action==='source_scale'){const {resolveSourceScales}=await import('@/app/framework/unit-scale');
    return Response.json(await resolveSourceScales(db,{dryRun:(b as {dryRun?:boolean}).dryRun!==false}));}
   if(b.action==='qa'){const {checkRanking}=await import('@/app/teams/qa');const {listRankingDefs}=await import('@/app/teams/config');

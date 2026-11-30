@@ -78,3 +78,30 @@ export async function resolveSourceScales(db:Queryable,{dryRun=false}:{dryRun?:b
  }
  return {found,rescaled};
 }
+
+// An isolated extreme: a class's largest value more than five times the next largest, from a single source, among
+// at least 50 members with values ("Spiekeroog, 18,250,000 km²", eight times Greenland). It is a recording error, not a
+// record: archived (restorable), and the class's collectors are asked to verify it. Up to three per class and measure
+// a pass (the next largest may be one too).
+export async function resolveIsolatedExtremes(db:Queryable,{dryRun=false,limit=200}:{dryRun?:boolean;limit?:number}={}):Promise<{found:{type:string;metric:string;name:string;value:number;next:number}[]}>{
+ const pairs=(await db.query<{type:string;metric:string}>(`select type, metric from class_measures where entities >= 50 and not derived order by entities desc limit $1::int`,[limit])).rows;
+ const found:{type:string;metric:string;name:string;value:number;next:number}[]=[];
+ for(const p of pairs){
+  for(let round=0;round<3;round++){
+   const top=(await db.query<{entity_id:string;name:string;value:number;sources:number}>(`select l.entity_id, e.name, l.value::float8 value,
+     (select count(distinct o.source)::int from observations o where o.entity_id=l.entity_id and o.metric=$2::text and o.scope='public') sources
+    from (select distinct on (o.entity_id) o.entity_id, o.value from observations o join entities e on e.id=o.entity_id
+     where e.type=$1::text and o.metric=$2::text and o.value>0 and o.scope='public' order by o.entity_id, o.period desc) l join entities e on e.id=l.entity_id
+    order by l.value desc limit 2`,[p.type,p.metric])).rows;
+   if(top.length<2||!(top[0].value>5*top[1].value)||top[0].sources!==1)break;
+   found.push({type:p.type,metric:p.metric,name:top[0].name,value:top[0].value,next:top[1].value});
+   if(dryRun)break;
+   await db.query(`with gone as (delete from observations where entity_id=$1::uuid and metric=$2::text returning *)
+     insert into observation_archive(entity_id,metric,value,period,source,retrieved_at) select entity_id,metric,value,period,source,retrieved_at from gone`,[top[0].entity_id,p.metric]);
+   const {syncLatest}=await import('@/app/entity-db/repo');await syncLatest(db,[top[0].entity_id],[{key:p.metric,version:0}]).catch(()=>{});
+   const {enqueue}=await import('@/app/work/queue');
+   await enqueue(db,{kind:'data_verify',pool:'collector',target:p.type,priority:6,requestedBy:'refinery',payload:{finding:`${top[0].name}'s ${p.metric} was ${top[0].value}, more than five times the next largest (${top[1].value}), from one source: archived as a recording error. Check it against the source and record the right value.`}}).catch(()=>{});
+  }
+ }
+ return {found};
+}
