@@ -1,6 +1,7 @@
 // The Presentation layer's question translator: its one smart part. A question in words — from a reader or a program —
 // becomes one or more exact reads of the Data layer, combined into one answer (a composite query):
-//  1. the classes that may hold the answer: dataApi schema?q=words (exact keyword search over class names);
+//  1. the classes that may hold the answer: those whose names match the words (schema?q=) and those of the members
+//     the words name (search?q=: "China and India" → country);
 //  2. what they mean: their templates (fields with kinds, units and meanings) — the Presentation layer must understand
 //     what the Data layer holds to translate into it;
 //  3. a model writes the reads: up to 4, each a members query (a class, conditions, order, fields), one member, or one
@@ -48,7 +49,15 @@ async function runRead(r:Read,limit:number):Promise<{label:string;address:string
 
 async function answer(text:string,limit:number):Promise<{status:number;body:unknown}>{
  if(!text.trim())return {status:400,body:{error:'Ask in words: ?q=…'}};
- const found=((await dataApi('schema',{q:text,limit:'6'})).body as Row)?.data as Row[]|undefined||[];
+ // Classes named by the words ("lakes"), and the classes of members named by them ("China and India" → country).
+ const byName=((await dataApi('schema',{q:text,limit:'6'})).body as Row)?.data as Row[]|undefined||[];
+ // Any of the words (the keyword search reads "or"): a member is named by its own words, not by the whole question.
+ const anyWord=text.split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2).slice(0,12).join(' or ');
+ const named=anyWord?(((await dataApi('search',{q:anyWord,limit:'10'})).body as Row)?.data as Row[]|undefined||[]):[];
+ const seen=new Set(byName.map(c=>String(c.type)));const extra:Row[]=[];
+ for(const m of named){const t=String(m.type||'');if(t&&!seen.has(t)){seen.add(t);extra.push({type:t,label:t.replace(/_/g,' '),description:'',members:null});}}
+ const found=[...byName,...extra].slice(0,8);
+ const examples=named.slice(0,10).map(m=>({name:m.name,class:m.type}));
  const classes=await Promise.all(found.map(async c=>{const d=((await dataApi('schema',{class:String(c.type)})).body as Row)?.data as Row|undefined;
   return {class:c.type,label:c.label,means:String(c.description||'').slice(0,200),members:c.members,
    fields:((d?.fields||[]) as Row[]).slice(0,120).map(f=>({key:f.key,kind:f.kind,unit:f.unit||undefined,means:String(f.means||f.label||'').slice(0,80)||undefined}))};}));
@@ -62,7 +71,7 @@ async function answer(text:string,limit:number):Promise<{status:number;body:unkn
 - one member: {"class":"<class>","member":"<its name>","label":"…"}
 - one member's measure over time: {"class":"<class>","member":"<name>","measure":"<field>","label":"…"}
 Conditions on places use the field holding the place (country, continent, region…). JSON only: {"reads":[…]} or {"reads":[]} when no class fits.`,
-   input:JSON.stringify({question:text,classes}),text:{format:{type:'json_object'}},max_output_tokens:900} as never).then(o=>JSON.parse(textOf(o)) as Row).catch(():Row=>({}));
+   input:JSON.stringify({question:text,classes,members_named:examples}),text:{format:{type:'json_object'}},max_output_tokens:900} as never).then(o=>JSON.parse(textOf(o)) as Row).catch(():Row=>({}));
   reads=(Array.isArray(j.reads)?j.reads as Read[]:[]).filter(r=>r&&typeof r==='object').slice(0,4);
  }
  const parts=(await Promise.all(reads.map(r=>runRead(r,limit).catch(()=>null)))).filter((p):p is NonNullable<typeof p>=>!!p);
