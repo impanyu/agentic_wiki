@@ -1,5 +1,6 @@
 import {resolve} from 'node:path';
 import {migrate} from './schema';
+import {AsyncLocalStorage} from 'node:async_hooks';
 // The entity database client. One small interface over two engines:
 // - ENTITY_DB_URL=postgres://… → a node-postgres Pool (production: PostgreSQL 16 + pgvector);
 // - otherwise PGlite (Postgres in WASM with pgvector) persisted at ${DATA_DIR}/entity-db, or in memory for tests.
@@ -12,29 +13,37 @@ export interface EntityDb extends Queryable{
  close():Promise<void>;
 }
 const NUMERIC=1700,INT8=20;
+// Readers and background work use separate connection pools, so long jobs (alignment, imports, refreshers, collectors)
+// can never take every connection while a reader waits for a page. Work started inside background() — and everything
+// it starts, however deep — uses the background pool; everything else (requests) the reader pool.
+const lane=new AsyncLocalStorage<'background'>();
+export function background<T>(fn:()=>T):T{return lane.run('background',fn);}
+export const inBackground=()=>lane.getStore()==='background';
 const toNumber=(v:unknown)=>v==null?v:Number(v);
 
 async function postgresDb(url:string):Promise<EntityDb>{
  const pg=await import('pg');
  const Pool=pg.Pool||(pg as unknown as {default:typeof pg}).default.Pool;
  const builtin=pg.types||(pg as unknown as {default:typeof pg}).default.types;
- const pool=new Pool({connectionString:url,max:Number(process.env.ENTITY_DB_POOL)||10,idleTimeoutMillis:30_000,
-  types:{getTypeParser:((oid:number,format?:'text'|'binary')=>oid===NUMERIC||oid===INT8?toNumber:builtin.getTypeParser(oid,format as 'text')) as never}});
- pool.on('error',e=>console.error('entity-db pool error',e));
+ const types={getTypeParser:((oid:number,format?:'text'|'binary')=>oid===NUMERIC||oid===INT8?toNumber:builtin.getTypeParser(oid,format as 'text')) as never};
+ const readers=new Pool({connectionString:url,max:Number(process.env.ENTITY_DB_POOL)||10,idleTimeoutMillis:30_000,types});
+ const jobs=new Pool({connectionString:url,max:Number(process.env.ENTITY_DB_BG_POOL)||8,idleTimeoutMillis:30_000,types});
+ for(const p of [readers,jobs])p.on('error',e=>console.error('entity-db pool error',e));
+ const poolFor=()=>inBackground()?jobs:readers;
  const wrap=(c:{query:(s:string,p:unknown[])=>Promise<{rows:unknown[]}>}):Queryable=>({query:async<T>(s:string,p:unknown[]=[])=>({rows:(await c.query(s,p)).rows as T[]})});
  const retryable=(e:unknown)=>['40P01','40001'].includes(String((e as {code?:string})?.code||''));
  const pause=(n:number)=>new Promise(r=>setTimeout(r,200*(n+1)+Math.random()*300));
  // Single statements outside a transaction retry the same way.
- const poolQuery=async<T>(s:string,p:unknown[]=[])=>{for(let attempt=0;;attempt++){try{return {rows:(await pool.query(s,p)).rows as T[]};}catch(e){if(retryable(e)&&attempt<4){await pause(attempt);continue;}throw e;}}};
+ const poolQuery=async<T>(s:string,p:unknown[]=[])=>{for(let attempt=0;;attempt++){try{return {rows:(await poolFor().query(s,p)).rows as T[]};}catch(e){if(retryable(e)&&attempt<4){await pause(attempt);continue;}throw e;}}};
  return {kind:'postgres',query:poolQuery,
   // A deadlock or serialization failure (concurrent loads touching the same rows) is retried a few times: Postgres
   // aborts one side, and the retry succeeds once the other has committed.
   async tx(fn){
-   for(let attempt=0;;attempt++){const c=await pool.connect();
+   for(let attempt=0;;attempt++){const c=await poolFor().connect();
     try{await c.query('BEGIN');const out=await fn(wrap(c));await c.query('COMMIT');return out;}
     catch(e){await c.query('ROLLBACK').catch(()=>{});if(retryable(e)&&attempt<4){await pause(attempt);continue;}throw e;}
     finally{c.release();}}},
-  close:()=>pool.end()};
+  close:()=>Promise.all([readers.end(),jobs.end()]).then(()=>{})};
 }
 
 async function pgliteDb(dataDir?:string):Promise<EntityDb>{

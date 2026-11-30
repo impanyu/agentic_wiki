@@ -1,3 +1,4 @@
+import {background} from '@/app/entity-db/client';
 import {timingSafeEqual} from 'node:crypto';
 import {reply} from '@/db/store';
 import {dueLiveAgents,runLiveAgent,runningLiveAgents} from '@/app/live-agent/service';
@@ -5,7 +6,9 @@ import {PUBLIC_EDITION} from '@/app/edition';
 // Called once a minute by scripts/start.mjs with a per-boot secret; starts due live agent runs
 // in the background (at most two at a time) and returns immediately.
 const MAX_CONCURRENT=2;
-export async function POST(request:Request){
+// The heartbeat's work runs in the background lane (its own database connections, never the readers').
+export function POST(request:Request){return background(()=>handlePost(request));}
+async function handlePost(request:Request){
  const token=process.env.LIVE_AGENT_TICK_TOKEN||'',given=request.headers.get('x-live-agent-token')||'';
  if(!token||given.length!==token.length||!timingSafeEqual(Buffer.from(given),Buffer.from(token)))return reply({error:'Forbidden.'},403);
  try{
