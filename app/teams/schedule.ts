@@ -202,7 +202,7 @@ export async function refreshStats(){
   void import('@/app/entity-db/topic-text').then(async m=>{const moved=await m.separateBriefs(db);const written=await m.describeTopics(db,{limit:60});
    if(moved||written)console.log('[topic-text]',JSON.stringify({moved,written}));}).catch(e=>console.error('[topic-text] failed',(e as Error).message));
   // Each class's home node is the node named for it (its members' breadcrumb).
-  void import('@/app/work/placement').then(async m=>{const r=await m.rehomeClasses(db);if(r.length)console.log('[rehome]',JSON.stringify(r).slice(0,2000));}).catch(e=>console.error('[rehome] failed',(e as Error).message));
+  void import('@/app/work/placement').then(async m=>{const r=await m.rehomeClasses(db);if(r.length)console.log('[rehome]',JSON.stringify(r).slice(0,2000));const n=await m.rehomeRankings(db);if(n)console.log('[rehome] rankings out of general',n);}).catch(e=>console.error('[rehome] failed',(e as Error).message));
   // The site map's placement pass, once the operator has switched it on (platform_state 'placement.auto').
   void db.query(`select 1 from platform_state where key='placement.auto' and value = 'true'::jsonb`).then(async r=>{if(!r.rows.length)return;
    const {auditPlacement}=await import('@/app/work/placement');const out=await auditPlacement(db,{parents:12});

@@ -74,3 +74,11 @@ export async function rehomeClasses(db:Queryable):Promise<{type:string;from:stri
   old as (select p.type, o.name from pick p join entity_types et on et.type=p.type left join topics o on o.id=et.topic_id)
   update entity_types et set topic_id=p.tid from pick p join old on old.type=p.type where et.type=p.type returning et.type, old.name "from", p.name "to"`)).rows;
 }
+
+// Rankings left in the catch-all "general" node go to their class's home node (where readers look for them); where
+// they were is kept (config.movedFrom), so a move can be undone.
+export async function rehomeRankings(db:Queryable):Promise<number>{
+ return (await db.query(`update rankings r set topic_id=et.topic_id, config=r.config||jsonb_build_object('movedFrom','general'), updated_at=now()
+  from topics g, entity_types et, topics h where g.id=r.topic_id and g.slug='general' and et.type=r.scope->>'type' and h.id=et.topic_id and h.slug<>'general' and h.status<>'archived'
+  returning 1`)).rows.length;
+}
