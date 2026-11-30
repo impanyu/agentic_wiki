@@ -21,7 +21,7 @@ export async function classTree(db:Queryable):Promise<{roots:ClassNode[];classes
  const rows=(await db.query<{type:string;label:string;parent:string|null;national:string|null}>(`select type, label, schema->>'extends' parent,
    case when jsonb_typeof(schema->'value')='array' and schema->'value'->>0 ~ '^[A-Z]{3}$' then schema->'value'->>0 end national
    from entity_types where schema->>'kind'='class' and coalesce(schema->>'retiredInto','')=''`)).rows;
- const counts=new Map((await db.query<{type:string;n:number}>(`select type, count(*)::int n from entities group by type`)).rows.map(r=>[r.type,r.n]));
+ const counts=await (await import('@/app/framework/data-internal')).classMemberCounts(db);
  const nodes=new Map(rows.map(r=>[r.type,{type:r.type,label:r.label||r.type,members:counts.get(r.type)||0,national:r.national||'',children:[] as ClassNode[]}]));
  const roots:ClassNode[]=[];
  for(const r of rows){const n=nodes.get(r.type)!;const p=r.parent?nodes.get(r.parent):undefined;if(p&&p!==n)p.children.push(n);else roots.push(n);}

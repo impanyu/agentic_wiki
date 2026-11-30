@@ -184,9 +184,13 @@ export async function startFastLaneOnce(){
 
 // Topic counts (rankings, types, pages over each subtree) for the tree pages, every three minutes.
 let statsAt=0;
+let countsAt=0;
 export async function refreshStats(){
  if(Date.now()-statsAt<3*60_000)return 0;statsAt=Date.now();
- const db=await entityDb();const {refreshTopicStats}=await import('@/app/entity-db/pages');
+ const db=await entityDb();
+ // Members and pages per class: one scan every 20 minutes (pages read the counts, never count on a request).
+ if(Date.now()-countsAt>20*60_000){countsAt=Date.now();const {refreshClassCounts}=await import('@/app/framework/data-internal');
+  void refreshClassCounts(db).catch(e=>console.error('[counts] failed',(e as Error).message));}const {refreshTopicStats}=await import('@/app/entity-db/pages');
  return refreshTopicStats(db).catch(e=>{console.error('[stats] failed',(e as Error).message);return 0;});
 }
 

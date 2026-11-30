@@ -576,6 +576,10 @@ export const MIGRATIONS:Migration[]=[
   "alter table page_data add column if not exists version integer not null default 1",
   'create index if not exists page_data_version on page_data(kind, version)',
  ]},
+ // Members and pages per class, counted by a background pass: pages read these instead of counting the entities table.
+ {version:47,name:'class counts',statements:()=>[
+  `create table if not exists class_counts(type text primary key, members integer not null default 0, pages integer not null default 0, counted_at timestamptz not null default now())`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

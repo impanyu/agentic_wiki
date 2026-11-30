@@ -206,7 +206,7 @@ export async function coverage(typeRaw:string,metricsCsv:string,expected:number)
 let countsAt=0,countsP:Promise<Map<string,number>>|null=null;
 function typeCounts(db:{query:<T>(sql:string,params?:unknown[])=>Promise<{rows:T[]}>}):Promise<Map<string,number>>{
  if(!countsP||Date.now()-countsAt>5*60_000){countsAt=Date.now();
-  countsP=db.query<{type:string;n:number}>('select type, count(*)::int n from entities group by type').then(r=>new Map(r.rows.map(x=>[x.type,Number(x.n)])));
+  countsP=import('@/app/framework/data-internal').then(m=>m.classMemberCounts(db));
   countsP.catch(()=>{countsP=null;});}
  return countsP;
 }

@@ -124,12 +124,34 @@ export async function membersNamed(db:Queryable,names:string[]):Promise<{type:st
   where e.has_page and e.name_keys && ent_keys('', $1::text[]) order by e.created_at limit 5000`,[names])).rows;
 }
 // Members with a page, counted per class (all classes, or the given ones).
-export async function pagesPerClass(db:Queryable,types?:string[]):Promise<{type:string;n:number}[]>{
- return (await db.query<{type:string;n:number}>(`select type, count(*)::int n from entities where has_page and ($1::text[] is null or type = any($1::text[])) group by type`,[types||null])).rows;
+// Read from class_counts (refreshed by a background pass, refreshClassCounts), never by counting the entities table
+// on a reader's request.
+// Before the first pass (a new database), the counts are taken once directly.
+async function ensureCounted(db:Queryable){
+ if(!(await db.query('select 1 from class_counts limit 1')).rows.length)await refreshClassCounts(db);
 }
-// Members belonging to a topic (directly, or through the classes it holds).
+export async function classMemberCounts(db:Queryable):Promise<Map<string,number>>{
+ await ensureCounted(db);
+ return new Map((await db.query<{type:string;n:number}>('select type, members n from class_counts')).rows.map(r=>[r.type,Number(r.n)]));
+}
+export async function pagesPerClass(db:Queryable,types?:string[]):Promise<{type:string;n:number}[]>{
+ await ensureCounted(db);
+ return (await db.query<{type:string;n:number}>(`select type, pages n from class_counts where pages > 0 and ($1::text[] is null or type = any($1::text[]))`,[types||null])).rows;
+}
+// Members belonging to a topic (through the classes it holds, plus members placed on it directly).
 export async function countTopicMembers(db:Queryable,topicId:string):Promise<number>{
- return Number((await db.query<{n:number}>('select count(*)::int n from entities where topic_id=$1::uuid or type in (select type from entity_types where topic_id=$1::uuid)',[topicId])).rows[0]?.n||0);
+ await ensureCounted(db);
+ const r=(await db.query<{n:number}>(`select (select coalesce(sum(c.members),0) from class_counts c join entity_types t on t.type=c.type where t.topic_id=$1::uuid)
+   + (select count(*) from entities e where e.topic_id=$1::uuid and not exists (select 1 from entity_types t where t.type=e.type and t.topic_id=$1::uuid)) n`,[topicId])).rows[0];
+ return Number(r?.n||0);
+}
+// The counting pass: one scan of the entities table, for every class at once.
+export async function refreshClassCounts(db:Queryable):Promise<number>{
+ const rows=(await db.query<{type:string}>(`insert into class_counts(type, members, pages, counted_at)
+   select type, count(*)::int, (count(*) filter (where has_page))::int, now() from entities group by type
+   on conflict (type) do update set members=excluded.members, pages=excluded.pages, counted_at=excluded.counted_at returning type`)).rows;
+ await db.query(`delete from class_counts where counted_at < now() - interval '1 minute' and not (type = any($1::text[]))`,[rows.map(r=>r.type)]);
+ return rows.length;
 }
 // Members with a page matching the words (prefix match of every word), exact and leading names first.
 export async function membersMatching(db:Queryable,words:string[],phrase:string,limit:number):Promise<{type:string;name:string;num:string;label:string}[]>{
