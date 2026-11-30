@@ -714,12 +714,12 @@ test('stored data aligned to the template: synonym keys renamed, measures moved,
 test('stored data aligned with a model: a wrong rename is refused by the data, real data joins the template, ids move, junk is archived',async()=>{
  const da=await import(new URL('data-align.mjs',out));
  const ins=async(n,a)=>(await db.query(`insert into entities(type,name,attributes) values ('volcano',$1,$2::jsonb) returning id`,[n,JSON.stringify(a)])).rows[0].id;
- const a=await ins('Mount A',{gvp_id:'111',page:'x',rock:'basalt'}),b=await ins('Mount B',{gvp_id:'222',rock:'andesite'}),c=await ins('Mount C',{rock:'dacite'});
+ const a=await ins('Mount A',{gvp_id:'111',page:'x',rock:'basalt',rock_kind:'basalt',typeLabel:'v'}),b=await ins('Mount B',{gvp_id:'222',rock:'andesite',rock_kind:'andesite'}),c=await ins('Mount C',{rock:'dacite',rock_kind:'dacite'});
  for(const [id,v,w] of [[a,5000,3100],[b,4000,2900],[c,3000,1000]])await repo.recordObservations(db,[{entityId:id,metric:'elevation',value:v,period:'2024',source:'s'},{entityId:id,metric:'prominence',value:w,period:'2024',source:'s'}]);
- globalThis.__llm=async()=>({output:[{content:[{type:'output_text',text:JSON.stringify({keys:{prominence:{to:'field',field:'elevation'},rock:{to:'add',label:'Rock type',means:'Main rock.',type:'text'},gvp_id:{to:'id'},page:{to:'archive'}}})}]}]});
+ globalThis.__llm=async()=>({output:[{content:[{type:'output_text',text:JSON.stringify({keys:{prominence:{to:'field',field:'elevation'},rock:{to:'add',label:'Rock type',means:'Main rock.',type:'text'},rock_kind:{to:'add',label:'Rock',means:'Rock.'},gvp_id:{to:'id'},page:{to:'archive'}}})}]}]});
  try{
   const dry=await da.alignClassData(db,'volcano',{dryRun:true});
-  assert.deepEqual(dry.renamed,[]);assert.ok(dry.added.includes('prominence')&&dry.added.includes('rock'));assert.deepEqual(dry.ids,['gvp_id']);assert.ok(dry.archived.includes('page'));
+  assert.deepEqual(dry.renamed,['rock_kind→rock']);assert.ok(dry.archived.includes('typeLabel'));assert.ok(dry.added.includes('prominence')&&dry.added.includes('rock'));assert.deepEqual(dry.ids,['gvp_id']);assert.ok(dry.archived.includes('page'));
   assert.equal((await db.query(`select count(*)::int n from field_mappings where source='stored-data' and type='volcano' and column_name='rock'`)).rows[0].n,0);
   await da.alignClassData(db,'volcano',{});
   const s=(await db.query(`select schema from entity_types where type='volcano'`)).rows[0].schema;

@@ -25,9 +25,9 @@ async function ask(instructions:string,input:unknown):Promise<Row>{
 // agree when the median gap is within 3%, text when four in five are equal. No overlap: unknown.
 export async function dataAgrees(db:EntityDb,type:string,kind:'attribute'|'metric',from:string,to:string):Promise<boolean|null>{
  if(kind==='metric'){
-  const r=(await db.query<{n:number;gap:number|null}>(`with a as (select entity_id, value from observations o join entities e on e.id=o.entity_id where e.type=$1 and o.metric=$2 and o.value is not null),
-    b as (select entity_id, value from observations o join entities e on e.id=o.entity_id where e.type=$1 and o.metric=$3 and o.value is not null),
-    p as (select a.entity_id, percentile_cont(0.5) within group (order by abs(a.value-b.value)/nullif(greatest(abs(a.value),abs(b.value)),0)) g from a join b using (entity_id) group by a.entity_id)
+  const r=(await db.query<{n:number;gap:number|null}>(`with a as (select entity_id, coalesce(period,'') period, value from observations o join entities e on e.id=o.entity_id where e.type=$1 and o.metric=$2 and o.value is not null),
+    b as (select entity_id, coalesce(period,'') period, value from observations o join entities e on e.id=o.entity_id where e.type=$1 and o.metric=$3 and o.value is not null),
+    p as (select a.entity_id, percentile_cont(0.5) within group (order by abs(a.value-b.value)/nullif(greatest(abs(a.value),abs(b.value)),0)) g from a join b using (entity_id, period) group by a.entity_id)
     select count(*)::int n, percentile_cont(0.5) within group (order by coalesce(g,0)) gap from p`,[type,from,to])).rows[0];
   return r.n?(r.gap??0)<=0.03:null;
  }
@@ -41,6 +41,7 @@ async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],member
  const open:Item[]=[];
  for(const it of items){const s=stored.get(it.key);
   if(s){if(s.decided_by==='id')out.set(it.key,{to:'id'});else if(s.field&&byKey.get(s.field))out.set(it.key,{to:'field',field:byKey.get(s.field)!});else if(!s.field)out.set(it.key,{to:'archive'});else open.push(it);continue;}
+  if(it.kind==='attribute'&&/Label$/.test(it.key)){out.set(it.key,{to:'archive'});continue;}
   const m=matchColumn(it.key,it.samples,fields.filter(f=>f.kind===it.kind));
   if(m.decided&&(await dataAgrees(db,type,it.kind,it.key,m.decided.key))!==false){out.set(it.key,{to:'field',field:m.decided});continue;}
   open.push(it);
@@ -53,7 +54,7 @@ async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],member
 - "field": the template field that means exactly the same thing: the same property or quantity, the same unit and the same basis. A related but different quantity is NOT the same: another gas, disease, vaccine, age group, sex, period length, a total vs a share or per-person figure, a sub-index vs an index, a narrower or qualified key. When unsure, do not choose "field".
 - "add": real information about the members that readers of a "${type}" page would want and the template lacks. Give a one-sentence meaning, a short label, and for text its type (text, number, date, url, entity).
 - "id": an identifier or code of the member in another catalogue or database.
-- "archive": bookkeeping: links to source pages, display labels of other keys, query leftovers, page or wiki artefacts, values about something other than the member, or a duplicate of another key in a different form.
+- "archive": bookkeeping: links to source pages, display labels of other keys (keys ending in Label), coordinates already held as latitude and longitude, query leftovers, page or wiki artefacts, values about something other than the member, or a duplicate of another key in a different form.
 JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"…","means":"…","type":"…"}}}.`,
     {class:type,members,fields:fields.map(f=>({key:f.key,kind:f.kind,unit:f.unit||'',means:(f.means||f.label||'').slice(0,120)})),
      keys:part.map(p=>({key:p.key,kind:p.kind,heldBy:p.n,samples:p.samples.slice(0,4),...(defs.get(p.key)?{label:defs.get(p.key)!.label,unit:defs.get(p.key)!.unit,means:defs.get(p.key)!.description.slice(0,160)}:{})}))});
@@ -72,6 +73,17 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
      ...(p.kind==='metric'?{unit:def?.unit||''}:{type:String(d.type||'text')})});
    }
   }
+ }
+ // A key about to be added that holds the same values as a template field, or as another key being added, is that
+ // field under another name (four spellings of one region, a GDP under two names): one field, not several.
+ const words=(k:string)=>new Set(k.toLowerCase().replace(/([a-z])([A-Z])/g,'$1 $2').split(/[^a-z0-9]+/).filter(w=>w.length>2&&!['pct','usd','per','index','rate','total','share','name','code'].includes(w)));
+ const kept:{key:string;kind:Item['kind'];field:Field}[]=fields.map(f=>({key:f.key,kind:f.kind,field:f}));
+ for(const it of [...items].sort((a,b)=>b.n-a.n||a.key.length-b.key.length)){const o=out.get(it.key);if(o?.to!=='add'||stored.has(it.key))continue;
+  const w=words(it.key);let same:Field|null=null;
+  for(const k of kept){if(k.kind!==it.kind)continue;if(it.kind==='metric'&&![...words(k.key)].some(x=>w.has(x)))continue;
+   if((await dataAgrees(db,type,it.kind,it.key,k.key))===true){same=k.field;break;}}
+  if(same)out.set(it.key,{to:'field',field:same});
+  else kept.push({key:it.key,kind:it.kind,field:{key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit}});
  }
  if(!dryRun)for(const [k,o] of out)if(!stored.has(k))
   await db.query(`insert into field_mappings(source,type,column_name,field,decided_by) values ($1,$2,$3,$4,$5) on conflict (source,type,column_name) do update set field=excluded.field, decided_by=excluded.decided_by, updated_at=now()`,
