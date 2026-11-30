@@ -79,8 +79,9 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
  // player, a region's cities on one city), or the two are one thing under two records: either way, the class is
  // reviewed (wrong aliases removed, duplicates merged). Names that are identifiers are counted too.
  {id:'class-alias-collision',object:'class',kind:'data_verify',title:'Aliases that are other members\' names, or names that are identifiers',severity:75,cooldown_days:7,
-  sql:`with c as (select e.type, count(*) n, string_agg(distinct e.name||' → "'||a||'"', '; ') ex from entities e, unnest(e.aliases) a where e.has_page and length(a) > 1
-     and exists (select 1 from entities o where ent_norm(o.name)=ent_norm(a) and o.type=e.type and o.id<>e.id and o.has_page) group by e.type),
+  sql:`with a as (select e.id, e.type, e.name, x a, ent_norm(x) k from entities e, unnest(e.aliases) x where e.has_page and length(x) > 1 and ent_norm(x) <> ent_norm(e.name)),
+    n as (select id, type, ent_norm(name) k from entities where has_page),
+    c as (select a.type, count(*) n, left(string_agg(distinct a.name||' → "'||a.a||'"', '; '),400) ex from a join n on n.type=a.type and n.k=a.k and n.id<>a.id group by a.type),
     i as (select type, count(*) n from entities where has_page and name ~* '^(\\d{5,}|Q\\d+|tt\\d+|nm\\d+)$' group by type)
    select coalesce(c.type,i.type) target, concat_ws('; ', case when c.n>0 then c.n||' members carry an alias that is another member''s name (e.g. '||left(c.ex,300)||'): remove wrong aliases, merge duplicates' end,
      case when i.n>0 then i.n||' members are named by an identifier: give them their real names' end) detail
@@ -236,6 +237,8 @@ const poolSizes=():Record<string,number>=>{const out:Record<string,number>={coll
 
 // The loop: run every active and trial check, rank all failures by severity × what readers gain, and give each pool
 // only as much as it can do in the next rounds (the rest are found again next time — checks look at state).
+// Checks over every member's names and aliases: weekly, with ten minutes.
+const WEEKLY=['class-alias-collision'];
 export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[work:checks]',JSON.stringify(e))):Promise<Row>{
  const {KINDS}=await import('./kinds');
  await syncBuiltins(db);
@@ -243,7 +246,7 @@ export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[
  // Heavy checks (fn:unitJumps compares every observation with the entity's previous one) run once a week; one that
  // never ran runs now (a missing last run once kept them from ever running).
  const checks=(await db.query<Check>(`select id, object, kind, title, severity, cooldown_days, sql, status, created_by from checks where status in ('active','trial')
-  and not (sql in ('fn:unitJumps','fn:outliers') and coalesce(last_run,'epoch') > now() - interval '7 days') and not (sql in ('fn:sourceScales') and coalesce(last_run,'epoch') > now() - interval '3 days') order by id`)).rows;
+  and not ((sql in ('fn:unitJumps','fn:outliers') or id = any($1::text[])) and coalesce(last_run,'epoch') > now() - interval '7 days') and not (sql in ('fn:sourceScales') and coalesce(last_run,'epoch') > now() - interval '3 days') order by id`,[WEEKLY])).rows;
  const objects={class:Number((await db.query<{n:number}>(`select count(*)::int n from entity_types where schema->>'kind'='class'`)).rows[0]?.n||0),
   page:Number((await db.query<{n:number}>(`select count(*)::int n from topics where status<>'archived'`)).rows[0]?.n||0)};
  type Cand={check:Check;target:string;detail:string;payload?:Row;priority:number};
@@ -251,7 +254,7 @@ export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[
  for(const c of checks){
   const def=KINDS[c.kind];if(!def)continue;
   let found:{target:string;detail:string;payload?:Row}[]=[];
-  try{found=c.sql.startsWith('fn:')?await runFn(db,c.sql.slice(3),200):await runSql(db,c.sql,c.status==='trial'?2000:400,c.created_by==='system'?'180s':'30s');}
+  try{found=c.sql.startsWith('fn:')?await runFn(db,c.sql.slice(3),200):await runSql(db,c.sql,c.status==='trial'?2000:400,WEEKLY.includes(c.id)?'600s':c.created_by==='system'?'180s':'30s');}
   catch(e){await db.query(`update checks set last_run=now(), last_error=$2 where id=$1`,[c.id,String((e as Error).message).slice(0,500)]);stats[c.id]='error';continue;}
   await db.query(`update checks set last_run=now(), last_error=null, last_count=$2, sample=$3::jsonb where id=$1`,[c.id,found.length,JSON.stringify(found.slice(0,10))]);
   stats[c.id]=found.length;
