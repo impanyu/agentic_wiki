@@ -6,13 +6,15 @@ import type {Queryable} from '@/app/entity-db/client';
 // The value that fits the class's range (the log distance to the median of the other members' values) is kept;
 // the other is archived (observation_archive, restorable), and the member's latest values are refreshed.
 const SCALES=[2,3,4,6];
+// Broad classes mix very different members (a country and a garden are both places): their median decides nothing.
+const BROAD=new Set(['thing','place','organization','person','product','event','creative_work','entity']);
 export async function resolveScaleConflicts(db:Queryable,{limit=2000,dryRun=false}:{limit?:number;dryRun?:boolean}={}):Promise<{checked:number;archived:number;sample:string[]}>{
  const pairs=(await db.query<{entity_id:string;type:string;metric:string;period:string;lo:number;hi:number}>(`
    select o.entity_id, e.type, o.metric, case when o.period in ('','latest') then 'latest' else o.period end period, min(o.value)::float8 lo, max(o.value)::float8 hi
    from observations o join entities e on e.id=o.entity_id
    where o.value > 0 and o.scope='public' and o.source not like 'derived:%'
    group by 1,2,3,4 having count(distinct o.value) > 1 and max(o.value) / min(o.value) > 50 limit $1::int`,[limit])).rows;
- const scaled=pairs.filter(p=>{const k=Math.log10(p.hi/p.lo);const n=Math.round(k);return SCALES.includes(n)&&Math.abs(k-n)<0.03;});
+ const scaled=pairs.filter(p=>{const k=Math.log10(p.hi/p.lo);const n=Math.round(k);return SCALES.includes(n)&&Math.abs(k-n)<0.01&&!BROAD.has(p.type);});
  const medians=new Map<string,number|null>();let archived=0;const sample:string[]=[];const touched=new Map<string,Set<string>>();
  for(const p of scaled){
   const key=p.type+'\u0000'+p.metric;
