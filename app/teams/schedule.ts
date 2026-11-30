@@ -193,7 +193,11 @@ export async function refreshStats(){
   void refreshClassCounts(db).catch(e=>console.error('[counts] failed',(e as Error).message));
   // Directory nodes: a brief written as a description is moved to the brief; nodes without a reader description get one.
   void import('@/app/entity-db/topic-text').then(async m=>{const moved=await m.separateBriefs(db);const written=await m.describeTopics(db,{limit:60});
-   if(moved||written)console.log('[topic-text]',JSON.stringify({moved,written}));}).catch(e=>console.error('[topic-text] failed',(e as Error).message));}const {refreshTopicStats}=await import('@/app/entity-db/pages');
+   if(moved||written)console.log('[topic-text]',JSON.stringify({moved,written}));}).catch(e=>console.error('[topic-text] failed',(e as Error).message));
+  // The site map's placement pass, once the operator has switched it on (platform_state 'placement.auto').
+  void db.query(`select 1 from platform_state where key='placement.auto' and value = 'true'::jsonb`).then(async r=>{if(!r.rows.length)return;
+   const {auditPlacement}=await import('@/app/work/placement');const out=await auditPlacement(db,{parents:12});
+   if(out.moved.length||out.failed.length)console.log('[placement]',JSON.stringify(out).slice(0,2000));}).catch(e=>console.error('[placement] failed',(e as Error).message));}const {refreshTopicStats}=await import('@/app/entity-db/pages');
  return refreshTopicStats(db).catch(e=>{console.error('[stats] failed',(e as Error).message);return 0;});
 }
 

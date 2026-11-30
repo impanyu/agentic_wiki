@@ -36,9 +36,9 @@ async function handlePost(request:Request){
    return Response.json({started:true});
   }
   // The site map's placement pass ({parents, dryRun}); {undo: slug} puts a moved node back.
-  if(b.action==='placement'){const pl=await import('@/app/work/placement');const o=b as {parents?:number;dryRun?:boolean;undo?:string};
+  if(b.action==='placement'){const pl=await import('@/app/work/placement');const o=b as {parents?:number;dryRun?:boolean;undo?:string;slugs?:string[]};
    if(o.undo)return Response.json({undone:await pl.undoPlacement(db,String(o.undo))});
-   return Response.json(await pl.auditPlacement(db,{parents:Math.min(400,Number(o.parents)||12),dryRun:o.dryRun!==false}));}
+   return Response.json(await pl.auditPlacement(db,{parents:Math.min(400,Number(o.parents)||12),dryRun:o.dryRun!==false,slugs:o.slugs?.map(String)}));}
   if(b.action==='audit'){const {classGaps}=await import('@/app/work/audit');return Response.json(await classGaps(db));}
   if(b.action==='enqueue'){
    // Operator-created work: [{kind, target, priority, payload}].

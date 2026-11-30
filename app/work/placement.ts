@@ -18,7 +18,7 @@ async function judge(parent:{name:string;trail:string},children:Child[],destinat
  return ((JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g,'')||'{}') as {moves?:Move[]}).moves||[]);
 }
 
-export async function auditPlacement(db:Queryable,{parents=12,dryRun=false}:{parents?:number;dryRun?:boolean}={}):Promise<{audited:number;moved:{slug:string;from:string;to:string;why:string}[]}>{
+export async function auditPlacement(db:Queryable,{parents=12,dryRun=false,slugs}:{parents?:number;dryRun?:boolean;slugs?:string[]}={}):Promise<{audited:number;failed:string[];moved:{slug:string;from:string;to:string;why:string}[]}>{
  const {readerText}=await import('@/app/entity-db/topic-text');const {setTopicParent}=await import('@/app/entity-db/repo');
  // The upper levels (roots and their children): where a misplaced node can go.
  const upper=(await db.query<{id:string;slug:string;name:string;parent:string|null}>(`select t.id, t.slug, t.name, p.name parent from topics t left join topics p on p.id=t.parent_id
@@ -27,13 +27,15 @@ export async function auditPlacement(db:Queryable,{parents=12,dryRun=false}:{par
  const bySlug=new Map(upper.map(u=>[u.slug,u]));
  const due=(await db.query<{id:string;name:string;parent:string|null}>(`select t.id, t.name, p.name parent from topics t left join topics p on p.id=t.parent_id
    where t.status <> 'archived' and (select count(*) from topics c where c.parent_id=t.id and c.status <> 'archived') >= 2
-   order by coalesce((t.scope->>'placementAt')::timestamptz, 'epoch') limit $1`,[parents])).rows;
+     and ($2::text[] is null or t.slug = any($2::text[]))
+   order by coalesce((t.scope->>'placementAt')::timestamptz, 'epoch') limit $1`,[parents,slugs?.length?slugs:null])).rows;
+ const failed:string[]=[];
  const moved:{slug:string;from:string;to:string;why:string}[]=[];
  for(const p of due){
   const children=(await db.query<Child>(`select id, slug, name, coalesce(description,'') description from topics where parent_id=$1::uuid and status <> 'archived' order by name limit 120`,[p.id])).rows
    .map(c=>({...c,description:readerText(c.description)}));
   let moves:Move[]=[];
-  try{moves=await judge({name:p.name,trail:p.parent?p.parent+' › '+p.name:p.name},children,destinations);}catch{continue;}
+  try{moves=await judge({name:p.name,trail:p.parent?p.parent+' › '+p.name:p.name},children,destinations);}catch(e){failed.push(p.name+': '+(e as Error).message.slice(0,120));continue;}
   for(const m of moves.slice(0,10)){
    const c=children.find(x=>x.slug===m.slug),to=bySlug.get(m.to);
    if(!c||!to||to.id===p.id||to.id===c.id)continue;
@@ -44,7 +46,7 @@ export async function auditPlacement(db:Queryable,{parents=12,dryRun=false}:{par
   }
   if(!dryRun)await db.query(`update topics set scope=scope || jsonb_build_object('placementAt',now()) where id=$1::uuid`,[p.id]);
  }
- return {audited:due.length,moved};
+ return {audited:due.length,failed,moved};
 }
 // Undo: a node goes back where it was before the placement pass moved it.
 export async function undoPlacement(db:Queryable,slug:string):Promise<boolean>{
