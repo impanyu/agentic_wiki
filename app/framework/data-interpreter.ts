@@ -43,6 +43,7 @@ const INDEXES={
    if(!getEmbedder()){const {embedder}=await import('@/app/llm');setEmbedder(t=>embedder()(t));}
    const e=await getEmbedder()!([like]).then(v=>v[0]).catch(()=>[] as number[]);if(e?.length)vec='['+e.join(',')+']';}
   if(!vec)return {ids:[],scores:new Map<string,number>()};
+  if(!(await (await import('@/app/entity-db/repo')).pageVectorIndex(db)))return {ids:[],scores:new Map<string,number>()};
   // The meaning index covers members with a page, at half precision (entities_embedding_page): the query matches it.
   const dim=vec.split(',').length;
   const r=(await db.query<{id:string;d:number}>(`select id, (embedding::halfvec(${dim})) <=> $1::halfvec(${dim}) d from entities where has_page and embedding is not null and ent_norm(name) <> ent_norm($2)

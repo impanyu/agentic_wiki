@@ -585,6 +585,10 @@ export const MIGRATIONS:Migration[]=[
  {version:48,name:'page vectors',statements:(dim)=>[
   `create index if not exists entities_embedding_page on entities using hnsw ((embedding::halfvec(${dim})) halfvec_cosine_ops) where has_page and embedding is not null`,
  ]},
+ // The translation queue skips items that failed three times (1.2 M of them sat in front of the queue's index).
+ {version:49,name:'translation queue index',statements:()=>[
+  "create index if not exists translations_ready on translations(priority desc, created_at) where status = 'pending' and attempts < 3",
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

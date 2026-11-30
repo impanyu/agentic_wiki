@@ -537,6 +537,13 @@ const words=(s:string)=>(s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).slice(0,1
 // Hybrid search: vector KNN (when an embedder is configured), full text ('simple' tsvector, prefix
 // matching on every word, OR-ed) and name/alias matching, each restricted by the scope filters, fused by
 // reciprocal rank (score = Σ 1/(60+rank)). With no query, returns the filtered entities by name.
+// Whether the page meaning index (entities_embedding_page) exists and is valid (checked every ten minutes).
+let vecIdx:{at:number;ok:boolean}|null=null;
+export async function pageVectorIndex(db:Queryable):Promise<boolean>{
+ if(vecIdx&&Date.now()-vecIdx.at<600_000)return vecIdx.ok;
+ const ok=!!(await db.query(`select 1 from pg_index i join pg_class c on c.oid=i.indexrelid where c.relname='entities_embedding_page' and i.indisvalid`).catch(()=>({rows:[]}))).rows.length;
+ vecIdx={at:Date.now(),ok};return ok;
+}
 export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,limit=20,pagesOnly=false}:{query?:string;type?:string;topicId?:string;filters?:Record<string,unknown>;limit?:number;pagesOnly?:boolean}):Promise<{mode:string;results:SearchHit[]}>{
  const lim=Math.min(100,Math.max(1,Math.floor(limit)||20)),k=Math.max(50,lim*4),text=String(query||'').trim().slice(0,500);
  const lists:{name:string;ids:string[]}[]=[];
@@ -547,7 +554,8 @@ export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,l
   return {mode:'filter',results:r.rows.map(x=>({...entityRow(x),score:0,matchedBy:['filter']}))};
  }
  const embed=getEmbedder();let mode='text';
- if(embed){
+ // Meaning search only while its index is in place (a query without it reads every vector).
+ if(embed&&await pageVectorIndex(db)){
   try{const dim=await storedEmbedDim(db);const [v]=await embed([text]);const vec=toVector(v,dim);
    // The meaning index (entities_embedding_page) covers members with a page, at half precision: the query matches it.
    await run('vector',(p,where)=>`select e.id from entities e where ${where} and e.has_page and e.embedding is not null order by (e.embedding::halfvec(${dim})) <=> ${p.add(vec)}::halfvec(${dim}) limit ${p.add(k)}::int`);mode='hybrid';
