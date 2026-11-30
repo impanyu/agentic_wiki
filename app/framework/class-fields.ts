@@ -14,8 +14,10 @@ export async function refreshClassFields(db:EntityDb,{types}:{types?:string[]}={
   const rows=[...(Array.isArray(s.metrics)?s.metrics as Row[]:[]).map(f=>({key:String(f.key),kind:'metric'})),...(Array.isArray(s.attributes)?s.attributes as Row[]:[]).map(f=>({key:String(f.key),kind:'attribute'}))]
    .filter(f=>f.key&&f.key!=='undefined');
   if(!rows.length)continue;
-  await db.tx(async q=>{await q.query('delete from class_fields where type=$1',[type]);
-   await q.query(`insert into class_fields(type,key,kind) select $1, x->>'key', x->>'kind' from jsonb_array_elements($2::jsonb) x on conflict do nothing`,[type,JSON.stringify(rows)]);});
+  // Only the difference is written (a refresh of an unchanged class writes nothing).
+  await db.tx(async q=>{const j=JSON.stringify(rows);
+   await q.query(`delete from class_fields c where c.type=$1 and not exists (select 1 from jsonb_array_elements($2::jsonb) x where x->>'key'=c.key and x->>'kind'=c.kind)`,[type,j]);
+   await q.query(`insert into class_fields(type,key,kind) select $1, x->>'key', x->>'kind' from jsonb_array_elements($2::jsonb) x on conflict do nothing`,[type,j]);});
   fields+=rows.length;
  }
  return {types:list.length,fields};
