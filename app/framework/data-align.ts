@@ -35,6 +35,26 @@ export async function dataAgrees(db:EntityDb,type:string,kind:'attribute'|'metri
  return r.n?r.same/r.n>=0.8:null;
 }
 
+// The same check for many pairs at once (one pass over the class's data). Key "a|b" → agrees.
+export async function pairsAgree(db:EntityDb,type:string,pairs:[string,string][],kind:'attribute'|'metric'):Promise<Map<string,boolean>>{
+ const res=new Map<string,boolean>();if(!pairs.length)return res;
+ const a=pairs.map(p=>p[0]),b=pairs.map(p=>p[1]);
+ if(kind==='metric'){
+  const r=(await db.query<{a:string;b:string;gap:number}>(`with p as (select * from unnest($2::text[],$3::text[]) p(a,b)),
+    o as (select o.entity_id, coalesce(o.period,'') period, o.metric, o.value from observations o join entities e on e.id=o.entity_id
+      where e.type=$1 and o.value is not null and o.metric = any($2::text[] || $3::text[])),
+    g as (select p.a, p.b, x.entity_id, percentile_cont(0.5) within group (order by abs(x.value-y.value)/nullif(greatest(abs(x.value),abs(y.value)),0)) g
+      from p join o x on x.metric=p.a join o y on y.metric=p.b and y.entity_id=x.entity_id and y.period=x.period group by 1,2,3)
+    select a, b, percentile_cont(0.5) within group (order by coalesce(g,0)) gap from g group by 1,2`,[type,a,b])).rows;
+  for(const x of r)res.set(x.a+'|'+x.b,x.gap<=0.03);
+ }else{
+  const r=(await db.query<{a:string;b:string;n:number;same:number}>(`select p.a, p.b, count(*)::int n, count(*) filter (where lower(e.attributes->>p.a)=lower(e.attributes->>p.b))::int same
+    from unnest($2::text[],$3::text[]) p(a,b) join entities e on e.type=$1 and e.attributes ? p.a and e.attributes ? p.b group by 1,2`,[type,a,b])).rows;
+  for(const x of r)res.set(x.a+'|'+x.b,x.n>0&&x.same/x.n>=0.8);
+ }
+ return res;
+}
+
 async function decide(db:EntityDb,type:string,items:Item[],fields:Field[],members:number,{model,dryRun}:{model:boolean;dryRun:boolean}):Promise<Map<string,Outcome>>{
  const out=new Map<string,Outcome>();const byKey=new Map(fields.map(f=>[f.key,f]));
  const stored=new Map((await db.query<{column_name:string;field:string;decided_by:string}>('select column_name, field, decided_by from field_mappings where source=$1 and type=$2',[SOURCE,type])).rows.map(r=>[r.column_name,r]));
@@ -77,14 +97,19 @@ JSON only: {"keys":{"<key>":{"to":"field|add|id|archive","field":"…","label":"
  // A key about to be added that holds the same values as a template field, or as another key being added, is that
  // field under another name (four spellings of one region, a GDP under two names): one field, not several.
  const words=(k:string)=>new Set(k.toLowerCase().replace(/([a-z])([A-Z])/g,'$1 $2').split(/[^a-z0-9]+/).filter(w=>w.length>2&&!['pct','usd','per','index','rate','total','share','name','code'].includes(w)));
- const kept:{key:string;kind:Item['kind'];field:Field}[]=fields.map(f=>({key:f.key,kind:f.kind,field:f}));
- for(const it of [...items].sort((a,b)=>b.n-a.n||a.key.length-b.key.length)){const o=out.get(it.key);if(o?.to!=='add'||stored.has(it.key))continue;
-  const w=words(it.key);let same:Field|null=null;
-  for(const k of kept){if(k.kind!==it.kind)continue;if(it.kind==='metric'&&![...words(k.key)].some(x=>w.has(x)))continue;
-   if((await dataAgrees(db,type,it.kind,it.key,k.key))===true){same=k.field;break;}}
-  if(same)out.set(it.key,{to:'field',field:same});
-  else kept.push({key:it.key,kind:it.kind,field:{key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit}});
- }
+ const adds=[...items].filter(it=>out.get(it.key)?.to==='add'&&!stored.has(it.key)).sort((a,b)=>b.n-a.n||a.key.length-b.key.length);
+ // Candidate pairs (an added key and an earlier one or a template field of the same kind; measures only when their
+ // names share a word), all checked against the data in one pass.
+ const pairs:[string,string][]=[];
+ for(let i=0;i<adds.length;i++){const it=adds[i],w=words(it.key);
+  const before=[...fields.filter(f=>f.kind===it.kind).map(f=>f.key),...adds.slice(0,i).filter(x=>x.kind===it.kind).map(x=>x.key)];
+  for(const k of before)if(it.kind==='attribute'||[...words(k)].some(x=>w.has(x)))pairs.push([it.key,k]);}
+ const agree=await pairsAgree(db,type,pairs.filter(p=>adds.find(a=>a.key===p[0])!.kind==='metric'),'metric');
+ for(const [k,v] of await pairsAgree(db,type,pairs.filter(p=>adds.find(a=>a.key===p[0])!.kind==='attribute'),'attribute'))agree.set(k,v);
+ const byField=new Map(fields.map(f=>[f.key,f]));const kept=new Map<string,Field>();
+ for(const it of adds){const o=out.get(it.key) as Extract<Outcome,{to:'add'}>;
+  const same=pairs.filter(p=>p[0]===it.key&&agree.get(p[0]+'|'+p[1])).map(p=>byField.get(p[1])||kept.get(p[1])).find(Boolean);
+  if(same)out.set(it.key,{to:'field',field:same});else kept.set(it.key,{key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit});}
  if(!dryRun)for(const [k,o] of out)if(!stored.has(k))
   await db.query(`insert into field_mappings(source,type,column_name,field,decided_by) values ($1,$2,$3,$4,$5) on conflict (source,type,column_name) do update set field=excluded.field, decided_by=excluded.decided_by, updated_at=now()`,
    [SOURCE,type,k,o.to==='field'?o.field.key:o.to==='add'?k:'',o.to==='field'?'data-align':o.to==='add'?'template-add':o.to==='id'?'id':'archive']);
