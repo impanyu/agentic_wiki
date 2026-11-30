@@ -18,7 +18,7 @@ const DESCRIPTIVE_SQL=`(^|_)(year|years|date|founded|established|opened|launch|l
 export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
  {id:'class-empty',object:'class',kind:'class_members',title:'A class has no members',severity:40,cooldown_days:30,
   sql:`select et.type target, 'the class has no members' detail from entity_types et where et.schema->>'kind'='class' and ${LEAF}
-   and not exists (select 1 from entities e where e.type=et.type) order by (et.topic_id is not null) desc, coalesce((et.schema->'universe'->>'expectedCount')::numeric,0) desc`},
+   and coalesce((select c.members from class_counts c where c.type=et.type),0)=0 order by (et.topic_id is not null) desc, coalesce((et.schema->'universe'->>'expectedCount')::numeric,0) desc`},
  {id:'class-audit-due',object:'class',kind:'data_audit',title:'Ranked data not audited for 30 days',severity:60,cooldown_days:30,
   sql:`select distinct r.scope->>'type' target, 'acceptance audit of the data behind a published ranking' detail from rankings r join entity_types et on et.type=r.scope->>'type'
    where r.status='published' and coalesce(r.scope->'filters','{}'::jsonb)='{}'::jsonb and coalesce(et.schema->>'retiredInto','')=''
@@ -107,7 +107,7 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
  {id:'class-patrol',object:'class',kind:'class_patrol',title:'Scheduled full check of a class',severity:10,cooldown_days:30,
   sql:`with recursive tree(type, depth) as (select type, 0 from entity_types where schema->>'kind'='class' and coalesce(schema->>'extends','')=''
      union all select c.type, t.depth+1 from entity_types c join tree t on c.schema->>'extends'=t.type where c.schema->>'kind'='class' and t.depth < 30),
-   info as (select t.type, t.depth, et.topic_id is not null or exists (select 1 from entities e where e.type=t.type) seen,
+   info as (select t.type, t.depth, et.topic_id is not null or coalesce((select c.members from class_counts c where c.type=t.type),0)>0 seen,
      (select max(created_at) from work_tasks w where w.kind='class_patrol' and w.target=t.type) last from tree t join entity_types et on et.type=t.type)
    select type target, 'scheduled patrol' detail from info where coalesce(last,'epoch'::timestamptz) < now() - make_interval(days => case when seen then 30 else 90 end)
     and not exists (select 1 from work_tasks w where w.target=info.type and w.pool='collector' and w.created_at > now() - interval '7 days')
