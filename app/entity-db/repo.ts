@@ -76,11 +76,17 @@ export function sameId(a:unknown,b:unknown):boolean{
  // The digits agree as numbers, and one code's prefix is empty or a GEOID-style prefix ("0400000US").
  return Number(dx[1])===Number(dy[1])&&(!strip(x,dx[1])||!strip(y,dy[1])||/US$/i.test(strip(x,dx[1]))||/US$/i.test(strip(y,dy[1])));
 }
+// Five or more digits (a film may be called "1917"), a Wikidata id, an IMDb id.
+export const ID_LIKE=/^(\d{5,}|Q\d+|tt\d+|nm\d+)$/i;
 export async function upsertEntity(q:Queryable,input:EntityInput):Promise<{id:string;action:'inserted'|'merged';idConflicts:number}>{
  // An entity loaded under a tag interface (gaming_laptop) is one of the tag's class (laptop), tagged with it.
  const asType=normalizeType(input.type);const {interfaceClass}=await import('./inherit');const cls=await interfaceClass(q,asType).catch(()=>null);
  if(cls&&cls!==asType){const r=await upsertEntity(q,{...input,type:cls});await q.query(`update entities set also_types=array(select distinct unnest(also_types||$2::text[])) where id=$1::uuid`,[r.id,[asType]]);return r;}
- const type=asType,name=cleanName(String(input.name||'')).slice(0,300);
+ // A name that is an identifier (a number, a Wikidata id, an IMDb id) is not a name: the first real name among the
+ // aliases becomes the name, and the identifier stays an alias.
+ let rawName=cleanName(String(input.name||'')).slice(0,300);
+ if(ID_LIKE.test(rawName)){const real=(input.aliases||[]).map(a=>cleanName(String(a))).find(a=>a&&!ID_LIKE.test(a));if(real){input={...input,aliases:[rawName,...(input.aliases||[]).filter(a=>cleanName(String(a))!==real)]};rawName=real.slice(0,300);}}
+ const type=asType,name=rawName;
  if(!name)throw Error('An entity needs a name.');
  const ids:Record<string,string>={};
  for(const [k,v] of Object.entries(input.ids||{})){const key=k.trim().toLowerCase();const n=normalizeId(key,v);if(n&&/^[a-z][a-z0-9_]{0,40}$/.test(key))ids[key]=n;}

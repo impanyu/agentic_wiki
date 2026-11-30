@@ -750,6 +750,13 @@ test('a standard id held by a member of an unrelated class is refused, not merge
  assert.equal(e.type,'town_x');assert.deepEqual(e.also_types,[]);assert.equal(e.attributes.capital,undefined);
 });
 
+test('a name that is an identifier gives way to the real name among the aliases',async()=>{
+ const r=await repo.upsertEntity(db,{type:'town_x',name:'100001',aliases:['Gardnar Mulloy']});
+ const e=(await db.query('select name, aliases from entities where id=$1',[r.id])).rows[0];
+ assert.equal(e.name,'Gardnar Mulloy');assert.ok(e.aliases.includes('100001'));
+ const f=await repo.upsertEntity(db,{type:'town_x',name:'1917'});assert.equal((await db.query('select name from entities where id=$1',[f.id])).rows[0].name,'1917');
+});
+
 test('the database enforces the templates: record counts fields outside the class template, enforce refuses them',async()=>{
  await db.query(`insert into class_fields(type,key,kind) values ('volcano','country','attribute'),('volcano','latitude','attribute'),('volcano','elevation','metric') on conflict do nothing`);
  const st=async m=>db.query(`insert into platform_state(key,value) values ('templates.enforce',jsonb_build_object('mode',$1::text)) on conflict (key) do update set value=excluded.value`,[m]);

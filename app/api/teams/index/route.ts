@@ -130,6 +130,11 @@ export async function POST(request:Request){
   if(b.action==='align_try'){const {alignMapping}=await import('@/app/framework/alignment');const x=b as Record<string,unknown>;
    return Response.json(await alignMapping(db,{type:String(x.type),nameColumn:'name',attributeColumns:(x.attributes||[]) as string[],metricColumns:Object.fromEntries(((x.metrics||[]) as string[]).map(c=>[c,{metric:c}]))},{source:String(x.source||'try'),rows:(x.rows||[]) as Record<string,unknown>[],model:x.model!==false}));}
   if(b.action==='source_index'){const {buildSourceIndex}=await import('@/app/framework/source-catalog');void buildSourceIndex(db).then(r=>console.log('[source-index]',JSON.stringify(r))).catch(e=>console.error('[source-index] failed',(e as Error).message));return Response.json({started:true});}
+  // Names that are Wikidata ids resolved to their labels now (the hourly job's pass, larger): {batch}.
+  if(b.action==='id_names'){const {resolveIdNames}=await import('@/app/sources/wikidata-labels');const {setState}=await import('@/app/teams/manager');
+   await setState(db,'wd-labels.cursor',{after:null});const n=Number((b as {batch?:number}).batch)||20000;
+   void (async()=>{for(let i=0;i<20;i++){const r=await resolveIdNames(db,{batch:n});if(!r.named&&!r.failed&&!r.left)break;if(r.failed&&!r.named)break;}})().catch(e=>console.error('[wd-labels] failed',(e as Error).message));
+   return Response.json({started:true});}
   if(b.action==='source_catalog'){const {searchCatalog}=await import('@/app/framework/source-catalog');const x=b as Record<string,unknown>;
    return Response.json(await searchCatalog(db,{what:String(x.what||''),kind:String(x.kind||''),country:String(x.country||'')},Number(x.limit)||20));}
   if(b.action==='source_try'){const {sourceGet,describeSource}=await import('@/app/sources/get');const {crawlerContext}=await import('@/app/teams/recipes');const o=b as {source?:string;operation?:string;params?:Record<string,unknown>;describe?:boolean};
