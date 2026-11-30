@@ -1,5 +1,5 @@
 import type {Queryable,Row} from './client';
-import {getEntity,metricTable,hybridSearch,inScope,scopeMetricCoverage,RANK_LIMIT} from './repo';
+import {metricTable,hybridSearch,inScope,scopeMetricCoverage,RANK_LIMIT} from './repo';
 import {ttlCache} from './ttl-cache';
 import {snapshot} from './snapshots';
 import {packRows,unpackRows,isPacked,type PackedRows} from '@/app/seo/pack-rows';
@@ -126,16 +126,14 @@ export async function buildRankingPage(db:Queryable,slug:string,preview=false,th
   for(const [k,d] of Object.entries(defs)){const own=fields.get(k);const m=typeof own?.methodology==='string'&&own.methodology.trim()?own.methodology.trim():'';
    if(m)d.methodology=m;else if((shared.get(k)||0)>1)d.methodology='';}}
  const period=typeof def.config.period==='string'&&def.config.period?def.config.period:'all';
- const table=criteria.length?await metricTable(db,{type:def.scope.type,filters:def.scope.filters,metrics:criteria,period}):{metrics:[],rows:[],period};
+ // Data through the Data layer's internal API (the table of members by measures, members' display basics).
+ const {table:dataTable,memberCards}=await import('@/app/framework/data-internal');
+ const table=criteria.length?await dataTable(db,{type:def.scope.type,filters:def.scope.filters,metrics:criteria,period}):{metrics:[],rows:[],period};
  const ids=[...new Set(table.rows.map(r=>String(r.entity_id)))];
  const group=typeof def.config.group==='string'?def.config.group:'';
  const entities:RankingPageInput['entities']={};
- if(ids.length){
-  const r=await db.query(`select id, case when $2::text <> '' then attributes->>$2::text end as g, coalesce(ids->>'iso3', attributes->>'iso3', attributes->>'code', ids->>'iso2') as code, attributes
-   from entities where id = any($1::uuid[])`,[ids,group]);
-  // Each member's picture (a flag, a logo, a product photo) becomes its thumbnail in the table.
-  for(const x of r.rows)entities[String(x.id)]={group:(x.g as string)||null,code:(x.code as string)||null,image:entityImage({attributes:obj(x.attributes)})};
- }
+ // Each member's picture (a flag, a logo, a product photo) becomes its thumbnail in the table.
+ for(const [id,x] of await memberCards(db,ids,group))entities[id]={group:x.group,code:x.code,image:entityImage({attributes:x.attributes})};
  const relatedSlugs=Array.isArray(def.config.related)?def.config.related.filter((x):x is string=>typeof x==='string').slice(0,20):[];
  const others=(await db.query<{slug:string;title:string}>(`select slug, title from rankings where slug is not null and status = any($1::text[]) and slug <> $2::text
   and (slug = any($3::text[]) or ($4::text <> '' and scope->>'type' = $4::text)) order by (slug = any($3::text[])) desc, title limit 12`,[PAGE_STATUSES,def.slug,relatedSlugs,def.scope.type||''])).rows;
@@ -145,7 +143,6 @@ export async function buildRankingPage(db:Queryable,slug:string,preview=false,th
 }
 
 // ───────────── entity page ─────────────
-type Fact={metric:string;version?:number;value:number;period:string;source:string;retrievedAt:string|null;rank?:number;of?:number};
 // Metric keys a template names (card, sections, sentences), so the peers loaded are the ones shown.
 function templateMetrics(t:Template):{peer:string[];all:string[]}{
  const peer=new Set<string>(),all=new Set<string>();
@@ -184,30 +181,15 @@ async function loadEntityData(db:Queryable,id:string,type:string,canonical:boole
  return {...v,canonical};
 }
 export async function buildEntityPage(db:Queryable,id:string,type:string):Promise<EntityPageBuilt|null>{
- const found={id};
- const e=await getEntity(db,found.id);if(!e)return null;
+ // The member's facts through the Data layer's internal API.
+ const {memberFacts}=await import('@/app/framework/data-internal');const mf=await memberFacts(db,id);if(!mf)return null;const e=mf.entity;
  const typeInfo=await getEntityType(db,type);
- const snap=(await db.query<{latest:Row;updated_at:unknown}>('select latest, updated_at from entities where id = $1::uuid',[e.id])).rows[0];
- const snapMetrics=obj(obj(snap?.latest).metrics);
- // Ranks from the ranks table (the snapshot's own copy is the older place, read when the table has none yet).
- const ranks=new Map((await db.query<{slot:string;rank:number;of:number}>('select slot, rank, of from metric_ranks where entity_id = $1::uuid',[e.id]).catch(()=>({rows:[]}))).rows.map(r=>[r.slot,r]));
- // Latest value of each metric (a derived metric's newest version), with its rank over the whole type from the snapshot.
- const facts=new Map<string,Fact&{version:number}>();
- for(const f of e.facts as Fact[]){const v=f.version||0,prev=facts.get(f.metric);if(!prev||v>prev.version)facts.set(f.metric,{...f,version:v});}
- const hist=await db.query<{metric:string;metric_version:number;period:string;value:number}>(`select distinct on (metric, metric_version, period) metric, metric_version, period, value from observations
-  where entity_id = $1::uuid and period <> '' order by metric, metric_version, period, retrieved_at desc limit 5000`,[e.id]);
  const metrics:Record<string,MetricFact>={};
- for(const [k,f] of facts){
-  const s=obj(snapMetrics[f.version?k+'@'+f.version:k]);
-  const rk=ranks.get(f.version?k+'@'+f.version:k);
-  const rank=rk?.rank||Number(s.rank)||f.rank||null,of=rk?.of||Number(s.of)||f.of||null;
-  const history:Point[]=hist.rows.filter(h=>h.metric===k&&Number(h.metric_version)===f.version).map(h=>({period:String(h.period),value:Number(h.value)}));
-  metrics[k]={value:f.value,period:String(f.period||''),source:f.source||undefined,retrievedAt:f.retrievedAt,rank,of,history};
- }
+ for(const [k,m] of Object.entries(mf.measures))metrics[k]={value:m.value,period:m.period,source:m.source,retrievedAt:m.retrievedAt,rank:m.rank,of:m.of,history:m.history as Point[]};
  const defs=await metricInfos(db,Object.keys(metrics));
  const relations={outgoing:e.relations.outgoing.map((r:Row)=>({id:String(obj(r.object).id),predicate:String(r.predicate),name:String(obj(r.object).name),type:String(obj(r.object).type),source:String(r.source||'')})),
   incoming:e.relations.incoming.map((r:Row)=>({predicate:String(r.predicate),type:String(r.type),count:Number(r.count),sample:(Array.isArray(r.sample)?r.sample:[]).map((x:Row)=>({id:String(x.id),name:String(x.name)}))}))};
- const data:EntityPageData={entity:{id:e.id,name:e.name,type:e.type,description:e.description,aliases:e.aliases,ids:e.ids,attributes:e.attributes,image:e.image},
+ const data:EntityPageData={entity:{id:e.id,name:e.name,type:e.type,description:String(e.description||''),aliases:(e.aliases||[]) as string[],ids:obj(e.ids) as Record<string,string>,attributes:obj(e.attributes),image:(e.image as string|null)??null},
   type:{label:typeInfo.label,plural:typeInfo.plural,template:typeInfo.template},defs,metrics,relations,peers:{},rankings:[]};
  // Peers: every entity of the type ranked in the top 1,000 on the metrics the position, peer and radar sections show.
  const tpl=typeInfo.template||defaultTemplate(data);
@@ -223,9 +205,8 @@ export async function buildEntityPage(db:Queryable,id:string,type:string):Promis
  data.rankings=await entityRankings(db,data,metrics);
  // Links: related entities by their id (exact, even when names are shared), attribute values by name or alias.
  data.entityLinks=await resolveEntityIds(db,[...relations.outgoing.map(r=>r.id),...relations.incoming.flatMap(g=>g.sample.map(x=>x.id))],e.id);
- data.links=await resolveMentions(db,Object.values(e.attributes||{}).filter((v):v is string=>typeof v==='string'&&v.length>1&&v.length<=80&&!/^https?:/i.test(v)),e.id);
- const num=String((await db.query<{num:string}>('select num from entities where id = $1::uuid',[e.id])).rows[0]?.num??'');
- return {data,updatedAt:iso(snap?.updated_at),num};
+ data.links=await resolveMentions(db,Object.values(obj(e.attributes)).filter((v):v is string=>typeof v==='string'&&v.length>1&&v.length<=80&&!/^https?:/i.test(v)),e.id);
+ return {data,updatedAt:mf.updatedAt,num:mf.num};
 }
 // {entity id → page path} for the related entities that have a page (their type has a template).
 export async function resolveEntityIds(db:Queryable,ids:string[],selfId?:string):Promise<Record<string,string>>{

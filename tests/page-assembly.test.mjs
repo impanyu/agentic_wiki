@@ -153,7 +153,8 @@ for(const f of ['client','schema','metrics','embeddings','units','reserved','rep
 writeFileSync(new URL('pure.mjs',out),tr(pure));
 write('paths',readFileSync('app/seo/paths.ts','utf8'),{'@/app/entity-db/reserved':'./reserved.mjs'});
 write('pack-rows',readFileSync('app/seo/pack-rows.ts','utf8'));
-write('pages',readFileSync('app/entity-db/pages.ts','utf8'),{'@/app/seo/urls':'./pure.mjs','@/app/seo/assemble':'./pure.mjs','@/app/seo/paths':'./paths.mjs','@/app/seo/pack-rows':'./pack-rows.mjs'});
+write('data-internal',readFileSync('app/framework/data-internal.ts','utf8'),{'@/app/entity-db/repo':'./repo.mjs','@/app/entity-db/client':'./client.mjs'});
+write('pages',readFileSync('app/entity-db/pages.ts','utf8'),{'@/app/seo/urls':'./pure.mjs','@/app/seo/assemble':'./pure.mjs','@/app/seo/paths':'./paths.mjs','@/app/seo/pack-rows':'./pack-rows.mjs','@/app/framework/data-internal':'./data-internal.mjs'});
 const client=await import(new URL('client.mjs',out));
 const pages=await import(new URL('pages.mjs',out));
 const {seed,COUNTRIES}=await import('../scripts/dev/seed-countries-fixture.mjs');
