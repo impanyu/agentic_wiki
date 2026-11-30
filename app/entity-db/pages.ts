@@ -599,7 +599,7 @@ export async function searchPages(db:Queryable,query:string,{embed}:{embed?:((t:
  // Meaning adds entities only where words or names also match — or, when nothing matches by name, the closest
  // few (a near vector alone says "same kind of thing", not "what was asked for").
  if(embed&&entities.length<20){
-  const hits=(await hybridSearch(db,{query,limit:20}).catch(()=>({results:[]}))).results
+  const hits=(await hybridSearch(db,{query,limit:20,pagesOnly:true}).catch(()=>({results:[]}))).results
    .filter(h=>entities.length?h.matchedBy.some(b=>b!=='vector'):true).slice(0,entities.length?20:5);
   const ids=await withPages(db,hits.map(h=>h.id));
   const types=await (await import('@/app/framework/data-internal')).classLabels(db);

@@ -537,10 +537,10 @@ const words=(s:string)=>(s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).slice(0,1
 // Hybrid search: vector KNN (when an embedder is configured), full text ('simple' tsvector, prefix
 // matching on every word, OR-ed) and name/alias matching, each restricted by the scope filters, fused by
 // reciprocal rank (score = Σ 1/(60+rank)). With no query, returns the filtered entities by name.
-export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,limit=20}:{query?:string;type?:string;topicId?:string;filters?:Record<string,unknown>;limit?:number}):Promise<{mode:string;results:SearchHit[]}>{
+export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,limit=20,pagesOnly=false}:{query?:string;type?:string;topicId?:string;filters?:Record<string,unknown>;limit?:number;pagesOnly?:boolean}):Promise<{mode:string;results:SearchHit[]}>{
  const lim=Math.min(100,Math.max(1,Math.floor(limit)||20)),k=Math.max(50,lim*4),text=String(query||'').trim().slice(0,500);
  const lists:{name:string;ids:string[]}[]=[];
- const run=async(name:string,build:(p:Params,where:string)=>string)=>{const p=new Params();const where=await scopeSql(db,p,{type,topicId,filters});lists.push({name,ids:(await db.query<{id:string}>(build(p,where),p.list)).rows.map(r=>r.id)});};
+ const run=async(name:string,build:(p:Params,where:string)=>string)=>{const p=new Params();const where=(await scopeSql(db,p,{type,topicId,filters}))+(pagesOnly?' and e.has_page':'');lists.push({name,ids:(await db.query<{id:string}>(build(p,where),p.list)).rows.map(r=>r.id)});};
  if(!text){
   const p=new Params();const where=await scopeSql(db,p,{type,topicId,filters});
   const r=await db.query(`select ${ENTITY_COLS} from entities e where ${where} order by e.name limit ${p.add(lim)}::int`,p.list);
@@ -554,10 +554,12 @@ export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,l
   }catch(e){console.warn('entity-db: query embedding failed, using text search',(e as Error).message);}
  }
  const w=words(text);
- if(w.length)await run('text',(p,where)=>`select e.id from entities e, to_tsquery('simple', ${p.add(w.map(x=>x+':*').join(' | '))}::text) tq
+ if(w.length)await run('text',(p,where)=>`select e.id from entities e, to_tsquery('simple', ${p.add(w.map(x=>x+':*').join(' & '))}::text) tq
    where ${where} and e.tsv @@ tq order by ts_rank_cd(e.tsv, tq) desc, e.name limit ${p.add(k)}::int`);
- await run('name',(p,where)=>{const t=p.add(text);const prefix=p.add(text.toLowerCase().replace(/[\\%_]/g,m=>'\\'+m)+'%');
-  return `select e.id from entities e where ${where} and (e.name_keys && ent_keys(${t}::text, '{}'::text[]) or exists (select 1 from unnest(e.name_keys) nk where nk like ${prefix}::text))
+ await run('name',(p,where)=>{const t=p.add(text);
+  // Exact name keys only (an index lookup); prefixes come from the text list (tsv prefix search). A prefix LIKE over
+  // every name key scanned the whole table on each search.
+  return `select e.id from entities e where ${where} and e.name_keys && ent_keys(${t}::text, '{}'::text[])
    order by (ent_norm(e.name) = ent_norm(${t}::text)) desc, (e.name_keys && ent_keys(${t}::text, '{}'::text[])) desc, length(e.name), e.name limit ${p.add(k)}::int`;});
  const scores=new Map<string,{score:number;by:string[]}>();
  for(const l of lists)l.ids.forEach((id,i)=>{const s=scores.get(id)||{score:0,by:[]};s.score+=1/(RRF_K+i+1);s.by.push(l.name);scores.set(id,s);});
