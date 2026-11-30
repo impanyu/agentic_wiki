@@ -28,7 +28,7 @@ const sp=(p:Params)=>new URLSearchParams(Object.entries(p).filter(([k])=>!k.star
 export const DATA_APIS:ApiDef[]=[
  {name:'members',path:'/api/data/v1/{class path}',means:'Members of a class: conditions, order, fields, paging, keyword, meaning, relations, a published ranking\'s members.',params:{'{field}':'value, a,b (any of) or [gt|gte|lt|lte|ne]=value',sort:'-field',fields:'a,b',period:'period',ranking:'ranking slug',q:'words',like:'meaning',related:'member',by:'relation',limit:'page size (≤200)',offset:'start'},public:true,cacheSeconds:300,owner:'framework'},
  {name:'member',path:'/api/data/v1/{class path}/{member}',means:'One member: names, identifiers, attributes, latest measures with sources, relations.',params:{member:'name slug, Wikidata QID or key:value'},public:true,cacheSeconds:300,owner:'framework'},
- {name:'series',path:'/api/data/v1/{class path}/{member}/{measure}',means:'One measure of one member over time.',params:{},public:true,cacheSeconds:300,owner:'framework'},
+ {name:'series',path:'/api/data/v1/{class path}/{member}/{measure}',means:'One measure of one member over time.',params:{'period[gte|gt|lte|lt]':'a period range','sort':'-period for the newest first','limit':'how many periods'},public:true,cacheSeconds:300,owner:'framework'},
  {name:'schema',path:'/api/data/v1/schema/{class path}',means:'A class: its template (fields with kinds, units, meanings) and its subclasses with member counts; /api/data/v1/schema lists the top classes, /api/data/v1/schema?q=words the classes whose names match.',params:{q:'words (classes by name)'},public:true,cacheSeconds:3600,owner:'framework'},
  {name:'search',path:'/api/data/v1/search',means:'Members of any class matching words.',params:{q:'words',limit:'page size'},public:true,cacheSeconds:300,owner:'framework'},
 ];
@@ -91,9 +91,14 @@ const HANDLERS:Record<string,(db:EntityDb,p:Params)=>Promise<ApiAnswer>>={
  member:async(db,p)=>{const e=await member(db,p.class,p.member);if(!e)return {status:404,body:{error:'No '+p.class+' '+p.member+'.'}};
   const {history:_h,alternatives:_a,...rest}=e;void _h;void _a;return {status:200,body:{shape:'document',data:rest,provenance:{source:'local',operation:'member',retrievedAt:at()}}};},
  series:async(db,p)=>{const e=await member(db,p.class,p.member);if(!e)return {status:404,body:{error:'No '+p.class+' '+p.member+'.'}};
-  const r=(await db.query<Row>(`select distinct on (o.period) o.period, o.value::float value, o.source from observations o where o.entity_id=$1 and o.scope='public' and o.metric=$2 and o.period <> '' order by o.period, o.retrieved_at desc`,[e.id,p.measure])).rows;
+  // The address grammar applies: period[gte|gt|lte|lt]=…, sort=-period (newest first), limit.
+  const all=(await db.query<Row>(`select distinct on (o.period) o.period, o.value::float value, o.source from observations o where o.entity_id=$1 and o.scope='public' and o.metric=$2 and o.period <> '' order by o.period, o.retrieved_at desc`,[e.id,p.measure])).rows;
+  const cmp:Record<string,(a:string,b:string)=>boolean>={gte:(a,b)=>a>=b,gt:(a,b)=>a>b,lte:(a,b)=>a<=b,lt:(a,b)=>a<b};
+  let r=all.filter(x=>Object.entries(cmp).every(([op,f])=>p['period['+op+']']==null||f(String(x.period),String(p['period['+op+']']))));
+  if(String(p.sort||'')==='-period')r=r.reverse();
+  const lim=Number(p.limit);if(Number.isInteger(lim)&&lim>0)r=r.slice(0,lim);
   const unit=(await db.query<{unit:string}>(`select unit from metrics where key=$1 order by version desc limit 1`,[p.measure])).rows[0]?.unit||'';
-  return {status:200,body:{shape:'records',data:r,count:r.length,member:{id:e.id,name:e.name,type:e.type},measure:{key:p.measure,unit},provenance:{source:'local',operation:'series',retrievedAt:at()},paging:{complete:true}}};},
+  return {status:200,body:{shape:'records',data:r,count:r.length,member:{id:e.id,name:e.name,type:e.type},measure:{key:p.measure,unit},provenance:{source:'local',operation:'series',retrievedAt:at()},paging:{complete:r.length===all.length,total:all.length}}};},
  search:async(db,p)=>run(db,{find:'*',...parseListParams(sp(p)),search:p.q||''}),
 };
 
@@ -142,6 +147,6 @@ export async function routeAddress(path:string[],q:URLSearchParams):Promise<{nam
  const r=await resolveClassPath(db,root==='data'?rest:segs);if('error' in r)return r;
  if(!r.rest.length)return {name:'members',params:{...p,class:r.type}};
  if(r.rest.length===1)return {name:'member',params:{class:r.type,member:r.rest[0]}};
- if(r.rest.length===2)return {name:'series',params:{class:r.type,member:r.rest[0],measure:r.rest[1]}};
+ if(r.rest.length===2)return {name:'series',params:{...p,class:r.type,member:r.rest[0],measure:r.rest[1]}};
  return {error:'After the class come a member and a measure, nothing more.'};
 }
