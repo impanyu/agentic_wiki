@@ -1,5 +1,6 @@
 import {PUBLIC_EDITION} from './edition';
-import type {AnswerPage} from './page-types';
+// What any page record says about who may act on it (the fields every product's pages carry).
+type AnswerPage={owned?:boolean;visibility?:string;publicWrite?:boolean};
 export type PageAccess='private'|'public-read'|'public-write';
 export function pageAccess(page:Pick<AnswerPage,'visibility'|'publicWrite'>):PageAccess{
  return page.visibility==='private'?'private':page.publicWrite?'public-write':'public-read';

@@ -33,7 +33,7 @@ export const FRAMEWORK:Part[]=[
  {layer:'base',name:'models and agents',does:'Model calls, capacity and budget; the agent loop; sandboxes; sign-in.',code:['app/llm','app/agents/loop.ts','app/agents/session.ts','app/agents/runtime.ts','app/agents/reasoning.ts','app/api/ask/ai.ts','app/sandboxes','app/components-registry/registry.ts','app/components-registry/contracts.ts','app/components-registry/chart-contracts.ts','app/components-registry/api-discovery.ts','app/components-registry/http-contracts.ts','app/chatgpt-auth.ts','app/event-stream.ts']},
  {layer:'base',name:'shared helpers',does:'Small modules with no product logic, shared by every product on the platform: file and resource contracts, the file browser, the workflow schema and its rendering preview, image and ranking helpers of the answer pipeline, streamed replies, the map publisher.',
   code:['app/resources/contracts.ts','app/resources/binary.ts','app/resources/actions.tsx','app/resources/picker.tsx','app/context-files/tree.ts','app/templates/file-browser.tsx',
-   'app/workflows/schema.ts','app/workflows/component-block.ts','app/workflows/render.ts','app/workflows/preview-store.ts','app/api/ask/images.ts','app/api/ask/ranking.ts','app/chat/stream-reply.ts','app/arcgis-publisher/publish.ts','app/edition.ts']},
+   'app/workflows/schema.ts','app/workflows/component-block.ts','app/workflows/render.ts','app/workflows/preview-store.ts','app/api/ask/images.ts','app/api/ask/ranking.ts','app/chat/stream-reply.ts','app/arcgis-publisher/publish.ts','app/edition.ts','app/page-permissions.ts']},
 ];
 
 // The files a project provides and the framework reads (its name, edition, look, front-page links).
@@ -84,8 +84,4 @@ export const BOUNDARY_DEBT:{why:string;edges:string[]}[]=[
   "app/storage/panel.tsx -> app/tools/sources.ts"]},
  {why:"The wiki's answer pipeline helpers. Framework code calls models through app/llm.",edges:[
   "app/api/ask/ai.ts -> app/api/ask/answer-quality.ts",]},
- {why:"The wiki's page-level permissions. To be replaced by access to the data point (app/entity-db/access.ts).",edges:[
-  "app/arcgis-connector/execute.ts -> app/page-permissions.ts",
-  "app/connectors/service.ts -> app/page-permissions.ts",
-  "app/storage/service.ts -> app/page-permissions.ts"]},
 ];
