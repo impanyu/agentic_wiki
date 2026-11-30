@@ -27,28 +27,13 @@ export async function listRankingDefinitions(db:Queryable,{type}:{type?:string}=
  return r.rows.map(rankingRow);
 }
 export type EntityTypeInfo={type:string;label:string;plural:string;description:string;template:Template|null;schema:Record<string,unknown>};
+// Class templates and measure definitions are the Data layer's: read through its internal API.
 export async function getEntityType(db:Queryable,type:string):Promise<EntityTypeInfo>{
- const r=(await db.query('select type, label, plural, description, template, schema from entity_types where type = $1::text',[type])).rows[0];
- const label=String(r?.label||'')||type.replace(/_/g,' ');
- // The page uses the effective template and schema: everything the type inherits from the types above it, plus its own.
- const {effectiveType}=await import('./inherit');const eff=await effectiveType(db,type).catch(()=>({template:obj(r?.template),schema:obj(r?.schema)}));
- const t=obj(eff.template);
- return {type,label,plural:String(r?.plural||'')||label+'s',description:String(r?.description||''),template:Object.keys(t).length?t as Template:null,schema:obj(eff.schema)};
+ const {classInfo}=await import('@/app/framework/data-internal');const c=await classInfo(db,type);
+ return {...c,template:c.template as Template|null};
 }
-// Metric definitions by key: the published version, else the latest.
 export async function metricInfos(db:Queryable,keys:string[]):Promise<Record<string,MetricInfo>>{
- if(!keys.length)return {};
- const r=await db.query(`select distinct on (key) key, label, unit, sort_order, format, description, methodology, kind, definition from metrics where key = any($1::text[])
-  order by key, (status = 'published') desc, version desc`,[[...new Set(keys)]]);
- // A derived metric carries its formula in readers' words (its inputs by their labels).
- const {formulaText,isComposite,parseDefinition}=await import('./metrics');
- const defs=new Map<string,ReturnType<typeof parseDefinition>>();
- for(const x of r.rows)if(x.kind==='derived'&&x.definition){try{defs.set(String(x.key),parseDefinition(x.definition));}catch{}}
- const inputKeys=[...new Set([...defs.values()].flatMap(d=>d.inputs.map(i=>i.metric.split('@')[0])))];
- const labels=new Map((inputKeys.length?(await db.query<{key:string;label:string}>(`select distinct on (key) key, label from metrics where key = any($1::text[]) order by key, version desc`,[inputKeys])).rows:[]).map(x=>[String(x.key),String(x.label||x.key)]));
- return Object.fromEntries(r.rows.map(x=>{const d=defs.get(String(x.key));const composite=!!d&&isComposite(d);
-  return [String(x.key),{key:String(x.key),label:String(x.label||x.key),unit:composite?'':String(x.unit||''),order:composite?'desc':x.sort_order==='asc'?'asc':'desc',format:composite?'decimal:1':String(x.format||''),
-  description:String(x.description||''),methodology:String(x.methodology||''),...(d?{formula:formulaText(d,k=>labels.get(k)||k.replace(/_/g,' '))}:{})} satisfies MetricInfo];}));
+ const {measureInfos}=await import('@/app/framework/data-internal');return measureInfos(db,keys) as Promise<Record<string,MetricInfo>>;
 }
 
 // ───────────── entity lookup by address ─────────────
@@ -56,14 +41,7 @@ export async function metricInfos(db:Queryable,keys:string[]):Promise<Record<str
 // (prefix match on the slug's words), then the slug is compared exactly. An alias's slug finds the entity
 // too (the page redirects to the name's slug). Same slug for two entities of a type: the oldest wins.
 export async function findEntityBySlug(db:Queryable,type:string,slug:string):Promise<{id:string;name:string;canonical:boolean}|null>{
- const s=slugify(slug);const words=s.split('-').filter(w=>/^[\p{L}\p{N}]+$/u.test(w));if(!words.length)return null;
- const query=words.filter(w=>w.length>=2||words.length===1).map(w=>w+':*').join(' | ')||words[0]+':*';
- const r=await db.query<{id:string;name:string;aliases:string[]}>(`select e.id, e.name, e.aliases from entities e
-  where e.type = $1::text and e.has_page and (e.name_keys && ent_keys($2::text, '{}'::text[]) or e.tsv @@ to_tsquery('simple', $3::text))
-  order by (e.name_keys && ent_keys($2::text, '{}'::text[])) desc, ts_rank_cd(e.tsv, to_tsquery('simple', $3::text)) desc, e.created_at limit 500`,[type,words.join(' '),query]);
- const exact=r.rows.find(x=>slugify(x.name)===s);if(exact)return {id:exact.id,name:exact.name,canonical:true};
- const alias=r.rows.find(x=>(x.aliases||[]).some(a=>slugify(a)===s));
- return alias?{id:alias.id,name:alias.name,canonical:false}:null;
+ const {findMember}=await import('@/app/framework/data-internal');return findMember(db,type,slug);
 }
 
 // ───────────── ranking page ─────────────

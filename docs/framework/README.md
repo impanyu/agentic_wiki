@@ -54,7 +54,7 @@ Each layer stands on its own and could be offered alone. It has two entry points
 | Layer | Internal | External (REST) |
 |---|---|---|
 | Raw data | `searchCatalog` (`source-catalog.ts`), `describeSource`, `sourceGet` (`app/sources/get.ts`) | `/api/raw/v1`: the catalog, a source's description (operations, parameters, formats, native fields), health. Fetching stays internal: we are not an open relay to other sites |
-| Data | `dataApi(name, params)` (`data-api.ts`) | `/api/data/v1` (also `/api/v1`): exact reads by class path, member, measure; templates; keyword search; named queries |
+| Data | `dataApi(name, params)` (`data-api.ts`); richer reads for programs in the server (`data-internal.ts`: a table of members by measures, a member's full facts, class and measure definitions, a member by its address) | `/api/data/v1` (also `/api/v1`): exact reads by class path, member, measure; templates; keyword search; named queries |
 | Refinery | the analysis tools; methods (`analysis_methods`) run by recipes | none yet (running an analysis costs compute); its results are read through the Data layer |
 | Presentation | `ask(question)` (`ask.ts`), page assemblies (`presentation.ts`) | `/api/question?q=…`: a question in words → one or more exact Data reads, combined |
 
@@ -69,6 +69,11 @@ platform's key, or a user's own sign-in), and its terms. Rules:
 - A user's private data stays in that user's scope: it is never mixed into public pages or other users' answers.
 - Writing to a user's store needs that user's own authorization for that connection.
 - RankWiki uses public data only (its edition has no user connections); the framework keeps them for other projects.
+
+**What each layer owns.** Domain data (members, values, class templates, measure definitions) is the Data layer's:
+the layers above read it only through its entry points. The Presentation layer owns its own records (page
+definitions, the site map, stored page copies, visit and search logs) and reads them itself. Still to move behind the
+Data layer's internal API: members' page numbers and the sitemap and search-index reads (`app/entity-db/pages.ts`).
 
 **Each layer understands the one below.** The Data layer's collector reads the Raw data catalog to know what each
 source means before choosing it. The Presentation layer reads the Data layer's templates (every field's meaning) to
