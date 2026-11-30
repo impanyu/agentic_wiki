@@ -37,6 +37,10 @@ export async function buildSourceIndex(db:Queryable):Promise<Row>{
 // Search the catalog: entries ranked by how well their description matches the words (what is wanted: "unemployment
 // rate", "lake area"), refined by the kind of thing; a country favours sources covering it; a source whose host failed
 // every call in the last two weeks goes down, one that answers goes up.
+// How many sources were recorded for a node of the site map.
+export async function sourcesOfNode(db:{query:<T>(s:string,p?:unknown[])=>Promise<{rows:T[]}>},node:string):Promise<number>{
+ return Number((await db.query<{n:number}>('select count(*)::int n from sources where topic_id=$1::uuid',[node])).rows[0]?.n||0);
+}
 export async function searchCatalog(db:Queryable,{what,kind='',country=''}:{what:string;kind?:string;country?:string},limit=20):Promise<Row[]>{
  const words=(t:string)=>t.toLowerCase().replace(/[_\-]/g,' ').split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2).slice(0,8);
  const fieldQ=what.split(/[,;]/).map(f=>words(f)).filter(w=>w.length).map(w=>'('+w.join(' & ')+')').join(' | ');

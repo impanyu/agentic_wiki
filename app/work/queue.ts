@@ -31,6 +31,15 @@ export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:strin
   where kind=$1 and target=$2 and status in ('queued','running') returning id`,[t.kind,t.target,t.priority??50,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}])]);
  return {id:o.rows[0]?.id||'',created:false};
 }
+// The work open on these targets: the most advanced state, when it started, and how many queued tasks are ahead.
+export async function openWork(db:Queryable,targets:string[]):Promise<{status:'queued'|'running'|'none';ahead:number;startedAt:string|null}>{
+ if(!targets.length)return {status:'none',ahead:0,startedAt:null};
+ const r=(await db.query<{status:string;priority:number;created_at:string;started_at:string|null}>(`select status, priority, created_at, started_at from work_tasks
+  where target = any($1::text[]) and status in ('queued','running') order by (status='running') desc, priority desc limit 1`,[targets])).rows[0];
+ if(!r)return {status:'none',ahead:0,startedAt:null};
+ const ahead=r.status==='queued'?Number((await db.query<{n:number}>(`select count(*)::int n from work_tasks where status='queued' and (priority > $1::int or (priority = $1::int and created_at < $2::timestamptz))`,[r.priority,r.created_at])).rows[0]?.n||0):0;
+ return {status:r.status as 'queued'|'running',ahead,startedAt:r.started_at?new Date(r.started_at).toISOString():null};
+}
 // The highest-priority queued task of a pool, leased to this process.
 export async function claim(db:Queryable,pool:Pool):Promise<Task|null>{
  return (await db.query<Task>(`update work_tasks set status='running', started_at=now(), worker=$2, lease_until=now()+interval '5 minutes', attempts=attempts+1

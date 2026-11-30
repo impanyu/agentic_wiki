@@ -31,3 +31,13 @@ test('every file of the framework-only folders has its place in a layer',()=>{
  const files=['app/entity-db','app/framework'].flatMap(walk).map(f=>relative(root,f));
  assert.deepEqual(files.filter(f=>!inside(f)),[],'add these to a part of FRAMEWORK in app/framework/manifest.ts');
 });
+
+test('presentation code reads other layers only through their entry points (never their tables)',()=>{
+ const files=m.PRESENTATION_CODE.flatMap(d=>statSync(d).isDirectory()?walk(d):[d]).map(f=>relative(root,f));
+ const re=new RegExp('\\b(from|join|update|into)\\s+('+m.OTHER_LAYERS_TABLES.join('|')+')\\b','i');
+ const debt=new Set(m.LAYER_DEBT.flatMap(d=>d.files));
+ const bad=files.filter(f=>!debt.has(f)&&re.test(readFileSync(f,'utf8')));
+ assert.deepEqual(bad,[],'move these reads behind the Data layer\'s internal API (app/framework/data-internal.ts)');
+ const paid=[...debt].filter(f=>!re.test(readFileSync(f,'utf8')));
+ assert.deepEqual(paid,[],'layer debt paid: remove these from LAYER_DEBT');
+});

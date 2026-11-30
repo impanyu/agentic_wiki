@@ -10,7 +10,7 @@ type Part={text:string;href?:string};
 let index:{at:number;names:Map<string,string>;forms:Map<string,Set<string>>;maxWords:number}|null=null;let loading:Promise<void>|null=null;
 const norm=(s:string)=>s.toLowerCase().normalize('NFKC');
 async function build(db:Queryable){
- const rows=(await db.query<{type:string;name:string;num:string;aliases:string[]}>(`select type, name, num::text, aliases from entities where has_page limit 300000`)).rows;
+ const rows=await (await import('@/app/framework/data-internal')).pageNames(db);
  const seen=new Map<string,string|null>(),forms=new Map<string,Set<string>>();let maxWords=1;
  for(const r of rows){const href=entityPath(r.type,r.name,r.num);
   for(const n of [r.name,...(r.aliases||[]).slice(0,5)]){const o=String(n||'').trim().replace(/\s+/g,' '),k=norm(o);if(k.length<4||/^\d+$/.test(k))continue;

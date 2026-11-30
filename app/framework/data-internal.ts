@@ -161,6 +161,25 @@ export async function classMeasures(db:Queryable,types:string[]):Promise<{type:s
  return (await db.query<{type:string;metric:string;entities:number;first:string;last:string;periods:number;observations:number;derived:boolean}>(
   `select type, metric, entities, first, last, periods, observations, derived from class_measures where type = any($1::text[]) order by metric`,[types])).rows;
 }
+// Members with a page by any of these names (exact name first, then the oldest), the given member excluded.
+export async function membersByNames(db:Queryable,names:string[],exclude?:string|null):Promise<{k:string;type:string;name:string;num:string}[]>{
+ return (await db.query<{k:string;type:string;name:string;num:string}>(`select distinct on (n.k) n.k, e.type, e.name, e.num from unnest($1::text[]) n(k)
+  join entities e on e.has_page and e.name_keys && ent_keys(n.k,'{}'::text[])
+  where ($2::uuid is null or e.id <> $2::uuid) order by n.k, (ent_norm(e.name)=ent_norm(n.k)) desc, e.created_at`,[names,exclude||null])).rows;
+}
+// Every member with a page, with its names (for linking mentions in texts).
+export async function pageNames(db:Queryable,limit=300000):Promise<{type:string;name:string;num:string;aliases:string[]}[]>{
+ return (await db.query<{type:string;name:string;num:string;aliases:string[]}>(`select type, name, num::text, aliases from entities where has_page limit $1::int`,[limit])).rows;
+}
+// The node of the site map a class calls home (its members' breadcrumb), by the node's slug.
+export async function classHome(db:Queryable,type:string):Promise<string|null>{
+ return (await db.query<{slug:string}>('select t.slug from entity_types et join topics t on t.id=et.topic_id where et.type=$1::text',[type])).rows[0]?.slug??null;
+}
+// The published classes whose home is a node of the site map (all nodes, or one).
+export async function classesByNode(db:Queryable,node?:string):Promise<{node:string;type:string;label:string;plural:string}[]>{
+ return (await db.query<{node:string;type:string;label:string;plural:string}>(`select topic_id::text node, type, label, plural from entity_types
+  where status = 'published' and topic_id is not null and ($1::uuid is null or topic_id = $1::uuid) order by label`,[node||null])).rows;
+}
 // The counting pass: one scan of the entities table, for every class at once.
 export async function refreshClassCounts(db:Queryable):Promise<number>{
  const rows=(await db.query<{type:string}>(`insert into class_counts(type, members, pages, counted_at)

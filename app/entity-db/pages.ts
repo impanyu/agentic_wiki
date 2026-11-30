@@ -196,9 +196,8 @@ export async function resolveEntityIds(db:Queryable,ids:string[],selfId?:string)
 // is linked from every page that mentions it the next time those pages are rendered.
 export async function resolveMentions(db:Queryable,names:string[],selfId?:string):Promise<Record<string,string>>{
  const list=[...new Set(names.map(n=>String(n||'').trim()).filter(n=>n&&n.length<=120))].slice(0,400);if(!list.length)return {};
- const r=await db.query<{k:string;type:string;name:string;num:string}>(`select distinct on (n.k) n.k, e.type, e.name, e.num from unnest($1::text[]) n(k)
-  join entities e on e.has_page and e.name_keys && ent_keys(n.k,'{}'::text[])
-  where ($2::uuid is null or e.id <> $2::uuid) order by n.k, (ent_norm(e.name)=ent_norm(n.k)) desc, e.created_at`,[list,selfId||null]);
+ const di=await import('@/app/framework/data-internal');
+ const r={rows:await di.membersByNames(db,list,selfId)};
  return Object.fromEntries(r.rows.map(x=>[mentionKey(x.k),entityPath(x.type,x.name,x.num)]));
 }
 // Every ranking definition whose scope contains the entity, with its rank on each criterion.
@@ -334,15 +333,17 @@ async function topicTreeUncached(db:Queryable):Promise<TopicNode[]>{
 export async function refreshTopicStats(db:Queryable):Promise<number>{
  // Pages per class from the Data layer; the tree and rankings are the Presentation layer's own.
  const di=await import('@/app/framework/data-internal');const perClass=await di.pagesPerClass(db);
+ const homes=await di.classesByNode(db);
  const r=await db.query(`with recursive t as (select id, parent_id from topics where status <> 'archived'),
   sub(root, id) as (select id, id from t union all select s.root, t.id from sub s join t on t.parent_id = s.id),
   pages as (select x->>'type' as type, (x->>'n')::int n from jsonb_array_elements($1::jsonb) x),
+  homes as (select (x->>'node')::uuid topic_id, x->>'type' as type from jsonb_array_elements($2::jsonb) x),
   rk as (select topic_id id, count(*)::int n from rankings where status = 'published' and slug is not null group by topic_id),
-  ty as (select et.topic_id id, count(*)::int n, coalesce(sum(p.n),0)::int pg from entity_types et left join pages p on p.type = et.type where et.status = 'published' group by et.topic_id),
+  ty as (select h.topic_id id, count(*)::int n, coalesce(sum(p.n),0)::int pg from homes h left join pages p on p.type = h.type group by h.topic_id),
   agg as (select sub.root id, coalesce(sum(rk.n),0)::int rankings, coalesce(sum(ty.n),0)::int types, coalesce(sum(ty.pg),0)::int pages
    from sub left join rk on rk.id = sub.id left join ty on ty.id = sub.id group by sub.root)
   insert into topic_stats(id, rankings, types, pages, updated_at) select id, rankings, types, pages, now() from agg
-  on conflict (id) do update set rankings = excluded.rankings, types = excluded.types, pages = excluded.pages, updated_at = now() returning 1`,[JSON.stringify(perClass)]);
+  on conflict (id) do update set rankings = excluded.rankings, types = excluded.types, pages = excluded.pages, updated_at = now() returning 1`,[JSON.stringify(perClass),JSON.stringify(homes)]);
  await db.query("delete from topic_stats s where not exists (select 1 from topics t where t.id = s.id and t.status <> 'archived')");
  return r.rows.length;
 }
@@ -366,20 +367,24 @@ export async function loadTopicNav(db:Queryable,slug:string|null,{rankings:withR
   rankings=await featuredRankings(db,children.length?12:120,subtree);
  }
  const di=await import('@/app/framework/data-internal');
- const tr=await db.query(`select et.type, et.label, et.plural, 0 n,
-   (select r.slug from rankings r where r.status = 'published' and r.slug is not null and r.scope->>'type' = et.type order by (coalesce(r.scope->'filters','{}'::jsonb) = '{}'::jsonb) desc, r.updated_at desc limit 1) rk
-  from entity_types et where et.topic_id = $1::uuid and et.status = 'published' order by et.label`,[topic.id]);
+ // The node's classes come from the Data layer; each one's main ranking from the site's own records.
+ const cls=await di.classesByNode(db,topic.id);
+ const mains=new Map((await db.query<{type:string;slug:string}>(`select distinct on (scope->>'type') scope->>'type' type, slug from rankings
+   where status = 'published' and slug is not null and scope->>'type' = any($1::text[])
+   order by scope->>'type', (coalesce(scope->'filters','{}'::jsonb) = '{}'::jsonb) desc, updated_at desc`,[cls.map(c=>c.type)])).rows.map(r=>[r.type,r.slug]));
+ const tr={rows:cls.map(c=>({type:c.type,label:c.label,plural:c.plural,n:0,rk:mains.get(c.type)||null}))};
  const build=topic.rankings===0?await topicBuild(db,topic).catch(()=>null):null;
  const counts=new Map((await di.pagesPerClass(db,tr.rows.map(x=>String(x.type)))).map(x=>[x.type,x.n]));
  return {topic,trail,children,rankings,build,types:tr.rows.map(x=>({type:String(x.type),label:String(x.label||x.type),plural:String(x.plural||x.label||x.type),pages:counts.get(String(x.type))||0,href:x.rk?rankingPath(String(x.rk)):null}))};
 }
 
 async function topicBuild(db:Queryable,topic:TopicNode):Promise<TopicBuild>{
- const q=(await db.query<{status:string;priority:number;created_at:unknown;started_at:unknown}>('select status, priority, created_at, started_at from team_queue where slug=$1::text',[topic.slug])).rows[0];
- const ahead=q?.status==='queued'?Number((await db.query<{n:number}>(`select count(*)::int n from team_queue where status='queued' and (priority > $1::int or (priority = $1::int and created_at < $2::timestamptz))`,[q.priority,q.created_at])).rows[0]?.n||0):0;
+ // What is being built here: the work queue's open tasks on the node and its classes (the Orchestrator's records).
+ const di0=await import('@/app/framework/data-internal');const {openWork}=await import('@/app/work/queue');
+ const w=await openWork(db,[topic.slug,...(await di0.classesByNode(db,topic.id)).map(c=>c.type)]);
  const di=await import('@/app/framework/data-internal');const entities=await di.countTopicMembers(db,topic.id);
- const sources=Number((await db.query<{n:number}>('select count(*)::int n from sources where topic_id=$1::uuid',[topic.id])).rows[0]?.n||0);
- return {status:(q?.status as TopicBuild['status'])||'none',ahead,entities,sources,startedAt:q?.started_at?new Date(String(q.started_at)).toISOString():null};
+ const {sourcesOfNode}=await import('@/app/framework/source-catalog');const sources=await sourcesOfNode(db,topic.id);
+ return {status:w.status,ahead:w.ahead,entities,sources,startedAt:w.startedAt};
 }
 
 // ───────────── the address tree ─────────────

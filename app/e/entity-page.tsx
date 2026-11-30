@@ -74,7 +74,7 @@ export async function EntityPage(props:Props){
  const leadParts=model.leadParts.map(link),introParts=intro.text?link([{text:intro.text}]):[];
  const sections=model.sections.map(x=>x.paragraphParts?{...x,paragraphParts:x.paragraphParts.map(link)}:x);
  // Where the entity sits in the tree: the trail to its type's topic, and its type's main ranking.
- const typeTopic=(await (await entityDb()).query<{slug:string}>('select t.slug from entity_types et join topics t on t.id=et.topic_id where et.type=$1::text',[e.type])).rows[0]?.slug;
+ const typeTopic=await (await import('@/app/framework/data-internal')).classHome(await entityDb(),e.type);
  const topicPath=typeTopic?maps.topics.get(typeTopic):undefined;
  const trail=topicPath?[...nodeTrail(maps,topicPath),{name:maps.nodes.get(topicPath)?.name||kicker,href:topicPath}]:[];
  // The way here in the reader's language.
