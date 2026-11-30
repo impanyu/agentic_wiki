@@ -25,10 +25,10 @@ async function ask(instructions:string,input:unknown):Promise<Row>{
 // agree when the median gap is within 3%, text when four in five are equal. No overlap: unknown.
 export async function dataAgrees(db:EntityDb,type:string,kind:'attribute'|'metric',from:string,to:string):Promise<boolean|null>{
  if(kind==='metric'){
-  const r=(await db.query<{n:number;gap:number|null}>(`with a as (select entity_id, coalesce(period,'') period, value from observations o join entities e on e.id=o.entity_id where e.type=$1 and o.metric=$2 and o.value is not null),
-    b as (select entity_id, coalesce(period,'') period, value from observations o join entities e on e.id=o.entity_id where e.type=$1 and o.metric=$3 and o.value is not null),
-    p as (select a.entity_id, percentile_cont(0.5) within group (order by abs(a.value-b.value)/nullif(greatest(abs(a.value),abs(b.value)),0)) g from a join b using (entity_id, period) group by a.entity_id)
-    select count(*)::int n, percentile_cont(0.5) within group (order by coalesce(g,0)) gap from p`,[type,from,to])).rows[0];
+  // Compared on the latest values (the snapshot every entity keeps), where both are for the same period.
+  const r=(await db.query<{n:number;gap:number|null}>(`select count(*)::int n, percentile_cont(0.5) within group (order by abs(x-y)/nullif(greatest(abs(x),abs(y)),0)) gap
+    from (select (latest->'metrics'->$2->>'value')::float8 x, (latest->'metrics'->$3->>'value')::float8 y from entities
+     where type=$1 and latest->'metrics' ? $2 and latest->'metrics' ? $3 and latest->'metrics'->$2->>'period' = latest->'metrics'->$3->>'period') t where x is not null and y is not null`,[type,from,to])).rows[0];
   return r.n?(r.gap??0)<=0.03:null;
  }
  const r=(await db.query<{n:number;same:number}>(`select count(*)::int n, count(*) filter (where lower(attributes->>$2)=lower(attributes->>$3))::int same from entities where type=$1 and attributes ? $2 and attributes ? $3`,[type,from,to])).rows[0];
@@ -40,12 +40,11 @@ export async function pairsAgree(db:EntityDb,type:string,pairs:[string,string][]
  const res=new Map<string,boolean>();if(!pairs.length)return res;
  const a=pairs.map(p=>p[0]),b=pairs.map(p=>p[1]);
  if(kind==='metric'){
-  const r=(await db.query<{a:string;b:string;gap:number}>(`with p as (select * from unnest($2::text[],$3::text[]) p(a,b)),
-    o as (select o.entity_id, coalesce(o.period,'') period, o.metric, o.value from observations o join entities e on e.id=o.entity_id
-      where e.type=$1 and o.value is not null and o.metric = any($2::text[] || $3::text[])),
-    g as (select p.a, p.b, x.entity_id, percentile_cont(0.5) within group (order by abs(x.value-y.value)/nullif(greatest(abs(x.value),abs(y.value)),0)) g
-      from p join o x on x.metric=p.a join o y on y.metric=p.b and y.entity_id=x.entity_id and y.period=x.period group by 1,2,3)
-    select a, b, percentile_cont(0.5) within group (order by coalesce(g,0)) gap from g group by 1,2`,[type,a,b])).rows;
+  const r=(await db.query<{a:string;b:string;gap:number}>(`select p.a, p.b, percentile_cont(0.5) within group (order by abs(x-y)/nullif(greatest(abs(x),abs(y)),0)) gap
+    from unnest($2::text[],$3::text[]) p(a,b) join entities e on e.type=$1 and e.latest->'metrics' ? p.a and e.latest->'metrics' ? p.b
+     and e.latest->'metrics'->p.a->>'period' = e.latest->'metrics'->p.b->>'period',
+     lateral (select (e.latest->'metrics'->p.a->>'value')::float8 x, (e.latest->'metrics'->p.b->>'value')::float8 y) v
+    where x is not null and y is not null group by 1,2`,[type,a,b])).rows;
   for(const x of r)res.set(x.a+'|'+x.b,x.gap<=0.03);
  }else{
   const r=(await db.query<{a:string;b:string;n:number;same:number}>(`select p.a, p.b, count(*)::int n, count(*) filter (where lower(e.attributes->>p.a)=lower(e.attributes->>p.b))::int same
@@ -135,7 +134,7 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
  const members=(await db.query<{n:number}>('select count(*)::int n from entities where type=$1',[type])).rows[0].n;
  const attrs=(await db.query<{k:string;n:number;s:unknown[]}>(`select k, count(*)::int n, (array_agg(attributes->k))[1:5] s from entities, jsonb_object_keys(attributes) k where type=$1 group by k`,[type])).rows
   .filter(r=>!allowed.has(r.k)&&!SYSTEM_KEYS.has(r.k));
- const mets=(await db.query<{k:string;n:number;s:unknown[]}>(`select o.metric k, count(distinct o.entity_id)::int n, (array_agg(o.value))[1:5] s from observations o join entities e on e.id=o.entity_id where e.type=$1 group by o.metric`,[type])).rows
+ const mets=(await db.query<{k:string;n:number;s:unknown[]}>(`select k, count(*)::int n, (array_agg(latest->'metrics'->k->'value'))[1:5] s from entities, jsonb_object_keys(latest->'metrics') k where type=$1 and position('@' in k)=0 group by k`,[type])).rows
   .filter(r=>!allowed.has(r.k));
  const items:Item[]=[...attrs.map(r=>({key:r.k,samples:r.s,kind:'attribute' as const,n:r.n})),...mets.map(r=>({key:r.k,samples:r.s,kind:'metric' as const,n:r.n}))];
  if(!items.length)return {type,clean:true};
