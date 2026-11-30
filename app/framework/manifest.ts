@@ -31,10 +31,13 @@ export const FRAMEWORK:Part[]=[
  {layer:'orchestrator',name:'work',does:'The work queue, task kinds and their gates, pools, scheduling, the agents\' tools; planning imports (class specifications, site map); this manifest.',code:['app/work','app/teams','app/api/teams','app/api/framework','app/entity-db/class-specs.ts','app/entity-db/site-map.ts','app/framework/manifest.ts']},
  // ── Base: what every layer runs on.
  {layer:'base',name:'models and agents',does:'Model calls, capacity and budget; the agent loop; sandboxes; sign-in.',code:['app/llm','app/agents/loop.ts','app/agents/session.ts','app/agents/runtime.ts','app/agents/reasoning.ts','app/api/ask/ai.ts','app/sandboxes','app/components-registry/registry.ts','app/components-registry/contracts.ts','app/components-registry/chart-contracts.ts','app/components-registry/api-discovery.ts','app/components-registry/http-contracts.ts','app/chatgpt-auth.ts','app/event-stream.ts']},
+ {layer:'base',name:'shared helpers',does:'Small modules with no product logic, shared by every product on the platform: file and resource contracts, the file browser, the workflow schema and its rendering preview, image and ranking helpers of the answer pipeline, streamed replies, the map publisher.',
+  code:['app/resources/contracts.ts','app/resources/binary.ts','app/resources/actions.tsx','app/resources/picker.tsx','app/context-files/tree.ts','app/templates/file-browser.tsx',
+   'app/workflows/schema.ts','app/workflows/component-block.ts','app/workflows/render.ts','app/workflows/preview-store.ts','app/api/ask/images.ts','app/api/ask/ranking.ts','app/chat/stream-reply.ts','app/arcgis-publisher/publish.ts','app/edition.ts']},
 ];
 
 // The files a project provides and the framework reads (its name, edition, look, front-page links).
-export const PROJECT_CONFIG=['app/site.ts','app/edition.ts','app/theme.tsx','app/explore.tsx','app/search-box.tsx','app/components/report-problem.tsx','app/use-dismiss-floating.ts'];
+export const PROJECT_CONFIG=['app/site.ts','app/theme.tsx','app/explore.tsx','app/search-box.tsx','app/components/report-problem.tsx','app/use-dismiss-floating.ts'];
 
 // What each project designs. All of it is data, made by the project's agents through the framework's tools.
 export const PROJECT_DESIGNS:{layer:Layer;what:string;by:string;stored:string}[]=[
@@ -62,40 +65,25 @@ export const BOUNDARY_DEBT:{why:string;edges:string[]}[]=[
  {why:"The agents' general tool set belongs to the wiki; the framework's tools are app/teams/tools.ts.",edges:[
   "app/agents/runtime.ts -> app/agents/tools.ts"]},
  {why:"The earlier wiki product's pages and generated apps (page types, component blocks, page programs, chat). To move behind the Presentation layer's component interface.",edges:[
-  "app/agents/runtime.ts -> app/chat/stream-reply.ts",
   "app/agents/session.ts -> app/chat/session.ts",
   "app/api/ask/ai.ts -> app/dynamic/units.ts",
   "app/api/ask/ai.ts -> app/page-programs/generation-intent.ts",
   "app/components-registry/registry.ts -> app/page-programs/generation-intent.ts",
   "app/connections/google-drive/composer.ts -> app/dynamic/units.ts",
-  "app/connections/google-drive/view.tsx -> app/templates/file-browser.tsx",
-  "app/data-tools/browser.ts -> app/workflows/render.ts",
   "app/sandboxes/backend-composer.ts -> app/dynamic/units.ts",
-  "app/seo/ranking-views.ts -> app/workflows/component-block.ts",
-  "app/seo/structured-data.ts -> app/page-types.ts",
-  "app/storage/panel.tsx -> app/templates/file-browser.tsx",
-  "app/teams/view-page.ts -> app/workflows/render.ts"]},
+  "app/seo/structured-data.ts -> app/page-types.ts",]},
  {why:"The wiki's user files and resources. To become the Raw data layer's user stores (connections).",edges:[
   "app/agents/runtime.ts -> app/context-files/server.ts",
-  "app/arcgis-connector/execute.ts -> app/resources/binary.ts",
-  "app/arcgis-connector/execute.ts -> app/resources/contracts.ts",
   "app/arcgis-connector/execute.ts -> app/resources/service.ts",
   "app/arcgis-connector/shapefile.ts -> app/context-files/server.ts",
-  "app/arcgis-connector/shapefile.ts -> app/resources/contracts.ts",
   "app/arcgis-connector/shapefile.ts -> app/resources/service.ts",
   "app/data-tools/save.ts -> app/context-files/store.ts",
   "app/geo/repository-map.tsx -> app/tools/sources.ts",
   "app/geo/viewer.tsx -> app/tools/sources.ts",
-  "app/storage/drive-app.tsx -> app/resources/actions.tsx",
   "app/storage/drive-app.tsx -> app/tools/sources.ts",
-  "app/storage/panel.tsx -> app/resources/actions.tsx",
   "app/storage/panel.tsx -> app/tools/sources.ts"]},
  {why:"The wiki's answer pipeline helpers. Framework code calls models through app/llm.",edges:[
-  "app/api/ask/ai.ts -> app/api/ask/answer-quality.ts",
-  "app/api/ask/ai.ts -> app/api/ask/images.ts",
-  "app/components-registry/registry.ts -> app/api/ask/ranking.ts"]},
- {why:"Publishing to a third-party map service. To join the connections component.",edges:[
-  "app/arcgis-connector/execute.ts -> app/arcgis-publisher/publish.ts"]},
+  "app/api/ask/ai.ts -> app/api/ask/answer-quality.ts",]},
  {why:"The wiki's page-level permissions. To be replaced by access to the data point (app/entity-db/access.ts).",edges:[
   "app/arcgis-connector/execute.ts -> app/page-permissions.ts",
   "app/connectors/service.ts -> app/page-permissions.ts",
