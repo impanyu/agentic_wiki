@@ -30,7 +30,7 @@ export const FRAMEWORK:Part[]=[
  // ── Orchestrator: plans with the user and runs everything.
  {layer:'orchestrator',name:'work',does:'The work queue, task kinds and their gates, pools, scheduling, the agents\' tools; planning imports (class specifications, site map); this manifest.',code:['app/work','app/teams','app/api/teams','app/api/framework','app/entity-db/class-specs.ts','app/entity-db/site-map.ts','app/framework/manifest.ts']},
  // ── Base: what every layer runs on.
- {layer:'base',name:'models and agents',does:'Model calls, capacity and budget; the agent loop; sandboxes; sign-in.',code:['app/llm','app/agents/loop.ts','app/agents/session.ts','app/agents/runtime.ts','app/agents/reasoning.ts','app/api/ask/ai.ts','app/sandboxes','app/components-registry','app/chatgpt-auth.ts','app/event-stream.ts']},
+ {layer:'base',name:'models and agents',does:'Model calls, capacity and budget; the agent loop; sandboxes; sign-in.',code:['app/llm','app/agents/loop.ts','app/agents/session.ts','app/agents/runtime.ts','app/agents/reasoning.ts','app/api/ask/ai.ts','app/sandboxes','app/components-registry/registry.ts','app/components-registry/contracts.ts','app/components-registry/chart-contracts.ts','app/components-registry/api-discovery.ts','app/components-registry/http-contracts.ts','app/chatgpt-auth.ts','app/event-stream.ts']},
 ];
 
 // The files a project provides and the framework reads (its name, edition, look, front-page links).
@@ -60,21 +60,7 @@ export const BOUNDARY_DEBT:{why:string;edges:string[]}[]=[
   "app/agents/session.ts -> app/chat/session.ts",
   "app/api/ask/ai.ts -> app/dynamic/units.ts",
   "app/api/ask/ai.ts -> app/page-programs/generation-intent.ts",
-  "app/components-registry/api-runner.tsx -> app/page-types.ts",
-  "app/components-registry/chart-composer.ts -> app/dynamic/units.ts",
-  "app/components-registry/composer.ts -> app/dynamic/units.ts",
-  "app/components-registry/composer.ts -> app/templates/chat-composer.ts",
-  "app/components-registry/form.tsx -> app/page-types.ts",
-  "app/components-registry/page-chat.tsx -> app/chat/edit-draft.ts",
-  "app/components-registry/page-chat.tsx -> app/chat/markdown.tsx",
-  "app/components-registry/page-chat.tsx -> app/page-types.ts",
-  "app/components-registry/page-chat.tsx -> app/voice-input.tsx",
-  "app/components-registry/page-chat.tsx -> app/workflows/app.tsx",
   "app/components-registry/registry.ts -> app/page-programs/generation-intent.ts",
-  "app/components-registry/runtime.ts -> app/dynamic/execute.ts",
-  "app/components-registry/runtime.ts -> app/page-programs/deferred.ts",
-  "app/components-registry/runtime.ts -> app/page-programs/runtime.ts",
-  "app/components-registry/runtime.ts -> app/page-types.ts",
   "app/connections/google-drive/composer.ts -> app/dynamic/units.ts",
   "app/connections/google-drive/view.tsx -> app/templates/file-browser.tsx",
   "app/data-tools/browser.ts -> app/workflows/render.ts",
@@ -91,10 +77,6 @@ export const BOUNDARY_DEBT:{why:string;edges:string[]}[]=[
   "app/arcgis-connector/shapefile.ts -> app/context-files/server.ts",
   "app/arcgis-connector/shapefile.ts -> app/resources/contracts.ts",
   "app/arcgis-connector/shapefile.ts -> app/resources/service.ts",
-  "app/components-registry/page-chat.tsx -> app/context-files/upload.ts",
-  "app/components-registry/page-chat.tsx -> app/resources/contracts.ts",
-  "app/components-registry/page-chat.tsx -> app/resources/picker.tsx",
-  "app/components-registry/runtime.ts -> app/context-index/server.ts",
   "app/data-tools/save.ts -> app/context-files/store.ts",
   "app/geo/repository-map.tsx -> app/tools/sources.ts",
   "app/geo/viewer.tsx -> app/tools/sources.ts",
@@ -110,7 +92,6 @@ export const BOUNDARY_DEBT:{why:string;edges:string[]}[]=[
   "app/arcgis-connector/execute.ts -> app/arcgis-publisher/publish.ts"]},
  {why:"The wiki's page-level permissions. To be replaced by access to the data point (app/entity-db/access.ts).",edges:[
   "app/arcgis-connector/execute.ts -> app/page-permissions.ts",
-  "app/components-registry/page-chat.tsx -> app/page-permissions.ts",
   "app/connectors/service.ts -> app/page-permissions.ts",
   "app/storage/service.ts -> app/page-permissions.ts"]},
 ];
