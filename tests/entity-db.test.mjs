@@ -750,6 +750,12 @@ test('a standard id held by a member of an unrelated class is refused, not merge
  assert.equal(e.type,'town_x');assert.deepEqual(e.also_types,[]);assert.equal(e.attributes.capital,undefined);
 });
 
+test('a name that is a period is refused; a year alone is a title',async()=>{
+ await assert.rejects(()=>repo.upsertEntity(db,{type:'town_x',name:'1993-11-01'}),/is a period/);
+ await assert.rejects(()=>repo.upsertEntity(db,{type:'town_x',name:'2024-Q3'}),/is a period/);
+ const y=await repo.upsertEntity(db,{type:'town_x',name:'1984'});assert.ok(y.id);
+});
+
 test('a name that is an identifier gives way to the real name among the aliases',async()=>{
  const r=await repo.upsertEntity(db,{type:'town_x',name:'100001',aliases:['Gardnar Mulloy']});
  const e=(await db.query('select name, aliases from entities where id=$1',[r.id])).rows[0];

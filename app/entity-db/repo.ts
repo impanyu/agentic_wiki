@@ -79,6 +79,7 @@ export function sameId(a:unknown,b:unknown):boolean{
  return Number(dx[1])===Number(dy[1])&&(!strip(x,dx[1])||!strip(y,dy[1])||/US$/i.test(strip(x,dx[1]))||/US$/i.test(strip(y,dy[1])));
 }
 // Five or more digits (a film may be called "1917"), a Wikidata id, an IMDb id.
+export const PERIOD_NAME=/^(\d{4}-\d{2}(-\d{2})?|\d{4}-?Q[1-4]|\d{4}-W\d{2}|\d{4}-\d{2}-\d{2}T[\d:.]+Z?)$/i;
 export const ID_LIKE=/^(\d{5,}|Q\d+|tt\d+|nm\d+)$/i;
 async function upsertTenantEntity(q:Queryable,input:EntityInput):Promise<{id:string;action:'inserted'|'merged';idConflicts:number}>{
  const scope=checkScope(input.scope),type=normalizeType(input.type),name=cleanName(String(input.name||'')).slice(0,300);
@@ -111,6 +112,9 @@ export async function upsertEntity(q:Queryable,input:EntityInput):Promise<{id:st
  // aliases becomes the name, and the identifier stays an alias.
  let rawName=cleanName(String(input.name||'')).slice(0,300);
  if(ID_LIKE.test(rawName)){const real=(input.aliases||[]).map(a=>cleanName(String(a))).find(a=>a&&!ID_LIKE.test(a));if(real){input={...input,aliases:[rawName,...(input.aliases||[]).filter(a=>cleanName(String(a))!==real)]};rawName=real.slice(0,300);}}
+ // A full date, a quarter or a week is a period, not a name: the rows are a series of values over time loaded as
+ // members (660 "US states" named 1993-11-01…). A year alone can be a title ("1984", "1989").
+ if(PERIOD_NAME.test(rawName))throw Error(`its name "${rawName}" is a period: these rows are values over time, not members (put the period in the period column and name the member)`);
  const type=asType,name=rawName;
  if(!name)throw Error('An entity needs a name.');
  const ids:Record<string,string>={};
