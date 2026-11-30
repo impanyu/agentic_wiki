@@ -89,3 +89,15 @@ export async function findMember(db:Queryable,type:string,slug:string):Promise<{
  return alias?{id:alias.id,name:alias.name,canonical:false}:null;
 }
 
+
+// Members with a page (their class has a page template): id, class, name and permanent number, for linking.
+export async function memberPages(db:Queryable,ids:string[]):Promise<{id:string;type:string;name:string;num:string}[]>{
+ if(!ids.length)return [];
+ return (await db.query<{id:string;type:string;name:string;num:string}>(`select id, type, name, num from entities where has_page and id = any($1::uuid[])`,[ids])).rows
+  .map(r=>({id:String(r.id),type:String(r.type),name:String(r.name),num:String(r.num)}));
+}
+// A member with a page by its permanent number; a merged duplicate's number leads to the member that absorbed it.
+export async function memberByNum(db:Queryable,num:string):Promise<{id:string;type:string}|null>{
+ return (await db.query<{id:string;type:string}>('select id, type from entities where num = $1::bigint and has_page',[num])).rows[0]
+  ??(await db.query<{id:string;type:string}>('select e.id, e.type from entity_redirects d join entities e on e.id=d.to_id where d.num=$1::bigint and e.has_page',[num]).catch(()=>({rows:[] as {id:string;type:string}[]}))).rows[0]??null;
+}

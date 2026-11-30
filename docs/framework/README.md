@@ -73,7 +73,7 @@ platform's key, or a user's own sign-in), and its terms. Rules:
 **What each layer owns.** Domain data (members, values, class templates, measure definitions) is the Data layer's:
 the layers above read it only through its entry points. The Presentation layer owns its own records (page
 definitions, the site map, stored page copies, visit and search logs) and reads them itself. Still to move behind the
-Data layer's internal API: members' page numbers and the sitemap and search-index reads (`app/entity-db/pages.ts`).
+Data layer's internal API: the sitemap and search-index reads (`app/entity-db/pages.ts`).
 
 **Each layer understands the one below.** The Data layer's collector reads the Raw data catalog to know what each
 source means before choosing it. The Presentation layer reads the Data layer's templates (every field's meaning) to

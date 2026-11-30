@@ -134,8 +134,7 @@ type EntityPageBuilt=Omit<EntityPageLoad,'canonical'>;
 export async function loadEntityPageByNum(db:Queryable,num:string,{fresh=false}:{fresh?:boolean}={}):Promise<EntityPageLoad|null>{
  if(!/^\d{1,18}$/.test(num))return null;
  // A merged duplicate's number leads to the entity that absorbed it.
- const r=(await db.query<{id:string;type:string}>('select id, type from entities where num = $1::bigint and has_page',[num])).rows[0]
-  ??(await db.query<{id:string;type:string}>('select e.id, e.type from entity_redirects d join entities e on e.id=d.to_id where d.num=$1::bigint and e.has_page',[num]).catch(()=>({rows:[] as {id:string;type:string}[]}))).rows[0];
+ const {memberByNum}=await import('@/app/framework/data-internal');const r=await memberByNum(db,num);
  return r?loadEntityData(db,String(r.id),String(r.type),true,fresh):null;
 }
 // The ranking tables entity pages show (peers over a type, each sub-ranking the entity is in) are the same for every
@@ -189,8 +188,8 @@ export async function buildEntityPage(db:Queryable,id:string,type:string):Promis
 // {entity id → page path} for the related entities that have a page (their type has a template).
 export async function resolveEntityIds(db:Queryable,ids:string[],selfId?:string):Promise<Record<string,string>>{
  const list=[...new Set(ids.filter(x=>/^[0-9a-f-]{36}$/i.test(x)&&x!==selfId))].slice(0,800);if(!list.length)return {};
- const r=await db.query<{id:string;type:string;name:string;num:string}>(`select e.id,e.type,e.name,e.num from entities e where e.has_page and e.id = any($1::uuid[])`,[list]);
- return Object.fromEntries(r.rows.map(x=>[String(x.id),entityPath(x.type,x.name,x.num)]));
+ const {memberPages}=await import('@/app/framework/data-internal');
+ return Object.fromEntries((await memberPages(db,list)).map(x=>[x.id,entityPath(x.type,x.name,x.num)]));
 }
 // {mentionKey(name) → page path} for the names that have an entity page (a type with a template), the page
 // itself excluded; an exact name wins over an alias. Resolved at render time, so links stay two-way: a new page
@@ -273,7 +272,7 @@ export async function resolveNamedTargets(db:Queryable,questions:string[]):Promi
 // The entities among ids that have a page (ranking rows link only to these).
 export async function withPages(db:Queryable,ids:string[]):Promise<Map<string,string>>{
  const list=[...new Set(ids.filter(x=>/^[0-9a-f-]{36}$/i.test(x)))];if(!list.length)return new Map();
- return new Map((await db.query<{id:string;num:string}>('select id, num from entities where has_page and id = any($1::uuid[])',[list])).rows.map(r=>[String(r.id),String(r.num)]));
+ const {memberPages}=await import('@/app/framework/data-internal');return new Map((await memberPages(db,list)).map(r=>[r.id,r.num]));
 }
 
 // The home page's showcase: published rankings (whole types first, then sub-scopes, newest first), each
