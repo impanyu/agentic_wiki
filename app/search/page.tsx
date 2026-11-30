@@ -4,7 +4,7 @@ import {SITE_NAME} from '@/app/edition';
 import {entityDb} from '@/app/entity-db/client';
 import {searchPages,logSearch} from '@/app/entity-db/pages';
 import {getEmbedder,setEmbedder} from '@/app/entity-db/embeddings';
-import {embedder as llmEmbedder} from '@/app/llm';
+import {embedderLocal} from '@/app/llm';
 import {serverUi} from '@/app/i18n/request';
 import {localizeLinks} from '@/app/i18n/locales';
 import {DbShell} from '@/app/rankings/view';
@@ -30,7 +30,8 @@ export default async function SearchPage({searchParams}:Props){
  const ui=await serverUi();
  let nodes:Awaited<ReturnType<typeof searchPages>>['nodes']=[],entities:typeof nodes=[];let note='';
  if(q){
-  const db=await entityDb();if(!getEmbedder())setEmbedder(t=>llmEmbedder()(t));
+  // A reader's query is embedded here, directly (not queued behind the agents' work at the scheduler).
+  const db=await entityDb();if(!getEmbedder())setEmbedder(t=>embedderLocal()(t));
   ({nodes,entities}=await searchPages(db,q,{embed:quickEmbedder(getEmbedder())}).catch(e=>{console.warn('search',(e as Error).message);return {nodes:[],entities:[]};}));
   await logSearch(db,q,ui.locale,nodes.length+entities.length).catch(()=>{});
   if(!nodes.length&&!entities.length)note=await recordUnserved(q,ui.locale).catch(()=>'');
