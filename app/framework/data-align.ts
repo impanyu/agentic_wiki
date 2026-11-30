@@ -10,6 +10,7 @@ import {classFields,matchColumn,valuesFit,norm,FILLER,type Field} from './alignm
 //    never deleted.
 // System bookkeeping keys are the framework's. A dry run decides and reports but writes nothing.
 type Row=Record<string,unknown>;
+// (app/framework/data-internal.ts keeps the same list: the bookkeeping never handed to pages.)
 export const SYSTEM_KEYS=new Set(['intro_checked_at','description_source']);
 const SOURCE='stored-data';
 type Item={key:string;samples:unknown[];kind:'attribute'|'metric';n:number};

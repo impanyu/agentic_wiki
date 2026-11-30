@@ -86,7 +86,8 @@ export function entityValues(x:EntityValuesInput):Record<string,string>{
  for(const [key,f] of Object.entries(x.metrics)){
   if(!f||!Number.isFinite(f.value))continue;const d=x.defs[key]||{key,label:key,unit:'',order:'desc',format:''};
   out['metric.'+key]=formatMetric(d,f.value,locale);
-  if(f.period)out['period.'+key]=f.period;
+  // A calendar-year measure has no period to show ("1865 (2026)"): its period is left out of the sentence.
+  if(f.period)out['period.'+key]=criterionOf(d).calendar?OMIT:f.period;
   if(f.rank!=null&&f.rank>=1&&f.rank<=SHOWN_RANKS)out['rank.'+key]=ordinal(f.rank,locale);
   if(f.of!=null&&f.of>=1)out['of.'+key]=countText(f.of,locale);
   const ch=changeText(d,f,locale);if(ch)out['change.'+key]=ch;
@@ -97,10 +98,13 @@ export function entityValues(x:EntityValuesInput):Record<string,string>{
 }
 // {name} placeholders → values; null when any named value is missing (the sentence is dropped).
 const PLACEHOLDER=/\{([A-Za-z_][\w]*(?:\.[\w@:-]+)?)\}/g;
+// A value that is left out of its sentence, with the brackets around it.
+const OMIT='\u0001';
 export function fill(pattern:string,values:Record<string,string>):string|null{
  let missing=false;
  const s=String(pattern||'').replace(PLACEHOLDER,(_m,k:string)=>{const v=values[k];if(v==null||v===''){missing=true;return '';}return v;});
- return missing||!s.trim()?null:s.trim();
+ const t=s.replace(/\s*\(\u0001\)|\u0001/g,'');
+ return missing||!t.trim()?null:t.trim();
 }
 // How an incoming relation reads from this entity's side ("located_in" pointing here: "Contains").
 const INVERSE:Record<string,string>={located_in:'Contains',part_of:'Includes',member_of:'Members',subsidiary_of:'Subsidiaries',owned_by:'Owns',

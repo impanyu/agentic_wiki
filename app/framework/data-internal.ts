@@ -5,6 +5,8 @@ import type {Queryable,Row} from '@/app/entity-db/client';
 // these and dataApi, never with their own queries.
 import {metricTable,getEntity,RANK_LIMIT} from '@/app/entity-db/repo';
 export {RANK_LIMIT};
+// The platform's bookkeeping keys (the same as data-align's SYSTEM_KEYS).
+const BOOKKEEPING=new Set(['intro_checked_at','description_source']);
 const obj=(v:unknown):Row=>v&&typeof v==='object'&&!Array.isArray(v)?v as Row:{};
 import {slugify} from '@/app/seo/urls';
 const iso=(d:unknown)=>d instanceof Date?d.toISOString():d==null?null:String(d);
@@ -44,7 +46,9 @@ export async function memberFacts(db:Queryable,id:string):Promise<MemberFacts|nu
   measures[k]={version:f.version,value:f.value,period:String(f.period||''),source:f.source||undefined,retrievedAt:f.retrievedAt,
    rank:rk?.rank||Number(s.rank)||f.rank||null,of:rk?.of||Number(s.of)||f.of||null,
    history:hist.rows.filter(h=>h.metric===k&&Number(h.metric_version)===f.version).map(h=>({period:String(h.period),value:Number(h.value)}))};}
- return {entity:e,measures,updatedAt:iso(snap?.updated_at),num:String(snap?.num??'')};
+ // The platform's bookkeeping keys are not facts about the member: never handed to pages.
+ const attributes=Object.fromEntries(Object.entries(obj(e.attributes)).filter(([k])=>!BOOKKEEPING.has(k)));
+ return {entity:{...e,attributes},measures,updatedAt:iso(snap?.updated_at),num:String(snap?.num??'')};
 }
 
 // A class as pages need it: label, plural, description, and its effective template and schema (inherited from the
