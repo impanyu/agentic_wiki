@@ -1,0 +1,67 @@
+import type {EntityDb} from '@/app/entity-db/client';
+// The Presentation layer's framework part: the data APIs and page classes every project has, fixed here. A project's
+// editor adds only its own: an API is a stored query template with parameters (no code), a page class is a template
+// whose parts name the APIs that fill them. Pages hold only their class and parameters.
+type Row=Record<string,unknown>;
+export type ApiDef={name:string;path:string;means:string;params:Record<string,string>;public:boolean;cacheSeconds:number;
+ // A project API: the query it runs, with {param} placeholders filled from the path and the address's parameters.
+ query?:Row;owner:'framework'|'project'};
+export type PagePart={part:string;api:string;params:Record<string,string>;means:string};
+export type PageClass={name:string;means:string;path:string;parts:PagePart[];outputs:('web'|'api')[];owner:'framework'|'project'};
+
+// The framework's APIs (served by app/api/v1). {x} in a path is a parameter.
+export const FRAMEWORK_APIS:ApiDef[]=[
+ {name:'classes',path:'/api/v1/classes',means:'Every class, with its parent.',params:{limit:'page size',offset:'start'},public:true,cacheSeconds:3600,owner:'framework'},
+ {name:'class',path:'/api/v1/classes/{class}',means:'A class and its template: fields with kinds, units and meanings.',params:{class:'class key'},public:true,cacheSeconds:3600,owner:'framework'},
+ {name:'members',path:'/api/v1/classes/{class}/members',means:'Members of a class, filtered, ordered, with chosen fields.',params:{class:'class key',fields:'a,b',sort:'-field','where[field]':'value or [op]=value',q:'words',like:'meaning',related:'entity',by:'relation',period:'period',limit:'page size',offset:'start'},public:true,cacheSeconds:300,owner:'framework'},
+ {name:'entity',path:'/api/v1/entities/{id}',means:'One entity: names, identifiers, attributes, latest measures with sources, relations.',params:{id:'id, QID or key:value'},public:true,cacheSeconds:300,owner:'framework'},
+ {name:'series',path:'/api/v1/entities/{id}/series/{measure}',means:'One measure of one entity over time.',params:{id:'entity',measure:'measure key'},public:true,cacheSeconds:300,owner:'framework'},
+ {name:'ranking',path:'/api/v1/rankings/{slug}',means:'A published ranking: its members ordered by its measure.',params:{slug:'ranking',by:'another of its measures',limit:'page size',offset:'start'},public:true,cacheSeconds:300,owner:'framework'},
+ {name:'search',path:'/api/v1/search',means:'Anything matching words.',params:{q:'words',limit:'page size'},public:true,cacheSeconds:300,owner:'framework'},
+ {name:'similar',path:'/api/v1/classes/{class}/members?like={entity}',means:'Members closest in meaning to an entity or a description.',params:{class:'class key',like:'entity or text'},public:true,cacheSeconds:300,owner:'framework'},
+ {name:'subclasses',path:'/api/v1/classes/{class}/subclasses',means:'The classes directly under a class, with member counts (navigation).',params:{class:'class key'},public:false,cacheSeconds:3600,owner:'framework'},
+];
+
+// The framework's page classes: what every project's readers can open.
+export const FRAMEWORK_PAGES:PageClass[]=[
+ {name:'home',means:'The front page: top classes and popular pages.',path:'/',outputs:['web'],owner:'framework',parts:[
+  {part:'top classes',api:'subclasses',params:{class:'thing'},means:'Where to start browsing.'}]},
+ {name:'category',means:'A node of the class tree: its subclasses and a preview of its members.',path:'/{category path}',outputs:['web'],owner:'framework',parts:[
+  {part:'subclasses',api:'subclasses',params:{class:'{class}'},means:'Narrower classes.'},
+  {part:'members',api:'members',params:{class:'{class}',limit:'12'},means:'A preview of the members.'}]},
+ {name:'entity',means:'Everything about one member, laid out from its class\'s fields (one template for every class).',path:'/e/{id}',outputs:['web','api'],owner:'framework',parts:[
+  {part:'facts',api:'entity',params:{id:'{id}'},means:'Names, attributes, measures with sources.'},
+  {part:'template',api:'class',params:{class:'{class}'},means:'Which fields to show, in order, with labels and units.'},
+  {part:'similar',api:'similar',params:{class:'{class}',like:'{id}'},means:'Members like this one.'}]},
+ {name:'ranking',means:'The members of a class ordered by a measure.',path:'/rankings/{slug}',outputs:['web','api'],owner:'framework',parts:[
+  {part:'table',api:'ranking',params:{slug:'{slug}'},means:'The ordered members.'}]},
+ {name:'series',means:'One measure of one member over time.',path:'/e/{id}/{measure}',outputs:['web','api'],owner:'framework',parts:[
+  {part:'chart',api:'series',params:{id:'{id}',measure:'{measure}'},means:'Values by period.'}]},
+ {name:'search',means:'Results for the reader\'s words.',path:'/search?q={q}',outputs:['web','api'],owner:'framework',parts:[
+  {part:'results',api:'search',params:{q:'{q}'},means:'Matches.'}]},
+];
+
+// The project's own APIs and page classes (designed by its editor), stored as system-class records.
+export async function projectApis(db:EntityDb):Promise<ApiDef[]>{
+ return (await db.query<{def:ApiDef}>(`select def from presentation_defs where kind='api' and status='published'`).catch(()=>({rows:[]}))).rows.map(r=>({...r.def,owner:'project' as const}));
+}
+export async function saveProjectDef(db:EntityDb,kind:'api'|'page_class',def:ApiDef|PageClass,by:string):Promise<{name:string;problems:string[]}>{
+ const problems:string[]=[];const name=String(def.name||'');
+ if(!/^[a-z][a-z0-9_-]{1,60}$/.test(name))problems.push('name: lower case letters, digits, - and _.');
+ if(kind==='api'){const a=def as ApiDef;if(FRAMEWORK_APIS.some(f=>f.name===name))problems.push('the framework already has an API named '+name+'.');
+  if(!a.query||typeof a.query!=='object')problems.push('query: the query template it runs.');
+  else{const {queryProblem}=await import('./query');const p=queryProblem(fill(a.query,new Proxy({},{get:()=>'x'}) as Record<string,string>));if(p)problems.push('query: '+p);}}
+ else{const pc=def as PageClass;if(FRAMEWORK_PAGES.some(f=>f.name===name))problems.push('the framework already has a page class named '+name+'.');
+  const known=new Set([...FRAMEWORK_APIS.map(a=>a.name),...(await projectApis(db)).map(a=>a.name)]);
+  for(const p of pc.parts||[])if(!known.has(p.api))problems.push('part '+p.part+': no API named '+p.api+'.');}
+ if(!problems.length)await db.query(`insert into presentation_defs(kind,name,def,status,updated_by) values ($1,$2,$3::jsonb,'published',$4)
+   on conflict (kind,name) do update set def=excluded.def, updated_by=excluded.updated_by, updated_at=now()`,[kind,name,JSON.stringify({...def,owner:'project'}),by]);
+ return {name,problems};
+}
+// {param} placeholders in a query template, filled from the call's parameters (a whole-string placeholder keeps the type).
+export function fill(v:unknown,params:Record<string,string>):unknown{
+ if(typeof v==='string'){const m=/^\{(\w+)\}$/.exec(v);if(m){const x=params[m[1]]??'';return /^-?\d+(\.\d+)?$/.test(x)?Number(x):x;}return v.replace(/\{(\w+)\}/g,(_,k)=>params[k]??'');}
+ if(Array.isArray(v))return v.map(x=>fill(x,params));
+ if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v as Row).map(([k,x])=>[k,fill(x,params)]));
+ return v;
+}

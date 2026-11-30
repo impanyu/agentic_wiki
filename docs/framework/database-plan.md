@@ -211,5 +211,17 @@ cached answer. The prebuilt page data becomes this cache, rebuilt from the API a
 **Navigation pages** (home, category) use internal APIs and expose no public one. Data pages (ranking, entity) use
 public ones.
 
-**The editor's job** mirrors the curator's: design the data APIs and the page classes for the product, create pages by
-choosing their parameters, and keep them current. Each step passes the Auditor.
+**Framework parts and project parts** (`app/framework/presentation.ts`). The framework fixes what every project has,
+and a project's editor designs only what is its own.
+
+| | Framework (every project) | Project (its editor) |
+|---|---|---|
+| Data APIs | classes, class (template), members (conditions, order, fields, keyword, meaning, relations), entity, series, ranking, search, similar, subclasses (internal) | a stored query template with parameters, served at `/api/v1/{name}`; no code |
+| Page classes | home, category, entity (one template for every class), ranking, series, search | a template whose parts each name an API (framework or project) |
+
+- The editor's tools: `presentation` (read what exists), `define_api`, `define_page_class`. A project part that
+  duplicates a framework part is refused.
+- Both kinds are records of system classes (`api`, `page_class`), in the main database.
+
+**The editor's job** mirrors the curator's: add the project's own data APIs and page classes where the framework's
+are not enough, create pages by choosing their parameters, and keep them current. Each step passes the Auditor.

@@ -28,7 +28,7 @@ async function answer(path:string[],sp:URLSearchParams):Promise<{status:number;b
  const {answerFromStore}=await import('@/app/framework/data-interpreter');const {queryProblem}=await import('@/app/framework/query');
  const at=new Date().toISOString();const [root,id,sub,arg]=path;
  const run=async(q:Row)=>{const p=queryProblem(q);if(p)return {status:400,body:{error:p}};return {status:200,body:await answerFromStore(db,q as never)};};
- if(!root)return {status:200,maxAge:3600,body:{version:'v1',endpoints:['/api/v1/classes','/api/v1/classes/{class}','/api/v1/classes/{class}/members','/api/v1/entities/{id}','/api/v1/entities/{id}/series/{measure}','/api/v1/rankings/{slug}','/api/v1/search?q='],
+ if(!root)return {status:200,maxAge:3600,body:{version:'v1',project:(await (await import('@/app/framework/presentation')).projectApis(db)).filter(a=>a.public).map(a=>({name:a.name,path:'/api/v1/'+a.name,means:a.means,params:a.params})),endpoints:['/api/v1/classes/{class}/subclasses','/api/v1/classes','/api/v1/classes/{class}','/api/v1/classes/{class}/members','/api/v1/entities/{id}','/api/v1/entities/{id}/series/{measure}','/api/v1/rankings/{slug}','/api/v1/search?q='],
   parameters:'fields=a,b  sort=-field  limit  offset  period  where[field]=value  where[field][gt|gte|lt|lte|ne]=value  q=words  like=text  related=name&by=predicate'}};
  if(root==='classes'&&!id){
   const lim=Math.min(500,Number(sp.get('limit'))||200),off=Number(sp.get('offset'))||0;
@@ -41,6 +41,10 @@ async function answer(path:string[],sp:URLSearchParams):Promise<{status:number;b
   const {classFields}=await import('@/app/framework/alignment');
   return {status:200,maxAge:3600,body:{shape:'document',data:{...c,fields:(await classFields(db,id)).map(f=>({key:f.key,kind:f.kind,type:f.type,unit:f.unit,label:f.label,means:f.means}))},provenance:{source:'local',operation:'class',retrievedAt:at}}};}
  if(root==='classes'&&id&&sub==='members')return run({find:id,...parseListParams(sp)});
+ if(root==='classes'&&id&&sub==='subclasses'){
+  const r=(await db.query<Row>(`select et.type, et.label, (select count(*) from entities e where e.type=et.type)::int members from entity_types et
+    where et.schema->>'extends'=$1 and et.schema->>'kind'='class' and coalesce(et.schema->>'retiredInto','')='' order by et.label`,[id])).rows;
+  return {status:200,maxAge:3600,body:{shape:'records',data:r,count:r.length,provenance:{source:'local',operation:'subclasses',retrievedAt:at},paging:{complete:true}}};}
  if(root==='entities'&&id&&!sub){
   const {getEntity}=await import('@/app/entity-db/repo');const e=await getEntity(db,decodeURIComponent(id));
   if(!e)return {status:404,body:{error:'No entity '+id+'.'}};
@@ -61,6 +65,14 @@ async function answer(path:string[],sp:URLSearchParams):Promise<{status:number;b
   const r=await run({find:String(scope.type||'*'),...p,where:{...((p.where||{}) as Row),ranking:id},fields:(p.fields as string[]|undefined)||criteria,...(by?{sort:by+' '+order}:{})});
   return {...r,body:{...(r.body as Row),ranking:{slug:d.slug,title:d.title,criteria,by}}};}
  if(root==='search')return run({find:'*',...parseListParams(sp),search:sp.get('q')||''});
+ // A project's own API (its editor's stored query template): /api/v1/{name}/{positional params}?named params.
+ const {projectApis,fill}=await import('@/app/framework/presentation');
+ const api=(await projectApis(db)).find(a=>a.name===root&&a.public);
+ if(api?.query){const names=Object.keys(api.params||{});const params:Record<string,string>={};
+  path.slice(1).forEach((v,i)=>{if(names[i])params[names[i]]=decodeURIComponent(v);});
+  for(const [k,v] of sp.entries())params[k]=v;
+  const r=await run({...(fill(api.query,params) as Row),...(sp.get('limit')?{limit:Math.min(200,Number(sp.get('limit'))||50)}:{}),...(sp.get('offset')?{offset:Number(sp.get('offset'))||0}:{})});
+  return {...r,maxAge:api.cacheSeconds||300,body:{...(r.body as Row),api:{name:api.name,means:api.means}}};}
  return {status:404,body:{error:'Unknown endpoint. See /api/v1.'}};
 }
 

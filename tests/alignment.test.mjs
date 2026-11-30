@@ -43,3 +43,7 @@ test('REST parameters become a query: where with operators and lists, sort direc
  const q=parseListParams(new URLSearchParams('fields=gdp,population&sort=-gdp&where[continent]=Asia&where[population][gt]=1000000&where[region]=East,South&limit=500&offset=20&q=island'));
  assert.deepEqual(q,{fields:['gdp','population'],sort:'gdp desc',where:{continent:'Asia',population:{'>':1000000},region:['East','South']},search:'island',limit:200,offset:20});
 });
+test('project API templates: {param} placeholders filled, whole-string ones keep the value',async()=>{
+ const {fill}=await import('../app/framework/presentation.ts');
+ assert.deepEqual(fill({find:'building',where:{country:'{country}',height:{'>':'{min}'}},title:'Tallest in {country}'},{country:'Japan',min:'200'}),{find:'building',where:{country:'Japan',height:{'>':200}},title:'Tallest in Japan'});
+});

@@ -517,6 +517,11 @@ export const MIGRATIONS:Migration[]=[
   `create table if not exists files(key text primary key, name text not null default '', mime text not null default '', bytes bigint not null default 0, sha256 text not null default '',
     source_url text not null default '', created_at timestamptz not null default now(), kept_until timestamptz)`,
  ]},
+ // The Presentation layer's project parts (app/framework/presentation.ts): an editor's data APIs and page classes.
+ {version:42,name:'presentation definitions',statements:()=>[
+  `create table if not exists presentation_defs(kind text not null, name text not null, def jsonb not null, status text not null default 'published',
+    updated_by text not null default '', updated_at timestamptz not null default now(), primary key(kind,name))`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

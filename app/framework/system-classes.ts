@@ -52,6 +52,10 @@ export const SYSTEM_CLASSES:Record<string,SysClass>={
  page:{label:'Page',group:'presentation',means:'A page readers open (or an API answer): its page class and its fixed query.',storage:{engine:'postgres',table:'rankings'},fields:[
   f('slug','id','required','Its address.'),f('title','text','required','Its title.'),f('scope','json','required','Its fixed query (class and conditions).'),
   f('criteria','list','expected','Its ordering measures.'),f('status','text','required','draft, published, retired.')]},
+ api:{label:'Data API',group:'presentation',means:'A named, versioned query with parameters (framework or project); pages and outside programs call it.',storage:{engine:'postgres',table:'presentation_defs'},fields:[
+  f('kind','text','required','api.'),f('name','id','required','Its name (its address).'),f('def','json','required','Its parameters, query template, public or internal, cache time.'),f('status','text','required','published or retired.')]},
+ page_class:{label:'Page class',group:'presentation',means:'A page template whose parts name the APIs that fill them.',storage:{engine:'postgres',table:'presentation_defs'},fields:[
+  f('kind','text','required','page_class.'),f('name','id','required','Its name.'),f('def','json','required','Its address pattern, outputs and parts.'),f('status','text','required','published or retired.')]},
  translation:{label:'Translation',group:'presentation',means:'A text in a reader language.',storage:{engine:'postgres',table:'translations'},fields:[
   f('lang','id','required','Language.'),f('hash','id','required','Source text hash.'),f('source','text','required','The text.'),f('text','text','expected','Its translation.'),f('status','text','required','pending or done.')]},
  // Who uses it.
