@@ -14,7 +14,13 @@ export async function resolveScaleConflicts(db:Queryable,{limit=2000,dryRun=fals
    from observations o join entities e on e.id=o.entity_id
    where o.value > 0 and o.scope='public' and o.source not like 'derived:%'
    group by 1,2,3,4 having count(distinct o.value) > 1 and max(o.value) / min(o.value) > 50 limit $1::int`,[limit])).rows;
- const scaled=pairs.filter(p=>{const k=Math.log10(p.hi/p.lo);const n=Math.round(k);return SCALES.includes(n)&&Math.abs(k-n)<0.01&&!BROAD.has(p.type);});
+ // Which factors a unit can be mixed up by: an area by 100 (ha/km²), 10,000 (ha/m²) and 1,000,000 (m²/km²); a percent
+ // by 100 (a share written as a fraction); anything by 1,000 and 1,000,000 (m/km, kg/t, thousands and millions).
+ const units=new Map((await db.query<{key:string;unit:string}>(`select distinct on (key) key, coalesce(unit,'') unit from metrics where key = any($1::text[]) order by key, version desc`,[[...new Set(pairs.map(p=>p.metric))]])).rows.map(r=>[r.key,r.unit.toLowerCase()]));
+ const factors=(metric:string)=>{const u=units.get(metric)||'';const area=/km2|km²|m2|m²|hectare|\bha\b|acre|sq/.test(u)||/(^|_)area($|_)/.test(metric);
+  const pct=/%|percent|pct|share|ratio|rate/.test(u)||/(_pct|_rate|_share|accuracy)$/.test(metric);
+  return new Set([3,6,...(area?[2,4]:[]),...(pct?[2]:[])]);};
+ const scaled=pairs.filter(p=>{const k=Math.log10(p.hi/p.lo);const n=Math.round(k);return SCALES.includes(n)&&Math.abs(k-n)<0.01&&!BROAD.has(p.type)&&factors(p.metric).has(n);});
  const medians=new Map<string,number|null>();let archived=0;const sample:string[]=[];const touched=new Map<string,Set<string>>();
  for(const p of scaled){
   const key=p.type+'\u0000'+p.metric;
