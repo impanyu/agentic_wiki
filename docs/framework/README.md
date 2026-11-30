@@ -1,9 +1,9 @@
-# Generative Data Platform — the framework RankWiki is built on
+# Autonomous Data Platform — the framework RankWiki is built on
 
 A user says what data they want ("every electric car, to compare performance and price"). The platform plans it
 (what entities, which fields, which sources, how to show it), collects it, checks it, shows it — and keeps growing
 it on its own. Unlike a database, which stores what it is given and answers what it is asked, the platform is
-**proactive and generative**: bottom-up it keeps producing new data products (fields filled, new measures and
+**autonomous**: it acts on its own, bottom-up: it it keeps producing new data products (fields filled, new measures and
 indices computed from existing data) and new presentation products (new rankings, comparisons, topics designed
 from the reader's point of view). New presentations need new data, which drives collection again.
 
