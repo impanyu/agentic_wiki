@@ -133,7 +133,9 @@ export async function POST(request:Request){
   // Names that are Wikidata ids resolved to their labels now (the hourly job's pass, larger): {batch}.
   if(b.action==='id_names'){const {resolveIdNames}=await import('@/app/sources/wikidata-labels');const {setState}=await import('@/app/teams/manager');
    await setState(db,'wd-labels.cursor',{after:null});const n=Number((b as {batch?:number}).batch)||20000;
-   void (async()=>{for(let i=0;i<20;i++){const r=await resolveIdNames(db,{batch:n});if(!r.named&&!r.failed&&!r.left)break;if(r.failed&&!r.named)break;}})().catch(e=>console.error('[wd-labels] failed',(e as Error).message));
+   void (async()=>{for(let i=0;i<20;i++){const r=await resolveIdNames(db,{batch:n});if(!r.named&&!r.failed&&!r.left)break;if(r.failed&&!r.named)break;}
+    const {resolveImdbNames}=await import('@/app/sources/wikidata-labels');
+    for(let i=0;i<40;i++){const r=await resolveImdbNames(db,{batch:4000});if(!r.named&&!r.pairs)break;}})().catch(e=>console.error('[wd-labels] failed',(e as Error).message));
    return Response.json({started:true});}
   if(b.action==='source_catalog'){const {searchCatalog}=await import('@/app/framework/source-catalog');const x=b as Record<string,unknown>;
    return Response.json(await searchCatalog(db,{what:String(x.what||''),kind:String(x.kind||''),country:String(x.country||'')},Number(x.limit)||20));}
