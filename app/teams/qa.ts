@@ -158,9 +158,13 @@ export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=
   const next=defs.length<limit||!rest.length?'':defs[defs.length-1].slug;
   await db.query(`insert into platform_state(key,value) values ('qa.cursor',jsonb_build_object('after',$1::text)) on conflict (key) do update set value=excluded.value, updated_at=now()`,[next]);}
  const held:string[]=[],released:string[]=[];const topics=new Map<string,string[]>();
- const problems=new Map<string,{ranking:string;severity:string;problem:string;fix:string}[]>();const blockedSet=new Set<string>();
+ const problems=new Map<string,{ranking:string;severity:string;problem:string;fix:string}[]>();const blockedSet=new Set<string>();let skipped=0;
  for(const d of defs){
-  const issues=await checkRanking(db,d).catch(()=>null);if(!issues)continue;
+  // Each check gets 20 seconds in the database (its own transaction): a slow one is skipped this pass, not left to
+  // hold the sweep for good.
+  const tx=(db as {tx?:<T>(fn:(q:Queryable)=>Promise<T>)=>Promise<T>}).tx;
+  const issues:QaIssue[]|null=await (tx?tx.call(db,async (q:Queryable)=>{await q.query(`set local statement_timeout='20s'`);return checkRanking(q,d);}) as Promise<QaIssue[]>:checkRanking(db,d)).catch(()=>null);
+  if(!issues){skipped++;continue;}
   // Only a blocker (the ranking would mislead: too few entities, its main criterion barely measured, a one-country
   // set titled as worldwide) takes a ranking away from readers; other findings stay visible and go to the team to fix.
   // A held ranking returns to the status it had (published, or draft awaiting its review) once it passes.
@@ -185,6 +189,6 @@ export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=
   if(r.created)queued.push(t.slug);
   if(queued.length>=50)break;// the rest on the next sweep
  }
- if(held.length||released.length)log({event:'qa_sweep',checked:defs.length,held,released,queued});
+ log({event:'qa_sweep',checked:defs.length,skipped,from:defs[0]?.slug,held:held.length,released:released.length,queued});
  return {checked:defs.length,held,released,queued};
 }

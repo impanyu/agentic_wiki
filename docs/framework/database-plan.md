@@ -159,8 +159,19 @@ Code: `app/entity-db/access.ts` (descriptors, readers, writers, combination), mi
 
 ## 3. The main database
 
-All data points of all classes live in one main database: Postgres by default, or a document database if a product
-needs one. It is the truth, and every data point and every value is there.
+All data points of all classes live in one main database: PostgreSQL. It is the truth, and every data point and every
+value is there. Its model is **relational and document at once**:
+
+| Part | Stored as | Why |
+|---|---|---|
+| A member (a country, a film) | one row; its class's own fields (capital, director, ISBN) as one JSON document (JSONB, indexed) | Classes differ in their fields: each class is a collection of documents, and a new field needs no table change. The class's template, not the table, says which fields exist and what they hold, checked at the write door (schema on write). |
+| A value of a measure | one row of a long, narrow table: member, measure, period, value, source, access | Values over time and from several sources side by side; ranking, comparing and aggregating them is what relational engines do best. |
+| A relation | one row: subject, predicate, object | Followed step by step (located in → part of → …). |
+| Classes, rankings, pages, access, work | ordinary tables | Platform records. |
+
+A pure document database (Firestore, MongoDB) would give the documents but not ranking, aggregation over time and
+joins across classes, nor vectors and full text in the same place; PostgreSQL's JSONB gives both. The same model runs
+on our own server, on Cloud SQL for PostgreSQL or on AlloyDB: moving between them changes only the connection.
 
 ## 4. Auxiliary stores
 
