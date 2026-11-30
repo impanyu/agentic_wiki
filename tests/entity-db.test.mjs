@@ -362,7 +362,10 @@ test('latest snapshot: values, ranks over the type, relations; kept current on w
   {name:'Mons A',h:'4800',y:2020,range:'Alpi',stars:'3'},{name:'Mons B',h:'4500',y:2020,range:'Alpi',stars:'x'},{name:'Mons C',h:'4500',y:2020,range:'Pyrenaei'}]});
  await tools.runEntityTool('entity_upsert',{datasetId:d.datasetId,type:'peak',nameColumn:'name',idColumns:'',aliasColumns:'',descriptionColumn:'',attributeColumns:'stars',
   metricColumns:'{"h":{"metric":"peak_height","unit":"m","period":"y"}}',relationColumns:'{"range":{"predicate":"range","type":"mountain_range"}}',source:'peak-src',topicId:''},ctx);
- const latest=async name=>(await db.query("select latest from entities where type='peak' and name=$1",[name])).rows[0].latest;
+ // The snapshot's values with the ranks from the ranks table (where ranks live).
+ const latest=async name=>{const r=(await db.query("select id, latest from entities where type='peak' and name=$1",[name])).rows[0];const l=r.latest;
+  for(const x of (await db.query('select slot, rank, of from metric_ranks where entity_id=$1',[r.id])).rows)if(l.metrics?.[x.slot]){l.metrics[x.slot].rank=x.rank;l.metrics[x.slot].of=x.of;}
+  return l;};
  let a=await latest('Mons A'),c=await latest('Mons C');
  assert.deepEqual([a.metrics.peak_height.value,a.metrics.peak_height.period,a.metrics.peak_height.source,a.metrics.peak_height.rank,a.metrics.peak_height.of],[4800,'2020','peak-src',1,3]);
  assert.equal(c.metrics.peak_height.rank,2);// tie with B

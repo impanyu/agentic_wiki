@@ -2,7 +2,7 @@ import {cache} from 'react';
 import type {Metadata} from 'next';
 import {notFound,permanentRedirect} from 'next/navigation';
 import {SITE_NAME} from '@/app/edition';
-import {entityDb} from '@/app/entity-db/client';
+
 import {resolvePath} from '@/app/entity-db/pages';
 import {requestLocale} from '@/app/i18n/request';
 import {localizeLinks} from '@/app/i18n/locales';
@@ -14,7 +14,9 @@ import {generateMetadata as topicMeta,TopicPage} from '@/app/topics/topic-page';
 export const dynamic='force-dynamic';
 type Search=Record<string,string|string[]|undefined>;
 type Props={params:Promise<{path:string[]}>;searchParams:Promise<Search>};
-const resolve=cache(async(path:string)=>resolvePath(await entityDb(),path.split('/')));
+// The address is resolved through the navigation API (nav), like every page part.
+const resolve=cache(async(path:string)=>{const {callApi}=await import('@/app/framework/api-call');const a=await callApi('nav',{path});
+ return a.status===200?a.body as NonNullable<Awaited<ReturnType<typeof resolvePath>>>:null;});
 const query=(q:Search)=>{const p=new URLSearchParams();for(const [k,v] of Object.entries(q))for(const x of [v].flat())if(typeof x==='string')p.append(k,x);const s=p.toString();return s?'?'+s:'';};
 
 export async function generateMetadata({params,searchParams}:Props):Promise<Metadata>{

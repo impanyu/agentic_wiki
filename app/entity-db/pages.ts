@@ -189,6 +189,8 @@ export async function buildEntityPage(db:Queryable,id:string,type:string):Promis
  const typeInfo=await getEntityType(db,type);
  const snap=(await db.query<{latest:Row;updated_at:unknown}>('select latest, updated_at from entities where id = $1::uuid',[e.id])).rows[0];
  const snapMetrics=obj(obj(snap?.latest).metrics);
+ // Ranks from the ranks table (the snapshot's own copy is the older place, read when the table has none yet).
+ const ranks=new Map((await db.query<{slot:string;rank:number;of:number}>('select slot, rank, of from metric_ranks where entity_id = $1::uuid',[e.id]).catch(()=>({rows:[]}))).rows.map(r=>[r.slot,r]));
  // Latest value of each metric (a derived metric's newest version), with its rank over the whole type from the snapshot.
  const facts=new Map<string,Fact&{version:number}>();
  for(const f of e.facts as Fact[]){const v=f.version||0,prev=facts.get(f.metric);if(!prev||v>prev.version)facts.set(f.metric,{...f,version:v});}
@@ -197,7 +199,8 @@ export async function buildEntityPage(db:Queryable,id:string,type:string):Promis
  const metrics:Record<string,MetricFact>={};
  for(const [k,f] of facts){
   const s=obj(snapMetrics[f.version?k+'@'+f.version:k]);
-  const rank=Number(s.rank)||f.rank||null,of=Number(s.of)||f.of||null;
+  const rk=ranks.get(f.version?k+'@'+f.version:k);
+  const rank=rk?.rank||Number(s.rank)||f.rank||null,of=rk?.of||Number(s.of)||f.of||null;
   const history:Point[]=hist.rows.filter(h=>h.metric===k&&Number(h.metric_version)===f.version).map(h=>({period:String(h.period),value:Number(h.value)}));
   metrics[k]={value:f.value,period:String(f.period||''),source:f.source||undefined,retrievedAt:f.retrievedAt,rank,of,history};
  }

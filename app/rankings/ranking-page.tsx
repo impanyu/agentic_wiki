@@ -38,7 +38,9 @@ const rankingData=ttlCache<Awaited<ReturnType<typeof loadUncached>>>(10*60_000,2
 // theme: the theme of criteria the page shows (the main criteria when empty; another theme loads when picked).
 const load=cache(async(slug:string,theme='')=>{if(await wantsFresh()){const v=loadUncached(slug,true,theme);rankingData.set(slug+'|'+theme,v);return v;}return rankingData.get(slug+'|'+theme,()=>loadUncached(slug,false,theme));});
 async function loadUncached(slug:string,fresh=false,theme=''){
- const db=await entityDb();const input=await loadRankingPage(db,slug,{fresh,theme});if(!input)return null;
+ // The page's data comes through its part's API (ranking_view), the door every page and outside caller shares.
+ const db=await entityDb();const {callApi}=await import('@/app/framework/api-call');
+ const a=await callApi('ranking_view',{slug,theme},{fresh});if(a.status!==200)return null;const input=a.body as NonNullable<Awaited<ReturnType<typeof loadRankingPage>>>;
  const model=assembleRankingPage(input,'en');
  const full:Record<string,unknown>={criteria:model.criteria,rows:model.rows,default:model.defaultKey,periodKey:'period',
   ...(model.groupKey?{groupKey:model.groupKey}:{}),...(Array.isArray(input.def.config.views)?{views:input.def.config.views}:{}),

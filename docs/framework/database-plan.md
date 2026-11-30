@@ -205,6 +205,12 @@ The Presentation layer stores two things, in the main database, as system classe
 **Rendering.** A page calls its APIs inside the server (no network round trip), one or several in parallel, and fills
 its template. Outside programs call the public APIs with the same parameters and get the same data.
 
+**One door** (`app/framework/api-call.ts`). Every API, framework or project, public or internal, is answered by one
+function by name and parameters. The REST endpoint maps an address to a name and parameters and calls it; pages call it
+for each of their parts. Besides the public APIs, the framework has internal page-part APIs that give a page its data
+in the page's shape: `ranking_view`, `entity_view`, `nav` (what an address is) and `topic` (a directory's children).
+They are never served at an outside address.
+
 **Caching.** Answers are cached by API and parameters. A page and an outside caller asking the same thing share one
 cached answer. The prebuilt page data becomes this cache, rebuilt from the API at any time.
 

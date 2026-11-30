@@ -522,6 +522,13 @@ export const MIGRATIONS:Migration[]=[
   `create table if not exists presentation_defs(kind text not null, name text not null, def jsonb not null, status text not null default 'published',
     updated_by text not null default '', updated_at timestamptz not null default now(), primary key(kind,name))`,
  ]},
+ // Ranks live in a narrow table of their own: a new value moves many members' ranks, and rewriting each member's wide
+ // row (snapshot, vector, texts) for that filled the disk with dead row versions and held the writers for hours.
+ {version:43,name:'ranks table',statements:()=>[
+  `create table if not exists metric_ranks(entity_id uuid not null, slot text not null, type text not null, rank int not null, of int not null,
+    primary key(entity_id, slot))`,
+  'create index if not exists metric_ranks_type on metric_ranks(type, slot)',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

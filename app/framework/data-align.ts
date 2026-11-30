@@ -157,7 +157,7 @@ export async function alignClassData(db:EntityDb,type:string,{model=true,dryRun=
  if(dryRun)return {type,members,renamed,added,ids,archived};
  await addFields(db,type,items.filter(it=>d.get(it.key)?.to==='add').map(it=>{const o=d.get(it.key) as Extract<Outcome,{to:'add'}>;return {key:it.key,kind:it.kind,label:o.label,means:o.means,unit:o.unit,type:o.type};}));
  const {syncLatest}=await import('@/app/entity-db/repo');
- for(const it of items){const o=d.get(it.key);if(!o||o.to==='add')continue;
+ for(const it of items){const o=d.get(it.key);if(!o||o.to==='add'||(o.to==='field'&&o.field.key===it.key))continue;
   if(it.kind==='attribute'){
    if(o.to==='archive')await db.query(`insert into attribute_archive(entity_id,type,key,value) select id, type, $2::text, attributes->$2::text from entities where type=$1 and attributes ? $2::text on conflict (entity_id,key) do update set value=excluded.value, at=now()`,[type,it.key]);
    // An identifier joins the entity's identifiers (an existing one is kept).

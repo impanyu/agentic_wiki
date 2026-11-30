@@ -19,23 +19,28 @@ export const FRAMEWORK_APIS:ApiDef[]=[
  {name:'ranking',path:'/api/v1/rankings/{slug}',means:'A published ranking: its members ordered by its measure.',params:{slug:'ranking',by:'another of its measures',limit:'page size',offset:'start'},public:true,cacheSeconds:300,owner:'framework'},
  {name:'search',path:'/api/v1/search',means:'Anything matching words.',params:{q:'words',limit:'page size'},public:true,cacheSeconds:300,owner:'framework'},
  {name:'similar',path:'/api/v1/classes/{class}/members?like={entity}',means:'Members closest in meaning to an entity or a description.',params:{class:'class key',like:'entity or text'},public:true,cacheSeconds:300,owner:'framework'},
- {name:'subclasses',path:'/api/v1/classes/{class}/subclasses',means:'The classes directly under a class, with member counts (navigation).',params:{class:'class key'},public:false,cacheSeconds:3600,owner:'framework'},
+ {name:'subclasses',path:'/api/v1/classes/{class}/subclasses',means:'The classes directly under a class, with member counts (navigation).',params:{class:'class key'},public:true,cacheSeconds:3600,owner:'framework'},
+ // Page parts (internal: answered in the server, never at an outside address): a page's data in the page's shape,
+ // kept as stored copies (page_data) and rebuilt when the data under them changes.
+ {name:'ranking_view',path:'(internal)',means:'A ranking page\'s data: definition, criteria, every member\'s values by period, sources.',params:{slug:'ranking',theme:'criteria theme'},public:false,cacheSeconds:600,owner:'framework'},
+ {name:'entity_view',path:'(internal)',means:'An entity page\'s data: the entity, its class template, its ranks, relations and texts.',params:{num:'page number',type:'class (older addresses)',slug:'name slug'},public:false,cacheSeconds:600,owner:'framework'},
+ {name:'nav',path:'(internal)',means:'What an address in the tree is: a directory, a ranking, or a move to a new address.',params:{path:'address'},public:false,cacheSeconds:300,owner:'framework'},
+ {name:'topic',path:'(internal)',means:'A directory node: its children and their counts.',params:{slug:'node',rankings:'0 to leave out its rankings'},public:false,cacheSeconds:300,owner:'framework'},
 ];
 
 // The framework's page classes: what every project's readers can open.
 export const FRAMEWORK_PAGES:PageClass[]=[
  {name:'home',means:'The front page: top classes and popular pages.',path:'/',outputs:['web'],owner:'framework',parts:[
-  {part:'top classes',api:'subclasses',params:{class:'thing'},means:'Where to start browsing.'}]},
- {name:'category',means:'A node of the class tree: its subclasses and a preview of its members.',path:'/{category path}',outputs:['web'],owner:'framework',parts:[
-  {part:'subclasses',api:'subclasses',params:{class:'{class}'},means:'Narrower classes.'},
-  {part:'members',api:'members',params:{class:'{class}',limit:'12'},means:'A preview of the members.'}]},
- {name:'entity',means:'Everything about one member, laid out from its class\'s fields (one template for every class).',path:'/e/{id}',outputs:['web','api'],owner:'framework',parts:[
-  {part:'facts',api:'entity',params:{id:'{id}'},means:'Names, attributes, measures with sources.'},
-  {part:'template',api:'class',params:{class:'{class}'},means:'Which fields to show, in order, with labels and units.'},
-  {part:'similar',api:'similar',params:{class:'{class}',like:'{id}'},means:'Members like this one.'}]},
- {name:'ranking',means:'The members of a class ordered by a measure.',path:'/rankings/{slug}',outputs:['web','api'],owner:'framework',parts:[
-  {part:'table',api:'ranking',params:{slug:'{slug}'},means:'The ordered members.'}]},
- {name:'series',means:'One measure of one member over time.',path:'/e/{id}/{measure}',outputs:['web','api'],owner:'framework',parts:[
+  {part:'directory',api:'topic',params:{slug:''},means:'Where to start browsing.'}]},
+ {name:'category',means:'A node of the address tree: its children (narrower nodes and rankings).',path:'/{path}',outputs:['web'],owner:'framework',parts:[
+  {part:'place',api:'nav',params:{path:'{path}'},means:'What the address is.'},
+  {part:'directory',api:'topic',params:{slug:'{slug}',rankings:'0'},means:'Its children.'}]},
+ {name:'entity',means:'Everything about one member, laid out from its class\'s fields (one template for every class).',path:'/e/{num}/{slug}',outputs:['web','api'],owner:'framework',parts:[
+  {part:'page',api:'entity_view',params:{num:'{num}'},means:'The entity, its template, ranks, relations and texts.'}]},
+ {name:'ranking',means:'The members of a class ordered by a measure.',path:'/{path}',outputs:['web','api'],owner:'framework',parts:[
+  {part:'place',api:'nav',params:{path:'{path}'},means:'What the address is.'},
+  {part:'table',api:'ranking_view',params:{slug:'{slug}',theme:'{theme}'},means:'Definition, criteria and members\' values by period.'}]},
+ {name:'series',means:'One measure of one member over time.',path:'/e/{id}/{measure}',outputs:['api'],owner:'framework',parts:[
   {part:'chart',api:'series',params:{id:'{id}',measure:'{measure}'},means:'Values by period.'}]},
  {name:'search',means:'Results for the reader\'s words.',path:'/search?q={q}',outputs:['web','api'],owner:'framework',parts:[
   {part:'results',api:'search',params:{q:'{q}'},means:'Matches.'}]},

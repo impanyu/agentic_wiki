@@ -9,7 +9,7 @@ import {notFound,permanentRedirect} from 'next/navigation';
 import {SITE_NAME} from '@/app/edition';
 import {siteUrl} from '@/app/site';
 import {entityDb} from '@/app/entity-db/client';
-import {loadEntityPage,loadEntityPageByNum,pathMaps,nodeTrail} from '@/app/entity-db/pages';
+import {loadEntityPage,pathMaps,nodeTrail} from '@/app/entity-db/pages';
 import {wantsFresh} from '@/app/entity-db/fresh';
 import {autolinker} from '@/app/seo/autolink';
 import {Breadcrumbs} from '@/app/explore';
@@ -36,7 +36,10 @@ const entityData=ttlCache<Awaited<ReturnType<typeof loadUncached>>>(10*60_000,30
 const load=cache(async(first:string,slug:string)=>await wantsFresh()?loadUncached(first,slug,true):entityData.get(first+'/'+slug,()=>loadUncached(first,slug)));
 async function loadUncached(first:string,slug:string,fresh=false){
  const db=await entityDb();
- const r=/^\d+$/.test(first)?await loadEntityPageByNum(db,first,{fresh}):TYPE.test(first)?await loadEntityPage(db,first,slug,{fresh}):null;if(!r)return null;
+ // The page's data comes through its part's API (entity_view), the door every page and outside caller shares.
+ const {callApi}=await import('@/app/framework/api-call');
+ const a=/^\d+$/.test(first)?await callApi('entity_view',{num:first},{fresh}):TYPE.test(first)?await callApi('entity_view',{type:first,slug},{fresh}):null;
+ if(!a||a.status!==200)return null;const r=a.body as NonNullable<Awaited<ReturnType<typeof loadEntityPage>>>;
  const model=assembleEntityPage(r.data,'en');const maps=await pathMaps(db);
  const path=entityPath(r.data.entity.type,r.data.entity.name,r.num);
  return {...r,model,maps,path};
