@@ -86,6 +86,9 @@ export const isCalendarYear=(key:string|undefined)=>!!key&&YEAR_KEY.test(String(
 const yearText=(n:number,locale:string)=>{const y=String(Math.round(n));return /^(zh|ja)/i.test(locale)?y+'年':/^ko/i.test(locale)?y+'년':y;};
 export function makeFormatter(c:Pick<Criterion,'format'|'decimals'|'currency'|'unit'>&{key?:string},values:number[],locale:string,opts:{unit?:boolean;compact?:boolean}={}):(n:number|null)=>string{
  if(isCalendarYear(c.key)&&values.every(v=>Number.isInteger(v)&&v>-5000&&v<3000))return n=>n==null||!Number.isFinite(n)?'—':yearText(n,locale);
+ // A measure whose unit is "year" and whose values are all whole years of the calendar (inception, founding, first
+ // performance) is a date, not a quantity: 1893, never "1,893 year". Durations ("64.8 years", ages) stay numbers.
+ if(/^(year|yr|ad|ce)$/i.test(String(c.unit||'').trim())&&values.length&&values.every(v=>Number.isInteger(v)&&v>=1000&&v<=2100))return n=>n==null||!Number.isFinite(n)?'—':yearText(n,locale);
  const ints=values.every(v=>Number.isInteger(v));
  const maxAbs=values.reduce((m,v)=>Math.max(m,Math.abs(v)),0);
  let f:Intl.NumberFormat;let suffix='';
