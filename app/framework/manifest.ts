@@ -87,8 +87,7 @@ export const BOUNDARY_DEBT:{why:string;edges:string[]}[]=[
   "app/seo/server.ts -> app/workflows/component-block.ts",
   "app/seo/structured-data.ts -> app/page-types.ts",
   "app/storage/panel.tsx -> app/templates/file-browser.tsx",
-  "app/teams/view-page.ts -> app/workflows/render.ts",
-  "app/workflows/viz/types.ts -> app/workflows/components.tsx"]},
+  "app/teams/view-page.ts -> app/workflows/render.ts"]},
  {why:"The wiki's user files and resources. To become the Raw data layer's user stores (connections).",edges:[
   "app/agents/runtime.ts -> app/context-files/server.ts",
   "app/arcgis-connector/execute.ts -> app/resources/binary.ts",
