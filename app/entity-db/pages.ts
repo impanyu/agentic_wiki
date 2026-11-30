@@ -99,8 +99,7 @@ export async function buildRankingPage(db:Queryable,slug:string,preview=false,th
  // per class: the class's field template says it (field.methodology). A shared measure's own methodology is shown only
  // when one class declares it, so a method written for national parks never appears on lakes.
  {const fields=new Map(((Array.isArray(type.schema?.metrics)?type.schema.metrics:[]) as Row[]).map(f=>[String(f.key),f]));
-  const shared=new Map((await db.query<{key:string;n:number}>(`select m->>'key' key, count(*)::int n from entity_types et, jsonb_array_elements(case when jsonb_typeof(et.schema->'metrics')='array' then et.schema->'metrics' else '[]'::jsonb end) m
-    where m->>'key' = any($1::text[]) group by 1`,[Object.keys(defs)])).rows.map(r=>[r.key,r.n]));
+  const shared=await (await import('@/app/framework/data-internal')).classesDeclaring(db,Object.keys(defs));
   for(const [k,d] of Object.entries(defs)){const own=fields.get(k);const m=typeof own?.methodology==='string'&&own.methodology.trim()?own.methodology.trim():'';
    if(m)d.methodology=m;else if((shared.get(k)||0)>1)d.methodology='';}}
  const period=typeof def.config.period==='string'&&def.config.period?def.config.period:'all';
@@ -238,14 +237,12 @@ export const ENTITY_SITEMAP_SIZE=40_000;
 // Only work the reviewer approved is listed: published types and published rankings (drafts render but are not in the sitemap).
 const LISTED=['published'];
 // Entities with a page (has_page) of published types.
-const LISTED_TYPES=`select type from entity_types where template <> '{}'::jsonb and status = any($1::text[])`;
 export async function countSitemapEntities(db:Queryable):Promise<number>{
- return Number((await db.query<{n:number}>(`select count(*)::int as n from entities e where e.has_page and e.type in (${LISTED_TYPES})`,[LISTED])).rows[0]?.n||0);
+ const di=await import('@/app/framework/data-internal');return di.countListedMembers(db,LISTED);
 }
 export async function sitemapEntities(db:Queryable,part:number,size:number):Promise<{path:string;updatedAt:string|null}[]>{
- const r=await db.query<{type:string;name:string;num:string;updated_at:unknown}>(`select e.type, e.name, e.num, e.updated_at from entities e where e.has_page and e.type in (${LISTED_TYPES})
-  order by e.type, e.created_at, e.id limit $2::int offset $3::int`,[LISTED,size,part*size]);
- return r.rows.map(x=>({path:entityPath(x.type,x.name,x.num),updatedAt:iso(x.updated_at)}));
+  const di=await import('@/app/framework/data-internal');
+ return (await di.listedMembers(db,LISTED,part*size,size)).map(x=>({path:entityPath(x.type,x.name,x.num),updatedAt:x.updatedAt}));
 }
 export async function sitemapRankings(db:Queryable):Promise<{path:string;updatedAt:string|null}[]>{
  return (await listRankingDefinitions(db)).filter(r=>r.status==='published').flatMap(r=>{
@@ -263,9 +260,8 @@ export async function resolveNamedTargets(db:Queryable,questions:string[]):Promi
  const rk=await db.query<{slug:string;title:string}>(`select slug, title from rankings where slug is not null and status = any($1::text[]) and (lower(title) = any($2::text[]) or slug = any($2::text[]))`,[PAGE_STATUSES,keys]);
  for(const r of rk.rows)for(const k of [questionKey(r.title),r.slug])if(keys.includes(k)&&!out[k])out[k]=rankingPath(r.slug);
  const rest=keys.filter(k=>!out[k]);if(!rest.length)return out;
- const en=await db.query<{type:string;name:string;num:string;aliases:string[]}>(`select e.type, e.name, e.num, e.aliases from entities e
-  where e.has_page and e.name_keys && ent_keys('', $1::text[]) order by e.created_at limit 5000`,[rest]);
- for(const e of en.rows)for(const n of [e.name,...(e.aliases||[])]){const k=questionKey(n);if(rest.includes(k)&&!out[k])out[k]=entityPath(e.type,e.name,e.num);}
+ const di=await import('@/app/framework/data-internal');
+ for(const e of await di.membersNamed(db,rest))for(const n of [e.name,...(e.aliases||[])]){const k=questionKey(n);if(rest.includes(k)&&!out[k])out[k]=entityPath(e.type,e.name,e.num);}
  return out;
 }
 
@@ -335,15 +331,17 @@ async function topicTreeUncached(db:Queryable):Promise<TopicNode[]>{
 // Counts every topic's published rankings, entity types and entity pages over its whole subtree (one pass over the
 // tree) into topic_stats. Run by the worker every few minutes, never on a reader's request.
 export async function refreshTopicStats(db:Queryable):Promise<number>{
+ // Pages per class from the Data layer; the tree and rankings are the Presentation layer's own.
+ const di=await import('@/app/framework/data-internal');const perClass=await di.pagesPerClass(db);
  const r=await db.query(`with recursive t as (select id, parent_id from topics where status <> 'archived'),
   sub(root, id) as (select id, id from t union all select s.root, t.id from sub s join t on t.parent_id = s.id),
-  pages as (select type, count(*)::int n from entities where has_page group by type),
+  pages as (select x->>'type' as type, (x->>'n')::int n from jsonb_array_elements($1::jsonb) x),
   rk as (select topic_id id, count(*)::int n from rankings where status = 'published' and slug is not null group by topic_id),
   ty as (select et.topic_id id, count(*)::int n, coalesce(sum(p.n),0)::int pg from entity_types et left join pages p on p.type = et.type where et.status = 'published' group by et.topic_id),
   agg as (select sub.root id, coalesce(sum(rk.n),0)::int rankings, coalesce(sum(ty.n),0)::int types, coalesce(sum(ty.pg),0)::int pages
    from sub left join rk on rk.id = sub.id left join ty on ty.id = sub.id group by sub.root)
   insert into topic_stats(id, rankings, types, pages, updated_at) select id, rankings, types, pages, now() from agg
-  on conflict (id) do update set rankings = excluded.rankings, types = excluded.types, pages = excluded.pages, updated_at = now() returning 1`);
+  on conflict (id) do update set rankings = excluded.rankings, types = excluded.types, pages = excluded.pages, updated_at = now() returning 1`,[JSON.stringify(perClass)]);
  await db.query("delete from topic_stats s where not exists (select 1 from topics t where t.id = s.id and t.status <> 'archived')");
  return r.rows.length;
 }
@@ -366,17 +364,19 @@ export async function loadTopicNav(db:Queryable,slug:string|null,{rankings:withR
   const subtree=children.length?(await db.query(`with recursive d(id) as (select $1::uuid union all select t.id from topics t join d on t.parent_id = d.id where t.status <> 'archived') select id from d`,[topic.id])).rows.map(x=>String(x.id)):[topic.id];
   rankings=await featuredRankings(db,children.length?12:120,subtree);
  }
- const tr=await db.query(`select et.type, et.label, et.plural, (select count(*)::int from entities e where e.type = et.type and e.has_page) n,
+ const di=await import('@/app/framework/data-internal');
+ const tr=await db.query(`select et.type, et.label, et.plural, 0 n,
    (select r.slug from rankings r where r.status = 'published' and r.slug is not null and r.scope->>'type' = et.type order by (coalesce(r.scope->'filters','{}'::jsonb) = '{}'::jsonb) desc, r.updated_at desc limit 1) rk
   from entity_types et where et.topic_id = $1::uuid and et.status = 'published' order by et.label`,[topic.id]);
  const build=topic.rankings===0?await topicBuild(db,topic).catch(()=>null):null;
- return {topic,trail,children,rankings,build,types:tr.rows.map(x=>({type:String(x.type),label:String(x.label||x.type),plural:String(x.plural||x.label||x.type),pages:Number(x.n),href:x.rk?rankingPath(String(x.rk)):null}))};
+ const counts=new Map((await di.pagesPerClass(db,tr.rows.map(x=>String(x.type)))).map(x=>[x.type,x.n]));
+ return {topic,trail,children,rankings,build,types:tr.rows.map(x=>({type:String(x.type),label:String(x.label||x.type),plural:String(x.plural||x.label||x.type),pages:counts.get(String(x.type))||0,href:x.rk?rankingPath(String(x.rk)):null}))};
 }
 
 async function topicBuild(db:Queryable,topic:TopicNode):Promise<TopicBuild>{
  const q=(await db.query<{status:string;priority:number;created_at:unknown;started_at:unknown}>('select status, priority, created_at, started_at from team_queue where slug=$1::text',[topic.slug])).rows[0];
  const ahead=q?.status==='queued'?Number((await db.query<{n:number}>(`select count(*)::int n from team_queue where status='queued' and (priority > $1::int or (priority = $1::int and created_at < $2::timestamptz))`,[q.priority,q.created_at])).rows[0]?.n||0):0;
- const entities=Number((await db.query<{n:number}>('select count(*)::int n from entities where topic_id=$1::uuid or type in (select type from entity_types where topic_id=$1::uuid)',[topic.id])).rows[0]?.n||0);
+ const di=await import('@/app/framework/data-internal');const entities=await di.countTopicMembers(db,topic.id);
  const sources=Number((await db.query<{n:number}>('select count(*)::int n from sources where topic_id=$1::uuid',[topic.id])).rows[0]?.n||0);
  return {status:(q?.status as TopicBuild['status'])||'none',ahead,entities,sources,startedAt:q?.started_at?new Date(String(q.started_at)).toISOString():null};
 }
@@ -566,11 +566,7 @@ function matchScore(e:IndexEntry,q:string,qw:string[]):number{
 }
 async function entityMatches(db:Queryable,q:string,limit:number):Promise<SearchHit[]>{
  const w=norm(q).split(' ').filter(Boolean).slice(0,8);if(!w.length)return [];
- const r=await db.query<{type:string;name:string;num:string;label:string}>(`select e.type, e.name, e.num, coalesce(t.label, e.type) as label from entities e
-  join entity_types t on t.type = e.type and t.status = 'published'
-  where e.has_page and e.tsv @@ to_tsquery('simple', $1::text)
-  order by (lower(e.name) = $2::text) desc, (lower(e.name) like $3::text) desc, length(e.name), e.name limit $4::int`,
-  [w.map(x=>x.replace(/[^\p{L}\p{N}]/gu,'')+':*AB').filter(x=>x!==':*AB').join(' & '),norm(q),norm(q).replace(/[\\%_]/g,m=>'\\'+m)+'%',limit]);
+ const di=await import('@/app/framework/data-internal');const r={rows:await di.membersMatching(db,w,norm(q),limit)};
  const nq=norm(q);
  return r.rows.map(x=>{const n=norm(x.name);return {kind:'entity' as const,title:x.name,subtitle:x.label.charAt(0).toUpperCase()+x.label.slice(1),href:entityPath(x.type,x.name,x.num),score:n===nq?0:n.startsWith(nq)?1:2};});
 }
@@ -605,7 +601,7 @@ export async function searchPages(db:Queryable,query:string,{embed}:{embed?:((t:
   const hits=(await hybridSearch(db,{query,limit:20}).catch(()=>({results:[]}))).results
    .filter(h=>entities.length?h.matchedBy.some(b=>b!=='vector'):true).slice(0,entities.length?20:5);
   const ids=await withPages(db,hits.map(h=>h.id));
-  const types=new Map((await db.query<{type:string;label:string}>('select type, label from entity_types')).rows.map(r=>[String(r.type),String(r.label||r.type)]));
+  const types=await (await import('@/app/framework/data-internal')).classLabels(db);
   for(const h of hits){const num=ids.get(h.id);if(!num)continue;const href=entityPath(h.type,h.name,num);const label=types.get(h.type)??h.type.replace(/_/g,' ');
    if(!entities.some(x=>x.href===href))entities.push({kind:'entity',title:h.name,subtitle:label.charAt(0).toUpperCase()+label.slice(1),href,score:5});}
  }

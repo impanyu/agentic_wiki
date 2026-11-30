@@ -101,3 +101,47 @@ export async function memberByNum(db:Queryable,num:string):Promise<{id:string;ty
  return (await db.query<{id:string;type:string}>('select id, type from entities where num = $1::bigint and has_page',[num])).rows[0]
   ??(await db.query<{id:string;type:string}>('select e.id, e.type from entity_redirects d join entities e on e.id=d.to_id where d.num=$1::bigint and e.has_page',[num]).catch(()=>({rows:[] as {id:string;type:string}[]}))).rows[0]??null;
 }
+
+// Members listed on the site (with a page, of a class with a page template and one of the given statuses).
+const LISTED_CLASSES=`select type from entity_types where template <> '{}'::jsonb and status = any($1::text[])`;
+export async function countListedMembers(db:Queryable,statuses:string[]):Promise<number>{
+ return Number((await db.query<{n:number}>(`select count(*)::int as n from entities e where e.has_page and e.type in (${LISTED_CLASSES})`,[statuses])).rows[0]?.n||0);
+}
+export async function listedMembers(db:Queryable,statuses:string[],offset:number,limit:number):Promise<{type:string;name:string;num:string;updatedAt:string|null}[]>{
+ return (await db.query<{type:string;name:string;num:string;updated_at:unknown}>(`select e.type, e.name, e.num, e.updated_at from entities e where e.has_page and e.type in (${LISTED_CLASSES})
+  order by e.type, e.created_at, e.id limit $2::int offset $3::int`,[statuses,limit,offset])).rows.map(x=>({type:String(x.type),name:String(x.name),num:String(x.num),updatedAt:iso(x.updated_at)}));
+}
+// Members with a page whose name or alias is one of the names.
+export async function membersNamed(db:Queryable,names:string[]):Promise<{type:string;name:string;num:string;aliases:string[]}[]>{
+ if(!names.length)return [];
+ return (await db.query<{type:string;name:string;num:string;aliases:string[]}>(`select e.type, e.name, e.num, e.aliases from entities e
+  where e.has_page and e.name_keys && ent_keys('', $1::text[]) order by e.created_at limit 5000`,[names])).rows;
+}
+// Members with a page, counted per class (all classes, or the given ones).
+export async function pagesPerClass(db:Queryable,types?:string[]):Promise<{type:string;n:number}[]>{
+ return (await db.query<{type:string;n:number}>(`select type, count(*)::int n from entities where has_page and ($1::text[] is null or type = any($1::text[])) group by type`,[types||null])).rows;
+}
+// Members belonging to a topic (directly, or through the classes it holds).
+export async function countTopicMembers(db:Queryable,topicId:string):Promise<number>{
+ return Number((await db.query<{n:number}>('select count(*)::int n from entities where topic_id=$1::uuid or type in (select type from entity_types where topic_id=$1::uuid)',[topicId])).rows[0]?.n||0);
+}
+// Members with a page matching the words (prefix match of every word), exact and leading names first.
+export async function membersMatching(db:Queryable,words:string[],phrase:string,limit:number):Promise<{type:string;name:string;num:string;label:string}[]>{
+ if(!words.length)return [];
+ return (await db.query<{type:string;name:string;num:string;label:string}>(`select e.type, e.name, e.num, coalesce(t.label, e.type) as label from entities e
+  join entity_types t on t.type = e.type and t.status = 'published'
+  where e.has_page and e.tsv @@ to_tsquery('simple', $1::text)
+  order by (lower(e.name) = $2::text) desc, (lower(e.name) like $3::text) desc, length(e.name), e.name limit $4::int`,
+  [words.map(x=>x.replace(/[^\p{L}\p{N}]/gu,'')+':*AB').filter(x=>x!==':*AB').join(' & '),phrase,phrase.replace(/[\\%_]/g,m=>'\\'+m)+'%',limit])).rows;
+}
+// Class labels by key.
+export async function classLabels(db:Queryable):Promise<Map<string,string>>{
+ return new Map((await db.query<{type:string;label:string}>('select type, label from entity_types')).rows.map(r=>[String(r.type),String(r.label||r.type)]));
+}
+
+// How many classes declare each measure in their template (a shared measure's method is per class).
+export async function classesDeclaring(db:Queryable,keys:string[]):Promise<Map<string,number>>{
+ if(!keys.length)return new Map();
+ return new Map((await db.query<{key:string;n:number}>(`select m->>'key' key, count(*)::int n from entity_types et, jsonb_array_elements(case when jsonb_typeof(et.schema->'metrics')='array' then et.schema->'metrics' else '[]'::jsonb end) m
+    where m->>'key' = any($1::text[]) group by 1`,[keys])).rows.map(r=>[r.key,r.n]));
+}
