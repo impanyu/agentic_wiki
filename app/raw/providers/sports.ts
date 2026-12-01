@@ -12,7 +12,8 @@ const spBiggest=(t:{rows:Record<string,unknown>[]}[])=>t.slice().sort((a,b)=>(b.
 export const transfermarkt:ProviderDef=(()=>{
 const {str,int,opt}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
-const TM='https://www.transfermarkt.com';const API='https://tmapi-alpha.transfermarkt.technology';
+const TM='https://www.transfermarkt.com';
+const SLUG:Record<string,string>={GB1:'premier-league',ES1:'laliga',L1:'bundesliga',IT1:'serie-a',FR1:'ligue-1',NL1:'eredivisie',PO1:'liga-portugal',BRA1:'campeonato-brasileiro-serie-a',MLS1:'major-league-soccer',SA1:'saudi-pro-league',TR1:'super-lig',GB2:'championship'};const API='https://tmapi-alpha.transfermarkt.technology';
 const money=(s:string)=>{const m=s.replace(/,/g,'.').match(/€\s*([\d.]+)\s*(bn|b|m|k|th\.)?/i);if(!m)return null;const n=parseFloat(m[1]);const u=(m[2]||'').toLowerCase();return Math.round(n*(u.startsWith('b')?1e9:u==='m'?1e6:u==='k'||u==='th.'?1e3:1));};
 const strip=(s:string)=>s.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
 // The market-value list: one top-level row per player (each holds a nested table for photo, name and position).
@@ -27,9 +28,13 @@ const valueRows=(html:string)=>{const body=html.slice(html.indexOf('<table class
 return {id:'transfermarkt',name:'Transfermarkt',description:'Football (soccer) market values: the most valuable players of a league or worldwide, club squads, a player\'s profile and market value history (euros).',tools:[
  tool('market_values','Players of a competition by market value, highest first (25 a page): e.g. GB1 Premier League, ES1 LaLiga, L1 Bundesliga, IT1 Serie A, FR1 Ligue 1.',
   {competition:str('Transfermarkt competition id (GB1, ES1, L1, IT1, FR1, NL1, PO1, BRA1, MLS1…).',10,/^[A-Z0-9]+$/),pages:opt(int('Pages of 25 (default 4 = top 100).',1,40))},
-  async(a,{http})=>{const rows:Record<string,unknown>[]=[];
-   for(let p=1;p<=(a.pages||4);p++){const html=await http.text!(TM+'/x/marktwerte/wettbewerb/'+a.competition+'/page/'+p,{cacheMs:24*3600_000,timeoutMs:60_000});const r=valueRows(html);if(!r.length)break;rows.push(...r);}
-   return {title:'Transfermarkt market values '+a.competition,source:'Transfermarkt market values ('+a.competition+')',rows};}),
+  async(a,{http})=>{const rows:Record<string,unknown>[]=[];let archived:string|null=null;
+   for(let p=1;p<=(a.pages||4);p++){const html=await http.text!(TM+'/x/marktwerte/wettbewerb/'+a.competition+'/page/'+p,{cacheMs:24*3600_000,timeoutMs:60_000}).catch(()=>'');const r=valueRows(html);if(!r.length)break;rows.push(...r);}
+   // The site challenges some server addresses with a bot check (HTTP 202, empty page): never bypassed — the latest
+   // Wayback Machine copy of the competition's first page is read instead, with its capture date.
+   if(!rows.length){const slug=SLUG[a.competition]||'x';const av=await http.json('https://archive.org/wayback/available?url='+encodeURIComponent('www.transfermarkt.com/'+slug+'/marktwerte/wettbewerb/'+a.competition),{cacheMs:24*3600_000}) as any;
+    const snap=av?.archived_snapshots?.closest;if(snap?.available){archived=snap.timestamp;const html=await http.text!('https://web.archive.org/web/'+snap.timestamp+'id_/https://www.transfermarkt.com/'+slug+'/marktwerte/wettbewerb/'+a.competition,{cacheMs:24*3600_000,timeoutMs:60_000});rows.push(...valueRows(html));}}
+   return {title:'Transfermarkt market values '+a.competition,source:'Transfermarkt market values ('+a.competition+')'+(archived?' — Wayback copy '+archived:''),archivedAt:archived,rows};}),
  tool('player','Player profiles by Transfermarkt id: name, birth date and place, nationality, height, foot, position, club, current market value.',{ids:A.list('Player ids.',50,12)},
   async(a,{http})=>{const rows=[];for(const id of a.ids as string[]){const r=await http.json(API+'/player/'+encodeURIComponent(id),{cacheMs:24*3600_000}).catch(()=>null) as any;const d=r?.data;if(!d){rows.push({playerId:Number(id),error:'not found'});continue;}
     rows.push({playerId:Number(d.id),name:d.name,dateOfBirth:d.lifeDates?.dateOfBirth,placeOfBirth:d.birthPlaceDetails?.placeOfBirth,nationalityIds:d.nationalityDetails?.nationalities?Object.values(d.nationalityDetails.nationalities):null,
@@ -69,8 +74,8 @@ return {id:'mls',name:'Major League Soccer',description:'MLS official player sta
  tool('player_stats','Players of an MLS season ranked by a stat.',{season:int('Season year.',1996,2100),order:opt(str('Stat to order by (default goals): goals, assists, shots, minutes…',40,/^[a-z_]+$/)),count:opt(int('How many (default 200, up to 2,000).',1,2000))},
   async(a,{http})=>{const s=await http.json('https://stats-api.mlssoccer.com/competitions/MLS-COM-000001/seasons',{cacheMs:7*24*3600_000}) as {seasons:{season_id:string;season:number}[]};
    const sid=s.seasons.find(x=>x.season===a.season)?.season_id;if(!sid)throw Error('No MLS season '+a.season+'.');const rows:Record<string,unknown>[]=[];const want=a.count||200;
-   for(let page=1;rows.length<want&&page<=40;page++){const r=await http.json('https://sportapi.mlssoccer.com/api/stats/players/competition/MLS-COM-000001/season/'+sid+'/order/'+(a.order||'goals')+'/desc?page_size=100&page='+page,{cacheMs:12*3600_000}) as any[];
-    if(!Array.isArray(r)||!r.length)break;rows.push(...r.map(x=>({...x,player:[x.player_first_name,x.player_last_name].filter(Boolean).join(' ')})));if(r.length<100)break;}
+   for(let page=1;rows.length<want&&page<=200;page++){const r=await http.json('https://sportapi.mlssoccer.com/api/stats/players/competition/MLS-COM-000001/season/'+sid+'/order/'+(a.order||'goals')+'/desc?page_size=100&page='+page,{cacheMs:12*3600_000}) as any[];
+    if(!Array.isArray(r)||!r.length)break;rows.push(...r.map(x=>({...x,player:[x.player_first_name,x.player_last_name].filter(Boolean).join(' ')})));}
    return {title:'MLS '+a.season,source:'MLS stats API season '+a.season,rows:rows.slice(0,want)};}),
 ]};
 })();
