@@ -60,3 +60,16 @@ export async function mapSourceAliases(db:Queryable):Promise<{names:number;mappe
  await db.query(`delete from raw_source_aliases where updated_at<now()-interval '2 days'`);
  return {names:r.rows.length,mapped,mappedValues:mv,unmappedValues:uv};
 }
+
+// Values resting on a copy of a studied first-hand source are collected again from the source itself: one source
+// review per class holding at least 100 such values (the review re-collects from the studied source and retracts the
+// copies). Daily, after the mapping; the queue keeps one open task per class.
+export async function queueResourcing(db:Queryable):Promise<{classes:number}>{
+ const r=await db.query<{type:string;raw_id:string;n:string;names:string[]}>(`select e.type, a.raw_id, count(*) n, array_agg(distinct o.source) names
+  from raw_source_aliases a join observations o on o.source=a.source join entities e on e.id=o.entity_id
+  where a.copy and a.raw_id is not null group by e.type, a.raw_id having count(*)>=100 order by count(*) desc limit 200`);
+ const {enqueue}=await import('@/app/work/queue');
+ for(const x of r.rows)await enqueue(db,{kind:'source_review',pool:'collector',target:x.type,priority:6,requestedBy:'raw-aliases',
+  payload:{why:`${x.n} values of this class rest on third-party copies (${x.names.slice(0,5).join('; ')}) of the studied first-hand source "${x.raw_id}". Read raw_spec("${x.raw_id}"), collect the same fields from it with a recipe recorded under that source, then retract the copied values.`,studied:x.raw_id,copies:x.names.slice(0,20)}}).catch(()=>{});
+ return {classes:r.rows.length};
+}

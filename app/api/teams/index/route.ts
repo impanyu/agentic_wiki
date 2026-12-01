@@ -43,7 +43,7 @@ async function handlePost(request:Request){
   // Values recorded in the wrong unit scale ({limit, dryRun}): app/framework/unit-scale.ts.
   if(b.action==='unit_scale'){const {resolveScaleConflicts}=await import('@/app/framework/unit-scale');const x=b as {limit?:number;dryRun?:boolean};
    return Response.json(await resolveScaleConflicts(db,{limit:Math.min(20000,Number(x.limit)||2000),dryRun:x.dryRun!==false}));}
-  if(b.action==='raw_aliases'){const m=await import('@/app/raw/aliases');return Response.json(await m.mapSourceAliases(db));}
+  if(b.action==='raw_aliases'){const m=await import('@/app/raw/aliases');const a=await m.mapSourceAliases(db);return Response.json({...a,...(b as {queue?:boolean}).queue?await m.queueResourcing(db):{}});}
   if(b.action==='raw_sources'){const m=await import('@/app/raw/registry');const s=await m.syncRawSources(db);const c=await m.checkRawSources(db,{only:(b as {only?:string[]}).only});return Response.json({...s,...c});}
   if(b.action==='extremes'){const {resolveIsolatedExtremes}=await import('@/app/framework/unit-scale');const x=b as {dryRun?:boolean;limit?:number};
    return Response.json(await resolveIsolatedExtremes(db,{dryRun:x.dryRun!==false,limit:Math.min(2000,Number(x.limit)||200)}));}

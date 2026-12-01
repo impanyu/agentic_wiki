@@ -95,7 +95,7 @@ export const KINDS:Record<string,Kind>={
  source_upkeep:{pool:'keeper',title:'keep a source exact',target:'source',budget:{rounds:30,calls:60},
   instructions:'Task: a source of the Raw data layer needs you (task.payload: its failed live check or a finding). Read its spec (raw_spec), call it, find what changed, and record it with raw_note (what you saw, the call that shows it, what the spec should say now). If it is gone or refuses automated access, find the official alternative and record it.'},
  source_review:{pool:'collector',title:'review the class\'s sources',target:'class',budget:{rounds:40,calls:90},
-  instructions:CLASS_NOTE+' Task: the periodic source review. Open every source of the class again (reachable, current, same format), replace dead or superseded ones, look for better or missing sources (markets not covered), and record each check (record_sources).',
+  instructions:CLASS_NOTE+' Task: the periodic source review. Open every source of the class again (reachable, current, same format), replace dead or superseded ones, look for better or missing sources (markets not covered), and record each check (record_sources). When the task says values rest on copies of a studied source (payload.studied), that is the review: collect those fields from the studied source itself (raw_spec gives the operation and parameters), record the recipe under it, and retract the copied values once the first-hand ones are stored.',
   // Accepted when this class's own data has no open problems (not the whole topic's).
   gate:(db,t)=>dataGate(db,t.target,{minShare:0})},
  data_verify:{pool:'collector',title:'verify questioned data',target:'class',budget:{rounds:30,calls:70},
