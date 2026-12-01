@@ -2,14 +2,19 @@ import type {Queryable} from '@/app/entity-db/client';
 import {specProblems,type SourceSpec} from './spec';
 import {appstoreSpec} from './sources/appstore';
 import {arcgisSpec} from './sources/arcgis';
+import {blsSpec} from './sources/bls';
+import {censusSpec} from './sources/census';
+import {cmsSpec} from './sources/cms';
 import {coingeckoSpec} from './sources/coingecko';
 import {collegescorecardSpec} from './sources/collegescorecard';
 import {countriesSpec} from './sources/countries';
 import {cremonaSpec} from './sources/cremona';
+import {energystarSpec} from './sources/energystar';
 import {fdicSpec} from './sources/fdic';
 import {gbifSpec} from './sources/gbif';
 import {githubSpec} from './sources/github';
 import {hackernewsSpec} from './sources/hackernews';
+import {huggingfaceSpec} from './sources/huggingface';
 import {imdbSpec} from './sources/imdb';
 import {musicbrainzSpec} from './sources/musicbrainz';
 import {openalexSpec} from './sources/openalex';
@@ -19,12 +24,15 @@ import {ourairportsSpec} from './sources/ourairports';
 import {packagesSpec} from './sources/packages';
 import {pantheonSpec} from './sources/pantheon';
 import {scryfallSpec} from './sources/scryfall';
+import {secSpec} from './sources/sec';
 import {stackexchangeSpec} from './sources/stackexchange';
 import {steamSpec} from './sources/steam';
 import {trancoSpec} from './sources/tranco';
 import {tvmazeSpec} from './sources/tvmaze';
 import {unescoSpec} from './sources/unesco';
 import {uniprotSpec} from './sources/uniprot';
+import {urbanEducationSpec} from './sources/urban_education';
+import {usgsWaterSpec} from './sources/usgs_water';
 import {whoSpec} from './sources/who';
 import {wikidataSpec} from './sources/wikidata';
 import {wikipediaSpec} from './sources/wikipedia';
@@ -33,7 +41,7 @@ import {youtubeSpec} from './sources/youtube';
 // The Raw data layer's source database (raw_sources): every studied source's spec, mirrored from code, with the state
 // of its live check and the keeper's notes. Collectors read it (raw_spec) to pinpoint where data is and how to get it;
 // the keeper writes notes (raw_note) when a source changes; the scheduled check runs each source's own call.
-export const SPECS:SourceSpec[]=[appstoreSpec,arcgisSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,imdbSpec,musicbrainzSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,scryfallSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
+export const SPECS:SourceSpec[]=[appstoreSpec,arcgisSpec,blsSpec,censusSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,scryfallSpec,secSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];
@@ -52,11 +60,16 @@ export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):P
   checked++;let error='';let rows=0;
   try{
    const r=await callPublicSource(s.id,s.check.operation,s.check.args,{userId:'system'}) as {rows?:Record<string,unknown>[]}|Record<string,unknown>[];
-   const o=r as {rows?:Record<string,unknown>[];items?:Record<string,unknown>[]};const list=Array.isArray(r)?r:Array.isArray(o?.rows)?o.rows:Array.isArray(o?.items)?o.items:[];
-   rows=list.length;
+   // Big results come back saved as a dataset: its preview carries the fields, rowCount the size.
+   const o=r as {rows?:Record<string,unknown>[];items?:Record<string,unknown>[];rowCount?:number;dataset?:{preview?:Record<string,unknown>[]}};
+   const list=Array.isArray(r)?r:Array.isArray(o?.rows)?o.rows:Array.isArray(o?.items)?o.items:Array.isArray(o?.dataset?.preview)?o.dataset!.preview!:[];
+   rows=typeof o?.rowCount==='number'?o.rowCount:list.length;
    if(rows<s.check.expect.minRows)error=`returned ${rows} rows (at least ${s.check.expect.minRows} expected)`;
    else{const missing=s.check.expect.fields.filter(f=>!list.some(x=>x&&x[f]!=null&&x[f]!==''));if(missing.length)error='fields missing from the rows: '+missing.join(', ');}
   }catch(e){error=(e as Error).message.slice(0,500);}
+  // A source whose key is not set yet is waiting for the operator, not broken: no keeper task.
+  if(error&&s.access.keyEnv&&!process.env[s.access.keyEnv]&&/Unknown public source|missing_key|api_key|registration/i.test(error)){
+   await db.query(`update raw_sources set checked_at=now(), status='needs_key', error=$2::text where id=$1::text`,[s.id,'set '+s.access.keyEnv]);continue;}
   await db.query(`update raw_sources set checked_at=now(), status=$2::text, error=$3::text, rows_seen=$4::int, ok_at=case when $2::text='ok' then now() else ok_at end where id=$1::text`,[s.id,error?'failing':'ok',error,rows]);
   if(error){failed.push({id:s.id,error});
    const {enqueue}=await import('@/app/work/queue');

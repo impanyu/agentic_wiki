@@ -50,7 +50,7 @@ export class TtlLru<V>{
 export const HOST_INTERVALS:Record<string,number>={
  'nominatim.openstreetmap.org':1100,'overpass.private.coffee':1000,'maps.mail.ru':1000,'musicbrainz.org':1100,'overpass-api.de':1000,'api.coingecko.com':2500,
  'query.wikidata.org':250,'steamspy.com':1100,'store.steampowered.com':400,'api.github.com':250,'api.stackexchange.com':150,
- 'crates.io':1000,'tranco-list.eu':1100,'api.tvmaze.com':500,'api.scryfall.com':120,'rest.uniprot.org':200,'api.data.gov':400,'api.uis.unesco.org':300,'data.unesco.org':300,'api.fdic.gov':300,'ghoapi.azureedge.net':300,'pypistats.org':500,'openlibrary.org':300,'api.openalex.org':120,
+ 'crates.io':1000,'tranco-list.eu':1100,'api.tvmaze.com':500,'api.scryfall.com':120,'rest.uniprot.org':200,'api.data.gov':400,'api.uis.unesco.org':300,'data.unesco.org':300,'api.fdic.gov':300,'ghoapi.azureedge.net':300,'data.sec.gov':150,'api.bls.gov':500,'educationdata.urban.org':300,'data.cms.gov':300,'data.energystar.gov':200,'huggingface.co':200,'pypistats.org':500,'openlibrary.org':300,'api.openalex.org':120,
  // Archives: the Internet Archive asks for about one request per second; Common Crawl's index
  // server is a single shared instance.
  'web.archive.org':1000,'archive.org':1000,'index.commoncrawl.org':1000,'data.commoncrawl.org':500,
