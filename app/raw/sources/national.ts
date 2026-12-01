@@ -97,3 +97,14 @@ export const unsdgSpec:SourceSpec={
  },
  check:{operation:'data',args:{series:'SI_POV_DAY1',area:356},expect:{minRows:5,fields:['m49','year','value']}},
 };
+export const mospiSpec:SourceSpec={
+ id:'mospi',name:'MOSPI (India)',publisher:'Ministry of Statistics and Programme Implementation, Government of India',firstHand:true,homepage:'https://www.mospi.gov.in',docs:'https://api.mospi.gov.in',
+ terms:{licence:'Government Open Data License – India',use:gov+'.',attribution:'MOSPI, Government of India'},access:{auth:'none',rateLimit:'No published limit; pages of up to 1,000.',notes:'Each product has its own required filters; errors say which are missing.'},
+ updates:'Monthly (CPI, IIP, WPI), quarterly and yearly (national accounts).',coverage:'India: all-India and states.',
+ operations:{data:{means:'Records of a MOSPI product: GDP by industry, CPI inflation by state, industrial production.',
+  params:{endpoint:{type:'string',means:'Product and method.',values:['nas/getNASData','cpi/getCPIIndex','iip/getIIPAnnual','iip/getIIPMonthly','wpi/getWpiRecords','asi/getASIData','plfs/getData','energy/getEnergyRecords'],required:true},params:{type:'string',means:'JSON filters.'},count:{type:'integer',means:'Max records.'}},
+  returns:{shape:'records',fields:[{name:'year',means:'Year (fiscal "2025-26" for national accounts)',type:'string'},{name:'(measures)',means:'index, inflation, current_price, constant_price…; unit given in unit (" Crore" = 10 million rupees)',type:'object'}]},
+  examples:[{args:{endpoint:'cpi/getCPIIndex',params:'{"year":2025}'},finds:'CPI and inflation by state and sector for 2025.'}],
+  pitfalls:['National accounts values are in crore rupees (1 crore = 10,000,000).','Fiscal years run April–March.','Revisions (advance, provisional, revised estimates) appear as separate rows.']}},
+ check:{operation:'data',args:{endpoint:'iip/getIIPAnnual',count:5},expect:{minRows:5,fields:['year','index']}},
+};

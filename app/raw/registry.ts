@@ -17,7 +17,7 @@ import {hackernewsSpec} from './sources/hackernews';
 import {huggingfaceSpec} from './sources/huggingface';
 import {imdbSpec} from './sources/imdb';
 import {musicbrainzSpec} from './sources/musicbrainz';
-import {pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec} from './sources/national';
+import {pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec} from './sources/national';
 import {openalexSpec} from './sources/openalex';
 import {openlibrarySpec} from './sources/openlibrary';
 import {openstreetmapSpec} from './sources/openstreetmap';
@@ -43,7 +43,7 @@ import {youtubeSpec} from './sources/youtube';
 // The Raw data layer's source database (raw_sources): every studied source's spec, mirrored from code, with the state
 // of its live check and the keeper's notes. Collectors read it (raw_spec) to pinpoint where data is and how to get it;
 // the keeper writes notes (raw_note) when a source changes; the scheduled check runs each source's own call.
-export const SPECS:SourceSpec[]=[appstoreSpec,arcgisSpec,blsSpec,censusSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,scryfallSpec,sdmxSpec,secSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
+export const SPECS:SourceSpec[]=[appstoreSpec,arcgisSpec,blsSpec,censusSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,scryfallSpec,sdmxSpec,secSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];

@@ -157,3 +157,26 @@ return {id:'unsdg',name:'UN SDG Global Database',description:'United Nations Sta
    return {title:'SDG '+a.series,source:'UN SDG Global Database '+a.series,rows};}),
 ]};
 })();
+
+export const mospi:ProviderDef=(()=>{
+const {str,int,oneOf,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+// Studied 2026-12-01: api.mospi.gov.in serves each product at /api/<product>/<method> with Format=JSON, page, limit and
+// product-specific filters (year, state, sector…); verified: nas/getNASData, cpi/getCPIIndex, iip/getIIPAnnual,
+// iip/getIIPMonthly, wpi/getWpiRecords. Other products (asi, plfs, energy) need their own required parameters.
+const EP=['nas/getNASData','cpi/getCPIIndex','iip/getIIPAnnual','iip/getIIPMonthly','wpi/getWpiRecords','asi/getASIData','plfs/getData','energy/getEnergyRecords'];
+return {id:'mospi',name:'MOSPI (India)',description:'India\'s Ministry of Statistics and Programme Implementation: national accounts (GDP, GVA by industry), consumer prices by state, industrial production, wholesale prices, labour force.',tools:[
+ tool('data','Records of one MOSPI product, filtered by its own parameters (e.g. nas/getNASData with base_year "2011-12", series "Current", frequency_code "Annually", indicator_code "1").',
+  {endpoint:oneOf(EP,'Product and method.'),params:opt(str('JSON object of filters (year, state, sector, base_year, indicator_code…).',1000)),count:opt(int('Max records (default 1,000).',1,50000))},
+  async(a,{http})=>{
+   let f:Record<string,string|number>={};if(a.params){try{f=JSON.parse(a.params);}catch{throw Error('params must be a JSON object.');}}
+   const want=a.count||1000;const rows:Record<string,unknown>[]=[];
+   for(let page=1;rows.length<want;page++){
+    const p=new URLSearchParams({...Object.fromEntries(Object.entries(f).map(([k,v])=>[k,String(v)])),Format:'JSON',page:String(page),limit:String(Math.min(1000,want-rows.length))});
+    const r=await http.json('https://api.mospi.gov.in/api/'+a.endpoint+'?'+p,{cacheMs:24*3600_000,timeoutMs:60_000}) as {data?:Record<string,unknown>[];meta_data?:{totalPages:number}};
+    rows.push(...(r.data||[]).map(x=>Object.fromEntries(Object.entries(x).map(([k,v])=>[k,typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v.trim())&&!/year|code/.test(k)?Number(v):v]))));
+    if(!r.data?.length||page>=(r.meta_data?.totalPages||1))break;}
+   return {title:'MOSPI '+a.endpoint,source:'MOSPI API '+a.endpoint,rows:rows.slice(0,want)};
+  }),
+]};
+})();

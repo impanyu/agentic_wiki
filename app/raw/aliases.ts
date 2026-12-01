@@ -11,6 +11,7 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'unsdg',re:/\bsdg\b|unstats/i},
  {id:'ibge',re:/\bibge\b|sidra/i},
  {id:'insee',re:/\binsee\b/i},
+ {id:'mospi',re:/\bmospi\b|ministry of statistics and programme/i},
  {id:'cbs',re:/\bcbs\b|statline|statistics netherlands/i},
  {id:'ons',re:/\bons\b|office for national statistics/i},
  {id:'statcan',re:/statistics canada|statcan/i},
