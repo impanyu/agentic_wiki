@@ -1,0 +1,62 @@
+import type {Queryable} from '@/app/entity-db/client';
+// Stored values name their source in free text ("OpenAlex authors API sorted by …", "AIDb Famous People Dataset").
+// These rules map each name to the studied source it came from — first-hand, or a third-party copy of it — so the
+// Raw data layer knows how much of the database each source holds and which values still rest on copies.
+// Order matters: copies are matched before the source they copy.
+export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'pantheon',re:/aidb|famous people dataset|pantheon[^/]*(huggingface|kaggle|github)/i,copy:true},
+ {id:'pantheon',re:/pantheon/i},
+ {id:'openalex',re:/openalex/i},
+ {id:'worldbank',re:/world bank|\bwdi\b/i},
+ {id:'wikidata',re:/wikidata/i},
+ {id:'wikipedia',re:/wikipedia|wikimedia|meta-wiki/i},
+ {id:'collegescorecard',re:/college scorecard/i},
+ {id:'urban_education',re:/urban institute|education data portal/i},
+ {id:'imdb',re:/\bimdb\b/i},
+ {id:'cremona',re:/cremona|lmfdb/i},
+ {id:'tranco',re:/tranco/i},
+ {id:'ourairports',re:/ourairports/i},
+ {id:'unesco',re:/unesco|\buis\b|world heritage/i},
+ {id:'openlibrary',re:/open ?library/i},
+ {id:'tvmaze',re:/tvmaze/i},
+ {id:'uniprot',re:/uniprot/i},
+ {id:'youtube',re:/youtube data api/i},
+ {id:'who',re:/\bwho\b.*(gho|global health)|world health organization/i},
+ {id:'fdic',re:/fdic/i},
+ {id:'scryfall',re:/scryfall/i},
+ {id:'energystar',re:/energy ?star/i},
+ {id:'cms',re:/\bcms\b|medicare/i},
+ {id:'usgs_water',re:/usgs nwis|waterservices/i},
+ {id:'bls',re:/\bbls\b|bureau of labor/i},
+ {id:'census',re:/census bureau|\bacs\b|american community survey/i},
+ {id:'sec',re:/\bsec\b.*edgar|edgar xbrl/i},
+ {id:'huggingface',re:/hugging ?face hub/i},
+ {id:'openstreetmap',re:/openstreetmap|overpass|\bosm\b/i},
+ {id:'gbif',re:/\bgbif\b/i},
+ {id:'musicbrainz',re:/musicbrainz/i},
+ {id:'github',re:/github (api|search)/i},
+ {id:'steam',re:/steam(spy)?\b/i},
+ {id:'coingecko',re:/coingecko/i},
+ {id:'appstore',re:/app store|itunes/i},
+ {id:'stackexchange',re:/stack ?(overflow|exchange)/i},
+ {id:'hackernews',re:/hacker ?news/i},
+];
+export function aliasOf(source:string):{id:string;copy:boolean}|null{
+ if(!source||source.startsWith('derived:'))return null;
+ for(const r of ALIAS_RULES)if(r.re.test(source))return {id:r.id,copy:!!r.copy};
+ return null;
+}
+// Daily: every distinct source name with its value count, mapped by the rules (unmapped names stay with raw_id null:
+// sources not studied yet, worked through one by one).
+export async function mapSourceAliases(db:Queryable):Promise<{names:number;mapped:number;mappedValues:number;unmappedValues:number}>{
+ const r=await db.query<{source:string;n:string}>(`select source, count(*) n from observations where source not like 'derived:%' group by source`);
+ let mapped=0,mv=0,uv=0;
+ for(let i=0;i<r.rows.length;i+=500){
+  const part=r.rows.slice(i,i+500).map(x=>{const a=aliasOf(x.source);const n=Number(x.n);if(a){mapped++;mv+=n;}else uv+=n;return {source:x.source,raw_id:a?.id??null,copy:a?.copy??false,n};});
+  await db.query(`insert into raw_source_aliases(source, raw_id, copy, observations, updated_at)
+   select x.source, x.raw_id, x.copy, x.n, now() from jsonb_to_recordset($1::jsonb) x(source text, raw_id text, copy boolean, n bigint)
+   on conflict (source) do update set raw_id=excluded.raw_id, copy=excluded.copy, observations=excluded.observations, updated_at=now()`,[JSON.stringify(part)]);
+ }
+ await db.query(`delete from raw_source_aliases where updated_at<now()-interval '2 days'`);
+ return {names:r.rows.length,mapped,mappedValues:mv,unmappedValues:uv};
+}

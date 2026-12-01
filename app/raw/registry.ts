@@ -81,7 +81,8 @@ export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):P
 // The collectors' and the keeper's view of a source: its spec, its check state, the keeper's notes.
 export async function rawSpec(db:Queryable,id:string):Promise<Record<string,unknown>|null>{
  const r=(await db.query<Record<string,unknown>>(`select id, spec, status, error, checked_at, ok_at, rows_seen, problems, notes from raw_sources where id=$1::text`,[id])).rows[0];
- if(r)return r;
+ // What the database holds from it: values under each stored name, first-hand or through a copy.
+ if(r){r.stored=(await db.query(`select source, copy, observations from raw_source_aliases where raw_id=$1::text order by observations desc limit 30`,[id])).rows;return r;}
  const list=(await db.query<{id:string;name:string}>(`select id, spec->>'name' name from raw_sources order by id`)).rows;
  return {error:'No studied source "'+id+'".',studied:list};
 }

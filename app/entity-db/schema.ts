@@ -637,6 +637,12 @@ export const MIGRATIONS:Migration[]=[
     error text not null default '', rows_seen integer not null default 0, checked_at timestamptz, ok_at timestamptz, notes jsonb not null default '[]'::jsonb,
     updated_at timestamptz not null default now())`,
  ]},
+ // Each stored source name mapped to the studied source it came from (app/raw/aliases.ts), with its value count.
+ {version:53,name:'raw source aliases',statements:()=>[
+  `create table if not exists raw_source_aliases(source text primary key, raw_id text, copy boolean not null default false, observations bigint not null default 0,
+    updated_at timestamptz not null default now())`,
+  'create index if not exists raw_source_aliases_raw on raw_source_aliases(raw_id)',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
