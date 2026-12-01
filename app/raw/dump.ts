@@ -70,3 +70,12 @@ export async function* records(path:string,{sep=',',gzip=false,columns,skip=0}:{
  }
 }
 export const num=(v:string|null|undefined)=>{if(v==null||v==='')return null;const n=Number(v);return Number.isFinite(n)?n:null;};
+
+// POST with a JSON body to a fixed publisher endpoint (PxWeb and Statistics Canada answer queries only by POST).
+export async function postJson(url:string,body:unknown,{timeoutMs=60_000,maxMB=8}:{timeoutMs?:number;maxMB?:number}={}):Promise<any>{
+ if(!url.startsWith('https://'))throw Error('Publisher endpoints are HTTPS only.');
+ const res=await fetch(url,{method:'POST',headers:{'User-Agent':USER_AGENT,'Content-Type':'application/json',Accept:'application/json','Accept-Language':'en'},body:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs)});
+ const text=await res.text();if(text.length>maxMB*1024*1024)throw Error('The answer is larger than '+maxMB+' MB; ask for less.');
+ if(!res.ok)throw Error(new URL(url).hostname+' answered HTTP '+res.status+': '+text.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,300));
+ return JSON.parse(text);
+}
