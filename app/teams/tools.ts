@@ -71,7 +71,7 @@ const teamTools={
  preview_page:tool('preview_page','Open a page of this site as a reader or crawler sees it (server-rendered HTML, no scripts): returns status, title, the visible text (first 8,000 characters), the number of table rows, charts and links. path: e.g. "/rankings/country-rankings", "/rankings/country-rankings?year=2005", "/e/country/france".',{path:string}),
 };
 const ROLE_TOOLS:Record<Role,string[]>={
- collector:['team_state','coverage','data_query','presentation','define_api','source_catalog','quality_check','audit_class','source_describe','source_get','source_profile','site_search','web_search','find_sources','source_status','record_sources','record_universe_check','declare_no_history','set_entity_schema','save_recipe','run_recipe','retract_observations','close_plan_items','request_access','propose_check','report_issue'],
+ collector:['team_state','coverage','data_query','presentation','define_api','source_catalog','raw_spec','quality_check','audit_class','source_describe','source_get','source_profile','site_search','web_search','find_sources','source_status','record_sources','record_universe_check','declare_no_history','set_entity_schema','save_recipe','run_recipe','retract_observations','close_plan_items','request_access','propose_check','report_issue'],
  editor:['team_state','coverage','data_query','presentation','define_page_class','quality_check','set_entity_template','save_ranking','save_plan','close_plan_items','missing_pages','read_inbox','triage_queries','record_decision','view_page','preview_page','propose_subtopics','create_page','request_access','propose_check','report_issue'],
  // The source keeper looks after the Raw data layer: each source's spec, its live checks, its changes and alternatives.
  keeper:['source_catalog','source_describe','source_get','source_profile','source_status','find_sources','web_search','site_search','raw_spec','raw_note'],
@@ -259,7 +259,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
   case 'source_profile':{const {sourceProfiles}=await import('@/app/sources/profiles');return {data:await sourceProfiles(db,{source:String(args.source||'').trim(),type:String(args.type||'').trim(),q:String(args.q||'').trim()})};}
   case 'audit_class':{const t=normalizeType(String(args.type||''));if(!t)throw Error('type is required.');const {auditClass}=await import('@/app/audit/data');return {data:await auditClass(db,t)};}
   case 'raw_spec':{const r=await import('@/app/raw/registry');const id=String(args.id||'').trim();
-   if(!id)return {data:(await db.query(`select id, spec->>'name' name, spec->>'publisher' publisher, status, ok_at from raw_sources order by id`)).rows};
+   if(!id)return {data:(await db.query(`select id, spec->>'name' name, spec->>'publisher' publisher, (spec->>'firstHand')::boolean first_hand, spec->>'coverage' coverage, (select array_agg(k) from jsonb_object_keys(spec->'operations') k) operations, status, ok_at from raw_sources order by id`)).rows};
    return {data:await r.rawSpec(db,id)};}
   case 'raw_note':{const r=await import('@/app/raw/registry');return {data:await r.rawNote(db,String(args.id||''),{saw:String(args.saw||''),call:String(args.call||''),specShouldSay:String(args.specShouldSay||'')},'keeper')};}
   case 'source_status':{const {sourceStatus}=await import('@/app/sources/registry');return {data:await sourceStatus(db,{source:String(args.source||'').trim(),type:String(args.type||'').trim()})};}

@@ -1,4 +1,4 @@
-import test from 'node:test';import {z} from 'zod';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
+import test from 'node:test';import {z} from 'zod';import assert from 'node:assert/strict';import {readFileSync,readdirSync} from 'node:fs';import ts from 'typescript';
 // The public edition (rankwiki): public data only, read-only public pages, no connectors.
 const load=async(file,prelude='')=>import('data:text/javascript;base64,'+Buffer.from(prelude+ts.transpile(readFileSync(file,'utf8').replace(/^import .*;$/gm,''),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
 
@@ -35,7 +35,7 @@ test('public data sources validate arguments, refuse unknown sources and tools, 
  const reply=(url)=>url.includes('/search/repositories')?{total_count:1,items:[{full_name:'a/b',stargazers_count:5}]}:url.includes('rss.marketingtools')?{feed:{results:Array.from({length:50},(_,i)=>({id:String(i),name:'App '+i,artistName:'Dev',artworkUrl100:'https://x/100x100bb.png',url:'https://apps.apple.com/'+i}))}}:{total:1,results:[{id:'i1',title:'Parcels',type:'Feature Service'}]};
  globalThis.publicTest={httpsTransport:async(url)=>{globalThis.publicTest.last=url;return {status:200,headers:{},text:JSON.stringify(reply(url))};},callMcp:async()=>({}),discoverMcp:async()=>[{name:'ask_question',description:'Ask. More text.',inputSchema:{type:'object',properties:{repoName:{},question:{}},required:['repoName']}}],
   saveDataset:async(scope,input)=>{globalThis.publicTest.saved={scope,input};return {datasetId:'ds_test0000',title:input.title,source:input.source,rowCount:input.rows.length,columns:[],preview:input.rows.slice(0,8)};},datasetScope:ctx=>ctx.agent?.id||ctx.userId,z};
- const src=['public-data/fetcher.ts','public-data/normalize.ts','public-data/sources.ts','raw/providers/pantheon.ts','public-data/service.ts'].map(f=>readFileSync('app/'+f,'utf8')).join('\n');
+ const src=['public-data/fetcher.ts','public-data/normalize.ts','public-data/sources.ts',...readdirSync('app/raw/providers').filter(f=>f!=='index.ts').map(f=>'raw/providers/'+f),'raw/providers/index.ts','public-data/service.ts'].map(f=>readFileSync('app/'+f,'utf8')).join('\n');
  const m=await import('data:text/javascript;base64,'+Buffer.from('const {httpsTransport,callMcp,discoverMcp,saveDataset,datasetScope,z}=globalThis.publicTest;\n'+ts.transpile(src.replace(/^import .*;$/gm,''),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
  delete process.env.YOUTUBE_API_KEY;const ctx={userId:'u1',agent:{id:'ag1'}};
  await assert.rejects(m.callPublicSource('slack','send_message',{},ctx),/Unknown public source/);

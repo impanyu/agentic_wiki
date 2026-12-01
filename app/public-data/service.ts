@@ -17,8 +17,8 @@ const MCP_SOURCES:McpSource[]=[
 ];
 // archive.ts registers the web-archive source (REGISTERED_SOURCES) when imported above.
 // Sources studied for the Raw data layer (app/raw/providers): each with its spec beside its code.
-import {pantheon} from '@/app/raw/providers/pantheon';
-export const PUBLIC_SOURCES:Source[]=[...FIXED_SOURCES,pantheon,...REGISTERED_SOURCES,...MCP_SOURCES];
+import {RAW_PROVIDERS} from '@/app/raw/providers/index';
+export const PUBLIC_SOURCES:Source[]=[...FIXED_SOURCES,...RAW_PROVIDERS,...REGISTERED_SOURCES,...MCP_SOURCES];
 export const INLINE_ROWS=25;
 const env=(name:string)=>process.env[name]||undefined;
 const isMcp=(s:Source):s is McpSource=>'mcp'in s;
