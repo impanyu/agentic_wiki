@@ -2,12 +2,13 @@ import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
 // Pantheon (MIT Media Lab / Datawheel), studied 2026-11-30: api.pantheon.world is a PostgREST service over the
 // Pantheon 2025 dataset — filters and order run at the source, so a recipe asks for exactly the people it needs.
+// Helpers are scoped to this source (source files are also bundled together, where top-level names must not clash).
+export const pantheon:ProviderDef=(()=>{
 const API='https://api.pantheon.world';
 const {str,int,oneOf,opt}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const enc=(v:string)=>encodeURIComponent(v);
-
-export const pantheon:ProviderDef={id:'pantheon',name:'Pantheon',description:'Famous people of all times (~90,000 with a Wikipedia article in 15+ languages): Historical Popularity Index, languages, page views, occupation, birth and death place and year, Wikidata id.',tools:[
+return {id:'pantheon',name:'Pantheon',description:'Famous people of all times (~90,000 with a Wikipedia article in 15+ languages): Historical Popularity Index, languages, page views, occupation, birth and death place and year, Wikidata id.',tools:[
  tool('people','People filtered and ordered at the source: by occupation, birth country, gender and birth years, ordered by Historical Popularity Index (hpi), languages (l) or non-English page views. Rows carry the Wikidata id.',
   {occupation:opt(str('Occupation in Pantheon\'s upper-case list (see occupations), e.g. "PHYSICIST", "SOCCER PLAYER".',60,/^[A-Z][A-Z &-]+$/)),
    country:opt(str('Birth country as Pantheon writes it, e.g. "United Kingdom", "Türkiye".',80)),
@@ -38,3 +39,4 @@ export const pantheon:ProviderDef={id:'pantheon',name:'Pantheon',description:'Fa
   return {rows:(r||[]).map(x=>({occupation:x.occupation,industry:x.industry,domain:x.domain,people:x.num_born}))};
  }),
 ]};
+})();
