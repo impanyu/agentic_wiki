@@ -1,0 +1,66 @@
+import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
+import {A} from '@/app/public-data/sources';
+// Places and practitioners, studied 2026-12-02 (open APIs; live calls): the UK Food Hygiene Rating Scheme (FSA),
+// OpenStreetMap taginfo (tag and brand counts), the US NPI registry (NPPES). Helpers are scoped inside each source.
+
+export const fsaHygiene:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://api.ratings.food.gov.uk/';const H={headers:{'x-api-version':'2'}};
+const authority=async(http:any,name?:string)=>{if(!name)return undefined;const r=await http.json(API+'Authorities/basic',{...H,cacheMs:30*24*3600_000}) as any;
+ const n=name.toLowerCase();const a=(r.authorities||[]).find((x:any)=>x.Name.toLowerCase()===n)||(r.authorities||[]).find((x:any)=>x.Name.toLowerCase().includes(n));
+ if(!a)throw Error('No local authority named "'+name+'" (see the authorities tool).');return a;};
+const businessType=async(http:any,name?:string)=>{if(!name)return undefined;const r=await http.json(API+'BusinessTypes/basic',{...H,cacheMs:30*24*3600_000}) as any;
+ const t=(r.businessTypes||[]).find((x:any)=>x.BusinessTypeName.toLowerCase().includes(name.toLowerCase()));if(!t)throw Error('No business type like "'+name+'".');return t;};
+const row=(e:any)=>({name:e.BusinessName,type:e.BusinessType,rating:e.RatingValue,ratingDate:String(e.RatingDate||'').slice(0,10)||null,scheme:e.SchemeType,authority:e.LocalAuthorityName,address:[e.AddressLine1,e.AddressLine2,e.AddressLine3,e.AddressLine4].filter(Boolean).join(', '),postcode:e.PostCode||null,hygieneScore:e.scores?.Hygiene??null,structuralScore:e.scores?.Structural??null,managementScore:e.scores?.ConfidenceInManagement??null,lat:Number(e.geocode?.latitude)||null,lon:Number(e.geocode?.longitude)||null,fhrsId:e.FHRSID});
+const fetchAll=async(http:any,a:any,max:number)=>{const auth=await authority(http,a.authority);const bt=await businessType(http,a.type);const out:any[]=[];
+ for(let page=1;out.length<max&&page<=20;page++){const p=new URLSearchParams({pageSize:'2500',pageNumber:String(page)});if(a.name)p.set('name',a.name);if(auth)p.set('localAuthorityId',String(auth.LocalAuthorityId));if(bt)p.set('businessTypeId',String(bt.BusinessTypeId));if(a.rating!=null)p.set('ratingKey',String(a.rating));
+  const r=await http.json(API+'Establishments?'+p,{...H,cacheMs:7*24*3600_000,timeoutMs:90_000}) as any;out.push(...(r.establishments||[]));if(page>=(r.meta?.totalPages||1))break;}
+ return {rows:out,auth};};
+return {id:'fsa_hygiene',name:'UK Food Hygiene Rating Scheme (FSA)',description:'Food hygiene ratings (0–5 in England, Wales and Northern Ireland; Pass / Improvement Required in Scotland) of 600,000+ UK restaurants, takeaways, shops, schools and caterers from every local authority\'s inspections.',tools:[
+ tool('establishments','Rated businesses by name, local authority, business type or rating.',{name:opt(str('Business name words (e.g. "Greggs").',100)),authority:opt(str('Local authority (e.g. "Leeds", "Westminster").',80)),type:opt(str('Business type contains (e.g. "Restaurant", "Takeaway", "Pub", "School", "Supermarket").',80)),rating:opt(oneOf(['0','1','2','3','4','5','Pass','Improvement Required','Exempt','AwaitingInspection'],'Only this rating.')),count:opt(int('How many (default 500, up to 20000).',1,20000))},
+  async(a,{http})=>{if(!a.name&&!a.authority)throw Error('Give a business name or a local authority.');const {rows}=await fetchAll(http,a,a.count||500);
+   return {source:'FSA Food Hygiene Rating Scheme',rows:rows.slice(0,a.count||500).map(row)};}),
+ tool('rating_mix','How the ratings of a chain (business name) or a local authority are spread: counts and shares of each rating.',{name:opt(str('Business name words (a chain).',100)),authority:opt(str('Local authority.',80)),type:opt(str('Business type contains.',80))},
+  async(a,{http})=>{if(!a.name&&!a.authority)throw Error('Give a business name or a local authority.');const {rows}=await fetchAll(http,a,50000);
+   const n=new Map<string,number>();for(const e of rows)n.set(e.RatingValue,(n.get(e.RatingValue)||0)+1);const total=rows.length;
+   const rated=rows.filter(e=>/^[0-5]$/.test(e.RatingValue));const mean=rated.length?Math.round(rated.reduce((s,e)=>s+Number(e.RatingValue),0)/rated.length*100)/100:null;
+   return {source:'FSA Food Hygiene Rating Scheme',total,meanRating:mean,rows:[...n].sort((p,q)=>q[1]-p[1]).map(([rating,c])=>({rating,establishments:c,sharePct:Math.round(c/total*1000)/10}))};}),
+ tool('authorities','Every local authority with its number of rated establishments.',{},
+  async(_a,{http})=>{const r=await http.json(API+'Authorities/basic',{...H,cacheMs:7*24*3600_000}) as any;
+   return {source:'FSA',rows:(r.authorities||[]).map((x:any)=>({authority:x.Name,id:x.LocalAuthorityId,establishments:x.EstablishmentCount,scheme:x.SchemeType===2?'FHIS (Scotland)':'FHRS'})).sort((p:any,q:any)=>q.establishments-p.establishments)};}),
+]};
+})();
+
+export const osmTaginfo:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://taginfo.openstreetmap.org/api/4/';
+return {id:'osm_taginfo',name:'OpenStreetMap taginfo',description:'Statistics of every tag in the worldwide OpenStreetMap database, updated daily: how many mapped objects carry each value of a key — e.g. locations per brand (brand=Starbucks), per operator, cuisine, shop or amenity type.',tools:[
+ tool('values','Values of a key ranked by how many OSM objects carry them (e.g. key "brand" ranks chains by mapped locations).',{key:str('Key (brand, operator, cuisine, shop, amenity, network, denomination…).',60,/^[A-Za-z0-9_:.-]+$/),query:opt(str('Only values containing this text.',60)),count:opt(int('How many (default 200, up to 5000).',1,5000))},
+  async(a,{http})=>{const rows:any[]=[];const want=a.count||200;
+   for(let page=1;rows.length<want&&page<=10;page++){const p=new URLSearchParams({key:a.key,sortname:'count',sortorder:'desc',page:String(page),rp:'500'});if(a.query)p.set('query',a.query);
+    const r=await http.json(API+'key/values?'+p,{cacheMs:24*3600_000,timeoutMs:60_000}) as any;const d=r.data||[];rows.push(...d.map((x:any)=>({value:x.value,objects:x.count,sharePct:Math.round(x.fraction*10000)/100})));if(d.length<500)break;}
+   return {source:'OpenStreetMap taginfo, key '+a.key,rows:rows.slice(0,want).map((r,i)=>({rank:i+1,key:a.key,...r}))};}),
+ tool('tag','How many OSM objects carry one tag (key=value), split into nodes, ways and relations.',{key:str('Key.',60,/^[A-Za-z0-9_:.-]+$/),value:str('Value (e.g. "Starbucks").',120)},
+  async(a,{http})=>{const r=await http.json(API+'tag/stats?'+new URLSearchParams({key:a.key,value:a.value}),{cacheMs:24*3600_000}) as any;
+   const by=Object.fromEntries((r.data||[]).map((x:any)=>[x.type,x.count]));return {source:'OpenStreetMap taginfo',rows:[{key:a.key,value:a.value,objects:by.all??0,nodes:by.nodes??0,ways:by.ways??0,relations:by.relations??0,dataUntil:r.data_until}]};}),
+]};
+})();
+
+export const npi:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+return {id:'npi',name:'NPI Registry (NPPES)',description:'The US National Plan and Provider Enumeration System: every HIPAA-covered healthcare provider (8M+ doctors, nurses, pharmacists, hospitals, clinics, pharmacies) with NPI number, specialty taxonomy, practice address and status.',tools:[
+ tool('providers','Providers by specialty, place, name or type (up to 1,200 per query).',{taxonomy:opt(str('Specialty words (e.g. "Cardiology", "Pharmacy", "General Acute Care Hospital").',100)),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),city:opt(str('City.',60)),postalCode:opt(str('ZIP code (5 digits or prefix with *).',10)),organization:opt(str('Organisation name (trailing * as wildcard).',100)),lastName:opt(str('Individual\'s last name.',60)),type:opt(oneOf(['individual','organization'],'Individuals (NPI-1) or organisations (NPI-2).')),count:opt(int('How many (default 200, up to 1200).',1,1200))},
+  async(a,{http})=>{const want=a.count||200;const rows:any[]=[];
+   if(!a.taxonomy&&!a.organization&&!a.lastName&&!a.city&&!a.postalCode)throw Error('Give a specialty, organisation, last name, city or ZIP code.');
+   for(let skip=0;rows.length<want&&skip<=1000;skip+=200){const p=new URLSearchParams({version:'2.1',limit:'200',skip:String(skip)});
+    if(a.taxonomy)p.set('taxonomy_description',a.taxonomy);if(a.state)p.set('state',a.state);if(a.city)p.set('city',a.city);if(a.postalCode)p.set('postal_code',a.postalCode);if(a.organization)p.set('organization_name',a.organization);if(a.lastName)p.set('last_name',a.lastName);if(a.type)p.set('enumeration_type',a.type==='individual'?'NPI-1':'NPI-2');
+    const r=await http.json('https://npiregistry.cms.hhs.gov/api/?'+p,{cacheMs:7*24*3600_000,timeoutMs:60_000}) as any;if(r.Errors)throw Error('NPI registry: '+(r.Errors[0]?.description||'error'));
+    for(const x of r.results||[]){const b=x.basic||{};const loc=(x.addresses||[]).find((d:any)=>d.address_purpose==='LOCATION')||x.addresses?.[0]||{};const t=(x.taxonomies||[]).find((y:any)=>y.primary)||x.taxonomies?.[0]||{};
+     rows.push({npi:x.number,type:x.enumeration_type==='NPI-2'?'organization':'individual',name:b.organization_name||[b.first_name,b.middle_name,b.last_name].filter(Boolean).join(' '),credential:b.credential||null,specialty:t.desc||null,taxonomyCode:t.code||null,city:loc.city||null,state:loc.state||null,postalCode:String(loc.postal_code||'').slice(0,5)||null,phone:loc.telephone_number||null,enumerated:b.enumeration_date||null,status:b.status||null});}
+    if((r.results||[]).length<200)break;}
+   return {source:'NPPES NPI Registry',rows:rows.slice(0,want)};}),
+]};
+})();
