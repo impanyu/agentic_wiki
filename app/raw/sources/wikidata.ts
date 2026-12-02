@@ -11,7 +11,7 @@ export const wikidataSpec:SourceSpec={
  coverage:'~115 M items: places, people, organisations, works, products, taxa, events; identifiers to hundreds of other databases (ISO, VIAF, IMDb, GeoNames, OpenAlex…).',
  operations:{
   sparql:{means:'Any structured question over the whole graph: every lake in Canada with its area, every film of a director, every member of a class with an identifier.',
-   params:{query:{type:'string',means:'A read-only SPARQL query. Use SERVICE wikibase:label for names; wdt: for the best value, p:/ps:/pq: for every value with its qualifiers (point in time) and psv:…/wikibase:quantityUnit for units.',example:'SELECT ?item ?itemLabel ?area WHERE { ?item wdt:P31 wd:Q23397; wdt:P17 wd:Q16; wdt:P2046 ?area. SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }',required:true}},
+   params:{query:{type:'string',means:'A read-only SPARQL query. Use SERVICE wikibase:label for names; wdt: for the best value, p:/ps:/pq: for every value with its qualifiers (point in time) and psv:…/wikibase:quantityUnit for units.',example:'SELECT ?item ?itemLabel ?area WHERE { ?item wdt:P31 wd:Q23397; wdt:P17 wd:Q16; wdt:P2046 ?area. SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }',required:true},limit:{type:'integer',means:'Row limit appended when the query has none (default 1000).',example:'5000'}},
    returns:{shape:'records',limits:'60 s per query: page big classes with LIMIT/OFFSET or split them (by country, by letter)',fields:[
     {name:'(your variables)',means:'One column per SELECT variable: items as QIDs ("Q142"), numbers as numbers, dates as YYYY-MM-DD, images as Commons URLs',type:'object'},
    ]},

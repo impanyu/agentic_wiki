@@ -129,9 +129,23 @@ export const datagovsg:ProviderDef=(()=>{
 const {str,int,opt}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 return {id:'datagovsg',name:'data.gov.sg (Singapore)',description:'Singapore government open data (~5,600 datasets from the Department of Statistics, LTA, HDB, MOE and others).',tools:[
- tool('search','Datasets matching words.',{query:opt(str('Words.',200)),page:opt(int('Page (10 a page).',1,600))},
-  async(a,{http})=>{const r=await http.json('https://api-production.data.gov.sg/v2/public/api/datasets?'+new URLSearchParams({page:String(a.page||1),...(a.query?{query:a.query}:{})}),{cacheMs:24*3600_000}) as any;
-   return {rows:(r.data?.datasets||[]).map((d:any)=>({id:d.datasetId,title:d.name,format:d.format||null,updated:d.lastUpdatedAt?.slice(0,10)||null,source:String(d.description||'').match(/Source:\s*([^\r\n]+)/)?.[1]||null}))};}),
+ // The API lists the catalogue 10 datasets a page and has no word search: the whole catalogue is read once a week
+ // (kept on local disk) and matched locally.
+ tool('search','Datasets matching words (in title, agency or description), newest first.',{query:opt(str('Words.',200)),count:opt(int('How many (default 20, up to 500).',1,500))},
+  async(a,{http})=>{
+   const fs=await import('node:fs');const path=await import('node:path');const os=await import('node:os');
+   const dir=process.env.RAW_CACHE_DIR||path.join(os.tmpdir(),'rankwiki-raw');const file=path.join(dir,'datagovsg-catalogue.json');
+   let all:any[]=[];
+   if(fs.existsSync(file)&&Date.now()-fs.statSync(file).mtimeMs<7*24*3600_000)all=JSON.parse(fs.readFileSync(file,'utf8'));
+   else{const page=async(n:number)=>((await http.json('https://api-production.data.gov.sg/v2/public/api/datasets?page='+n,{cacheMs:24*3600_000,timeoutMs:60_000}) as any).data||{});
+    const first=await page(1);const pages=Number(first.pages)||1;all=[...(first.datasets||[])];
+    for(let n=2;n<=pages;n+=4){const got=await Promise.all([n,n+1,n+2,n+3].filter(x=>x<=pages).map(x=>page(x).catch(()=>({}))));for(const g of got)all.push(...((g as any).datasets||[]));}
+    all=all.map((d:any)=>({id:d.datasetId,title:d.name,format:d.format||null,updated:d.lastUpdatedAt?.slice(0,10)||null,source:String(d.description||'').match(/Source:\s*([^\r\n]+)/)?.[1]||null,about:String(d.description||'').slice(0,600)}));
+    fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,JSON.stringify(all));}
+   const words=String(a.query||'').toLowerCase().split(/\s+/).filter(Boolean);
+   const hit=all.filter(d=>{const t=(d.title+' '+(d.source||'')+' '+d.about).toLowerCase();return words.every(w=>t.includes(w));})
+    .sort((x,y)=>{const tx=words.filter(w=>x.title.toLowerCase().includes(w)).length,ty=words.filter(w=>y.title.toLowerCase().includes(w)).length;return ty-tx||String(y.updated).localeCompare(String(x.updated));});
+   return {total:hit.length,rows:hit.slice(0,a.count||20).map(({about,...d})=>d)};}),
  tool('rows','Rows of a dataset (datastore), filtered by column values.',{dataset:str('Dataset id (d_…).',40,/^d_[a-f0-9]+$/),filters:opt(str('JSON column → value.',800)),count:opt(int('How many (default 1,000, up to 20,000).',1,20000))},
   async(a,{http})=>{const want=a.count||1000;const rows:Record<string,unknown>[]=[];
    for(let off=0;rows.length<want;off+=1000){const p=new URLSearchParams({resource_id:a.dataset,limit:String(Math.min(1000,want-rows.length)),offset:String(off)});if(a.filters)p.set('filters',a.filters);

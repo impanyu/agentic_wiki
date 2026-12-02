@@ -17,7 +17,7 @@ export const imdbSpec:SourceSpec={
     {name:'runtimeMinutes',means:'Runtime',unit:'min',type:'number'},{name:'genres',means:'Up to three genres',type:'list'},{name:'rating',means:'IMDb user rating',unit:'points (1–10)',type:'number'},{name:'votes',means:'Number of user votes',unit:'votes',type:'number'}]},
    examples:[{args:{minVotes:25000,sort:'rating',count:250},finds:'The best-rated films with at least 25,000 votes.'},{args:{types:['tvSeries','tvMiniSeries'],yearFrom:2010,count:500},finds:'The most-voted series since 2010.'}],
    pitfalls:['Not for commercial use: see terms.','Rating order needs a vote threshold or obscure titles with few votes rank first.','Votes grow daily: store the date with each value.']},
-  titles:{means:'Given titles by IMDb id.',params:{ids:{type:'list',means:'IMDb title ids.',example:'tt0111161'}},
+  titles:{means:'Given titles by IMDb id.',params:{ids:{type:'list',means:'IMDb title ids.',example:'tt0111161',required:true}},
    returns:{shape:'records',fields:[{name:'imdb',means:'IMDb title id',type:'id'},{name:'title',means:'Title',type:'string'},{name:'rating',means:'IMDb user rating',unit:'points (1–10)',type:'number'},{name:'votes',means:'Votes',type:'number'}]},
    examples:[{args:{ids:['tt0111161','tt0944947']},finds:'The Shawshank Redemption and Game of Thrones with rating and votes.'}]},
  },

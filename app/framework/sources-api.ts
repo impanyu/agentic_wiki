@@ -15,7 +15,8 @@ export async function sourcesApi(db:EntityDb,path:string[],q:URLSearchParams):Pr
  if(!root)return {status:200,maxAge:3600,body:{version:'v1',layer:'sources',apis:[
   {path:'/api/raw/v1/catalog',means:'Search every ready source: connector operations, verified sources and statistics dataflows, ranked by match and recent health.',params:{what:'the fields wanted, comma-separated',kind:'the kind of thing',country:'a country it must cover',limit:'≤50'}},
   {path:'/api/raw/v1/sources/{source}',means:'One source: its operations with parameters, what it provides, its native fields with meanings and units.'},
-  {path:'/api/raw/v1/studied',means:'The studied sources: each one\'s publisher, terms, operations with parameters and returned fields (meanings, units), examples, pitfalls, and its live check.'},
+  {path:'/api/raw/v1/studied',means:'The studied sources (each one a parameterized interface), with a summary by kind and live-check state.',params:{q:'words in name, publisher or coverage',country:'ISO2 (or EU)',kind:'provider | portal | private',limit:'≤1000'}},
+  {path:'/api/raw/v1/studied/{source}',means:'One studied source: publisher, first-hand or copy, terms, access, updates, coverage, each operation\'s parameters (meaning, type, allowed values, required) and returned fields (meaning, unit), examples, pitfalls, its live check and what the database holds from it.'},
   {path:'/api/raw/v1/health',means:'How a site\'s calls went over the last 14 days.',params:{host:'site'}}]}};
  if(root==='catalog'){const {searchCatalog}=await import('./source-catalog');
   const what=q.get('what')||q.get('q')||'';if(!what&&!q.get('kind'))return {status:400,body:{error:'Say what you want: what=…'}};
@@ -23,7 +24,8 @@ export async function sourcesApi(db:EntityDb,path:string[],q:URLSearchParams):Pr
   return {status:200,body:{shape:'records',data:r,count:r.length,provenance:{source:'catalog',operation:'search',retrievedAt:at()}}};}
  // A studied source: its full spec (operations, parameters, fields, examples, pitfalls) and its live check state.
  if(root==='studied'){const r=await import('@/app/raw/registry');
-  if(!rest.length)return {status:200,body:{shape:'records',data:(await db.query<Row>(`select id, spec->>'name' name, spec->>'publisher' publisher, (spec->>'firstHand')::boolean first_hand, status, ok_at from raw_sources order by id`)).rows,provenance:{source:'raw_sources',operation:'list',retrievedAt:at()}}};
+  if(!rest.length){const l=await r.listStudied(db,{query:q.get('q')||'',country:q.get('country')||'',kind:q.get('kind')||'',limit:Number(q.get('limit'))||1000});
+   return {status:200,maxAge:600,body:{shape:'records',summary:l.summary,data:l.sources,count:l.sources.length,provenance:{source:'raw_sources',operation:'list',retrievedAt:at()}}};}
   const d=await r.rawSpec(db,rest.join('/'));if(!d||'error' in d)return {status:404,body:d};
   return {status:200,maxAge:600,body:{shape:'document',data:{...d,notes:undefined},provenance:{source:'raw_sources',operation:'spec',retrievedAt:at()}}};}
  if(root==='sources'&&rest.length){const {describeSource}=await import('@/app/sources/get');const d=await describeSource(rest.join('/'),AbortSignal.timeout(30_000));

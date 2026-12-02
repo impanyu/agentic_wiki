@@ -1,5 +1,5 @@
 import type {Queryable} from '@/app/entity-db/client';
-// The Raw data layer's catalog. The layer does not combine sources or choose for the asker: it exposes every source on
+// The Raw data layer's catalog (studied sources rank first while their live check passes). The layer does not combine sources or choose for the asker: it exposes every source on
 // its own, and keeps a searchable catalog of what each offers — connector operations, verified profiles (what they
 // hold, their native fields with meanings and units, how to call them) and every dataflow of the statistics agencies —
 // with each source's health. The Data layer's collector searches it, reads a source's operations and formats
@@ -21,6 +21,16 @@ export async function buildSourceIndex(db:Queryable):Promise<Row>{
  for(const s of PUBLIC_SOURCES){const tools=('tools' in s?s.tools:[]) as {name:string;description:string}[];
   const rows=tools.length?tools.map(t=>({item:t.name,name:s.name+' '+s.description+' — '+t.description,operation:t.name,kind:'connector'})):[{item:'',name:s.name+' '+s.description,operation:'',kind:'mcp'}];
   await put(s.id,rows);n+=rows.length;}
+ // Every studied source's operations (the Raw data layer's specs): what each answers, its parameters and returned
+ // fields. A studied provider replaces its connector entries (same id). Private platforms are read only through a
+ // user's own connection, so they are not offered here.
+ const {SPECS}=await import('@/app/raw/registry');
+ for(const s of SPECS){if(s.via?.provider==='connector')continue;
+  const about=[s.name,s.publisher,s.coverage].join(' — ');const countries=s.country&&/^[A-Z]{2}$/.test(s.country)?[s.country]:[];
+  const rows=Object.entries(s.operations).map(([op,o])=>({item:op,operation:op,kind:'studied',countries,
+   params:Object.fromEntries(Object.entries(o.params).map(([k,p])=>[k,p.means+(p.required?' (required)':'')])),
+   name:about+' — '+op+': '+o.means+' Returns: '+o.returns.fields.map(f=>f.name+' ('+f.means+(f.unit?', '+f.unit:'')+')').join('; ')}));
+  await put(s.id,rows);n+=rows.length;}
  const profiles=(await db.query<Row>(`select url, name, coverage, notes, classes, topics, countries, native_fields, method from source_profiles where status='verified'`)).rows;
  const {sdmxFlows}=await import('@/app/sources/protocols');
  for(const p of profiles){const m=(p.method||{}) as Row;const countries=(p.countries||[]) as string[];
@@ -31,7 +41,7 @@ export async function buildSourceIndex(db:Queryable):Promise<Row>{
    for(const x of f)rows.push({item:x.id,name:x.name+' ('+x.id+', '+p.name+')',params:{flow:x.id},kind:'sdmx_flow',countries});}
   await put(String(p.url),rows);n+=rows.length;}
  await db.query(`delete from source_index i where i.source like 'http%' and not exists (select 1 from source_profiles p where p.url=i.source and p.status='verified')`);
- return {entries:n,sources:profiles.length+PUBLIC_SOURCES.length};
+ return {entries:n,sources:profiles.length+PUBLIC_SOURCES.length+SPECS.length};
 }
 
 // Search the catalog: entries ranked by how well their description matches the words (what is wanted: "unemployment
@@ -55,8 +65,9 @@ export async function searchCatalog(db:Queryable,{what,kind='',country=''}:{what
     regexp_replace(lower(source),'^https?://(www[.])?([^/:]+).*$','\\2') host
     from source_index where to_tsvector('simple', name) @@ to_tsquery('simple', $1) order by score desc limit $3*4)
    select c.source, c.item, c.name, c.operation, c.params, c.kind, c.countries,
-    c.score + case when h.calls >= 3 and h.ok = 0 then -1 when h.calls >= 3 then 0.3*h.ok::float/h.calls else 0 end score
-   from c left join h on h.host = c.host order by 8 desc limit $3`,[main,place,limit,extra])).rows.map(brief);
+    c.score + case when h.calls >= 3 and h.ok = 0 then -1 when h.calls >= 3 then 0.3*h.ok::float/h.calls else 0 end
+     + case when r.status = 'ok' then 0.4 when r.status = 'failing' then -0.6 else 0 end score
+   from c left join h on h.host = c.host left join raw_sources r on r.id = c.source order by 8 desc limit $3`,[main,place,limit,extra])).rows.map(brief);
 }
 
 // An entry as the asker sees it: the source, the item (a dataflow or operation), what it offers, how to call it.

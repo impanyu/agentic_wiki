@@ -26,7 +26,7 @@ import {openstreetmapSpec} from './sources/openstreetmap';
 import {ourairportsSpec} from './sources/ourairports';
 import {packagesSpec} from './sources/packages';
 import {pantheonSpec} from './sources/pantheon';
-import {ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec} from './sources/portals';
+import {ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,europaSpec,datagovsgSpec,danegovplSpec} from './sources/portals';
 import {fueleconomySpec,nhtsaSpec,openproductfactsSpec} from './sources/products';
 import {exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,geonamesSpec} from './sources/science';
 import {scryfallSpec} from './sources/scryfall';
@@ -52,7 +52,7 @@ import {youtubeSpec} from './sources/youtube';
 import {portalSpecs} from './portal-specs';
 import {privateSpecs} from './private-platforms';
 // Studied sources: each written spec, plus one per probed open data portal.
-export const SPECS:SourceSpec[]=[...privateSpecs(),...portalSpecs(),appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,europeanaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,fueleconomySpec,nhtsaSpec,openproductfactsSpec,exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,geonamesSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
+export const SPECS:SourceSpec[]=[...privateSpecs(),...portalSpecs(),appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,europeanaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,europaSpec,datagovsgSpec,danegovplSpec,fueleconomySpec,nhtsaSpec,openproductfactsSpec,exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,geonamesSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];
@@ -104,4 +104,18 @@ export async function rawNote(db:Queryable,id:string,note:{saw:string;call?:stri
  const r=await db.query(`update raw_sources set notes=jsonb_build_array(jsonb_build_object('at',now(),'by',$3::text,'saw',$2::jsonb->>'saw','call',$2::jsonb->>'call','specShouldSay',$2::jsonb->>'specShouldSay'))||notes
   where id=$1::text returning 1`,[id,JSON.stringify(note),by]);
  return {ok:r.rows.length>0};
+}
+
+// The studied sources, filtered: words in name, publisher, coverage or id; a country (ISO2, or EU); a kind —
+// "provider" (a source with its own implementation), "portal" (an open data portal) or "private" (a platform the user
+// connects). With a summary of every studied source by kind and check state.
+export async function listStudied(db:Queryable,{query='',country='',kind='',limit=300}:{query?:string;country?:string;kind?:string;limit?:number}={}):Promise<{summary:Record<string,unknown>[];sources:Record<string,unknown>[]}>{
+ const K=`case when id like 'portal:%' then 'portal' when id like 'private:%' then 'private' else 'provider' end`;
+ const sources=(await db.query<Record<string,unknown>>(`select id, ${K} kind, spec->>'name' name, spec->>'publisher' publisher, spec->>'country' country, spec->'languages' languages,
+   (spec->>'firstHand')::boolean first_hand, left(spec->>'coverage',300) coverage, (select array_agg(k) from jsonb_object_keys(spec->'operations') k) operations, status, ok_at
+  from raw_sources where ($1::text='' or lower(spec->>'name'||' '||(spec->>'publisher')||' '||(spec->>'coverage')||' '||id) like '%'||$1::text||'%')
+   and ($2::text='' or spec->>'country'=$2::text) and ($3::text='' or ${K}=$3::text)
+  order by (id like 'portal:%'), (id like 'private:%'), id limit $4::int`,[query.trim().toLowerCase(),country.trim().toUpperCase(),kind.trim(),Math.max(1,Math.min(1000,limit))])).rows;
+ const summary=(await db.query<Record<string,unknown>>(`select ${K} kind, coalesce(status,'unchecked') status, count(*)::int n from raw_sources group by 1,2 order by 1,2`)).rows;
+ return {summary,sources};
 }

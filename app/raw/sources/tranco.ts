@@ -13,7 +13,7 @@ export const trancoSpec:SourceSpec={
    returns:{shape:'records',fields:[{name:'rank',means:'Rank in today\'s list (1 = most popular)',type:'number'},{name:'domain',means:'Registrable domain',type:'string'}]},
    examples:[{args:{count:100,suffix:'.edu'},finds:'The 100 most popular US university websites.'}],
    pitfalls:['A domain is not a company: google.com and youtube.com are separate rows.','Ranks below ~100,000 move a lot from day to day: store the date with each rank.']},
-  rank:{means:'Today\'s rank of given domains.',params:{domains:{type:'list',means:'Registrable domains.',example:'github.com,unl.edu'}},
+  rank:{means:'Today\'s rank of given domains.',params:{domains:{type:'list',means:'Registrable domains.',example:'github.com,unl.edu',required:true}},
    returns:{shape:'records',fields:[{name:'domain',means:'Domain asked',type:'string'},{name:'rank',means:'Rank, or null outside the top million',type:'number'}]},
    examples:[{args:{domains:['github.com','unl.edu']},finds:'Their ranks today.'}]},
  },

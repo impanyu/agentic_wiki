@@ -36,7 +36,7 @@ export function mergeSchema(a:Schema,b:Schema):Schema{
  return a;
 }
 export type Operation={name:string;description:string;params:Row};
-export type Described={source:string;name:string;adapter:string;operations:Operation[];provides?:unknown;native_fields?:unknown;status?:string;note?:string};
+export type Described={source:string;name:string;adapter:string;operations:Operation[];provides?:unknown;native_fields?:unknown;status?:string;note?:string;[more:string]:unknown};
 
 // Files are brought onto our servers: the Raw data layer downloads them into the platform's file store and hands back the
 // stored file, never an outside address (the Data layer's next step works on what is here).
@@ -61,6 +61,9 @@ const ADAPTER_OF:Record<string,string>={sdmx_data:'sdmx',ckan_search:'ckan',socr
 // The source behind a name: a dedicated connector (a built-in source or an MCP server) or a profiled source of the
 // catalogue (by its address, catalogue id or site).
 async function resolve(source:string){
+ // A studied source first: its spec is the whole contract (operations, parameters, returned fields).
+ const {studiedSpec}=await import('@/app/raw/interface');const spec=await studiedSpec(source);
+ if(spec)return {kind:'studied' as const,spec};
  const {PUBLIC_SOURCES}=await import('@/app/public-data/service');
  const c=PUBLIC_SOURCES.find(x=>x.id===source);
  if(c)return {kind:'connector' as const,connector:c};
@@ -73,11 +76,12 @@ async function resolve(source:string){
 
 const DOWNLOAD:Operation={name:'download',description:'Download one file of this source (its own site: a PDF, spreadsheet, archive, image, geodata) onto our servers; returns the stored file.',params:{url:{type:'string',description:'the file\'s address on the source\'s site'}}};
 export async function describeSource(source:string,signal?:AbortSignal):Promise<Described>{
- const d=await describeSourceRaw(source,signal);return d.adapter?{...d,operations:[...d.operations,DOWNLOAD]}:d;
+ const d=await describeSourceRaw(source,signal);return d.adapter&&d.adapter!=='connection'?{...d,operations:[...d.operations,DOWNLOAD]}:d;
 }
 async function describeSourceRaw(source:string,signal?:AbortSignal):Promise<Described>{
  const r=await resolve(source);
- if(!r)return {source,name:'',adapter:'',operations:[],note:'Unknown source: search the catalogue (source_profile with q) or give a source address.'};
+ if(!r)return {source,name:'',adapter:'',operations:[],note:'Unknown source: search the catalogue (source_catalog, raw_spec with query) or give a source address.'};
+ if(r.kind==='studied'){const {describeStudied}=await import('@/app/raw/interface');return describeStudied(r.spec) as Described;}
  if(r.kind==='connector'){const c=r.connector as Row&{id:string;name:string;tools?:{name:string;description:string;args:Record<string,{json:unknown;optional?:boolean}>}[];mcp?:string};
   if(c.mcp){const {mcpToolsOf}=await import('@/app/public-data/service');const tools=await mcpToolsOf(c.id,signal).catch(()=>[] as {name:string;description?:string;inputSchema?:unknown}[]);
    return {source:c.id,name:c.name,adapter:'mcp',operations:tools.map(t=>({name:t.name,description:String(t.description||'').slice(0,400),params:(t.inputSchema||{}) as Row}))};}
@@ -94,7 +98,8 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
  // Every source offers "download": a file of that source (its site only) stored on our servers.
  const fileUrl=a.operation==='download'?String(params.url||''):(r.kind==='profile'&&BINARY.test(String(((r.profile.method||{}) as Row).url||r.profile.url))&&!a.operation?String(((r.profile.method||{}) as Row).url||r.profile.url):'');
  if(fileUrl){
-  const home=r.kind==='profile'?String(r.profile.url):'';const hostOf=(u:string)=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch{return '';}};
+  const home=r.kind==='profile'?String(r.profile.url):r.kind==='studied'?r.spec.homepage:'';
+  if(r.kind==='studied'&&r.spec.via?.provider==='connector')throw Error('A private platform\'s files are read with its own operations.');const hostOf=(u:string)=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch{return '';}};
   if(a.operation==='download'&&home&&hostOf(fileUrl).split('.').slice(-2).join('.')!==hostOf(home).split('.').slice(-2).join('.'))throw Error('download takes files of this source\'s own site ('+hostOf(home)+').');
   const f=await downloadToStore(fileUrl,signal);
   return {shape:'files',data:[f],ref:{file:f},count:1,provenance:{source:a.source,adapter:'file',operation:'download',params,url:fileUrl,retrievedAt:at},paging:{complete:true}};
@@ -102,7 +107,19 @@ export async function sourceGet(a:{source:string;operation?:string;params?:Row;s
  let datasetId:string|null=null,rowCount=0,columns:Column[]=[],url:string|undefined,adapter='',data:unknown,note:string|undefined;
  const fromSummary=(d:Row)=>{const ds=(d.dataset||d) as Row;datasetId=(ds.datasetId as string)||null;rowCount=Number(ds.rowCount??d.rowCount??0);
   columns=((ds.columns||[]) as Row[]).map(c=>typeof c==='string'?{name:c,type:''}:{name:String(c.name),type:String(c.type||''),...(c.example!==undefined?{example:c.example}:{})});};
- if(r.kind==='connector'){
+ if(r.kind==='studied'){
+  const {callStudied,isPrivate}=await import('@/app/raw/interface');adapter=isPrivate(r.spec)?'connection':'studied';
+  if(!a.operation)throw Error('Give the operation: '+r.spec.id+' offers '+Object.keys(r.spec.operations).join(', ')+' (source_describe or raw_spec for their parameters).');
+  const {saveDataset,datasetScope}=await import('@/app/data-tools/datasets');
+  const out=await callStudied(r.spec,a.operation,params,ctx,signal) as Row;
+  if(out&&typeof out==='object'&&(out.dataset||out.datasetId))fromSummary(out);
+  else{const rows=Array.isArray(out)?out:Array.isArray(out?.rows)?out.rows as unknown[]:null;
+   if(rows&&rows.length){const d=await saveDataset(datasetScope(ctx),{title:r.spec.name+' '+a.operation,source:String(out?.source||r.spec.name),rows});fromSummary(d as unknown as Row);}
+   else data=out;}
+  // Columns described with what the spec says each returned field means (and its unit).
+  const fields=new Map((r.spec.operations[a.operation]?.returns.fields||[]).map(f=>[f.name,f]));
+  columns=columns.map(c=>{const f=fields.get(c.name);return f?{...c,meaning:f.means,...(f.unit?{unit:f.unit}:{})}:c;});
+ }else if(r.kind==='connector'){
   const c=r.connector as Row&{id:string;mcp?:string};adapter=c.mcp?'mcp':'connector';
   if(!a.operation)throw Error('Give the operation: describe the source (source_describe) for its operations and their parameters.');
   // Parameters the operation does not take are an error, not silently dropped (they would widen the request).
