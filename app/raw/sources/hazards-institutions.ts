@@ -1,0 +1,64 @@
+import type {SourceSpec} from '../spec';
+// Storms, credit unions, development projects and public-domain books, studied 2026-12-02 (live calls).
+// Implementation: app/raw/providers/hazards-institutions.ts.
+
+export const ibtracsSpec:SourceSpec={
+ id:'ibtracs',name:'IBTrACS (tropical cyclone best tracks)',publisher:'NOAA National Centers for Environmental Information (merging every WMO warning agency)',firstHand:true,homepage:'https://www.ncei.noaa.gov/products/international-best-track-archive',docs:'https://www.ncei.noaa.gov/sites/default/files/2021-07/IBTrACS_v04_column_documentation.pdf',
+ terms:{licence:'US government work (public domain); WMO agencies\' data shared for free use',use:'Free reuse with citation.',attribution:'Knapp et al., IBTrACS v04, NOAA NCEI'},access:{auth:'none',notes:'The since-1980 CSV (~145 MB), read weekly and scanned per call.'},
+ updates:'Weekly (recent storms provisional until reanalysed).',coverage:'Every tropical cyclone worldwide since 1980 (the full archive reaches back to 1842).',
+ operations:{
+  storms:{means:'Storms ranked by peak wind or lowest pressure.',params:{by:{type:'string',means:'Rank by.',values:['wind','pressure'],required:true},season:{type:'integer',means:'Season.'},basin:{type:'string',means:'Basin.',values:['NA','EP','WP','NI','SI','SP','SA']},name:{type:'string',means:'Storm name.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'storm',means:'Name (null if unnamed)',type:'string'},{name:'sid',means:'IBTrACS storm id',type:'id'},{name:'season',means:'Season',type:'number'},{name:'basin',means:'Basin of genesis',type:'string'},{name:'maxWindKt',means:'Peak 1-minute sustained wind (US agencies; else WMO agency)',type:'number',unit:'knots'},{name:'minPressureMb',means:'Lowest central pressure',type:'number',unit:'hPa'},{name:'saffirSimpson',means:'Peak Saffir-Simpson category (1–5; null below hurricane strength)',type:'number'},{name:'start',means:'First record',type:'date'},{name:'end',means:'Last record',type:'date'},{name:'madeLandfall',means:'Track touched land (true/false)',type:'string'}]},
+   examples:[{args:{by:'wind'},finds:'Patricia 2015 (185 kt, 872 hPa).'}],pitfalls:['Wind uses US agencies\' 1-minute winds where present; WMO agencies outside the Americas report 10-minute winds, which are lower — do not mix sources in one ranking.','Before satellites (and in the South Indian Ocean before ~1990) intensities are less reliable.','The latest season is provisional.']},
+  seasons:{means:'Storms per season: named (34 kt+), hurricane-strength (64 kt+), major (96 kt+).',params:{basin:{type:'string',means:'Basin.'}},returns:{shape:'records',fields:[{name:'season',means:'Season',type:'number'},{name:'namedStorms',means:'Storms reaching 34 kt',type:'number'},{name:'hurricaneStrength',means:'Reaching 64 kt',type:'number'},{name:'major',means:'Reaching 96 kt',type:'number'}]},examples:[{args:{basin:'NA'},finds:'Atlantic season counts.'}]},
+ },
+ check:{operation:'storms',args:{by:'wind',season:2023,count:5},expect:{minRows:5,fields:['storm','maxWindKt']}},
+};
+export const spcTornadoesSpec:SourceSpec={
+ id:'spc_tornadoes',name:'NOAA SPC tornado database',publisher:'NOAA Storm Prediction Center',firstHand:true,homepage:'https://www.spc.noaa.gov/wcm/',docs:'https://www.spc.noaa.gov/wcm/data/SPC_severe_database_description.pdf',
+ terms:{licence:'US government work (public domain)',use:'Free reuse.'},access:{auth:'none',notes:'One CSV (1950 to the last complete year), read monthly.'},
+ updates:'Yearly (the past year added in spring).',coverage:'Every US tornado since 1950 (73,000+), one row per whole track.',
+ operations:{
+  tornadoes:{means:'Tornadoes ranked by deaths, injuries, path length, width or rating.',params:{by:{type:'string',means:'Rank by.',values:['fatalities','injuries','length','width','magnitude'],required:true},state:{type:'string',means:'Starting state.'},from:{type:'integer',means:'From year.'},to:{type:'integer',means:'To year.'},minMagnitude:{type:'integer',means:'Minimum (E)F rating.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'date',means:'Date',type:'date'},{name:'state',means:'Starting state',type:'string'},{name:'magnitude',means:'(E)F rating 0–5 (null unknown)',type:'number'},{name:'fatalities',means:'Deaths',type:'number'},{name:'injuries',means:'Injuries',type:'number'},{name:'lengthMiles',means:'Path length',type:'number',unit:'miles'},{name:'widthYards',means:'Path width',type:'number',unit:'yards'},{name:'startLat',means:'Start latitude',type:'number'},{name:'startLon',means:'Start longitude',type:'number'}]},
+   examples:[{args:{by:'fatalities'},finds:'Joplin 2011 (158 deaths).'}],pitfalls:['F scale until Jan 2007, EF scale after: ratings are comparable only roughly.','Weak tornadoes were under-reported before the 1990s Doppler radar network: counts trend up for that reason.','times are CST (tz 3).']},
+  counts:{means:'Tornadoes, deaths and injuries by year, state, month or rating.',params:{by:{type:'string',means:'Group by.',values:['year','state','month','magnitude'],required:true},state:{type:'string',means:'State.'},from:{type:'integer',means:'From year.'},to:{type:'integer',means:'To year.'},minMagnitude:{type:'integer',means:'Minimum rating.'}},
+   returns:{shape:'records',fields:[{name:'tornadoes',means:'Tornadoes',type:'number'},{name:'fatalities',means:'Deaths',type:'number'},{name:'injuries',means:'Injuries',type:'number'}]},examples:[{args:{by:'state',minMagnitude:4},finds:'Oklahoma and Texas lead in violent tornadoes.'}]},
+ },
+ check:{operation:'tornadoes',args:{by:'fatalities',count:5},expect:{minRows:5,fields:['date','fatalities']}},
+};
+export const ncuaSpec:SourceSpec={
+ id:'ncua',name:'NCUA credit union call reports',publisher:'National Credit Union Administration (US)',firstHand:true,homepage:'https://ncua.gov/analysis/credit-union-corporate-call-report-data/quarterly-data',docs:'https://ncua.gov/analysis/credit-union-corporate-call-report-data',
+ terms:{licence:'US government work (public domain)',use:'Free reuse.'},access:{auth:'none',notes:'One zip per quarter (~8 MB): FOICU (profile) plus FS220 schedules; the latest is read from the data page.'},
+ updates:'Quarterly (about two months after quarter end).',coverage:'Every federally insured credit union (~4,400).',
+ operations:{
+  credit_unions:{means:'Credit unions ranked by a call-report figure.',params:{by:{type:'string',means:'Rank by.',values:['assets','deposits','loans','members','netIncome','netWorth'],required:true},state:{type:'string',means:'State.'},name:{type:'string',means:'Name contains.'},quarter:{type:'string',means:'Quarter end YYYY-MM.',example:'2026-06'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'creditUnion',means:'Name',type:'string'},{name:'charter',means:'Charter number',type:'id'},{name:'city',means:'City',type:'string'},{name:'state',means:'State',type:'string'},{name:'opened',means:'Year opened',type:'number'},{name:'assetsUsd',means:'Total assets',type:'number',unit:'USD'},{name:'depositsUsd',means:'Shares and deposits',type:'number',unit:'USD'},{name:'loansUsd',means:'Loans and leases',type:'number',unit:'USD'},{name:'members',means:'Members',type:'number'},{name:'netIncomeYtdUsd',means:'Net income, year to date',type:'number',unit:'USD'},{name:'netWorthUsd',means:'Net worth',type:'number',unit:'USD'},{name:'quarter',means:'Report date',type:'string'}]},
+   examples:[{args:{by:'assets'},finds:'Navy Federal ($204 bn, 15.5M members).'}],pitfalls:['Net income is year to date: Q1 is three months, Q4 the full year.','Names are short forms ("STATE EMPLOYEES\'").','Banks are in FDIC, not here.']},
+ },
+ check:{operation:'credit_unions',args:{by:'assets',count:5},expect:{minRows:5,fields:['creditUnion','assetsUsd']}},
+};
+export const worldbankProjectsSpec:SourceSpec={
+ id:'worldbank_projects',name:'World Bank projects',publisher:'World Bank Group',firstHand:true,homepage:'https://projects.worldbank.org',docs:'https://projects.worldbank.org/en/projects-operations/projects-api',
+ terms:{licence:'CC BY 4.0 (World Bank open data)',use:'Free reuse with attribution.',attribution:'World Bank Projects & Operations'},access:{auth:'none',notes:'The whole list (~23,000 projects) is read weekly in pages of 1,000 and filtered locally.'},
+ updates:'Daily.',coverage:'Every IBRD and IDA project since 1947, including pipeline and dropped ones (not IFC or MIGA).',
+ operations:{
+  projects:{means:'Projects ranked by commitment or newest.',params:{by:{type:'string',means:'Order.',values:['commitment','newest'],required:true},country:{type:'string',means:'ISO2 or name words.'},region:{type:'string',means:'Region words.'},status:{type:'string',means:'Status.',values:['Active','Closed','Pipeline','Dropped']},from:{type:'integer',means:'Approved from year.'},to:{type:'integer',means:'Approved to year.'},query:{type:'string',means:'Name words.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'project',means:'Project name',type:'string'},{name:'id',means:'Project id (P…)',type:'id'},{name:'country',means:'Country',type:'string'},{name:'region',means:'Region',type:'string'},{name:'commitmentUsd',means:'Total commitment (IBRD + IDA + grants)',type:'number',unit:'USD'},{name:'ibrdUsd',means:'IBRD loan',type:'number',unit:'USD'},{name:'idaUsd',means:'IDA credit/grant',type:'number',unit:'USD'},{name:'approved',means:'Board approval',type:'date'},{name:'closing',means:'Closing date',type:'date'},{name:'status',means:'Status',type:'string'},{name:'instrument',means:'Lending instrument',type:'string'},{name:'sector',means:'Main sector',type:'string'},{name:'url',means:'Project page',type:'url'}]},
+   examples:[{args:{by:'commitment',country:'IN'},finds:'India\'s largest projects.'}],pitfalls:['Pipeline projects have no approval date and their amounts may change.','Amounts are nominal US dollars of the approval year (not inflation-adjusted).','Multi-country projects carry a region name instead of a country.']},
+  totals:{means:'Commitments summed by country, region, year, sector or instrument.',params:{by:{type:'string',means:'Group by.',values:['country','region','year','sector','instrument'],required:true},status:{type:'string',means:'Status.'},from:{type:'integer',means:'From year.'},to:{type:'integer',means:'To year.'}},
+   returns:{shape:'records',fields:[{name:'projects',means:'Projects',type:'number'},{name:'commitmentUsd',means:'Summed commitment',type:'number',unit:'USD'}]},examples:[{args:{by:'country',status:'Active'},finds:'Active portfolio by country.'}]},
+ },
+ check:{operation:'projects',args:{by:'commitment',status:'Active',count:5},expect:{minRows:5,fields:['project','commitmentUsd']}},
+};
+export const gutendexSpec:SourceSpec={
+ id:'gutendex',name:'Project Gutenberg (via Gutendex)',publisher:'Gutendex (open-source API over Project Gutenberg\'s catalogue)',firstHand:false,copyOf:'Project Gutenberg catalogue and download statistics',homepage:'https://gutendex.com',docs:'https://gutendex.com',
+ terms:{licence:'Catalogue metadata public domain; books public domain in the US',use:'Free reuse.',attribution:'Project Gutenberg'},access:{auth:'none',notes:'32 books a page; mirrors gutenberg.org\'s daily catalogue.'},
+ updates:'Daily.',coverage:'Every Project Gutenberg e-book (75,000+), in 60+ languages.',
+ operations:{
+  books:{means:'Books by downloads in the last 30 days.',params:{query:{type:'string',means:'Title or author words.'},language:{type:'string',means:'Language codes.',example:'fr'},topic:{type:'string',means:'Subject or bookshelf words.',example:'science fiction'},authorBornAfter:{type:'integer',means:'Author born from year.'},authorBornBefore:{type:'integer',means:'Author born up to year.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank by recent downloads',type:'number'},{name:'title',means:'Title',type:'string'},{name:'authors',means:'Authors (Last, First)',type:'string'},{name:'authorBorn',means:'First author\'s birth year',type:'number'},{name:'downloads30d',means:'Downloads in the last 30 days',type:'number',unit:'downloads'},{name:'languages',means:'Languages',type:'string'},{name:'subjects',means:'Library of Congress subjects',type:'string'},{name:'gutenbergId',means:'Gutenberg id',type:'id'},{name:'url',means:'Gutenberg page',type:'url'}]},
+   examples:[{args:{},finds:'Pride and Prejudice, Frankenstein…'}],pitfalls:['Only public-domain books: no modern bestsellers.','Downloads swing with school terms and links from popular sites.','One work can appear as several editions.']},
+ },
+ check:{operation:'books',args:{count:5},expect:{minRows:5,fields:['title','downloads30d']}},
+};
