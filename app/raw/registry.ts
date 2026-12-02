@@ -50,8 +50,9 @@ import {youtubeSpec} from './sources/youtube';
 // of its live check and the keeper's notes. Collectors read it (raw_spec) to pinpoint where data is and how to get it;
 // the keeper writes notes (raw_note) when a source changes; the scheduled check runs each source's own call.
 import {portalSpecs} from './portal-specs';
+import {privateSpecs} from './private-platforms';
 // Studied sources: each written spec, plus one per probed open data portal.
-export const SPECS:SourceSpec[]=[...portalSpecs(),appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,europeanaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,fueleconomySpec,nhtsaSpec,openproductfactsSpec,exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,geonamesSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
+export const SPECS:SourceSpec[]=[...privateSpecs(),...portalSpecs(),appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,europeanaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,fueleconomySpec,nhtsaSpec,openproductfactsSpec,exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,geonamesSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];
@@ -67,6 +68,8 @@ export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):P
  const {callPublicSource}=await import('@/app/public-data/service');
  const failed:{id:string;error:string}[]=[];let checked=0;
  for(const s of SPECS.filter(x=>!only?.length||only.includes(x.id))){
+  // A private platform is read only through a user's own connection: nothing to check on the platform's behalf.
+  if(s.via?.provider==='connector'){await db.query(`update raw_sources set status='needs_connection', checked_at=now(), error='' where id=$1::text`,[s.id]);continue;}
   checked++;let error='';let rows=0;
   try{
    const r=await callPublicSource(s.via?.provider||s.id,s.check.operation,{...s.check.args,...(s.via?.args||{})},{userId:'system'}) as {rows?:Record<string,unknown>[]}|Record<string,unknown>[];

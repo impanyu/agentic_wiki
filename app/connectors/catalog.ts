@@ -16,4 +16,12 @@ export const connectorCatalog:ConnectorPreset[]=[
  {id:'dropbox',name:'Dropbox',category:'Documents',description:'Browse, read and organize files in Dropbox.',kind:'storage',auth:'oauth',setup:'Requires the Dropbox OAuth application to be configured on this server.',docs:'https://www.dropbox.com/developers/apps',color:'#0061ff',mark:'DB'},
  {id:'onedrive',name:'OneDrive',category:'Documents',description:'Browse, read and organize files in Microsoft OneDrive.',kind:'storage',auth:'oauth',setup:'Requires the Microsoft OAuth application to be configured on this server.',docs:'https://learn.microsoft.com/en-us/graph/auth-register-app-v2',color:'#0078d4',mark:'OD'},
 ];
+// Private-domain platforms of the Raw data layer (app/raw/private-platforms.ts) that connect with a pasted token to their
+// official remote MCP server join the catalog (added by connectors/service.ts at load), unless a preset has the same id.
+// OAuth-only platforms wait for the MCP OAuth sign-in flow.
+export function addTokenMcpPlatforms(list:{id:string;name:string;category:string;holds:string;kind:string;url?:string;auth:string;setup:string;docs:string}[]){
+ const mark=(name:string)=>name.replace(/[^A-Za-z0-9 ]/g,'').split(' ').filter(Boolean).map(w=>w[0]).join('').slice(0,3).toUpperCase()||name.slice(0,2).toUpperCase();
+ for(const p of list)if(p.kind==='mcp'&&p.auth==='token'&&p.url&&!connectorCatalog.some(c=>c.id===p.id))
+  connectorCatalog.push({id:p.id,name:p.name,category:p.category,description:p.holds+'.',kind:'mcp',url:p.url,auth:'token',setup:p.setup,docs:p.docs,color:'#4b5563',mark:mark(p.name)});
+}
 export const presetById=(id:string)=>connectorCatalog.find(p=>p.id===id);

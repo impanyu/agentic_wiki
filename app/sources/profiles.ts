@@ -17,8 +17,15 @@ const hostOf=(u:string)=>{try{return new URL(u).hostname.replace(/^www\./,'').to
 // notes); onboarding then profiles each from a real sample. Projects choose from the catalog; they do not build it.
 export async function seedCatalog(db:Queryable):Promise<number>{
  const {default:dir}=await import('@/app/public-data/directory.json') as unknown as {default:Row[]};
+ // Plus the systematic databases of every field: Wikidata's databases, the re3data registry of research data repositories
+ // and the public-apis list, merged and deduplicated (directory-databases.json; rebuilt by the harvest scripts).
+ const {default:dbs}=await import('@/app/public-data/directory-databases.json') as unknown as {default:Row[]};
+ const all=[...(Array.isArray(dir)?dir:[]),...(Array.isArray(dbs)?dbs:[])];
+ // Loaded once: the hourly run only seeds again when the directory grew.
+ const have=Number((await db.query<{n:string}>(`select count(*) n from source_profiles where catalog_id is not null`)).rows[0]?.n||0);
+ if(have>=all.length*0.98)return 0;
  let n=0;
- for(const e of Array.isArray(dir)?dir:[]){const url=String(e.api||e.url||'');if(!/^https?:\/\//.test(url))continue;
+ for(const e of all){const url=String(e.api||e.url||'');if(!/^https?:\/\//.test(url))continue;
   const r=await db.query(`insert into source_profiles(url,host,name,access,format,status,catalog_id,kind,topics,countries,notes) values ($1,$2,$3,$4,$5,'pending',$6,$7,$8,$9,$10)
     on conflict (url) do update set catalog_id=excluded.catalog_id, kind=excluded.kind, topics=excluded.topics, countries=excluded.countries, notes=excluded.notes,
      name=case when source_profiles.name='' then excluded.name else source_profiles.name end returning (xmax=0) inserted`,

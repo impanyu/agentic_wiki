@@ -1,6 +1,7 @@
 import {arcgisTools} from '@/app/arcgis-connector/tools';
 import {arcgisStatus,disconnectArcgis} from '@/app/arcgis-connector/oauth';
-import {presetById} from './catalog';
+import {presetById,addTokenMcpPlatforms} from './catalog';
+import {PRIVATE_PLATFORMS} from '@/app/raw/private-platforms';
 import {earthEngineTools} from '@/app/earth-engine/tools';
 import {earthEngineConnectorStatus} from '@/app/earth-engine/oauth';
 import {apiTools,verifyApiConnector,executeApiConnector} from './adapters';
@@ -14,6 +15,7 @@ import {storageRequest,type StorageProvider} from '@/app/storage/contracts';
 import {connectorUrl} from './http';
 import {discoverMcp,callMcp} from './mcp';
 import {builtins,connectionInput,type Connection,type RemoteTool} from './contracts';
+if(typeof addTokenMcpPlatforms==='function'&&typeof PRIVATE_PLATFORMS!=='undefined')addTokenMcpPlatforms(PRIVATE_PLATFORMS);
 type Row={id:string;name:string;kind:'mcp'|'api'|'storage';url:string;enabled:number;tools:string;allowed:string;automatic:string;revision:number};
 const storageTools:RemoteTool[]=['list','read','mkdir','upload','rename','move','copy','trash'].map(name=>({name,description:name+' files and folders in this connected account.',inputSchema:{type:'object',properties:{rootOnly:{type:'boolean'},id:{type:'string'},parent:{type:'string'},name:{type:'string'},cursor:{type:'string'},content:{type:'string'}},additionalProperties:false},annotations:{readOnlyHint:['list','read'].includes(name)}}));
 const isStorage=(id:string)=>builtins.includes(id as StorageProvider);

@@ -3,7 +3,9 @@ import {useEffect,useRef,useState} from 'react';
 import {useDismissFloating} from '@/app/use-dismiss-floating';
 import {Plug,X,RefreshCw} from 'lucide-react';
 import {useUi} from '@/app/i18n/client';
-import {connectorCatalog,type ConnectorPreset} from './catalog';
+import {connectorCatalog,addTokenMcpPlatforms,type ConnectorPreset} from './catalog';
+import {PRIVATE_PLATFORMS} from '@/app/raw/private-platforms';
+addTokenMcpPlatforms(PRIVATE_PLATFORMS);
 import type {Connection} from './contracts';
 type Action={id:string;connectorId:string;tool:string;state:string;args?:unknown;result?:unknown};
 export function ConnectorPanel(){
