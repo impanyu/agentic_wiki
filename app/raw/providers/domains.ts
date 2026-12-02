@@ -60,6 +60,11 @@ return {id:'pubchem',name:'PubChem',description:'NIH\'s open chemistry database 
  tool('compounds','Computed properties of compounds by name(s), CID(s) or InChIKey(s).',{by:A.oneOf(['name','cid','inchikey'],'Identifier type.'),ids:str('Identifiers, comma-separated (names: one per call is safest).',2000)},
   async(a,{http})=>{const r=await http.json('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/'+a.by+'/'+encodeURIComponent(a.ids)+'/property/'+PROPS+'/JSON',{cacheMs:30*24*3600_000}) as any;
    return {source:'PubChem',rows:(r.PropertyTable?.Properties||[]).map((x:any)=>({cid:x.CID,formula:x.MolecularFormula,molecularWeight:Number(x.MolecularWeight),exactMass:Number(x.ExactMass),iupacName:x.IUPACName,smiles:x.CanonicalSMILES||x.ConnectivitySMILES,inchiKey:x.InChIKey,xlogp:x.XLogP??null,tpsa:x.TPSA??null,hBondDonors:x.HBondDonorCount,hBondAcceptors:x.HBondAcceptorCount,rotatableBonds:x.RotatableBondCount,heavyAtoms:x.HeavyAtomCount,complexity:x.Complexity,charge:x.Charge}))};}),
+ tool('elements','The 118 chemical elements with their properties.',{},
+  async(_a,{http})=>{const r=await http.json('https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON',{cacheMs:30*24*3600_000}) as any;const cols:string[]=r.Table?.Columns?.Column||[];
+   const num=(v:string)=>v===''||v==null?null:Number.isFinite(Number(v))?Number(v):null;
+   return {source:'PubChem periodic table',rows:(r.Table?.Row||[]).map((x:any)=>{const o=Object.fromEntries(cols.map((c,i)=>[c,x.Cell[i]]));
+    return {number:num(o.AtomicNumber),symbol:o.Symbol,name:o.Name,atomicWeight:num(o.AtomicWeight),electronConfiguration:o.ElectronConfiguration,electronegativity:num(o.Electronegativity),atomicRadiusPm:num(o.AtomicRadius),ionizationEnergyEv:num(o.IonizationEnergy),electronAffinityEv:num(o.ElectronAffinity),oxidationStates:o.OxidationStates,state:o.StandardState,meltingPointK:num(o.MeltingPoint),boilingPointK:num(o.BoilingPoint),densityGcm3:num(o.Density),block:o.GroupBlock,discovered:o.YearDiscovered};})};}),
 ]};
 })();
 

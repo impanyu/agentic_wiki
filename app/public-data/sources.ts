@@ -15,6 +15,7 @@ const asNumber=(v:unknown)=>typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v.trim()
 export const A={
  str:(description:string,max=400,pattern?:RegExp):Arg=>({zod:pattern?z.string().min(1).max(max).regex(pattern,'invalid format'):z.string().min(1).max(max),json:{type:'string',description}}),
  int:(description:string,min:number,max:number):Arg=>({zod:z.preprocess(asNumber,z.number().int().min(min).max(max)),json:{type:'integer',minimum:min,maximum:max,description}}),
+ num:(description:string,min:number,max:number):Arg=>({zod:z.preprocess(asNumber,z.number().min(min).max(max)),json:{type:'number',minimum:min,maximum:max,description}}),
  bool:(description:string):Arg=>({zod:z.preprocess(v=>v==='true'?true:v==='false'?false:v,z.boolean()),json:{type:'boolean',description}}),
  oneOf:(values:readonly string[],description:string):Arg=>({zod:z.enum(values as [string,...string[]]),json:{type:'string',enum:values,description}}),
  list:(description:string,maxItems:number,itemMax=200):Arg=>({zod:z.preprocess(v=>typeof v==='string'?v.split(',').map(s=>s.trim()).filter(Boolean):v,z.array(z.string().min(1).max(itemMax)).min(1).max(maxItems)),json:{type:'array',items:{type:'string'},maxItems,description}}),
