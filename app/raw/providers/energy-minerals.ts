@@ -37,18 +37,18 @@ const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const FLOWS:Record<string,string>={production:'INDPROD',exports:'TOTEXPSB',imports:'TOTIMPSB',refinery_intake:'REFINOBS',closing_stocks:'CLOSTLV',direct_use:'DIRECUSE'};
 const PRODUCTS:Record<string,string>={crude:'CRUDEOIL',ngl:'NGL',other:'OTHERCRUDE',total:'TOTCRUDE'};
+const yearRows=async(year:number)=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile('https://www.jodidata.org/_resources/files/downloads/oil-data/annual-csv/primary/'+year+'.csv',{maxAgeHours:7*24,maxMB:200,key:'jodi-oil-primary-'+year+'.csv'});
+ const out:any[]=[];for await(const r of d.records(path))if(r.UNIT_MEASURE==='KBD')out.push({REF_AREA:r.REF_AREA,TIME_PERIOD:r.TIME_PERIOD,ENERGY_PRODUCT:r.ENERGY_PRODUCT,FLOW_BREAKDOWN:r.FLOW_BREAKDOWN,UNIT_MEASURE:r.UNIT_MEASURE,OBS_VALUE:r.OBS_VALUE??'',ASSESSMENT_CODE:r.ASSESSMENT_CODE});return out;};
 return {id:'jodi_oil',name:'JODI-Oil World Database',description:'The Joint Organisations Data Initiative (IEF with APEC, Eurostat, IEA, OPEC, OLADE, UNSD…): monthly crude oil and NGL production, exports, imports, refinery intake and stocks reported by 100+ countries since 2002.',tools:[
  tool('ranking','Countries ranked by a crude-oil flow for a month or a year\'s average (thousand barrels a day).',{flow:oneOf(Object.keys(FLOWS),'Flow.'),product:opt(oneOf(Object.keys(PRODUCTS),'crude (default), ngl, other, total.')),year:int('Year.',2002,2100),month:opt(int('Month 1–12 (default: average of the months reported).',1,12))},
-  async(a,{http})=>{const text=await http.text!('https://www.jodidata.org/_resources/files/downloads/oil-data/annual-csv/primary/'+a.year+'.csv',{cacheMs:7*24*3600_000,timeoutMs:120_000}) as string;
-   const f=await import('@/app/raw/formats');const prod=PRODUCTS[a.product||'crude'],flow=FLOWS[a.flow];const m=a.month?a.year+'-'+String(a.month).padStart(2,'0'):null;
+  async a=>{const rowsOf=await yearRows(a.year);const prod=PRODUCTS[a.product||'crude'],flow=FLOWS[a.flow];const m=a.month?a.year+'-'+String(a.month).padStart(2,'0'):null;
    const by=new Map<string,{sum:number;n:number;q:number}>();
-   for(const r of f.csvRows(text)){if(r.ENERGY_PRODUCT!==prod||r.FLOW_BREAKDOWN!==flow||r.UNIT_MEASURE!=='KBD')continue;if(m&&r.TIME_PERIOD!==m)continue;const v=Number(r.OBS_VALUE);if(r.OBS_VALUE===''||!Number.isFinite(v))continue;
+   for(const r of rowsOf){if(r.ENERGY_PRODUCT!==prod||r.FLOW_BREAKDOWN!==flow||r.UNIT_MEASURE!=='KBD')continue;if(m&&r.TIME_PERIOD!==m)continue;const v=Number(r.OBS_VALUE);if(r.OBS_VALUE===''||!Number.isFinite(v))continue;
     const e=by.get(r.REF_AREA)||{sum:0,n:0,q:0};e.sum+=v;e.n++;e.q=Math.max(e.q,Number(r.ASSESSMENT_CODE)||0);by.set(r.REF_AREA,e);}
    const rows=[...by].map(([c,e])=>({country:c,kbd:Math.round(e.sum/e.n*10)/10,monthsReported:e.n,worstAssessment:e.q})).sort((p,q)=>q.kbd-p.kbd);
    return {source:'JODI-Oil World Database '+(m||a.year+' (monthly average)'),rows:rows.map((r,i)=>({rank:i+1,...r,flow:a.flow,product:a.product||'crude',unit:'thousand barrels per day'}))};}),
  tool('series','One country\'s monthly crude-oil flow (thousand barrels a day) over a year.',{country:str('ISO2 code (e.g. "SA", "US").',2,/^[A-Z]{2}$/),flow:oneOf(Object.keys(FLOWS),'Flow.'),year:int('Year.',2002,2100)},
-  async(a,{http})=>{const text=await http.text!('https://www.jodidata.org/_resources/files/downloads/oil-data/annual-csv/primary/'+a.year+'.csv',{cacheMs:7*24*3600_000,timeoutMs:120_000}) as string;
-   const f=await import('@/app/raw/formats');return {source:'JODI-Oil',rows:f.csvRows(text).filter(r=>r.REF_AREA===a.country&&r.ENERGY_PRODUCT==='CRUDEOIL'&&r.FLOW_BREAKDOWN===FLOWS[a.flow]&&r.UNIT_MEASURE==='KBD').map(r=>({country:r.REF_AREA,month:r.TIME_PERIOD,kbd:r.OBS_VALUE===''||isNaN(Number(r.OBS_VALUE))?null:Number(r.OBS_VALUE),assessment:Number(r.ASSESSMENT_CODE)||null}))};}),
+  async a=>{const rowsOf=await yearRows(a.year);return {source:'JODI-Oil',rows:rowsOf.filter(r=>r.REF_AREA===a.country&&r.ENERGY_PRODUCT==='CRUDEOIL'&&r.FLOW_BREAKDOWN===FLOWS[a.flow]&&r.UNIT_MEASURE==='KBD').map(r=>({country:r.REF_AREA,month:r.TIME_PERIOD,kbd:r.OBS_VALUE===''||isNaN(Number(r.OBS_VALUE))?null:Number(r.OBS_VALUE),assessment:Number(r.ASSESSMENT_CODE)||null}))};}),
 ]};
 })();
 
