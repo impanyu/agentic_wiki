@@ -25,8 +25,8 @@ return {id:'ckan',name:'CKAN open data portals',description:'Any CKAN portal (na
    for(let off=0;rows.length<want;off+=1000){const p=new URLSearchParams({resource_id:a.resource,limit:String(Math.min(1000,want-rows.length)),offset:String(off)});if(a.filters)p.set('filters',a.filters);if(a.q)p.set('q',a.q);if(a.sort)p.set('sort',a.sort);
     const r=await http.json(api(a.portal)+'datastore_search?'+p,{cacheMs:24*3600_000,timeoutMs:60_000}) as any;const rec=r.result?.records||[];rows.push(...rec);if(rec.length<1000)break;}
    return {source:a.portal+' datastore '+a.resource,rows};}),
- tool('file','Rows of a data file linked from a dataset (CSV, TSV or JSON, up to 8 MB).',{url:str('File URL from a resource.',1000,/^https:\/\//),format:opt(str('Format hint (CSV, JSON).',20))},
-  async(a,{http})=>{const f=await import('@/app/raw/formats');return {source:a.url,rows:f.dataFileRows(await http.text!(a.url,{cacheMs:24*3600_000,timeoutMs:90_000}),a.format)};}),
+ tool('file','Rows of a data file linked from a dataset (CSV, TSV, JSON, Excel, or a zip of them; up to 8 MB).',{url:str('File URL from a resource.',1000,/^https:\/\//),format:opt(str('Format hint (CSV, JSON, XLSX).',20)),sheet:opt(str('Excel sheet name (default first).',100)),entry:opt(str('File inside a zip (default the first data file).',200))},
+  async(a,{http})=>{const d=await import('@/app/raw/dump');const r=await http.raw!(a.url,{cacheMs:24*3600_000,timeoutMs:90_000});return {source:a.url,rows:await d.tableFromBytes(r.bytes,{name:new URL(a.url).pathname+(a.format?'.'+a.format.toLowerCase():''),sheet:a.sheet,entry:a.entry})};}),
 ]};
 })();
 
@@ -81,8 +81,8 @@ return {id:'udata',name:'udata portals (data.gouv.fr)',description:'France\'s na
    if(a.filters){const f=JSON.parse(a.filters);for(const [k,v] of Object.entries(f))p.set(k,String(v));}if(a.sort){const [c,d]=a.sort.split(':');p.set(c+'__sort',d||'asc');}
    for(let page=1;rows.length<want;page++){p.set('page',String(page));const r=await http.json('https://tabular-api.data.gouv.fr/api/resources/'+a.resource+'/data/?'+p,{cacheMs:24*3600_000,timeoutMs:60_000}) as any;const d=r.data||[];rows.push(...d);if(d.length<200)break;}
    return {source:'data.gouv.fr tabular '+a.resource,rows:rows.slice(0,want)};}),
- tool('file','Rows of a linked data file (CSV or JSON, up to 8 MB).',{url:str('File URL.',1000,/^https:\/\//),format:opt(str('Format hint.',20))},
-  async(a,{http})=>{const f=await import('@/app/raw/formats');return {source:a.url,rows:f.dataFileRows(await http.text!(a.url,{cacheMs:24*3600_000,timeoutMs:90_000}),a.format)};}),
+ tool('file','Rows of a linked data file (CSV, JSON, Excel, or a zip of them; up to 8 MB).',{url:str('File URL.',1000,/^https:\/\//),format:opt(str('Format hint.',20)),sheet:opt(str('Excel sheet name.',100)),entry:opt(str('File inside a zip.',200))},
+  async(a,{http})=>{const d=await import('@/app/raw/dump');const r=await http.raw!(a.url,{cacheMs:24*3600_000,timeoutMs:90_000});return {source:a.url,rows:await d.tableFromBytes(r.bytes,{name:new URL(a.url).pathname+(a.format?'.'+a.format.toLowerCase():''),sheet:a.sheet,entry:a.entry})};}),
 ]};
 })();
 

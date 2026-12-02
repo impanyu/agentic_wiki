@@ -79,3 +79,31 @@ export async function postJson(url:string,body:unknown,{timeoutMs=60_000,maxMB=8
  if(!res.ok)throw Error(new URL(url).hostname+' answered HTTP '+res.status+': '+text.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,300));
  return JSON.parse(text);
 }
+
+// A data file's bytes (CSV, TSV, JSON, Excel .xlsx, or a .zip holding one of them) into rows. Excel: the first sheet
+// (or the named one), its first non-empty row as the header.
+export async function tableFromBytes(bytes:Uint8Array,{name='',sheet,entry}:{name?:string;sheet?:string;entry?:string}={}):Promise<Record<string,unknown>[]>{
+ const f=await import('@/app/raw/formats');
+ if(bytes[0]===0xd0&&bytes[1]===0xcf&&bytes[2]===0x11)throw Error('Old Excel (.xls) files are not read: look for a CSV or .xlsx of the same data.');
+ const isZip=bytes[0]===0x50&&bytes[1]===0x4b;
+ if(isZip&&!/\.xlsx$/i.test(name)){
+  const JSZip=(await import('jszip')).default;const z=await JSZip.loadAsync(bytes);
+  const files=Object.values(z.files).filter(x=>!x.dir);
+  // An .xlsx is itself a zip: its parts tell.
+  if(files.some(x=>x.name==='[Content_Types].xml'))return xlsxRows(bytes,sheet);
+  const pick=entry?files.find(x=>x.name===entry||x.name.endsWith('/'+entry)):files.find(x=>/\.(csv|tsv|txt|json)$/i.test(x.name))||files.find(x=>/\.xlsx$/i.test(x.name));
+  if(!pick)throw Error('No CSV, JSON or Excel file in the zip: '+files.slice(0,20).map(x=>x.name).join(', '));
+  const inner=await pick.async('uint8array');return tableFromBytes(inner,{name:pick.name,sheet});
+ }
+ if(isZip)return xlsxRows(bytes,sheet);
+ return f.dataFileRows(new TextDecoder().decode(bytes),/\.json$/i.test(name)?'json':undefined);
+}
+async function xlsxRows(bytes:Uint8Array,sheet?:string):Promise<Record<string,unknown>[]>{
+ const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.load(Buffer.from(bytes) as never);
+ const ws=sheet?wb.getWorksheet(sheet):wb.worksheets[0];if(!ws)throw Error('No sheet '+(sheet||''));
+ const grid:unknown[][]=[];ws.eachRow({includeEmpty:false},r=>{const v=(r.values as unknown[]).slice(1).map(c=>c&&typeof c==='object'?((c as {result?:unknown;text?:unknown}).result??(c as {text?:unknown}).text??(c instanceof Date?c.toISOString().slice(0,10):JSON.stringify(c))):c);grid.push(v);});
+ // The header: the first row with at least half of the widest row's cells filled.
+ const width=Math.max(...grid.map(r=>r.length));const hi=grid.findIndex(r=>r.filter(x=>x!=null&&x!=='').length>=Math.max(2,width/2));if(hi<0)return [];
+ const head=grid[hi].map((h,i)=>String(h??'col'+(i+1)).trim());
+ return grid.slice(hi+1).map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]??null])));
+}

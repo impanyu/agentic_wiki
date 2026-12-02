@@ -59,3 +59,12 @@ export const openfoodfactsSpec:SourceSpec={
  },
  check:{operation:'product',args:{barcodes:['3017620422003']},expect:{minRows:1,fields:['name','brands']}},
 };
+export const geonamesSpec:SourceSpec={
+ id:'geonames',name:'GeoNames',publisher:'GeoNames (Marc Wick and contributors; aggregating national gazetteers)',firstHand:false,copyOf:'A gazetteer compiled from national mapping agencies, Wikipedia and user edits; population figures come from varying census years.',
+ homepage:'https://www.geonames.org',docs:'https://download.geonames.org/export/dump/readme.txt',
+ terms:{licence:'CC BY 4.0',use:'Any use with attribution.',attribution:'GeoNames (geonames.org)'},access:{auth:'none',rateLimit:'Dump files, read once a week (the web services need an account).'},updates:'Daily dumps.',coverage:'~230,000 places with 500+ people; names in hundreds of languages.',
+ operations:{cities:{means:'Cities above a population, largest first, optionally with their names in all languages.',params:{country:{type:'string',means:'ISO2.'},minPopulation:{type:'integer',means:'Population at least.'},withNames:{type:'string',means:'Include alternate names.',values:['yes','no']},count:{type:'integer',means:'How many.'}},
+  returns:{shape:'records',fields:[{name:'geonameid',means:'GeoNames id',type:'id'},{name:'name',means:'Name (local romanised)',type:'string'},{name:'alternateNames',means:'Names in other languages and scripts',type:'list'},{name:'population',means:'Population (census year varies)',unit:'people',type:'number'},{name:'country',means:'ISO2',type:'id'},{name:'featureCode',means:'PPLC capital, PPLA admin seat, PPL…',type:'string'}]},
+  examples:[{args:{country:'JP',count:100},finds:'Japan\'s 100 largest cities.'}],pitfalls:['City proper populations, not metropolitan areas.','Population years differ by country; some are old.']}},
+ check:{operation:'cities',args:{country:'FR',count:20},expect:{minRows:20,fields:['name','population']}},
+};
