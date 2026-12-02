@@ -2160,6 +2160,21 @@
   "title": "Ontario",
   "type": "ckan"
  },
+ "data.opendatasoft.com": {
+  "base": "https://data.opendatasoft.com",
+  "country": null,
+  "datasets": 102774,
+  "languages": [
+   "fr",
+   "en",
+   "de",
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "OpenDataSoft network (each dataset's portal)",
+  "title": "OpenDataSoft data network (federated datasets of OpenDataSoft portals)",
+  "type": "opendatasoft"
+ },
  "data.oregon.gov": {
   "base": "https://data.oregon.gov",
   "country": "US",
@@ -6095,6 +6110,19 @@
   "publisher": null,
   "title": "City of Topeka Open Projects",
   "type": "arcgis_hub"
+ },
+ "public.opendatasoft.com": {
+  "base": "https://public.opendatasoft.com",
+  "country": null,
+  "datasets": 440,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "OpenDataSoft",
+  "title": "OpenDataSoft public data hub",
+  "type": "opendatasoft"
  },
  "rba.eamra.gl": {
   "base": "https://rba.eamra.gl",
