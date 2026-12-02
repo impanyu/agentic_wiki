@@ -63,3 +63,57 @@ return {id:'arxiv',name:'arXiv',description:'The open preprint server of physics
    return {source:'arXiv API',total:total(xml),rows};}),
 ]};
 })();
+
+export const nihReporter:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://api.reporter.nih.gov/v2/projects/search';
+const STATES='AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR VI GU AS MP'.split(' ');
+const FIELDS=['ProjectNum','Organization','AwardAmount','AgencyIcAdmin','ActivityCode','ProjectTitle','ContactPiName','DirectCostAmt','IndirectCostAmt','FiscalYear','ProjectStartDate','ProjectEndDate'];
+const row=(p:any)=>({project:p.project_num,title:p.project_title,organization:p.organization?.org_name||null,city:p.organization?.org_city||null,state:p.organization?.org_state||null,country:p.organization?.org_country||null,institute:p.agency_ic_admin?.abbreviation||null,activity:p.activity_code||null,pi:String(p.contact_pi_name||'').trim().replace(/\s+,\s*/,', ')||null,award:p.award_amount??null,direct:p.direct_cost_amt??null,indirect:p.indirect_cost_amt??null,fiscalYear:p.fiscal_year,start:String(p.project_start_date||'').slice(0,10)||null,end:String(p.project_end_date||'').slice(0,10)||null});
+const fetchAll=async(criteria:any,max:number,sort=true)=>{const d=await import('@/app/raw/dump');const rows:any[]=[];
+ for(let off=0;rows.length<max&&off<15000;off+=500){const r=await d.postJson(API,{criteria,include_fields:FIELDS,offset:off,limit:Math.min(500,max-rows.length),...(sort?{sort_field:'award_amount',sort_order:'desc'}:{})},{timeoutMs:120_000,maxMB:40}) as any;
+  const res=r.results||[];rows.push(...res.map(row));if(res.length<500||off+500>=(r.meta?.total||0))break;await new Promise(f=>setTimeout(f,1000));}
+ return rows;};
+const crit=(a:any)=>{const c:any={fiscal_years:[a.year]};if(a.state)c.org_states=[a.state];if(a.organization)c.org_names=[a.organization];if(a.institute)c.agencies=[a.institute];if(a.activity)c.activity_codes=[a.activity];if(a.text)c.advanced_text_search={operator:'and',search_field:'projecttitle,terms,abstracttext',search_text:a.text};return c;};
+const filters=(o:any={})=>({year:int('NIH fiscal year.',1985,2100),state:opt(str('Organisation state (two letters).',2,/^[A-Z]{2}$/)),organization:opt(str('Organisation name (as NIH writes it, e.g. "UNIVERSITY OF NEBRASKA MEDICAL CENTER"; * wildcards allowed).',120)),institute:opt(str('Administering institute abbreviation (NCI, NIA, NIAID, NHLBI, NIGMS…).',12,/^[A-Z&]+$/)),activity:opt(str('Activity code (R01, U01, P30, T32…).',4,/^[A-Z0-9]{3}$/)),text:opt(str('Words in title, terms or abstract.',200)),...o});
+return {id:'nih_reporter',name:'NIH RePORTER',description:'Every grant, contract and intramural project funded by the US National Institutes of Health (~80,000 a year, ~$40B): organisation, institute, activity code, PI and award amount; totals by organisation, state, institute or activity.',tools:[
+ tool('projects','NIH-funded projects of a fiscal year, largest awards first, filtered by state, organisation, institute, activity code or words.',filters({count:opt(int('How many (default 100, up to 15000).',1,15000))}),
+  async a=>{const rows=await fetchAll(crit(a),a.count||100);return {source:'NIH RePORTER, FY'+a.year,rows};}),
+ tool('totals','NIH funding of a fiscal year summed by organisation, state, institute or activity code (all projects matching the filters), ranked.',filters({by:oneOf(['organization','state','institute','activity'],'Group by.'),count:opt(int('How many groups (default all).',1,20000))}),
+  async a=>{let rows:any[]=[];
+   if(a.state||a.organization)rows=await fetchAll(crit(a),15000,false);
+   else for(const s of STATES)rows.push(...await fetchAll(crit({...a,state:s}),15000,false));
+   const g=new Map<string,any>();
+   for(const r of rows){const k=a.by==='organization'?(r.organization||'?')+'|'+(r.state||r.country||''):a.by==='state'?r.state||r.country||'?':a.by==='institute'?r.institute||'?':r.activity||'?';
+    const x=g.get(k)||{key:k,organization:a.by==='organization'?r.organization:undefined,city:a.by==='organization'?r.city:undefined,state:a.by==='organization'||a.by==='state'?r.state:undefined,institute:a.by==='institute'?r.institute:undefined,activity:a.by==='activity'?r.activity:undefined,funding:0,projects:0};
+    x.funding+=r.award||0;x.projects++;g.set(k,x);}
+   const out=[...g.values()].sort((p,q)=>q.funding-p.funding).slice(0,a.count||1e9).map((x,i)=>{const {key,...rest}=x;return {rank:i+1,...Object.fromEntries(Object.entries(rest).filter(([,v])=>v!==undefined))};});
+   return {source:'NIH RePORTER, FY'+a.year+(a.state||a.organization?'':' (US states and territories; foreign organisations not included)'),projects:rows.length,rows:out};}),
+]};
+})();
+
+export const nsfAwards:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://api.nsf.gov/services/v1/awards.json?';
+const PF='id,title,awardeeName,awardeeCity,awardeeStateCode,fundsObligatedAmt,estimatedTotalAmt,date,startDate,expDate,fundProgramName,orgLongName,orgLongName2,piFirstName,piLastName,transType,cfdaNumber';
+const us=(s:string)=>{const m=String(s||'').match(/^(\d\d)\/(\d\d)\/(\d{4})$/);return m?m[3]+'-'+m[1]+'-'+m[2]:null;};
+const row=(x:any)=>({award:x.id,title:x.title,awardee:x.awardeeName,city:x.awardeeCity||null,state:x.awardeeStateCode||null,obligated:x.fundsObligatedAmt!=null?Number(x.fundsObligatedAmt):null,estimatedTotal:x.estimatedTotalAmt!=null?Number(x.estimatedTotalAmt):null,awarded:us(x.date),start:us(x.startDate),end:us(x.expDate),program:x.fundProgramName||null,directorate:x.orgLongName||null,division:x.orgLongName2||null,pi:[x.piFirstName,x.piLastName].filter(Boolean).join(' ')||null,type:x.transType||null,url:'https://www.nsf.gov/awardsearch/showAward?AWD_ID='+x.id});
+const fetchAll=async(http:any,a:any,max:number)=>{const rows:any[]=[];
+ for(let off=0;rows.length<max&&off<30000;off+=500){const p=new URLSearchParams({dateStart:'01/01/'+a.year,dateEnd:'12/31/'+a.year,printFields:PF,rpp:'500',offset:String(off)});
+  if(a.state)p.set('awardeeStateCode',a.state);if(a.awardee)p.set('awardeeName',a.awardee);if(a.keyword)p.set('keyword',a.keyword);
+  const r=await http.json(API+p,{cacheMs:7*24*3600_000,timeoutMs:120_000}) as any;const aw=r.response?.award||[];rows.push(...aw.map(row));if(aw.length<500)break;}
+ return rows;};
+const filters=(o:any={})=>({year:int('Calendar year the award was made.',1960,2100),state:opt(str('Awardee state (two letters).',2,/^[A-Z]{2}$/)),awardee:opt(str('Awardee (organisation) name contains.',120)),keyword:opt(str('Words in title or abstract.',200)),...o});
+return {id:'nsf_awards',name:'NSF Award Search',description:'Every award of the US National Science Foundation (~10,000 new awards a year): awardee, directorate, division, program, PI, obligated and estimated total amounts; totals by awardee, state, directorate, division or program.',tools:[
+ tool('awards','NSF awards made in a year, largest obligated first, filtered by state, awardee or words.',filters({count:opt(int('How many (default 100, up to 30000).',1,30000))}),
+  async(a,{http})=>{const rows=(await fetchAll(http,a,30000)).sort((p,q)=>(q.obligated||0)-(p.obligated||0));return {source:'NSF Award Search API, awards made in '+a.year,total:rows.length,rows:rows.slice(0,a.count||100)};}),
+ tool('totals','NSF awards made in a year summed by awardee, state, directorate, division or program, ranked by obligated amount.',filters({by:oneOf(['awardee','state','directorate','division','program'],'Group by.'),count:opt(int('How many groups (default all).',1,20000))}),
+  async(a,{http})=>{const rows=await fetchAll(http,a,30000);const g=new Map<string,any>();
+   for(const r of rows){const k=a.by==='awardee'?(r.awardee||'?')+'|'+(r.state||''):(r as any)[a.by]||'?';
+    const x=g.get(k)||{...(a.by==='awardee'?{awardee:r.awardee,city:r.city,state:r.state}:{[a.by]:(r as any)[a.by]||'?'}),obligated:0,estimatedTotal:0,awards:0};
+    x.obligated+=r.obligated||0;x.estimatedTotal+=r.estimatedTotal||0;x.awards++;g.set(k,x);}
+   return {source:'NSF Award Search API, awards made in '+a.year,awards:rows.length,rows:[...g.values()].sort((p,q)=>q.obligated-p.obligated).slice(0,a.count||1e9).map((x,i)=>({rank:i+1,...x}))};}),
+]};
+})();
