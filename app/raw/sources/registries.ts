@@ -1,0 +1,47 @@
+import type {SourceSpec} from '../spec';
+// National company registries, studied 2026-12-02 (live calls). Implementation: app/raw/providers/registries.ts.
+
+export const brregSpec:SourceSpec={
+ id:'brreg',name:'Brønnøysund Register (Norway)',publisher:'Brønnøysund Register Centre (Brønnøysundregistrene)',firstHand:true,homepage:'https://www.brreg.no',docs:'https://data.brreg.no/enhetsregisteret/api/dokumentasjon/en/index.html',
+ terms:{licence:'Norwegian Licence for Open Government Data (NLOD 2.0)',use:'Free reuse with attribution.'},access:{auth:'none',rateLimit:'Not stated; 100 a page, 10,000 results a query.'},
+ updates:'Daily.',coverage:'Every Norwegian company and organisation (~1.2M).',country:'NO',languages:['no'],
+ operations:{
+  entities:{means:'Entities by name, legal form, industry or size; largest by employees when no name.',params:{name:{type:'string',means:'Name words.',example:'equinor'},form:{type:'string',means:'Legal form code (AS, ASA, ENK…).',example:'ASA'},industry:{type:'string',means:'NACE code prefix.',example:'06'},minEmployees:{type:'integer',means:'Minimum employees.'},count:{type:'integer',means:'How many (default 100, up to 1000).'}},
+   returns:{shape:'records',fields:[{name:'orgNumber',means:'Organisation number',type:'id'},{name:'name',means:'Name',type:'string'},{name:'form',means:'Legal form',type:'string'},{name:'industry',means:'NACE code',type:'id'},{name:'industryName',means:'Industry (Norwegian)',type:'string'},{name:'employees',means:'Employees registered (this entity only)',type:'number'},{name:'municipality',means:'Municipality',type:'string'},{name:'founded',means:'Founding date',type:'date'},{name:'registered',means:'Registration date',type:'date'},{name:'inGroup',means:'Part of a group',type:'string'},{name:'sector',means:'Institutional sector',type:'string'},{name:'website',means:'Website',type:'url'},{name:'bankrupt',means:'In bankruptcy',type:'string'}]},
+   examples:[{args:{form:'ASA'},finds:'Public limited companies, largest first (Equinor).'}],pitfalls:['Employees count the entity alone, not its group.','Without a form filter, municipalities and hospitals rank first.']},
+ },
+ check:{operation:'entities',args:{form:'ASA',count:3},expect:{minRows:3,fields:['name','employees']}},
+};
+export const frEntreprisesSpec:SourceSpec={
+ id:'fr_entreprises',name:'Annuaire des entreprises (France)',publisher:'French government (DINUM), from INSEE SIRENE, INPI RNE and published accounts',firstHand:true,homepage:'https://annuaire-entreprises.data.gouv.fr',docs:'https://recherche-entreprises.api.gouv.fr/docs/',
+ terms:{licence:'Licence Ouverte / Etalab 2.0',use:'Free reuse with attribution.'},access:{auth:'none',rateLimit:'7 requests a second; 25 a page.'},
+ updates:'Daily.',coverage:'Every French company (~30M units, ~15M active); revenue and net income where accounts are published.',country:'FR',languages:['fr'],
+ operations:{
+  companies:{means:'Companies by name, or by size category and activity section (then sorted by latest published revenue).',params:{query:{type:'string',means:'Name, SIREN or words.',example:'airbus'},size:{type:'string',means:'Size category.',values:['GE','ETI','PME']},section:{type:'string',means:'NAF section letter.',example:'C'},department:{type:'string',means:'Département code.',example:'75'},count:{type:'integer',means:'How many (default 100, up to 500).'}},
+   returns:{shape:'records',fields:[{name:'siren',means:'SIREN',type:'id'},{name:'name',means:'Name',type:'string'},{name:'activity',means:'NAF code',type:'id'},{name:'section',means:'NAF section',type:'string'},{name:'size',means:'GE / ETI / PME',type:'string'},{name:'headcountBand',means:'INSEE headcount band code (53 = 10,000+)',type:'string'},{name:'created',means:'Creation date',type:'date'},{name:'active',means:'Active',type:'string'},{name:'city',means:'Head office town',type:'string'},{name:'department',means:'Head office département',type:'string'},{name:'revenueEur',means:'Revenue (chiffre d\'affaires), latest published',type:'number',unit:'EUR'},{name:'netIncomeEur',means:'Net income, latest published',type:'number',unit:'EUR'},{name:'accountsYear',means:'Year of those accounts',type:'number'}]},
+   examples:[{args:{size:'GE',section:'C',count:50},finds:'The largest French manufacturers by published revenue.'}],pitfalls:['Revenue is the legal entity\'s, not the group\'s; many large groups do not publish accounts (null).','Size listings are read up to 2,500 companies before sorting.']},
+ },
+ check:{operation:'companies',args:{query:'airbus',count:2},expect:{minRows:1,fields:['siren','name']}},
+};
+export const prhFiSpec:SourceSpec={
+ id:'prh_fi',name:'Finnish Trade Register (PRH / YTJ)',publisher:'Finnish Patent and Registration Office (PRH) and Tax Administration',firstHand:true,homepage:'https://www.ytj.fi',docs:'https://avoindata.prh.fi/en/ytj/swagger-ui',
+ terms:{licence:'CC BY 4.0',use:'Free reuse with attribution.'},access:{auth:'none',rateLimit:'Not stated.'},
+ updates:'Daily.',coverage:'Every Finnish company and business.',country:'FI',languages:['fi','sv','en'],
+ operations:{
+  companies:{means:'Companies by name, optionally town or business line.',params:{name:{type:'string',means:'Name words.',required:true,example:'nokia oyj'},location:{type:'string',means:'Town.'},businessLine:{type:'string',means:'TOL 2008 code.'},count:{type:'integer',means:'How many (default 50, up to 100).'}},
+   returns:{shape:'records',fields:[{name:'businessId',means:'Business ID (Y-tunnus)',type:'id'},{name:'name',means:'Current name',type:'string'},{name:'form',means:'Legal form',type:'string'},{name:'businessLine',means:'TOL code',type:'id'},{name:'businessLineName',means:'Main business line',type:'string'},{name:'registered',means:'Registration date',type:'date'},{name:'town',means:'Town',type:'string'},{name:'website',means:'Website',type:'url'},{name:'active',means:'Active',type:'string'}]},
+   examples:[{args:{name:'nokia oyj'},finds:'Nokia Oyj (0112038-9).'}],pitfalls:['Name search also matches former names: check the current name.']},
+ },
+ check:{operation:'companies',args:{name:'nokia oyj',count:2},expect:{minRows:1,fields:['businessId','name']}},
+};
+export const aresCzSpec:SourceSpec={
+ id:'ares_cz',name:'ARES (Czech Republic)',publisher:'Ministry of Finance of the Czech Republic',firstHand:true,homepage:'https://ares.gov.cz',docs:'https://ares.gov.cz/swagger-ui/',
+ terms:{licence:'Open data (Czech open data terms)',use:'Free reuse.'},access:{auth:'none',rateLimit:'500 requests a minute.'},
+ updates:'Daily.',coverage:'Every Czech business (companies and sole traders).',country:'CZ',languages:['cs'],
+ operations:{
+  subjects:{means:'Businesses by name or IČO.',params:{name:{type:'string',means:'Name words.',example:'skoda auto'},ico:{type:'string',means:'IČO.'},count:{type:'integer',means:'How many (default 50, up to 100).'}},
+   returns:{shape:'records',fields:[{name:'ico',means:'IČO',type:'id'},{name:'name',means:'Name',type:'string'},{name:'legalForm',means:'Legal form code (121 = a.s., 112 = s.r.o.)',type:'id'},{name:'founded',means:'Founded',type:'date'},{name:'dissolved',means:'Dissolved',type:'date'},{name:'region',means:'Region',type:'string'},{name:'town',means:'Town',type:'string'},{name:'address',means:'Address',type:'string'},{name:'nace',means:'NACE codes',type:'string'}]},
+   examples:[{args:{name:'skoda auto'},finds:'Škoda Auto a.s. (00177041).'}]},
+ },
+ check:{operation:'subjects',args:{name:'skoda auto',count:2},expect:{minRows:1,fields:['ico','name']}},
+};
