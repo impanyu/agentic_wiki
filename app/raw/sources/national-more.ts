@@ -90,3 +90,18 @@ export const cbsIlSpec:SourceSpec={
  },
  check:{operation:'catalog',args:{},expect:{minRows:5,fields:['path','name']}},
 };
+export const jpDashboardSpec:SourceSpec={
+ id:'jp_dashboard',name:'Japan Statistics Dashboard',publisher:'Statistics Bureau of Japan (Ministry of Internal Affairs and Communications)',firstHand:true,homepage:'https://dashboard.e-stat.go.jp/en/',docs:'https://dashboard.e-stat.go.jp/en/static/api',
+ terms:{licence:'Government of Japan Standard Terms of Use (compatible with CC BY 4.0)',use:gov+'.',attribution:'Source: Statistics Dashboard (Statistics Bureau of Japan)'},
+ access:{auth:'none',rateLimit:'Not stated.'},
+ updates:'As each statistic is released (monthly to yearly).',coverage:'~6,000 indicators for Japan, its 47 prefectures and some other countries: population, labour, prices, economy, housing, health, education.',country:'JP',languages:['ja','en'],
+ operations:{
+  indicators:{means:'Indicators whose name matches a word.',params:{query:{type:'string',means:'A word (English).',required:true,example:'unemployment'}},
+   returns:{shape:'records',fields:[{name:'code',means:'Indicator code (19 digits; pass to data)',type:'id'},{name:'name',means:'Indicator name',type:'string'},{name:'unit',means:'Unit (when given)',type:'string'},{name:'cycle',means:'Cycle',type:'string'},{name:'definition',means:'Definition of its components',type:'string'}]},
+   examples:[{args:{query:'population'},finds:'Total population and its breakdowns.'}],pitfalls:['One word at a time; names carry the breakdown in brackets ("Both sexes").']},
+  data:{means:'Values of an indicator for Japan, its prefectures or other countries.',params:{indicator:{type:'string',means:'Indicator code.',required:true,example:'0201010000000010000'},level:{type:'string',means:'Regional level.',values:['national','prefectures','countries'],required:true},fromYear:{type:'integer',means:'From year.'}},
+   returns:{shape:'records',fields:[{name:'region',means:'Japan, prefecture or country',type:'string'},{name:'regionCode',means:'Region code (prefecture 01000–47000)',type:'id'},{name:'time',means:'Period code (2024CY00 calendar year; 2024MM06 month…)',type:'string'},{name:'year',means:'Year',type:'number'},{name:'value',means:'Value',type:'number'},{name:'provisional',means:'Provisional figure',type:'string'},{name:'unitCode',means:'Unit code (090 persons, 001 percent…) — read the unit from the indicator\'s name and definition',type:'id'}]},
+   examples:[{args:{indicator:'0201010000000010000',level:'prefectures',fromYear:2024},finds:'Population of the 47 prefectures in 2024 and later.'}],pitfalls:['Monthly and yearly values can both come back: filter on time.']},
+ },
+ check:{operation:'data',args:{indicator:'0201010000000010000',level:'national',fromYear:2023},expect:{minRows:1,fields:['region','value']}},
+};

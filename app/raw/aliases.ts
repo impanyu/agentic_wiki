@@ -42,6 +42,7 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'cbs',re:/\bcbs\b|statline|statistics netherlands/i},
  {id:'ons',re:/\bons\b|office for national statistics/i},
  {id:'statcan',re:/statistics canada|statcan/i},
+ {id:'jp_dashboard',re:/statistics bureau of japan|e-stat|statistics dashboard|総務省統計局/i},
  {id:'unhcr',re:/\bunhcr\b|un refugee agency/i},
  {id:'anilist',re:/anilist/i},
  {id:'hyg_stars',re:/\bhyg\b|astronexus/i,copy:true},

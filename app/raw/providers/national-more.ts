@@ -113,3 +113,23 @@ return {id:'cbs_il',name:'Israel Central Bureau of Statistics',description:'Isra
    return {source:'Israel CBS series API',rows};}),
 ]};
 })();
+
+// Japan's Statistics Dashboard API (Statistics Bureau, open without a key): ~6,000 indicators for Japan, its 47
+// prefectures and other countries.
+export const jpDashboard:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://dashboard.e-stat.go.jp/api/1.0/Json';
+const list=(x:any)=>x==null?[]:Array.isArray(x)?x:[x];
+return {id:'jp_dashboard',name:'Japan Statistics Dashboard',description:'Japan\'s official statistics (Statistics Bureau of Japan dashboard): ~6,000 indicators — population, labour, prices, economy, housing, health — for Japan, its 47 prefectures and some other countries.',tools:[
+ tool('indicators','Indicators whose name matches a word.',{query:str('A word (English), e.g. "unemployment".',80)},
+  async(a,{http})=>{const r=await http.json(API+'/getIndicatorInfo?'+new URLSearchParams({Lang:'EN',SearchIndicatorWord:a.query}),{cacheMs:7*24*3600_000}) as any;
+   return {rows:list(r.GET_META_INDICATOR_INF?.METADATA_INF?.CLASS_INF?.CLASS_OBJ).map((c:any)=>({code:c['@code'],name:c['@name'],unit:c['@unit']||null,cycle:c['@cycle']||null,definition:String(list(c.details?.detail).map((d:any)=>d['$']).join(' ')).replace(/"/g,'').slice(0,300)}))};}),
+ tool('data','Values of an indicator for Japan (national), its prefectures or other countries.',{indicator:str('Indicator code (19 digits).',19,/^\d{19}$/),level:oneOf(['national','prefectures','countries'],'Regional level.'),fromYear:opt(int('From year.',1900,2100))},
+  async(a,{http})=>{const rank=a.level==='national'?'2':a.level==='prefectures'?'3':'1';const p=new URLSearchParams({Lang:'EN',IndicatorCode:a.indicator,RegionalRank:rank});if(a.fromYear)p.set('TimeFrom',a.fromYear+'CY00');
+   const [r,reg]=await Promise.all([http.json(API+'/getData?'+p,{cacheMs:24*3600_000,timeoutMs:60_000}),http.json(API+'/getRegionInfo?Lang=EN',{cacheMs:30*24*3600_000})]) as any[];
+   const names=new Map<string,string>();for(const o of list(reg.GET_META_REGION_INF?.METADATA_INF?.CLASS_INF?.CLASS_OBJ))for(const c of list(o.CLASS))names.set(c['@regionCode'],c['@name']);
+   const rows=list(r.GET_STATS?.STATISTICAL_DATA?.DATA_INF?.DATA_OBJ).map((x:any)=>{const v=x.VALUE||{};return {region:names.get(v['@regionCode'])||v['@regionCode'],regionCode:v['@regionCode'],time:v['@time'],year:Number(String(v['@time']).slice(0,4)),value:v['$']===''||v['$']==null?null:Number(v['$']),provisional:v['@isProvisional']==='1',unitCode:v['@unit']};});
+   return {source:'Statistics Bureau of Japan, Statistics Dashboard',rows};}),
+]};
+})();
