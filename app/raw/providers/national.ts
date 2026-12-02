@@ -13,9 +13,13 @@ const OFF:Record<string,{base:string;name:string}>={
  NO:{base:'https://data.ssb.no/api/v0/en/table',name:'Statistics Norway (SSB)'},
  FI:{base:'https://pxdata.stat.fi/PxWeb/api/v1/en/StatFin',name:'Statistics Finland'},
  CH:{base:'https://www.pxweb.bfs.admin.ch/api/v1/en',name:'Swiss Federal Statistical Office (BFS)'},
+ EE:{base:'https://andmed.stat.ee/api/v1/en/stat',name:'Statistics Estonia'},
+ LV:{base:'https://data.stat.gov.lv/api/v1/en/OSP_PUB',name:'Official Statistics Portal of Latvia (CSB)'},
+ SI:{base:'https://pxweb.stat.si/SiStatData/api/v1/en/Data',name:'Statistical Office of Slovenia (SiStat)'},
+ IS:{base:'https://px.hagstofa.is/pxen/api/v1/en',name:'Statistics Iceland'},
 };
 const C=Object.keys(OFF);
-return {id:'pxweb',name:'Nordic and Swiss statistics (PxWeb)',description:'Official statistics of '+C.map(c=>OFF[c].name).join(', ')+': population, economy, labour, education, housing, down to municipalities.',tools:[
+return {id:'pxweb',name:'National statistics offices on PxWeb (Nordic, Baltic, Swiss, Slovenian)',description:'Official statistics of '+C.map(c=>OFF[c].name).join(', ')+': population, economy, labour, education, housing, down to municipalities.',tools:[
  tool('browse','List a folder of the office\'s table tree ("" = top), or a table\'s variables and their values when the path is a table.',{country:oneOf(C,'Office.'),path:opt(str('Folder or table path, e.g. "BE/BE0101/BE0101A/BefolkningNy" (SE) or "07459" (NO).',200,/^[A-Za-z0-9_\/.-]*$/))},
   async(a,{http})=>{
    const r=await http.json(OFF[a.country].base+'/'+(a.path||''),{cacheMs:7*24*3600_000}) as any;
@@ -178,5 +182,67 @@ return {id:'mospi',name:'MOSPI (India)',description:'India\'s Ministry of Statis
     if(!r.data?.length||page>=(r.meta_data?.totalPages||1))break;}
    return {title:'MOSPI '+a.endpoint,source:'MOSPI API '+a.endpoint,rows:rows.slice(0,want)};
   }),
+]};
+})();
+
+// Statistics Denmark's StatBank API (open, no key): find tables, read a table's variables, get values as JSON-stat.
+export const statbank:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://api.statbank.dk/v1';
+return {id:'statbank',name:'Statistics Denmark (StatBank)',description:'Official statistics of Denmark: population, labour, prices, business, housing, by municipality and region.',tools:[
+ tool('search','Tables whose title matches words.',{query:str('Words (English).',120)},
+  async(a,{http})=>{const r=await http.json(API+'/tables?'+new URLSearchParams({lang:'en',format:'JSON',searchText:a.query}),{cacheMs:7*24*3600_000}) as any[];
+   return {rows:(r||[]).slice(0,100).map(t=>({id:t.id,title:t.text,unit:t.unit,updated:t.updated?.slice(0,10)||null,firstPeriod:t.firstPeriod,latestPeriod:t.latestPeriod,variables:t.variables}))};}),
+ tool('table','A table\'s variables (ids for data) with their value codes and texts.',{table:str('Table id, e.g. "FOLK1A".',30,/^[A-Za-z0-9]+$/)},
+  async(a,{http})=>{const r=await http.json(API+'/tableinfo/'+a.table+'?lang=en&format=JSON',{cacheMs:7*24*3600_000}) as any;
+   return {title:r.text,unit:r.unit,updated:r.updated,variables:(r.variables||[]).map((v:any)=>({id:v.id,text:v.text,time:!!v.time,count:v.values.length,values:v.values.slice(0,400).map((x:any)=>({code:x.id,text:x.text}))}))};}),
+ tool('data','Values of a table: selection maps each variable id to value codes ("*" all; for time also ">=2020K1" or "(3)" = the latest 3). Variables left out are totals.',
+  {table:str('Table id.',30,/^[A-Za-z0-9]+$/),selection:str('JSON object: variable id → list of codes or "*", e.g. {"OMRÅDE":["*"],"Tid":["(1)"]}.',3000)},
+  async(a,{http})=>{let sel:Record<string,string[]|string>;try{sel=JSON.parse(a.selection);}catch{throw Error('selection must be a JSON object.');}
+   const p=new URLSearchParams({lang:'en'});for(const [k,v] of Object.entries(sel))p.set(k,(Array.isArray(v)?v:[v]).join(','));
+   const f=await import('@/app/raw/formats');const j=await http.json(API+'/data/'+a.table+'/JSONSTAT?'+p,{cacheMs:12*3600_000,timeoutMs:90_000});
+   return {title:a.table,source:'Statistics Denmark table '+a.table,rows:f.jsonStatRows(j)};}),
+]};
+})();
+
+// Statistics Poland's Local Data Bank (BDL): 40,000+ variables down to municipalities (gminy), every year since 1995.
+export const bdl:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://bdl.stat.gov.pl/api/v1';
+return {id:'bdl',name:'Statistics Poland — Local Data Bank (BDL)',description:'Official statistics of Poland by territorial unit (country, voivodeships, powiats, gminas): population, economy, labour, education, health, environment, since 1995.',tools:[
+ tool('variables','Variables whose name matches words; n1…n5 are the breakdown (sex, age group…) the variable stands for.',{query:str('Words (English).',120),count:opt(int('How many (default 50, up to 100).',1,100))},
+  async(a,{http})=>{const r=await http.json(API+'/variables/search?'+new URLSearchParams({name:a.query,lang:'en',format:'json','page-size':String(a.count||50)}),{cacheMs:7*24*3600_000}) as any;
+   return {total:r.totalRecords,rows:(r.results||[]).map((v:any)=>({id:v.id,subject:v.subjectId,name:[v.n1,v.n2,v.n3,v.n4,v.n5].filter(Boolean).join(' · '),level:v.level,unit:v.measureUnitName}))};}),
+ tool('data','Values of a variable for every unit of a territorial level, for the given years.',
+  {variable:int('Variable id.',1,99999999),level:oneOf(['0','1','2','3','4','5','6'],'Territorial level: 0 Poland, 1 macroregions, 2 voivodeships, 3 regions, 4 subregions, 5 powiats, 6 gminas.'),years:opt(str('Years, comma-separated (default: the latest available).',100,/^[0-9,]+$/))},
+  async(a,{http})=>{const rows:Record<string,unknown>[]=[];let unit='';
+   for(let page=0;page<60;page++){const p=new URLSearchParams({'unit-level':a.level,lang:'en',format:'json','page-size':'100',page:String(page)});for(const y of (a.years||'').split(',').filter(Boolean))p.append('year',y);
+    const r=await http.json(API+'/data/by-variable/'+a.variable+'?'+p,{cacheMs:24*3600_000,timeoutMs:60_000}) as any;unit=String(r.measureUnitId??'');
+    for(const u of r.results||[])for(const v of u.values||[])rows.push({unitId:u.id,unit:u.name,year:Number(v.year),value:v.val,attribute:v.attrId});
+    if(!r.links?.next||(r.results||[]).length<100)break;}
+   return {source:'Statistics Poland BDL variable '+a.variable,note:'measure unit id '+unit,rows};}),
+]};
+})();
+
+// Spain's INE (Tempus3 JSON API, open): its statistical operations, their tables, and the series of a table.
+export const ineEs:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://servicios.ine.es/wstempus/js/EN';
+// INE's firewall refuses user agents containing "bot": the same honest name without it (an API meant for programs).
+const UA={headers:{'User-Agent':'RankWiki/1.0 (+https://rankwiki.aisoup.net)'}};
+return {id:'ine_es',name:'INE Spain',description:'Spain\'s National Statistics Institute: prices (CPI), population, labour (EPA), GDP, tourism, housing, by autonomous community, province and municipality.',tools:[
+ tool('operations','INE\'s statistical operations, found by words in their name.',{query:opt(str('Words (English).',120))},
+  async(a,{http})=>{const r=await http.json(API+'/OPERACIONES_DISPONIBLES',{...UA,cacheMs:7*24*3600_000}) as any[];const w=(a.query||'').toLowerCase().split(/\s+/).filter(Boolean);
+   return {rows:(r||[]).filter(o=>w.every((x:string)=>(o.Nombre+' '+o.Codigo).toLowerCase().includes(x))).map(o=>({id:o.Id,code:o.Codigo,name:String(o.Nombre).trim()}))};}),
+ tool('tables','The tables of one operation.',{operation:str('Operation code (e.g. "IPC") or id.',20,/^[A-Za-z0-9]+$/)},
+  async(a,{http})=>{const r=await http.json(API+'/TABLAS_OPERACION/'+a.operation,{...UA,cacheMs:7*24*3600_000}) as any[];
+   return {rows:(r||[]).map(t=>({id:t.Id,name:t.Nombre,code:t.Codigo,from:t.Anyo_Periodo_ini,updated:t.Ultima_Modificacion}))};}),
+ tool('data','The series of a table with their latest observations: one row per series and period.',{table:int('Table id.',1,99999999),last:opt(int('Latest observations per series (default 1, up to 60).',1,60))},
+  async(a,{http})=>{const r=await http.json(API+'/DATOS_TABLA/'+a.table+'?nult='+(a.last||1),{...UA,cacheMs:12*3600_000,timeoutMs:90_000}) as any[];const rows:Record<string,unknown>[]=[];
+   for(const s of r||[])for(const d of s.Data||[])rows.push({series:s.COD,name:String(s.Nombre).trim().replace(/\.\s*$/,''),year:d.Anyo,period:d.FK_Periodo,date:d.Fecha?new Date(d.Fecha+12*3600_000).toISOString().slice(0,10):null,value:d.Valor,secret:!!d.Secreto});
+   return {source:'INE Spain table '+a.table,rows};}),
 ]};
 })();

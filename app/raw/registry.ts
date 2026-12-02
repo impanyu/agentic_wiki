@@ -19,7 +19,7 @@ import {hackernewsSpec} from './sources/hackernews';
 import {huggingfaceSpec} from './sources/huggingface';
 import {imdbSpec} from './sources/imdb';
 import {musicbrainzSpec} from './sources/musicbrainz';
-import {pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec} from './sources/national';
+import {pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,statbankSpec,bdlSpec,ineEsSpec} from './sources/national';
 import {openalexSpec} from './sources/openalex';
 import {openlibrarySpec} from './sources/openlibrary';
 import {openstreetmapSpec} from './sources/openstreetmap';
@@ -52,7 +52,7 @@ import {youtubeSpec} from './sources/youtube';
 import {portalSpecs} from './portal-specs';
 import {privateSpecs} from './private-platforms';
 // Studied sources: each written spec, plus one per probed open data portal.
-export const SPECS:SourceSpec[]=[...privateSpecs(),...portalSpecs(),appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,europeanaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,europaSpec,datagovsgSpec,danegovplSpec,fueleconomySpec,nhtsaSpec,openproductfactsSpec,exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,geonamesSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
+export const SPECS:SourceSpec[]=[...privateSpecs(),...portalSpecs(),appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,europeanaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,statbankSpec,bdlSpec,ineEsSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,europaSpec,datagovsgSpec,danegovplSpec,fueleconomySpec,nhtsaSpec,openproductfactsSpec,exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,geonamesSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];

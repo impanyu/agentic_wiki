@@ -2,13 +2,13 @@ import type {SourceSpec} from '../spec';
 // National statistics offices, studied 2026-12-01 (live calls). Implementation: app/raw/providers/national.ts.
 const gov='Official statistics: free reuse with attribution';
 export const pxwebSpec:SourceSpec={
- id:'pxweb',name:'Nordic and Swiss statistics (PxWeb)',publisher:'Statistics Sweden, Statistics Norway, Statistics Finland, Swiss Federal Statistical Office',firstHand:true,
+ id:'pxweb',name:'National statistics offices on PxWeb (Nordic, Baltic, Swiss, Slovenian)',publisher:'Statistics Sweden, Statistics Norway, Statistics Finland, Swiss Federal Statistical Office, Statistics Estonia, Central Statistical Bureau of Latvia, Statistical Office of Slovenia, Statistics Iceland',firstHand:true,
  homepage:'https://www.scb.se/en/services/open-data-api/',docs:'https://www.scb.se/en/services/open-data-api/api-for-the-statistical-database/',
- terms:{licence:'CC0 (Sweden), NLOD/CC BY 4.0 (Norway), CC BY 4.0 (Finland, Switzerland)',use:gov+'.',attribution:'The office named in source'},
- access:{auth:'none',rateLimit:'SCB 30 calls per 10 s; SSB 30 a minute; answers up to ~150,000 cells per call.',notes:'Tables are queried by POST with a selection per variable; values come back as JSON-stat.'},
- updates:'Per table (monthly to yearly).',coverage:'Thousands of tables per office, down to municipalities.',
+ terms:{licence:'CC0 (Sweden), NLOD/CC BY 4.0 (Norway), CC BY 4.0 (Finland, Switzerland, Estonia, Latvia, Slovenia, Iceland)',use:gov+'.',attribution:'The office named in source'},
+ access:{auth:'none',rateLimit:'SCB 30 calls per 10 s; SSB 30 a minute; Statistics Iceland answers 429 when called fast; answers up to ~150,000 cells per call.',notes:'Tables are queried by POST with a selection per variable; values come back as JSON-stat.'},
+ updates:'Per table (monthly to yearly).',coverage:'Thousands of tables per office, down to municipalities: Sweden, Norway, Finland, Switzerland, Estonia, Latvia, Slovenia, Iceland. Variable codes are in each office\'s language (Slovenia, Iceland), labels mostly in English.',
  operations:{
-  browse:{means:'Walk the table tree, or read a table\'s variables and value codes.',params:{country:{type:'string',means:'Office.',values:['SE','NO','FI','CH'],required:true},path:{type:'string',means:'Folder or table path.'}},
+  browse:{means:'Walk the table tree, or read a table\'s variables and value codes.',params:{country:{type:'string',means:'Office.',values:['SE','NO','FI','CH','EE','LV','SI','IS'],required:true},path:{type:'string',means:'Folder or table path.'}},
    returns:{shape:'records',fields:[{name:'id',means:'Folder or table id',type:'id'},{name:'type',means:'folder or table',type:'string'},{name:'text',means:'Title',type:'string'}]},examples:[{args:{country:'NO',path:'07459'},finds:'Variables of Norway\'s population table.'}]},
   data:{means:'Values of a table for selected codes.',params:{country:{type:'string',means:'Office.',required:true},table:{type:'string',means:'Table path.',required:true},selection:{type:'string',means:'JSON: variable → codes, "*" or "top:N".',required:true}},
    returns:{shape:'records',fields:[{name:'(variables)',means:'Each variable\'s label, with _code',type:'object'},{name:'value',means:'Value in the table\'s unit',type:'number'}]},
@@ -107,4 +107,53 @@ export const mospiSpec:SourceSpec={
   examples:[{args:{endpoint:'cpi/getCPIIndex',params:'{"year":2025}'},finds:'CPI and inflation by state and sector for 2025.'}],
   pitfalls:['National accounts values are in crore rupees (1 crore = 10,000,000).','Fiscal years run April–March.','Revisions (advance, provisional, revised estimates) appear as separate rows.']}},
  check:{operation:'data',args:{endpoint:'iip/getIIPAnnual',count:5},expect:{minRows:5,fields:['year','index']}},
+};
+
+export const statbankSpec:SourceSpec={
+ id:'statbank',name:'Statistics Denmark (StatBank)',publisher:'Statistics Denmark (Danmarks Statistik)',firstHand:true,homepage:'https://www.statbank.dk',docs:'https://www.dst.dk/en/Statistik/brug-statistikken/muligheder-i-statistikbanken/api',
+ terms:{licence:'Free reuse with source (Statistics Denmark terms, equivalent to CC BY 4.0)',use:gov+'.',attribution:'Source: Statistics Denmark'},
+ access:{auth:'none',rateLimit:'Not stated; answers up to 1,000,000 cells.',notes:'Variable ids are in Danish (OMRÅDE, KØN, ALDER, Tid); labels come in English with lang=en.'},
+ updates:'Per table (monthly to yearly).',coverage:'2,000+ tables: population, labour, prices, business, housing, education, by municipality and region.',country:'DK',languages:['da','en'],
+ operations:{
+  search:{means:'Tables whose title matches words.',params:{query:{type:'string',means:'Words (English).',required:true,example:'population'}},
+   returns:{shape:'records',fields:[{name:'id',means:'Table id (pass to table, data)',type:'id'},{name:'title',means:'Title',type:'string'},{name:'unit',means:'Unit',type:'string'},{name:'updated',means:'Last update',type:'date'},{name:'firstPeriod',means:'First period',type:'string'},{name:'latestPeriod',means:'Latest period',type:'string'},{name:'variables',means:'Variable names',type:'list'}]},
+   examples:[{args:{query:'population'},finds:'FOLK1A (population on the first day of the quarter) and related tables.'}]},
+  table:{means:'A table\'s variables with their value codes.',params:{table:{type:'string',means:'Table id.',required:true,example:'FOLK1A'}},
+   returns:{shape:'record',fields:[{name:'variables',means:'id (for data), text, time, count and up to 400 values (code, text)',type:'list'}]},examples:[{args:{table:'FOLK1A'},finds:'OMRÅDE (105 regions), KØN, ALDER, CIVILSTAND, Tid.'}]},
+  data:{means:'Values of a table for chosen codes of each variable (left-out variables are totals).',params:{table:{type:'string',means:'Table id.',required:true},selection:{type:'string',means:'JSON object: variable id → codes or "*"; time also ">=2020K1" or "(N)" for the latest N.',required:true,example:'{"OMRÅDE":["*"],"Tid":["(1)"]}'}},
+   returns:{shape:'records',fields:[{name:'(variable)',means:'Each variable\'s label, with <variable>_code',type:'string'},{name:'Tid',means:'Period (2026Q4; code 2026K4)',type:'string'},{name:'value',means:'Value in the table\'s unit',type:'number'}]},
+   examples:[{args:{table:'FOLK1A',selection:'{"OMRÅDE":["*"],"Tid":["(1)"]}'},finds:'Population of every region and municipality, latest quarter.'}],pitfalls:['Quarter codes use K (2026K4), months M.']},
+ },
+ check:{operation:'search',args:{query:'population'},expect:{minRows:1,fields:['id','title']}},
+};
+export const bdlSpec:SourceSpec={
+ id:'bdl',name:'Statistics Poland — Local Data Bank (BDL)',publisher:'Statistics Poland (GUS)',firstHand:true,homepage:'https://bdl.stat.gov.pl',docs:'https://api.stat.gov.pl/Home/BdlApi',
+ terms:{licence:'CC BY 4.0',use:gov+'.',attribution:'Source: Statistics Poland, Local Data Bank'},
+ access:{auth:'none',rateLimit:'Anonymous: 5 calls a second, 100 per 15 minutes, 1,000 per 12 hours (a free key raises it).'},
+ updates:'Yearly (most variables), some quarterly.',coverage:'40,000+ variables for Poland, its 16 voivodeships, 380 powiats and 2,477 gminas, since 1995.',country:'PL',languages:['pl','en'],
+ operations:{
+  variables:{means:'Variables whose name matches words; the name joins the breakdown levels (n1…n5).',params:{query:{type:'string',means:'Words (English).',required:true,example:'population total'},count:{type:'integer',means:'How many (default 50, up to 100).'}},
+   returns:{shape:'records',fields:[{name:'id',means:'Variable id (pass to data)',type:'id'},{name:'subject',means:'Subject id',type:'id'},{name:'name',means:'Name with its breakdown',type:'string'},{name:'level',means:'Lowest territorial level it is published at',type:'number'},{name:'unit',means:'Measure unit',type:'string'}]},
+   examples:[{args:{query:'population total'},finds:'Population variables.'}],pitfalls:['Names are terse: read the breakdown (sex, age, place) before choosing; 72305 is total population.']},
+  data:{means:'Values of a variable for every unit of a territorial level.',params:{variable:{type:'integer',means:'Variable id.',required:true,example:'72305'},level:{type:'string',means:'Territorial level.',values:['0','1','2','3','4','5','6'],required:true,example:'2'},years:{type:'string',means:'Years, comma-separated (default the latest).',example:'2020,2023'}},
+   returns:{shape:'records',fields:[{name:'unitId',means:'TERYT-based unit id (12 digits)',type:'id'},{name:'unit',means:'Unit name (voivodeships in capitals)',type:'string'},{name:'year',means:'Year',type:'number'},{name:'value',means:'Value in the variable\'s unit',type:'number'},{name:'attribute',means:'1 = normal value; other codes flag estimates or confidentiality',type:'number'}]},
+   examples:[{args:{variable:72305,level:'2',years:'2023'},finds:'Population of the 16 voivodeships in 2023.'}],pitfalls:['Level 6 (gminas) is ~2,500 units: 25 pages, which uses much of the anonymous 15-minute allowance.']},
+ },
+ check:{operation:'data',args:{variable:72305,level:'2',years:'2023'},expect:{minRows:16,fields:['unit','value']}},
+};
+export const ineEsSpec:SourceSpec={
+ id:'ine_es',name:'INE Spain',publisher:'Instituto Nacional de Estadística (Spain)',firstHand:true,homepage:'https://www.ine.es',docs:'https://www.ine.es/dyngs/DataLab/en/manual.html?cid=45',
+ terms:{licence:'Free reuse with source (INE terms, CC BY 4.0 equivalent)',use:gov+'.',attribution:'Source: INE'},
+ access:{auth:'none',rateLimit:'Not stated.',notes:'The firewall refuses user agents containing "bot"; the provider identifies as RankWiki/1.0.'},
+ updates:'Per operation (monthly CPI, quarterly labour survey, yearly population).',coverage:'166 statistical operations: prices, population, labour, national accounts, tourism, housing, by autonomous community, province and municipality.',country:'ES',languages:['es','en'],
+ operations:{
+  operations:{means:'INE\'s statistical operations, by words in their name.',params:{query:{type:'string',means:'Words (English).',example:'consumer price'}},
+   returns:{shape:'records',fields:[{name:'id',means:'Operation id',type:'id'},{name:'code',means:'Operation code (pass to tables)',type:'id'},{name:'name',means:'Name',type:'string'}]},examples:[{args:{query:'consumer price'},finds:'IPC (CPI) and IPCA (HICP).'}]},
+  tables:{means:'The tables of an operation.',params:{operation:{type:'string',means:'Operation code or id.',required:true,example:'IPC'}},
+   returns:{shape:'records',fields:[{name:'id',means:'Table id (pass to data)',type:'id'},{name:'name',means:'Title',type:'string'},{name:'from',means:'First year',type:'string'},{name:'updated',means:'Last modified',type:'string'}]},examples:[{args:{operation:'IPC'},finds:'CPI tables (national, by group, by community).'}]},
+  data:{means:'Every series of a table with its latest observations.',params:{table:{type:'integer',means:'Table id.',required:true,example:'50902'},last:{type:'integer',means:'Latest observations per series (default 1, up to 60).'}},
+   returns:{shape:'records',fields:[{name:'series',means:'Series code',type:'id'},{name:'name',means:'Series name: its breakdown joined by ". " (place. item. measure)',type:'string'},{name:'year',means:'Year',type:'number'},{name:'period',means:'Period number within the year (month, quarter)',type:'number'},{name:'date',means:'Reference date',type:'date'},{name:'value',means:'Value',type:'number'},{name:'secret',means:'true when suppressed',type:'string'}]},
+   examples:[{args:{table:50902,last:12},finds:'National CPI index and rates, last 12 months.'}],pitfalls:['Split name on ". " to get the breakdown; units are in the series metadata (FK_Unidad).']},
+ },
+ check:{operation:'operations',args:{query:'price'},expect:{minRows:1,fields:['code','name']}},
 };
