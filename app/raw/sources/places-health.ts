@@ -36,5 +36,5 @@ export const npiSpec:SourceSpec={
    returns:{shape:'records',fields:[{name:'npi',means:'NPI',type:'id'},{name:'type',means:'Individual or organisation',type:'string'},{name:'name',means:'Name',type:'string'},{name:'credential',means:'Credential (MD, RN…)',type:'string'},{name:'specialty',means:'Primary taxonomy',type:'string'},{name:'taxonomyCode',means:'Taxonomy code',type:'id'},{name:'city',means:'Practice city',type:'string'},{name:'state',means:'Practice state',type:'string'},{name:'postalCode',means:'ZIP',type:'string'},{name:'enumerated',means:'Date the NPI was issued',type:'date'},{name:'status',means:'A = active',type:'string'}]},
    examples:[{args:{taxonomy:'General Acute Care Hospital',state:'NE',type:'organization'},finds:'Nebraska hospitals.'}],pitfalls:['One hospital system has many NPIs (one per site or billing unit).','Taxonomy search matches any of a provider\'s taxonomies, not only the primary one.','Capped at 1,200 results: narrow by state or city to count.']},
  },
- check:{operation:'providers',args:{taxonomy:'Cardiology',state:'NE',count:5},expect:{minRows:5,fields:['npi','name']}},
+ check:{operation:'providers',args:{taxonomy:'Family Medicine',state:'NE',count:5},expect:{minRows:5,fields:['npi','name']}},
 };
