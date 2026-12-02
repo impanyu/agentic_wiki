@@ -21,10 +21,11 @@ import {exoplanets,jplSbdb,earthquakes,openmeteo,fooddata,openfec,openfoodfacts}
 import {ckan,socrata,opendatasoft,udata,arcgisHub,europa,datagovsg,danegovpl} from './portals';
 import {kworb,forbes,numbeo,tiobe,skyscrapers,wdpa,productData} from './charts';
 import {transfermarkt,premierleague,mls,uefa,tennis,sportsTables} from './sports';
+import {nasdaqSymbols,meteostat,fide,lichess} from './listings';
 import {gleif,openfda,clinicaltrials,pubchem,nobel,launches,celestrak,powerplants,volcanoes} from './domains';
 import {owid,comtrade,imfDatamapper} from './global';
 import {datacite,zenodo,dataverse} from './datasets';
 import {datosAr,bcb,singstat,boj,inePt,cbsIl} from './national-more';
 import {pxweb,cso,ibge,insee,cbs,ons,statcan,unsdg,mospi,statbank,bdl,ineEs} from './national';
 // The Raw data layer's own source implementations (first-hand publishers, studied one by one; specs in app/raw/sources).
-export const RAW_PROVIDERS:ProviderDef[]=[pantheon,ourairports,tranco,collegescorecard,imdb,tvmaze,uniprot,who,unesco,fdic,scryfall,cremona,bls,sec,census,usgsWater,energystar,cms,urbanEducation,huggingface,sdmx,pxweb,cso,ibge,insee,cbs,ons,statcan,unsdg,mospi,statbank,bdl,ineEs,gleif,openfda,clinicaltrials,pubchem,nobel,launches,celestrak,powerplants,volcanoes,owid,comtrade,imfDatamapper,datacite,zenodo,dataverse,datosAr,bcb,singstat,boj,inePt,cbsIl,transfermarkt,premierleague,mls,uefa,tennis,sportsTables,kworb,forbes,numbeo,tiobe,skyscrapers,wdpa,productData,ckan,socrata,opendatasoft,udata,arcgisHub,europa,datagovsg,danegovpl,exoplanets,jplSbdb,earthquakes,openmeteo,fooddata,openfec,openfoodfacts,geonames,fueleconomy,nhtsa,openproductfacts,europeana];
+export const RAW_PROVIDERS:ProviderDef[]=[pantheon,ourairports,tranco,collegescorecard,imdb,tvmaze,uniprot,who,unesco,fdic,scryfall,cremona,bls,sec,census,usgsWater,energystar,cms,urbanEducation,huggingface,sdmx,pxweb,cso,ibge,insee,cbs,ons,statcan,unsdg,mospi,statbank,bdl,ineEs,nasdaqSymbols,meteostat,fide,lichess,gleif,openfda,clinicaltrials,pubchem,nobel,launches,celestrak,powerplants,volcanoes,owid,comtrade,imfDatamapper,datacite,zenodo,dataverse,datosAr,bcb,singstat,boj,inePt,cbsIl,transfermarkt,premierleague,mls,uefa,tennis,sportsTables,kworb,forbes,numbeo,tiobe,skyscrapers,wdpa,productData,ckan,socrata,opendatasoft,udata,arcgisHub,europa,datagovsg,danegovpl,exoplanets,jplSbdb,earthquakes,openmeteo,fooddata,openfec,openfoodfacts,geonames,fueleconomy,nhtsa,openproductfacts,europeana];
