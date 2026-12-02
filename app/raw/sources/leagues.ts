@@ -62,3 +62,16 @@ export const footballDataSpec:SourceSpec={
  },
  check:{operation:'table',args:{league:'E0',season:2024},expect:{minRows:20,fields:['team','points']}},
 };
+export const nflverseSpec:SourceSpec={
+ id:'nflverse',name:'nflverse (NFL data)',publisher:'nflverse open-source project',firstHand:false,copyOf:'NFL Game Statistics and Information System (official play-by-play)',homepage:'https://nflverse.nflverse.com',docs:'https://nflreadr.nflverse.com/articles/dictionary_player_stats.html',
+ terms:{licence:'CC BY 4.0 (nflverse data; facts originate with the NFL)',use:'Facts with attribution.',attribution:'nflverse'},access:{auth:'none',notes:'CSV assets of GitHub releases (stats_player, schedules), refreshed nightly in season.'},
+ updates:'Nightly during the season.',coverage:'Player season stats since 1999; every NFL game since 1999 with scores, odds lines, stadium and weather.',
+ operations:{
+  leaders:{means:'Players ranked by a season statistic.',params:{season:{type:'integer',means:'Season.',required:true},stat:{type:'string',means:'Statistic column.',required:true,example:'passing_yards'},position:{type:'string',means:'Position.'},seasonType:{type:'string',means:'Season part.',values:['reg','post','regpost']},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'player',means:'Player',type:'string'},{name:'position',means:'Position (nflverse grouping: edge rushers can be LB)',type:'string'},{name:'team',means:'Latest team',type:'string'},{name:'games',means:'Games played',type:'number'},{name:'playerId',means:'GSIS player id',type:'id'}]},
+   examples:[{args:{season:2024,stat:'passing_yards'},finds:'Joe Burrow (4,918) first.'}],pitfalls:['team is the latest team: traded players carry their whole season under it.','Defensive statistics are less complete before 2009.']},
+  standings:{means:'Regular-season standings computed from results.',params:{season:{type:'integer',means:'Season.',required:true}},returns:{shape:'records',fields:[{name:'team',means:'Team code',type:'string'},{name:'wins',means:'Wins',type:'number'},{name:'losses',means:'Losses',type:'number'},{name:'winPct',means:'Win percentage (ties half)',type:'number'},{name:'pointDiff',means:'Point difference',type:'number'}]},
+   examples:[{args:{season:2024},finds:'Detroit and Kansas City 15–2.'}],pitfalls:['League-wide order only: NFL division and tiebreak rules are not applied.']},
+ },
+ check:{operation:'leaders',args:{season:2024,stat:'rushing_yards',count:5},expect:{minRows:5,fields:['player','rushing_yards']}},
+};

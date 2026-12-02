@@ -75,3 +75,22 @@ return {id:'football_data',name:'football-data.co.uk',description:'Results, matc
    return {source:'football-data.co.uk '+a.league+' '+code(a.season)+' (computed)',rows:rows.map((r,i)=>({position:i+1,...r}))};}),
 ]};
 })();
+
+export const nflverse:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const REL='https://github.com/nflverse/nflverse-data/releases/download/';
+const csv=async(http:any,url:string)=>{const f=await import('@/app/raw/formats');return f.csvRows(await http.text(url,{cacheMs:24*3600_000,timeoutMs:120_000}) as string);};
+return {id:'nflverse',name:'nflverse (NFL data)',description:'The nflverse open NFL data project: player season statistics (passing, rushing, receiving, defence, kicking, EPA) since 1999 and every game\'s result since 1999, from which standings are computed.',tools:[
+ tool('leaders','Players ranked by a season statistic (e.g. passing_yards, rushing_tds, receiving_yards, def_sacks, passing_epa), optionally of one position.',{season:int('Season.',1999,2100),stat:str('Column name, e.g. passing_yards, passing_tds, rushing_yards, receptions, receiving_yards, def_sacks, def_interceptions, fg_made.',40,/^[a-z0-9_]+$/),position:opt(str('Position (QB, RB, WR, TE, LB, CB, K…).',4,/^[A-Z]+$/)),seasonType:opt(oneOf(['reg','post','regpost'],'Regular season (default), playoffs, or both.')),count:opt(int('How many (default 50, up to 1000).',1,1000))},
+  async(a,{http})=>{const rows=await csv(http,REL+'stats_player/stats_player_'+(a.seasonType||'reg')+'_'+a.season+'.csv');if(rows[0]&&!(a.stat in rows[0]))throw Error('No column '+a.stat+'. Columns: '+Object.keys(rows[0]).slice(9).join(', '));
+   const out=rows.filter(r=>(!a.position||r.position===a.position)&&r[a.stat]!==''&&r[a.stat]!=='NA').map(r=>({player:r.player_display_name,position:r.position,team:r.recent_team,games:Number(r.games)||null,[a.stat]:Number(r[a.stat]),playerId:r.player_id})).sort((p:any,q:any)=>q[a.stat]-p[a.stat]);
+   return {source:'nflverse player stats '+a.season+' '+(a.seasonType||'reg'),rows:out.slice(0,a.count||50).map((r,i)=>({rank:i+1,season:a.season,...r}))};}),
+ tool('standings','Regular-season standings of a season computed from game results (ties count half).',{season:int('Season.',1999,2100)},
+  async(a,{http})=>{const t=new Map<string,{w:number;l:number;tie:number;pf:number;pa:number}>();const g=(k:string)=>{let e=t.get(k);if(!e){e={w:0,l:0,tie:0,pf:0,pa:0};t.set(k,e);}return e;};
+   for(const r of await csv(http,REL+'schedules/games.csv')){if(Number(r.season)!==a.season||r.game_type!=='REG'||r.home_score===''||r.home_score==='NA')continue;const hs=Number(r.home_score),as=Number(r.away_score);
+    const h=g(r.home_team),w=g(r.away_team);h.pf+=hs;h.pa+=as;w.pf+=as;w.pa+=hs;if(hs>as){h.w++;w.l++;}else if(as>hs){w.w++;h.l++;}else{h.tie++;w.tie++;}}
+   const rows=[...t].map(([team,e])=>({team,wins:e.w,losses:e.l,ties:e.tie,winPct:Math.round((e.w+e.tie/2)/Math.max(1,e.w+e.l+e.tie)*1000)/1000,pointsFor:e.pf,pointsAgainst:e.pa,pointDiff:e.pf-e.pa})).sort((p,q)=>q.winPct-p.winPct||q.pointDiff-p.pointDiff);
+   return {source:'nflverse schedules '+a.season+' (computed)',rows:rows.map((r,i)=>({rank:i+1,season:a.season,...r}))};}),
+]};
+})();
