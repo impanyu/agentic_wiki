@@ -45,3 +45,17 @@ export const aresCzSpec:SourceSpec={
  },
  check:{operation:'subjects',args:{name:'skoda auto',count:2},expect:{minRows:1,fields:['ico','name']}},
 };
+export const ariregisterSpec:SourceSpec={
+ id:'ariregister',name:'e-Business Register (Estonia)',publisher:'Centre of Registers and Information Systems (RIK), Estonia',firstHand:true,homepage:'https://ariregister.rik.ee',docs:'https://avaandmed.ariregister.rik.ee/et/avaandmete-allalaadimine',
+ terms:{licence:'Open data (CC BY 4.0 per the Estonian open data policy)',use:'Free reuse with attribution.'},access:{auth:'none',notes:'Zipped CSV files: the company list daily, the annual-report files monthly (renamed each month; the links are read from the download page).'},
+ updates:'Companies daily; annual reports monthly.',coverage:'Every Estonian company and organisation (~380,000 active), and every annual report filed since financial year 2019.',
+ operations:{
+  companies:{means:'Companies by name words or registry code.',params:{name:{type:'string',means:'Name words.',example:'bolt'},code:{type:'string',means:'Registry code.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'code',means:'Registry code',type:'id'},{name:'name',means:'Name',type:'string'},{name:'legalForm',means:'Legal form (Osaühing = private limited, Aktsiaselts = public limited…)',type:'string'},{name:'status',means:'Status (Registrisse kantud = registered, Likvideerimisel = in liquidation, Pankrotis = bankrupt)',type:'string'},{name:'registered',means:'Registered',type:'date'},{name:'vat',means:'VAT number',type:'id'},{name:'address',means:'Address',type:'string'},{name:'link',means:'Register page',type:'url'}]},
+   examples:[{args:{name:'bolt'},finds:'Bolt companies.'}]},
+  revenue:{means:'Companies ranked by annual-report sales revenue for a year.',params:{year:{type:'integer',means:'Financial year.',required:true,example:'2024'},activity:{type:'string',means:'EMTAK prefix of the main activity.',example:'62'},consolidated:{type:'boolean',means:'Consolidated group reports.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'code',means:'Registry code',type:'id'},{name:'name',means:'Name',type:'string'},{name:'legalForm',means:'Legal form',type:'string'},{name:'mainActivity',means:'EMTAK code of the main activity',type:'id'},{name:'revenueEur',means:'Sales revenue',type:'number',unit:'EUR'},{name:'year',means:'Financial year',type:'number'},{name:'consolidated',means:'Group report',type:'string'},{name:'reportId',means:'Report id',type:'id'}]},
+   examples:[{args:{year:2024},finds:'Bolt Operations (€1.12B), Selver…'}],pitfalls:['Single-company reports: a group\'s parent may show little revenue; use consolidated for groups.','The latest year fills in through the following summer (reports are due six months after year end).']},
+ },
+ check:{operation:'companies',args:{code:'14532901'},expect:{minRows:1,fields:['name']}},
+};

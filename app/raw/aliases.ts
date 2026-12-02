@@ -10,6 +10,8 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'dockerhub',re:/docker ?hub/i},
  {id:'listenbrainz',re:/listenbrainz/i},
  {id:'epa_ghgrp',re:/ghgrp|greenhouse gas reporting program|envirofacts/i},
+ {id:'ariregister',re:/ariregister|e-business register|estonian (business|company) regist/i},
+ {id:'football_data',re:/football-data\.co\.uk/i},
  {id:'faostat',re:/faostat|fao production statistic/i},
  {id:'usda_psd',re:/\bpsd\b.*usda|usda.*(psd|production, supply|foreign agricultural service)|psd ?online/i},
  {id:'defillama',re:/defi ?llama/i},

@@ -48,3 +48,17 @@ export const openligadbSpec:SourceSpec={
  },
  check:{operation:'table',args:{league:'bl1',season:2024},expect:{minRows:18,fields:['team','points']}},
 };
+export const footballDataSpec:SourceSpec={
+ id:'football_data',name:'football-data.co.uk',publisher:'football-data.co.uk (Joseph Buchdahl)',firstHand:true,homepage:'https://www.football-data.co.uk',docs:'https://www.football-data.co.uk/notes.txt',
+ terms:{licence:'Free to use (site notes)',use:'Facts with attribution.',attribution:'football-data.co.uk'},access:{auth:'none'},
+ updates:'Twice a week during the season.',coverage:'22 European divisions, results since 1993/94; shots, cards and referees since ~2000; odds from many bookmakers.',
+ operations:{
+  results:{means:'Every played match of a league season.',params:{league:{type:'string',means:'Division code.',values:['E0','E1','E2','E3','EC','SC0','SC1','SC2','SC3','D1','D2','I1','I2','SP1','SP2','F1','F2','N1','B1','P1','T1','G1'],required:true},season:{type:'integer',means:'Season starting year.',required:true,example:'2024'}},
+   returns:{shape:'records',fields:[{name:'date',means:'Date',type:'date'},{name:'home',means:'Home team',type:'string'},{name:'away',means:'Away team',type:'string'},{name:'homeGoals',means:'Home goals',type:'number'},{name:'awayGoals',means:'Away goals',type:'number'},{name:'result',means:'H, D or A',type:'string'},{name:'homeShots',means:'Home shots',type:'number'},{name:'awayShots',means:'Away shots',type:'number'},{name:'referee',means:'Referee (English and Scottish leagues)',type:'string'},{name:'avgOddsHome',means:'Average decimal odds, home win',type:'number'},{name:'avgOddsDraw',means:'Draw',type:'number'},{name:'avgOddsAway',means:'Away win',type:'number'}]},
+   examples:[{args:{league:'SP1',season:2025},finds:'All 380 La Liga 2025/26 matches.'}]},
+  table:{means:'The league table computed from the results.',params:{league:{type:'string',means:'Division code.',values:['E0','E1','E2','E3','EC','SC0','SC1','SC2','SC3','D1','D2','I1','I2','SP1','SP2','F1','F2','N1','B1','P1','T1','G1'],required:true},season:{type:'integer',means:'Season starting year.',required:true},venue:{type:'string',means:'Matches counted.',values:['all','home','away']}},
+   returns:{shape:'records',fields:[{name:'position',means:'Position',type:'number'},{name:'team',means:'Team',type:'string'},{name:'played',means:'Played',type:'number'},{name:'won',means:'Won',type:'number'},{name:'drawn',means:'Drawn',type:'number'},{name:'lost',means:'Lost',type:'number'},{name:'goalsFor',means:'Goals for',type:'number'},{name:'goalsAgainst',means:'Goals against',type:'number'},{name:'goalDiff',means:'Goal difference',type:'number'},{name:'points',means:'Points (3 a win)',type:'number'}]},
+   examples:[{args:{league:'E0',season:2024},finds:'Liverpool 84 points.'}],pitfalls:['Computed: points deductions, play-offs and split rounds (Scotland, Belgium) are not applied; check against the league\'s official table.','Before 1995/96 most leagues gave 2 points for a win; the table uses 3 throughout.']},
+ },
+ check:{operation:'table',args:{league:'E0',season:2024},expect:{minRows:20,fields:['team','points']}},
+};

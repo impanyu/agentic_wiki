@@ -1,7 +1,8 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
 // National company registries, studied 2026-12-02 (open APIs; live calls): Norway (Brønnøysund), France (Recherche
-// d'entreprises: SIRENE + RNE + published accounts), Finland (PRH/YTJ), Czech Republic (ARES). Helpers scoped inside each.
+// d'entreprises: SIRENE + RNE + published accounts), Finland (PRH/YTJ), Czech Republic (ARES), Estonia (e-Business
+// Register open data with annual-report revenue). Helpers scoped inside each.
 
 export const brreg:ProviderDef=(()=>{
 const {str,int,opt}=A;
@@ -55,5 +56,39 @@ return {id:'ares_cz',name:'ARES (Czech Republic)',description:'The Czech Adminis
   async(a)=>{if(!a.name&&!a.ico)throw Error('Give a name or an IČO.');const d=await import('@/app/raw/dump');
    const r=await d.postJson('https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/vyhledat',{...(a.name?{obchodniJmeno:a.name}:{}),...(a.ico?{ico:[a.ico]}:{}),pocet:a.count||50}) as any;
    return {total:r.pocetCelkem,rows:(r.ekonomickeSubjekty||[]).map((x:any)=>({ico:x.ico,name:x.obchodniJmeno,legalForm:x.pravniForma,founded:x.datumVzniku||null,dissolved:x.datumZaniku||null,region:x.sidlo?.nazevKraje||null,town:x.sidlo?.nazevObce||null,address:x.sidlo?.textovaAdresa||null,nace:(x.czNace||[]).slice(0,5).join(',')}))};}),
+]};
+})();
+
+export const ariregister:ProviderDef=(()=>{
+const {str,int,opt,bool}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const PAGE='https://avaandmed.ariregister.rik.ee/et/avaandmete-allalaadimine';const BASE='https://avaandmed.ariregister.rik.ee';
+const COMPANIES=BASE+'/sites/default/files/avaandmed/ettevotja_rekvisiidid__lihtandmed.csv.zip';
+// The annual-report files are renamed every month (…_kuni_31102026.zip): their current links are read from the download page.
+const reportFiles=async(http:any)=>{const html=await http.text(PAGE,{cacheMs:24*3600_000}) as string;
+ const find=(re:RegExp)=>{const m=html.match(re);if(!m)throw Error('The e-Business Register download page no longer lists '+re.source);return BASE+m[1];};
+ return {general:find(/href="(\/sites\/default\/files\/1\.aruannete_yldandmed_[^"]+\.zip)"/),revenue:find(/href="(\/sites\/default\/files\/2\.EMTAK_myygitulu_[^"]+\.zip)"/)};};
+const entry=async(d:any,path:string)=>{const yauzl=(await import('yauzl')).default as any;return new Promise<string>((ok,fail)=>yauzl.open(path,{lazyEntries:true},(e:Error|null,z:any)=>{if(e)return fail(e);z.on('entry',(x:any)=>{z.close();ok(x.fileName);});z.on('error',fail);z.readEntry();}));};
+const company=(r:any)=>({code:r.ariregistri_kood,name:r.nimi,legalForm:r.ettevotja_oiguslik_vorm,status:r.ettevotja_staatus_tekstina,registered:String(r.ettevotja_esmakande_kpv||'').split('.').reverse().join('-')||null,vat:r.kmkr_nr||null,address:r.ads_normaliseeritud_taisaadress||null,link:r.teabesysteemi_link||null});
+return {id:'ariregister',name:'e-Business Register (Estonia)',description:'Estonia\'s e-Business Register open data: every company and organisation with registry code, legal form, status, address, VAT number, and the sales revenue from every annual report since 2019 by activity (EMTAK).',tools:[
+ tool('companies','Companies whose name contains words (or with a registry code).',{name:opt(str('Name words.',100)),code:opt(str('Registry code (8 digits).',8,/^\d{8}$/)),count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async a=>{if(!a.name&&!a.code)throw Error('Give a name or a registry code.');const d=await import('@/app/raw/dump');const path=await d.dumpFile(COMPANIES,{maxAgeHours:7*24,maxMB:100});
+   const rows:any[]=[];const want=a.name?.toLowerCase();
+   for await(const r of d.records(path,{sep:';',zipEntry:'ettevotja_rekvisiidid__lihtandmed.csv'})){if(a.code?r.ariregistri_kood!==a.code:!String(r.nimi).toLowerCase().includes(want))continue;rows.push(company(r));if(rows.length>=(a.count||100))break;}
+   return {source:'e-Business Register open data',rows};}),
+ tool('revenue','Companies ranked by sales revenue in their annual report for a year, optionally of an activity (EMTAK prefix).',{year:int('Financial year.',2019,2100),activity:opt(str('EMTAK (NACE-based) code prefix of the main activity, e.g. "62" (IT), "4711".',5,/^\d{1,5}$/)),consolidated:opt(bool('Use consolidated group reports instead of single-company reports.')),count:opt(int('How many (default 200, up to 5000).',1,5000))},
+  async(a,{http})=>{const d=await import('@/app/raw/dump');const files=await reportFiles(http);
+   const [gPath,rPath,cPath]=await Promise.all([d.dumpFile(files.general,{maxAgeHours:30*24,maxMB:100}),d.dumpFile(files.revenue,{maxAgeHours:30*24,maxMB:100}),d.dumpFile(COMPANIES,{maxAgeHours:7*24,maxMB:100})]);
+   const reports=new Map<string,{code:string;end:string}>();
+   for await(const r of d.records(gPath,{sep:';',zipEntry:await entry(d,gPath)})){if(Number(r.aruandeaasta)!==a.year||(r['kas konsolideeritud?']==='Jah')!==!!a.consolidated)continue;
+    reports.set(String(r.report_id),{code:String(r.registrikood),end:String(r.period_end||'')});}
+   const byCode=new Map<string,{rev:number;main:string|null;report:string}>();
+   for await(const r of d.records(rPath,{sep:';',zipEntry:await entry(d,rPath)})){const rep=reports.get(String(r.report_id));if(!rep)continue;
+    const e=byCode.get(rep.code)||{rev:0,main:null,report:String(r.report_id)};if(e.report!==String(r.report_id)){if(Number(r.report_id)<Number(e.report))continue;e.rev=0;e.main=null;e.report=String(r.report_id);}
+    e.rev+=Number(r['Jaotatud müügitulu']||0);if(r['põhitegevusala']==='jah')e.main=String(r.emtak);byCode.set(rep.code,e);}
+   let ranked=[...byCode].filter(([,e])=>e.rev>0&&(!a.activity||(e.main||'').startsWith(a.activity))).sort((p,q)=>q[1].rev-p[1].rev).slice(0,a.count||200);
+   const names=new Map<string,any>();const want=new Set(ranked.map(([c])=>c));
+   for await(const r of d.records(cPath,{sep:';',zipEntry:'ettevotja_rekvisiidid__lihtandmed.csv'}))if(want.has(String(r.ariregistri_kood)))names.set(String(r.ariregistri_kood),r);
+   return {source:'e-Business Register annual reports '+a.year,rows:ranked.map(([code,e],i)=>{const c=names.get(code);return {rank:i+1,code,name:c?.nimi||null,legalForm:c?.ettevotja_oiguslik_vorm||null,mainActivity:e.main,revenueEur:e.rev,year:a.year,consolidated:!!a.consolidated,reportId:e.report};})};}),
 ]};
 })();

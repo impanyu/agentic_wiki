@@ -1,7 +1,7 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
 // League data, studied 2026-12-02 (open APIs; live calls): Formula 1 (Jolpica, the Ergast successor), NHL, MLB,
-// OpenLigaDB (German football), ESPN standings. Helpers are scoped inside each source.
+// OpenLigaDB (German football), football-data.co.uk (European league results since 1993). Helpers are scoped inside each source.
 
 export const f1:ProviderDef=(()=>{
 const {int,opt,oneOf}=A;
@@ -53,3 +53,25 @@ return {id:'openligadb',name:'OpenLigaDB',description:'Community-run football da
 ]};
 })();
 
+
+export const footballData:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const LEAGUES=['E0','E1','E2','E3','EC','SC0','SC1','SC2','SC3','D1','D2','I1','I2','SP1','SP2','F1','F2','N1','B1','P1','T1','G1'];
+// Seasons are written by their two years' last digits: 2025/26 is "2526".
+const iso=(dmy:string)=>{const [d,m,y]=dmy.split('/');const yy=y.length===2?(Number(y)>50?'19':'20')+y:y;return yy+'-'+m+'-'+d;};
+const code=(start:number)=>String(start%100).padStart(2,'0')+String((start+1)%100).padStart(2,'0');
+const load=async(http:any,league:string,season:number)=>{const text=await http.text('https://www.football-data.co.uk/mmz4281/'+code(season)+'/'+league+'.csv',{cacheMs:12*3600_000}) as string;
+ const f=await import('@/app/raw/formats');return (f.dataFileRows(text.replace(/^\uFEFF/,'')) as any[]).filter(r=>r.HomeTeam&&r.FTHG!==''&&r.FTHG!=null);};
+return {id:'football_data',name:'football-data.co.uk',description:'Results, match statistics and betting odds of 22 European football divisions (England, Scotland, Germany, Italy, Spain, France, Netherlands, Belgium, Portugal, Turkey, Greece) since 1993/94.',tools:[
+ tool('results','Every played match of a league season with score, shots, cards and average odds.',{league:oneOf(LEAGUES,'Division: E0 Premier League, E1 Championship, SC0 Scottish Premiership, D1 Bundesliga, I1 Serie A, SP1 La Liga, F1 Ligue 1, N1 Eredivisie, B1 Pro League, P1 Primeira Liga, T1 Süper Lig, G1 Super League Greece…'),season:int('Season starting year (2025 = 2025/26).',1993,2100)},
+  async(a,{http})=>({source:'football-data.co.uk '+a.league+' '+code(a.season),rows:(await load(http,a.league,a.season)).map(r=>({date:iso(String(r.Date)),home:r.HomeTeam,away:r.AwayTeam,homeGoals:Number(r.FTHG),awayGoals:Number(r.FTAG),result:r.FTR,homeShots:r.HS??null,awayShots:r.AS??null,referee:r.Referee||null,avgOddsHome:r.AvgH??r.BbAvH??null,avgOddsDraw:r.AvgD??r.BbAvD??null,avgOddsAway:r.AvgA??r.BbAvA??null}))})),
+ tool('table','The league table computed from the season\'s results (3 points a win), optionally home or away only.',{league:oneOf(LEAGUES,'Division.'),season:int('Season starting year.',1993,2100),venue:opt(oneOf(['all','home','away'],'Matches counted (default all).'))},
+  async(a,{http})=>{const t=new Map<string,{p:number;w:number;d:number;l:number;gf:number;ga:number}>();const get=(k:string)=>{let e=t.get(k);if(!e){e={p:0,w:0,d:0,l:0,gf:0,ga:0};t.set(k,e);}return e;};
+   for(const r of await load(http,a.league,a.season)){const hg=Number(r.FTHG),ag=Number(r.FTAG);
+    const side=(team:string,f:number,g:number)=>{const e=get(team);e.p++;e.gf+=f;e.ga+=g;if(f>g)e.w++;else if(f===g)e.d++;else e.l++;};
+    if(a.venue!=='away')side(r.HomeTeam,hg,ag);if(a.venue!=='home')side(r.AwayTeam,ag,hg);}
+   const rows=[...t].map(([team,e])=>({team,played:e.p,won:e.w,drawn:e.d,lost:e.l,goalsFor:e.gf,goalsAgainst:e.ga,goalDiff:e.gf-e.ga,points:3*e.w+e.d})).sort((p,q)=>q.points-p.points||q.goalDiff-p.goalDiff||q.goalsFor-p.goalsFor);
+   return {source:'football-data.co.uk '+a.league+' '+code(a.season)+' (computed)',rows:rows.map((r,i)=>({position:i+1,...r}))};}),
+]};
+})();

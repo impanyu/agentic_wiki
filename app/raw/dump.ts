@@ -63,7 +63,7 @@ export async function* records(path:string,{sep=',',gzip=false,columns,skip=0,zi
   pending='';
   if(!text)continue;
   const f=splitLine(text,sep);
-  if(!head){head=f.map(h=>h.trim());continue;}
+  if(!head){head=f.map(h=>h.trim().replace(/^\uFEFF/,''));continue;}
   const r:Record<string,string|null>={};
   for(let i=0;i<head.length;i++){const v=f[i];r[head[i]]=v===undefined||v===''||v==='\\N'?null:v;}
   yield r;
