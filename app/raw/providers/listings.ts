@@ -50,8 +50,14 @@ const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['
 const FILES:Record<string,string>={standard:'standard_rating_list',rapid:'rapid_rating_list',blitz:'blitz_rating_list'};
 return {id:'fide',name:'FIDE rating lists',description:'The official FIDE rating lists (monthly): every rated chess player (~580,000 standard) with federation, sex, titles, rating, games and birth year.',tools:[
  tool('players','Rated players filtered by federation, sex, title and activity, highest rated first.',{list:oneOf(Object.keys(FILES),'Rating list.'),federation:opt(str('FIDE federation code (USA, IND, NOR, CHN…).',3,/^[A-Z]{3}$/)),sex:opt(oneOf(['M','F'],'Sex.')),title:opt(str('Title (GM, IM, WGM…).',4,/^[A-Z]+$/)),active:opt(A.bool('Only active players (no "i" inactive flag).')),name:opt(str('Words in the name ("Surname, Given").',80)),count:opt(int('How many (default 100, up to 5000).',1,5000))},
-  async a=>{const d=await import('@/app/raw/dump');const {readFileSync}=await import('node:fs');const JSZip=(await import('jszip')).default;
-   const path=await d.dumpFile('https://ratings.fide.com/download/'+FILES[a.list]+'.zip',{maxAgeHours:7*24,maxMB:60});
+  async(a,{http})=>{const d=await import('@/app/raw/dump');const {readFileSync}=await import('node:fs');const JSZip=(await import('jszip')).default;
+   // FIDE refuses connections from some cloud networks: then the Internet Archive's latest copy of the same file.
+   const url='https://ratings.fide.com/download/'+FILES[a.list]+'.zip';let path:string,via='FIDE';
+   const reachable=await fetch('https://ratings.fide.com/',{method:'HEAD',signal:AbortSignal.timeout(15_000)}).then(()=>true,()=>false);
+   if(reachable)path=await d.dumpFile(url,{maxAgeHours:7*24,maxMB:60});
+   else{const w=await http.json('https://archive.org/wayback/available?url='+encodeURIComponent(url.replace('https://','')),{cacheMs:24*3600_000}) as any;const ts=w.archived_snapshots?.closest?.timestamp;
+    if(!ts)throw Error('FIDE is unreachable from here and the Internet Archive has no copy of the list.');
+    path=await d.dumpFile('https://web.archive.org/web/'+ts+'id_/'+url,{maxAgeHours:7*24,maxMB:60});via='Internet Archive copy of '+ts.slice(0,8);}
    const z=await JSZip.loadAsync(readFileSync(path));const f=Object.values(z.files).find(x=>x.name.endsWith('.txt'));if(!f)throw Error('No list in the FIDE file.');
    const text=await f.async('string');const nl=text.indexOf('\n');const head=text.slice(0,nl);
    // Fixed-width columns: each starts where its header word starts; the rating column is named after the month (DEC26).
@@ -62,7 +68,7 @@ return {id:'fide',name:'FIDE rating lists',description:'The official FIDE rating
     if(a.federation&&get(line,'Fed')!==a.federation)continue;if(a.sex&&get(line,'Sex')!==a.sex)continue;if(a.title&&get(line,'Tit')!==a.title&&get(line,'WTit')!==a.title)continue;if(a.active&&flag.includes('i'))continue;if(w&&!get(line,'Name').toLowerCase().includes(w))continue;
     rows.push({fideId:get(line,'ID Number'),name:get(line,'Name'),federation:get(line,'Fed'),sex:get(line,'Sex'),title:get(line,'Tit')||null,womenTitle:get(line,'WTit')||null,rating:Number(ratingCol?line.slice(ratingCol.at,ratingCol.end).trim():0)||null,games:Number(get(line,'Gms'))||0,kFactor:Number(get(line,'K'))||null,birthYear:Number(get(line,'B-day'))||null,inactive:flag.includes('i')});}
    rows.sort((x,y)=>Number(y.rating||0)-Number(x.rating||0));
-   return {title:'FIDE '+a.list+' rating list '+(ratingCol?.name||''),source:'FIDE rating list ('+(ratingCol?.name||'')+')',rows:rows.slice(0,a.count||100)};}),
+   return {title:'FIDE '+a.list+' rating list '+(ratingCol?.name||''),source:'FIDE rating list ('+(ratingCol?.name||'')+', via '+via+')',rows:rows.slice(0,a.count||100)};}),
 ]};
 })();
 

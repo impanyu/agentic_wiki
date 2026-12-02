@@ -35,7 +35,7 @@ export const meteostatSpec:SourceSpec={
 };
 export const fideSpec:SourceSpec={
  id:'fide',name:'FIDE rating lists',publisher:'FIDE (International Chess Federation)',firstHand:true,homepage:'https://ratings.fide.com',docs:'https://ratings.fide.com/download_lists.phtml',
- terms:{licence:'Free download from FIDE',use:'Reuse with attribution to FIDE.'},access:{auth:'none',rateLimit:'Monthly files, read weekly.'},
+ terms:{licence:'Free download from FIDE',use:'Reuse with attribution to FIDE.'},access:{auth:'none',rateLimit:'Monthly files, read weekly.',notes:'ratings.fide.com refuses connections from some cloud networks; the provider then reads the Internet Archive\'s latest copy of the same file and says so in source.'},
  updates:'Monthly (1st of each month).',coverage:'Every FIDE-rated player: ~580,000 standard, and the rapid and blitz lists.',
  operations:{
   players:{means:'Rated players filtered by federation, sex, title, activity and name, highest rated first.',params:{list:{type:'string',means:'Rating list.',values:['standard','rapid','blitz'],required:true},federation:{type:'string',means:'Federation code.',example:'IND'},sex:{type:'string',means:'Sex.',values:['M','F']},title:{type:'string',means:'Title (GM, IM, WGM…).',example:'GM'},active:{type:'boolean',means:'Only active players.'},name:{type:'string',means:'Words in the name.'},count:{type:'integer',means:'How many (default 100, up to 5000).'}},
