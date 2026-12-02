@@ -118,3 +118,13 @@ async function xlsxRows(bytes:Uint8Array,sheet?:string):Promise<Record<string,un
  const head=grid[hi].map((h,i)=>String(h??'col'+(i+1)).trim());
  return grid.slice(hi+1).map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]??null])));
 }
+
+// Rows of one sheet of a downloaded .xlsx, from the header row whose first cell matches (publishers put titles and
+// notes above their tables).
+const cellValue=(c:any)=>c&&typeof c==='object'?(c.result??c.text??(c.richText?c.richText.map((t:any)=>t.text).join(''):null)):c;
+export const xlsxSheetRows=async(path:string,sheet:RegExp,firstHeader:RegExp)=>{const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);
+ const ws=wb.worksheets.find(w=>sheet.test(w.name));if(!ws)throw Error('No sheet like '+sheet);let head:string[]|null=null;const out:Record<string,any>[]=[];
+ ws.eachRow({includeEmpty:false},r=>{const cells=(r.values as unknown[]).slice(1).map(cellValue);if(!head){if(firstHeader.test(String(cells[0]??'')))head=cells.map(c=>String(c??'').trim());return;}
+  if(cells[0]==null||cells[0]==='')return;out.push(Object.fromEntries(head.map((h,i)=>[h,cells[i]??null])));});
+ return out;};
+

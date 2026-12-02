@@ -37,3 +37,15 @@ export const uswtdbSpec:SourceSpec={
  },
  check:{operation:'counts',args:{by:'state'},expect:{minRows:30,fields:['turbines','capacityMw']}},
 };
+export const euEtsSpec:SourceSpec={
+ id:'eu_ets',name:'EU Emissions Trading System (verified emissions)',publisher:'European Commission (Union Registry / EUTL)',firstHand:true,homepage:'https://union-registry-data.ec.europa.eu/report/welcome',docs:'https://climate.ec.europa.eu/eu-action/carbon-markets/eu-emissions-trading-system-eu-ets/union-registry_en',
+ terms:{licence:'European Commission reuse policy (CC BY 4.0)',use:'Free reuse with attribution.',attribution:'European Commission, EU ETS Union Registry'},access:{auth:'none',notes:'One workbook per compliance year (~8 MB, all years since 2008 as columns), link read from the registry report page, read monthly.'},
+ updates:'Yearly (verified emissions published by 1 April; compliance by 30 September).',coverage:'Every installation (power, industry), aircraft operator and (since 2024) maritime company in the EU ETS: ~19,000 accounts.',
+ operations:{
+  installations:{means:'Installations or operators ranked by verified emissions for a year.',params:{year:{type:'integer',means:'Year.',required:true},country:{type:'string',means:'Registry country.'},activity:{type:'string',means:'Activity words.',example:'cement'},name:{type:'string',means:'Name contains.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'installation',means:'Installation (or aircraft/ship operator) name',type:'string'},{name:'operatorAccount',means:'Operator holding account name',type:'string'},{name:'country',means:'Registry country (administering state)',type:'string'},{name:'activity',means:'Main activity',type:'string'},{name:'accountType',means:'Account type',type:'string'},{name:'verifiedEmissionsTco2e',means:'Verified emissions',type:'number',unit:'t CO2e'},{name:'freeAllocation',means:'Free allowances allocated',type:'number',unit:'allowances'},{name:'closed',means:'Account closure date or OPEN',type:'string'}]},
+   examples:[{args:{year:2025},finds:'Bełchatów power station (25 Mt) first, Ryanair second.'}],pitfalls:['Aircraft operators are registered in their administering state, not where they fly.','Maritime emissions entered in 2024, phased in (40% of emissions in 2024, 70% in 2025).','Installations below 25 kt or out of scope are not in the ETS.']},
+  totals:{means:'Verified emissions by country or activity.',params:{by:{type:'string',means:'Group by.',values:['country','activity'],required:true},year:{type:'integer',means:'Year.',required:true}},returns:{shape:'records',fields:[{name:'verifiedEmissionsTco2e',means:'Emissions',type:'number',unit:'t CO2e'},{name:'installations',means:'Accounts with emissions',type:'number'}]},examples:[{args:{by:'country',year:2025},finds:'Germany (278 Mt) first.'}]},
+ },
+ check:{operation:'totals',args:{by:'country',year:2024},expect:{minRows:20,fields:['verifiedEmissionsTco2e']}},
+};

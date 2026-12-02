@@ -7,6 +7,7 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'caida_asrank',re:/as ?rank|caida/i},
  {id:'ecosystems',re:/ecosyste\.ms/i},
  {id:'arxiv',re:/\barxiv\b/i},
+ {id:'eu_ets',re:/\beu ets\b|emissions trading system|union registry|\beutl\b/i},
  {id:'usgs_minerals',re:/mineral commodity summar|usgs.*mineral/i},
  {id:'jodi_oil',re:/\bjodi\b/i},
  {id:'uswtdb',re:/wind turbine database|uswtdb/i},

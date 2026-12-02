@@ -5,15 +5,8 @@ import {A} from '@/app/public-data/sources';
 // links are read from the publisher's download page and the copy is cached under one fixed name.
 
 const UA={'User-Agent':'Mozilla/5.0 (compatible; rankwiki-bot/1.0; +https://rankwiki.aisoup.net)'};
+const sheetRows=async(path:string,sheet:RegExp,firstHeader:RegExp)=>(await import('@/app/raw/dump')).xlsxSheetRows(path,sheet,firstHeader);
 const page=(url:string)=>fetch(url,{headers:UA,signal:AbortSignal.timeout(60_000)}).then(r=>r.ok?r.text():'').catch(()=>'');
-const cellValue=(c:any)=>c&&typeof c==='object'?(c.result??c.text??(c.richText?c.richText.map((t:any)=>t.text).join(''):null)):c;
-// Rows of one sheet from the header row whose first cell matches.
-const sheetRows=async(path:string,sheet:RegExp,firstHeader:RegExp)=>{const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);
- const ws=wb.worksheets.find(w=>sheet.test(w.name));if(!ws)throw Error('No sheet like '+sheet);let head:string[]|null=null;const out:Record<string,any>[]=[];
- ws.eachRow({includeEmpty:false},r=>{const cells=(r.values as unknown[]).slice(1).map(cellValue);if(!head){if(firstHeader.test(String(cells[0]??'')))head=cells.map(c=>String(c??'').trim());return;}
-  if(cells[0]==null||cells[0]==='')return;out.push(Object.fromEntries(head.map((h,i)=>[h,cells[i]??null])));});
- return out;};
-
 export const undpHdr:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});

@@ -73,3 +73,30 @@ return {id:'uswtdb',name:'US Wind Turbine Database',description:'USGS, LBNL and 
    return {source:'US Wind Turbine Database',rows};}),
 ]};
 })();
+
+export const euEts:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+// The EU Union Registry publishes one workbook per compliance year, linked from its report page with a dated name.
+const load=async()=>{const d=await import('@/app/raw/dump');
+ const html=await fetch('https://union-registry-data.ec.europa.eu/report/welcome',{headers:{'User-Agent':'Mozilla/5.0 (compatible; rankwiki-bot/1.0; +https://rankwiki.aisoup.net)'},signal:AbortSignal.timeout(60_000)}).then(r=>r.ok?r.text():'').catch(()=>'');
+ const href=[...html.matchAll(/href="([^"]*filename=verified_emissions_(\d{4})_en\.xlsx)"/g)].sort((p,q)=>Number(q[2])-Number(p[2]))[0]?.[1];
+ const url=href?(href.startsWith('http')?href:'https://climate.ec.europa.eu'+href):'https://climate.ec.europa.eu/document/download/53018483-62b3-499e-9ab9-b4a831cc44f4_en?filename=verified_emissions_2025_en.xlsx';
+ const path=await d.dumpFile(url.replace(/&amp;/g,'&'),{maxAgeHours:30*24,maxMB:40,key:'eu-ets-verified-emissions.xlsx'});
+ const acts=new Map((await d.xlsxSheetRows(path,/^activity codes$/,/^code$/)).map(r=>[Number(r.code),String(r['new descriptions aligned']||r.description)]));
+ const rows=await d.xlsxSheetRows(path,/^data$/,/^REGISTRY_CODE$/);return {rows,acts};};
+const num=(v:unknown)=>typeof v==='number'?v:null;
+return {id:'eu_ets',name:'EU Emissions Trading System (verified emissions)',description:'The EU Union Registry\'s verified CO₂-equivalent emissions and free allocation of every installation, aircraft operator and ship operator in the EU ETS (EU, Iceland, Liechtenstein, Norway, Northern Ireland) since 2008.',tools:[
+ tool('installations','Installations or operators ranked by verified emissions for a year, optionally one country, activity or name.',{year:int('Year.',2008,2100),country:opt(str('Registry country code (e.g. "DE", "PL"; "EU" for aviation administered by the Commission).',2,/^[A-Z]{2}$/)),activity:opt(str('Activity words (e.g. "Combustion", "cement", "Aircraft", "Maritime").',60)),name:opt(str('Name contains.',80)),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async a=>{const {rows,acts}=await load();const col='VERIFIED_EMISSIONS_'+a.year;if(!(col in (rows[0]||{})))throw Error('No verified emissions for '+a.year+'.');
+   // Aircraft and ship operators carry a number in the installation name: the operator account names them.
+   const out=rows.map(r=>({installation:/AIRCRAFT|MARITIME/.test(String(r.ACCOUNT_TYPE))?r.IDENTIFIER_IN_REG:r.INSTALLATION_NAME,operatorAccount:r.IDENTIFIER_IN_REG,country:r.REGISTRY_CODE,installationId:r.INSTALLATION_IDENTIFIER,activity:acts.get(Number(r.MAIN_ACTIVITY_TYPE_CODE))||String(r.MAIN_ACTIVITY_TYPE_CODE),accountType:r.ACCOUNT_TYPE,year:a.year,verifiedEmissionsTco2e:num(r[col]),freeAllocation:num(r['ALLOCATION_'+a.year]??r['ALLOCATION'+a.year]),closed:r.ACCOUNT_CLOSURE||null}))
+    .filter(r=>r.verifiedEmissionsTco2e!=null&&(!a.country||r.country===a.country)&&(!a.activity||r.activity.toLowerCase().includes(a.activity.toLowerCase()))&&(!a.name||String(r.installation).toLowerCase().includes(a.name.toLowerCase())||String(r.operatorAccount).toLowerCase().includes(a.name.toLowerCase())))
+    .sort((p,q)=>q.verifiedEmissionsTco2e!-p.verifiedEmissionsTco2e!);
+   return {source:'EU Union Registry verified emissions',rows:out.slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('totals','Verified emissions summed by country or activity for a year.',{by:oneOf(['country','activity'],'Group by.'),year:int('Year.',2008,2100)},
+  async a=>{const {rows,acts}=await load();const col='VERIFIED_EMISSIONS_'+a.year;const m=new Map<string,{t:number;n:number}>();
+   for(const r of rows){const v=num(r[col]);if(v==null)continue;const k=a.by==='country'?String(r.REGISTRY_CODE):acts.get(Number(r.MAIN_ACTIVITY_TYPE_CODE))||String(r.MAIN_ACTIVITY_TYPE_CODE);const e=m.get(k)||{t:0,n:0};e.t+=v;e.n++;m.set(k,e);}
+   return {source:'EU Union Registry verified emissions '+a.year,rows:[...m].map(([k,e])=>({[a.by]:k,year:a.year,verifiedEmissionsTco2e:e.t,installations:e.n})).sort((p:any,q:any)=>q.verifiedEmissionsTco2e-p.verifiedEmissionsTco2e)};}),
+]};
+})();
