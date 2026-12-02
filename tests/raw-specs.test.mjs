@@ -8,6 +8,9 @@ test('every studied source has a complete spec',async()=>{
   for(const s of Object.values(m)){assert.deepEqual(spec.specProblems(s),[],f+': '+s.id);}}
  const reg=readFileSync('app/raw/registry.ts','utf8');
  for(const f of files)assert.match(reg,new RegExp("from './sources/"+f.replace('.ts','')+"'"),f+' is not in SPECS');
+ // Imported is not enough: every exported spec must be in the SPECS list itself.
+ const list=reg.match(/export const SPECS:SourceSpec\[\]=\[([^\]]*)\]/)[1].split(',');
+ for(const f of files)for(const name of Object.keys(await load('app/raw/sources/'+f)))assert.ok(list.includes(name),name+' ('+f+') is imported but not in SPECS');
 });
 
 test('every spec matches its implementation: each operation is a tool, each parameter an argument, each required argument described',async()=>{
