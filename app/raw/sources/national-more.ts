@@ -105,3 +105,34 @@ export const jpDashboardSpec:SourceSpec={
  },
  check:{operation:'data',args:{indicator:'0201010000000010000',level:'national',fromYear:2023},expect:{minRows:1,fields:['region','value']}},
 };
+export const datagovmySpec:SourceSpec={
+ id:'datagovmy',name:'data.gov.my (Malaysia)',publisher:'Government of Malaysia (Department of Statistics Malaysia and ministries)',firstHand:true,homepage:'https://data.gov.my',docs:'https://developer.data.gov.my',
+ terms:{licence:'CC BY 4.0',use:gov+'.',attribution:'Source: data.gov.my (and the agency in each dataset\'s source)'},
+ access:{auth:'none',rateLimit:'4 requests a minute without a token.'},
+ updates:'Per dataset (daily to yearly).',coverage:'~370 datasets: population, prices, labour, trade, health, transport, by state, district and parliamentary seat.',country:'MY',languages:['en','ms'],
+ operations:{
+  datasets:{means:'Catalogue datasets whose id contains all the words.',params:{query:{type:'string',means:'Words.',example:'population'}},
+   returns:{shape:'records',fields:[{name:'id',means:'Dataset id (pass to meta, data)',type:'id'}]},examples:[{args:{query:'cpi'},finds:'Consumer price index datasets.'}]},
+  meta:{means:'A dataset\'s description, fields with meanings, frequency, geography and source.',params:{id:{type:'string',means:'Dataset id.',required:true,example:'population_malaysia'}},
+   returns:{shape:'records',fields:[{name:'name',means:'Column name',type:'string'},{name:'title',means:'Column title',type:'string'},{name:'meaning',means:'What the column holds (type, categories, unit)',type:'string'}]},
+   examples:[{args:{id:'population_malaysia'},finds:'Its columns: date, sex, age, ethnicity, population (thousands).'}]},
+  data:{means:'Rows, filtered by column values and dates, newest first.',params:{id:{type:'string',means:'Dataset id.',required:true},filter:{type:'string',means:'Filters "value@column" joined by commas.',example:'both@sex,overall@age,overall@ethnicity'},from:{type:'string',means:'From date YYYY-MM-DD.'},count:{type:'integer',means:'How many (default 1000, up to 10000).'}},
+   returns:{shape:'records',fields:[{name:'(columns)',means:'The dataset\'s columns as described by meta',type:'object'}]},
+   examples:[{args:{id:'population_malaysia',filter:'both@sex,overall@age,overall@ethnicity'},finds:'Malaysia\'s total population by year (thousands).'}],pitfalls:['Read meta for units: population is in thousands.','Filters are value@column, not column=value.']},
+ },
+ check:{operation:'data',args:{id:'population_malaysia',filter:'both@sex,overall@age,overall@ethnicity',count:3},expect:{minRows:3,fields:['date','population']}},
+};
+export const cbrSpec:SourceSpec={
+ id:'cbr',name:'Bank of Russia exchange rates',publisher:'Central Bank of the Russian Federation',firstHand:true,homepage:'https://www.cbr.ru/eng/',docs:'https://www.cbr.ru/development/SXML/',
+ terms:{licence:'Free use with attribution (Bank of Russia terms)',use:gov+'.'},access:{auth:'none',rateLimit:'Not stated.'},
+ updates:'Daily (business days).',coverage:'Official rouble rates of ~45 currencies since 1992.',country:'RU',languages:['ru','en'],
+ operations:{
+  rates:{means:'Every currency\'s official rate on a date.',params:{date:{type:'string',means:'Date YYYY-MM-DD (default today).',example:'2026-11-03'}},
+   returns:{shape:'records',fields:[{name:'id',means:'Bank of Russia currency id (pass to history)',type:'id'},{name:'code',means:'ISO currency code',type:'id'},{name:'name',means:'Currency',type:'string'},{name:'nominal',means:'Units the rate is quoted for',type:'number'},{name:'rubPerNominal',means:'Roubles per nominal units',type:'number',unit:'RUB'},{name:'rubPerUnit',means:'Roubles per one unit',type:'number',unit:'RUB'},{name:'date',means:'Rate date',type:'date'}]},
+   examples:[{args:{},finds:'Today\'s official rates.'}]},
+  history:{means:'One currency\'s rate over a period.',params:{currency:{type:'string',means:'Currency id.',required:true,example:'R01235'},from:{type:'string',means:'From YYYY-MM-DD.',required:true},to:{type:'string',means:'To YYYY-MM-DD.',required:true}},
+   returns:{shape:'records',fields:[{name:'date',means:'Date',type:'date'},{name:'nominal',means:'Nominal',type:'number'},{name:'rubPerUnit',means:'Roubles per unit',type:'number',unit:'RUB'}]},
+   examples:[{args:{currency:'R01235',from:'2026-01-01',to:'2026-06-30'},finds:'USD/RUB in the first half of 2026.'}]},
+ },
+ check:{operation:'rates',args:{},expect:{minRows:20,fields:['code','rubPerUnit']}},
+};

@@ -133,3 +133,39 @@ return {id:'jp_dashboard',name:'Japan Statistics Dashboard',description:'Japan\'
    return {source:'Statistics Bureau of Japan, Statistics Dashboard',rows};}),
 ]};
 })();
+
+// Malaysia's open data API (data.gov.my, OpenDOSM): ~370 catalogue datasets; their metadata (titles, fields with
+// meanings, sources) is published in the data-gov-my/datagovmy-meta repository.
+export const datagovmy:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const META='https://raw.githubusercontent.com/data-gov-my/datagovmy-meta/main/data-catalogue/';
+return {id:'datagovmy',name:'data.gov.my (Malaysia)',description:'Malaysia\'s official open data (Department of Statistics Malaysia and ministries): population, prices, labour, trade, health, transport, by state and district.',tools:[
+ tool('datasets','Catalogue datasets whose id contains all the words.',{query:opt(str('Words, e.g. "population", "cpi".',100))},
+  async(a,{http})=>{const r=await http.json('https://api.github.com/repos/data-gov-my/datagovmy-meta/contents/data-catalogue',{cacheMs:7*24*3600_000}) as any[];const w=(a.query||'').toLowerCase().split(/\s+/).filter(Boolean);
+   return {rows:(r||[]).map(f=>String(f.name).replace(/\.json$/,'')).filter(id=>w.every((t:string)=>id.includes(t))).map(id=>({id}))};}),
+ tool('meta','A dataset\'s description, fields (with meanings), frequency, geography and source.',{id:str('Dataset id.',100,/^[a-z0-9_]+$/)},
+  async(a,{http})=>{const m=await http.json(META+a.id+'.json',{cacheMs:7*24*3600_000}) as any;
+   return {title:m.title_en,description:m.description_en,frequency:m.frequency,geography:m.geography,source:m.data_source,from:m.dataset_begin,to:m.dataset_end,lastUpdated:m.last_updated,rows:(m.fields||[]).map((f:any)=>({name:f.name,title:f.title_en,meaning:f.description_en}))};}),
+ tool('data','Rows of a dataset, optionally filtered by column values and dates, newest first.',{id:str('Dataset id.',100,/^[a-z0-9_]+$/),filter:opt(str('Column=value filters joined by commas, e.g. "sex@both,age@overall" (API syntax value@column).',300)),from:opt(str('From date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/)),count:opt(int('How many (default 1000, up to 10000).',1,10000))},
+  async(a,{http})=>{const p=new URLSearchParams({id:a.id,limit:String(a.count||1000),sort:'-date'});if(a.filter)p.set('filter',a.filter);if(a.from)p.set('date_start',a.from+'@date');
+   const r=await http.json('https://api.data.gov.my/data-catalogue?'+p,{cacheMs:24*3600_000,timeoutMs:60_000}) as any[];
+   return {source:'data.gov.my '+a.id,rows:Array.isArray(r)?r:[]};}),
+]};
+})();
+
+// Bank of Russia: official exchange rates of the rouble (daily, since 1992).
+export const cbr:ProviderDef=(()=>{
+const {str,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const ru=(d:string)=>d.split('-').reverse().join('/');const num=(v:string)=>Number(String(v).replace(',','.'));
+return {id:'cbr',name:'Bank of Russia exchange rates',description:'The Bank of Russia\'s official rouble exchange rates: all currencies on a date, or one currency over a period.',tools:[
+ tool('rates','Official rates of every currency on a date (default today).',{date:opt(str('Date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/))},
+  async(a,{http})=>{if(!http.text)throw Error('text transport unavailable');const x=await http.text('https://www.cbr.ru/scripts/XML_daily_eng.asp'+(a.date?'?date_req='+ru(a.date):''),{cacheMs:12*3600_000});
+   const date=(x.match(/Date="([^"]+)"/)?.[1]||'').split('.').reverse().join('-');const g=(b:string,t:string)=>b.match(new RegExp('<'+t+'>([^<]*)</'+t+'>'))?.[1]||'';
+   return {source:'Bank of Russia, rates of '+date,rows:x.split('<Valute ').slice(1).map(b=>({id:b.match(/ID="([^"]+)"/)?.[1],code:g(b,'CharCode'),name:g(b,'Name'),nominal:Number(g(b,'Nominal')),rubPerNominal:num(g(b,'Value')),rubPerUnit:num(g(b,'VunitRate'))||num(g(b,'Value'))/Number(g(b,'Nominal')),date}))};}),
+ tool('history','One currency\'s official rate over a period.',{currency:str('Bank of Russia currency id from rates (R01235 = US dollar, R01239 = euro).',10,/^R[0-9A-Z]+$/),from:str('From date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/),to:str('To date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/)},
+  async(a,{http})=>{if(!http.text)throw Error('text transport unavailable');const x=await http.text('https://www.cbr.ru/scripts/XML_dynamic.asp?'+new URLSearchParams({date_req1:ru(a.from),date_req2:ru(a.to),VAL_NM_RQ:a.currency}),{cacheMs:12*3600_000});
+   return {source:'Bank of Russia '+a.currency,rows:x.split('<Record ').slice(1).map(b=>{const n=Number(b.match(/<Nominal>([^<]*)/)?.[1]||1);const v=num(b.match(/<Value>([^<]*)/)?.[1]||'');return {date:(b.match(/Date="([^"]+)"/)?.[1]||'').split('.').reverse().join('-'),nominal:n,rubPerUnit:v/n};})};}),
+]};
+})();

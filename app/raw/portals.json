@@ -2905,6 +2905,19 @@
   "title": "SCCWRP Data Portal",
   "type": "arcgis_hub"
  },
+ "datasource.kapsarc.org": {
+  "base": "https://datasource.kapsarc.org",
+  "country": "SA",
+  "datasets": 1317,
+  "languages": [
+   "en",
+   "ar"
+  ],
+  "probed": "2026-12-02",
+  "publisher": "King Abdullah Petroleum Studies and Research Center (KAPSARC)",
+  "title": "KAPSARC Data Portal",
+  "type": "opendatasoft"
+ },
  "daten.sg.ch": {
   "base": "https://daten.sg.ch",
   "country": "CH",

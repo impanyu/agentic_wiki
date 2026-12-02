@@ -47,6 +47,8 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'nhl',re:/\bnhl\.com\b|api-web\.nhle/i},
  {id:'mlb',re:/mlb\.com|statsapi\.mlb/i},
  {id:'openligadb',re:/openligadb/i,copy:true},
+ {id:'datagovmy',re:/data\.gov\.my|opendosm|department of statistics malaysia/i},
+ {id:'cbr',re:/bank of russia|cbr\.ru|central bank of (the )?russia/i},
  {id:'unhcr',re:/\bunhcr\b|un refugee agency/i},
  {id:'anilist',re:/anilist/i},
  {id:'hyg_stars',re:/\bhyg\b|astronexus/i,copy:true},
