@@ -48,3 +48,50 @@ export const happinessSpec:SourceSpec={
  },
  check:{operation:'ranking',args:{},expect:{minRows:100,fields:['country','lifeEvaluation']}},
 };
+export const bigMacSpec:SourceSpec={
+ id:'big_mac',name:'The Economist Big Mac Index',publisher:'The Economist',firstHand:true,homepage:'https://www.economist.com/big-mac-index',docs:'https://github.com/TheEconomist/big-mac-data',
+ terms:{licence:'Data published openly on GitHub by The Economist',use:'Facts with attribution.',attribution:'The Economist Big Mac Index'},access:{auth:'none',notes:'One CSV of every release (output-data/big-mac-full-index.csv).'},
+ updates:'Twice a year (January and July).',coverage:'~55 countries (the euro area as one) since 2000; GDP-adjusted values since 2011.',
+ operations:{
+  ranking:{means:'Countries by Big Mac dollar price or valuation for a release.',params:{by:{type:'string',means:'Order.',values:['dollarPrice','vsUsd','vsUsdGdpAdjusted']},date:{type:'string',means:'Release date.',example:'2026-07-01'}},
+   returns:{shape:'records',fields:[{name:'country',means:'Country',type:'string'},{name:'iso3',means:'ISO3',type:'id'},{name:'date',means:'Release',type:'date'},{name:'currency',means:'Currency',type:'string'},{name:'localPrice',means:'Price in local currency',type:'number'},{name:'exchangeRate',means:'Local currency per USD',type:'number'},{name:'dollarPrice',means:'Price in US dollars',type:'number',unit:'USD'},{name:'vsUsdPct',means:'Raw over(+)/under(−) valuation against the dollar',type:'number',unit:'%'},{name:'vsUsdGdpAdjustedPct',means:'GDP-adjusted valuation',type:'number',unit:'%'}]},
+   examples:[{args:{},finds:'Switzerland ($9.04) most expensive.'}],pitfalls:['A light-hearted purchasing-power guide, not a formal exchange-rate model.','The US row is the reference (0%).']},
+  series:{means:'One country over the releases.',params:{country:{type:'string',means:'Name or ISO3.',required:true}},returns:{shape:'records',fields:[{name:'date',means:'Release',type:'date'},{name:'dollarPrice',means:'USD price',type:'number'}]},examples:[{args:{country:'CHN'},finds:'China since 2000.'}]},
+ },
+ check:{operation:'ranking',args:{},expect:{minRows:30,fields:['country','dollarPrice']}},
+};
+export const sdgIndexSpec:SourceSpec={
+ id:'sdg_index',name:'SDG Index (Sustainable Development Report)',publisher:'UN Sustainable Development Solutions Network (SDSN)',firstHand:true,homepage:'https://dashboards.sdgindex.org',docs:'https://dashboards.sdgindex.org/downloads',
+ terms:{licence:'CC BY 4.0 (SDR database)',use:'Free reuse with attribution.',attribution:'Sachs et al., Sustainable Development Report, SDSN'},access:{auth:'none',notes:'One database workbook per edition (~9 MB), read monthly.'},
+ updates:'Yearly (June).',coverage:'~190 UN member states scored; ~167 ranked (enough data); back-dated index from 2000.',
+ operations:{
+  ranking:{means:'Countries by SDG Index score.',params:{year:{type:'integer',means:'Back-dated year (default the latest report).'}},
+   returns:{shape:'records',fields:[{name:'country',means:'Country',type:'string'},{name:'iso3',means:'ISO3',type:'id'},{name:'score',means:'SDG Index score (0–100, 100 = all goals met)',type:'number'},{name:'officialRank',means:'Official rank (latest report only)',type:'number'},{name:'spillovers',means:'International spillovers score (0–100, higher = fewer negative spillovers)',type:'number'},{name:'region',means:'SDR region',type:'string'}]},
+   examples:[{args:{},finds:'Finland (87.4) first.'}],pitfalls:['Unranked countries (too much missing data) have scores but no official rank.','Back-dated scores are recomputed with the current method: do not compare with older reports.']},
+  series:{means:'One country\'s back-dated score.',params:{country:{type:'string',means:'Name or ISO3.',required:true}},returns:{shape:'records',fields:[{name:'year',means:'Year',type:'number'},{name:'score',means:'Score',type:'number'}]},examples:[{args:{country:'CHN'},finds:'China since 2000.'}]},
+ },
+ check:{operation:'ranking',args:{},expect:{minRows:150,fields:['country','score']}},
+};
+export const ghiSpec:SourceSpec={
+ id:'ghi',name:'Global Hunger Index',publisher:'Welthungerhilfe and Concern Worldwide (with IFHV Bochum)',firstHand:true,homepage:'https://www.globalhungerindex.org',docs:'https://www.globalhungerindex.org/about.html',
+ terms:{licence:'Published openly for reuse with citation',use:'Facts with attribution.',attribution:'Global Hunger Index (Welthungerhilfe, Concern Worldwide)'},access:{auth:'none',notes:'One workbook per edition, read monthly.'},
+ updates:'Yearly (October).',coverage:'~130 low- and middle-income countries with data (high-income countries are not scored).',
+ operations:{
+  ranking:{means:'Countries by GHI score for a reference year, least hunger first.',params:{year:{type:'integer',means:'Reference year (2000, 2006, 2012, 2018 or the edition year).'}},
+   returns:{shape:'records',fields:[{name:'country',means:'Country',type:'string'},{name:'year',means:'Reference year',type:'number'},{name:'dataPeriod',means:'Years the data come from',type:'string'},{name:'score',means:'GHI score (0 none – 100), or "<5"',type:'string'},{name:'severity',means:'Severity band (low <10, moderate, serious, alarming, extremely alarming ≥50)',type:'string'}]},
+   examples:[{args:{},finds:'Countries below 5 first; Somalia, Yemen… last.'}],pitfalls:['Scores under 5 are published only as "<5" and ranked together.','Each edition recomputes all reference years: compare within one edition.','Countries without enough data are absent, not hunger-free.']},
+ },
+ check:{operation:'ranking',args:{},expect:{minRows:80,fields:['country','score']}},
+};
+export const ndGainSpec:SourceSpec={
+ id:'nd_gain',name:'ND-GAIN Country Index',publisher:'University of Notre Dame Global Adaptation Initiative',firstHand:true,homepage:'https://gain.nd.edu/our-work/country-index/',docs:'https://gain.nd.edu/our-work/country-index/methodology/',
+ terms:{licence:'Free to use with citation (ND-GAIN terms)',use:'Facts with attribution.',attribution:'University of Notre Dame Global Adaptation Initiative (ND-GAIN)'},access:{auth:'none',notes:'One zip of CSVs per edition, read monthly.'},
+ updates:'Yearly.',coverage:'~185 countries, 1995 to two years before the edition.',
+ operations:{
+  ranking:{means:'Countries by ND-GAIN score, vulnerability or readiness for a year.',params:{measure:{type:'string',means:'Measure.',values:['gain','vulnerability','readiness'],required:true},year:{type:'integer',means:'Year (default the latest).'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank (best first)',type:'number'},{name:'country',means:'Country',type:'string'},{name:'iso3',means:'ISO3',type:'id'},{name:'year',means:'Year',type:'number'},{name:'value',means:'Score (gain 0–100; vulnerability and readiness 0–1)',type:'number'}]},
+   examples:[{args:{measure:'gain'},finds:'Norway (71.8) first.'}],pitfalls:['Vulnerability: lower is better; ranks here put the least vulnerable first.','Each edition revises the whole series.']},
+  series:{means:'One country over the years.',params:{measure:{type:'string',means:'Measure.',required:true},country:{type:'string',means:'Name or ISO3.',required:true}},returns:{shape:'records',fields:[{name:'year',means:'Year',type:'number'},{name:'value',means:'Score',type:'number'}]},examples:[{args:{measure:'gain',country:'IND'},finds:'India since 1995.'}]},
+ },
+ check:{operation:'ranking',args:{measure:'gain'},expect:{minRows:150,fields:['country','value']}},
+};
