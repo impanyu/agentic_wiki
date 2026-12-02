@@ -47,3 +47,14 @@ export const faostatSpec:SourceSpec={
  },
  check:{operation:'ranking',args:{item:'Wheat',element:'Production',year:2022},expect:{minRows:50,fields:['area','value']}},
 };
+export const epaGhgrpSpec:SourceSpec={
+ id:'epa_ghgrp',name:'EPA Greenhouse Gas Reporting Program',publisher:'US Environmental Protection Agency',firstHand:true,homepage:'https://www.epa.gov/ghgreporting',docs:'https://www.epa.gov/enviro/envirofacts-data-service-api',
+ terms:{licence:'US government work (public domain)',use:'Free reuse.'},access:{auth:'none',notes:'Envirofacts tables PUB_FACTS_SECTOR_GHG_EMISSION, PUB_DIM_FACILITY, PUB_DIM_SECTOR; a year is read whole and joined here.'},
+ updates:'Yearly (each autumn for the year before last).',coverage:'~8,000 US facilities emitting 25,000+ t CO2e a year, and ~1,000 suppliers of fuels and industrial gases, 2010 onwards.',
+ operations:{
+  facilities:{means:'Facilities ranked by reported direct emissions in a year (or suppliers by the emissions of what they supply).',params:{year:{type:'integer',means:'Reporting year.',required:true,example:'2023'},suppliers:{type:'boolean',means:'Rank suppliers instead of direct emitters.'},state:{type:'string',means:'State.',example:'TX'},sector:{type:'string',means:'Sector name contains.',example:'Power Plants'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'facilityId',means:'GHGRP facility id',type:'id'},{name:'name',means:'Facility',type:'string'},{name:'state',means:'State',type:'string'},{name:'city',means:'City',type:'string'},{name:'sectors',means:'Sectors reported',type:'string'},{name:'co2eTonnes',means:'Emissions',type:'number',unit:'t CO2e'},{name:'parentCompany',means:'Parent companies with shares',type:'string'},{name:'naics',means:'NAICS code',type:'id'},{name:'lat',means:'Latitude',type:'number'},{name:'lon',means:'Longitude',type:'number'},{name:'year',means:'Year',type:'number'}]},
+   examples:[{args:{year:2023},finds:'Coal plants James H Miller Jr (16.6 Mt) and Labadie lead.'}],pitfalls:['Supplier emissions are those of the products when burned elsewhere: never add them to direct emissions.','Small emitters (<25,000 t) and most farms are not covered.']},
+ },
+ check:{operation:'facilities',args:{year:2022,count:5},expect:{minRows:5,fields:['name','co2eTonnes']}},
+};

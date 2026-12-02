@@ -1,7 +1,7 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
 // Electricity and agriculture, studied 2026-12-02 (open bulk files; live calls): Ember yearly electricity data, USDA
-// PSD (Production, Supply and Distribution), FAOSTAT crops and livestock production. Helpers scoped inside each.
+// PSD (Production, Supply and Distribution), FAOSTAT crops and livestock production, EPA GHGRP facility emissions. Helpers scoped inside each.
 
 export const ember:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
@@ -69,5 +69,22 @@ return {id:'faostat',name:'FAOSTAT crops and livestock',description:'The UN Food
   async()=>{const {d,path}=await file();const m=new Map<string,{cpc:string;els:Set<string>;min:number;max:number}>();
    for await(const r of d.records(path,{zipEntry:ENTRY})){const k=String(r.Item);const e=m.get(k)||{cpc:String(r['Item Code (CPC)']||'').replace(/^'/,''),els:new Set<string>(),min:9999,max:0};e.els.add(String(r.Element));const y=Number(r.Year);if(y<e.min)e.min=y;if(y>e.max)e.max=y;m.set(k,e);}
    return {source:'FAOSTAT QCL',rows:[...m].sort().map(([k,e])=>({item:k,cpc:e.cpc,elements:[...e.els].join('; '),from:e.min,to:e.max}))};}),
+]};
+})();
+
+export const epaGhgrp:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const EF='https://data.epa.gov/efservice/';
+// Envirofacts pages rows by ROWS/first:last; tables are read whole for a year (≤30,000 rows) in pages of 10,000.
+const all=async(http:any,path:string)=>{const out:any[]=[];for(let i=0;i<60000;i+=10000){const r=await http.json(EF+path+'/ROWS/'+i+':'+(i+9999)+'/JSON',{cacheMs:7*24*3600_000,timeoutMs:120_000}) as any[];out.push(...(r||[]));if((r||[]).length<10000)break;}return out;};
+return {id:'epa_ghgrp',name:'EPA Greenhouse Gas Reporting Program',description:'Facility-level greenhouse-gas emissions reported to the US EPA by ~8,000 large emitters (power plants, refineries, chemicals, metals, landfills…) every year since 2010, with parent companies.',tools:[
+ tool('facilities','Facilities ranked by reported direct emissions (CO2e) in a year, optionally of a state or sector; or suppliers ranked by the emissions of the fuels and gases they supply.',{year:int('Reporting year.',2010,2100),suppliers:opt(A.bool('Rank suppliers of fossil fuels and industrial gases (emissions when their products are used) instead of direct emitters.')),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),sector:opt(str('Sector name contains (Power Plants, Refineries, Chemicals, Metals, Minerals, Waste, Petroleum and Natural Gas Systems, Pulp and Paper…).',60)),count:opt(int('How many (default 200, up to 10000).',1,10000))},
+  async(a,{http})=>{const [facts,facs,sectors]=await Promise.all([all(http,'PUB_FACTS_SECTOR_GHG_EMISSION/year/'+a.year),all(http,'PUB_DIM_FACILITY/year/'+a.year),http.json(EF+'PUB_DIM_SECTOR/JSON',{cacheMs:30*24*3600_000}) as Promise<any[]>]);
+   const sec=new Map((sectors||[]).map((s:any)=>[s.sector_id,s.sector_name]));const kind=new Map((sectors||[]).map((s:any)=>[s.sector_id,s.sector_type]));const fac=new Map(facs.map((f:any)=>[f.facility_id,f]));
+   const tot=new Map<number,{t:number;s:Set<string>}>();for(const x of facts){if((kind.get(x.sector_id)==='S')!==!!a.suppliers)continue;const e=tot.get(x.facility_id)||{t:0,s:new Set<string>()};e.t+=Number(x.co2e_emission||0);e.s.add(String(sec.get(x.sector_id)||x.sector_id));tot.set(x.facility_id,e);}
+   const rows=[...tot].map(([id,e])=>{const f:any=fac.get(id)||{};return {facilityId:id,name:f.facility_name||null,state:f.state||null,city:f.city||null,sectors:[...e.s].join('; '),co2eTonnes:Math.round(e.t),parentCompany:f.parent_company||null,naics:f.naics_code||null,lat:f.latitude??null,lon:f.longitude??null,year:a.year};})
+    .filter(r=>(!a.state||r.state===a.state)&&(!a.sector||r.sectors.toLowerCase().includes(a.sector.toLowerCase()))).sort((p,q)=>q.co2eTonnes-p.co2eTonnes);
+   return {source:'EPA GHGRP '+a.year,rows:rows.slice(0,a.count||200)};}),
 ]};
 })();

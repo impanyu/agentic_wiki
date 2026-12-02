@@ -4,6 +4,12 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'wordpress',re:/wordpress\.org|wordpress plugin/i},
+ {id:'amo',re:/addons\.mozilla|firefox add-?ons?/i},
+ {id:'homebrew',re:/homebrew|formulae\.brew/i},
+ {id:'dockerhub',re:/docker ?hub/i},
+ {id:'listenbrainz',re:/listenbrainz/i},
+ {id:'epa_ghgrp',re:/ghgrp|greenhouse gas reporting program|envirofacts/i},
  {id:'faostat',re:/faostat|fao production statistic/i},
  {id:'usda_psd',re:/\bpsd\b.*usda|usda.*(psd|production, supply|foreign agricultural service)|psd ?online/i},
  {id:'defillama',re:/defi ?llama/i},
