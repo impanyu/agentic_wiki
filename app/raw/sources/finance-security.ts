@@ -46,3 +46,18 @@ export const cisaKevSpec:SourceSpec={
  },
  check:{operation:'vendors',args:{},expect:{minRows:50,fields:['vendor','exploited']}},
 };
+export const sipriSpec:SourceSpec={
+ id:'sipri',name:'SIPRI Military Expenditure Database',publisher:'Stockholm International Peace Research Institute',firstHand:true,homepage:'https://www.sipri.org/databases/milex',docs:'https://www.sipri.org/databases/milex/sources-and-methods',
+ terms:{licence:'Free to use with citation (SIPRI terms); commercial redistribution needs SIPRI\'s permission',use:'Facts with citation; do not resell the dataset.',attribution:'SIPRI Military Expenditure Database'},
+ access:{auth:'none',notes:'One Excel workbook per yearly release (name changes; the link is read from the database page), read monthly.'},
+ updates:'Yearly (April), with the previous year added.',coverage:'170+ countries since 1949 (per capita and share of government spending since 1988).',
+ operations:{
+  ranking:{means:'Every country\'s military spending for a year, highest first.',params:{measure:{type:'string',means:'Measure.',values:['constant_usd','current_usd','share_gdp','per_capita','share_govt'],required:true},year:{type:'integer',means:'Year.',required:true}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'country',means:'Country as SIPRI names it',type:'string'},{name:'year',means:'Year',type:'number'},{name:'value',means:'Value in the unit',type:'number'},{name:'unit',means:'Unit (USD millions at constant or current prices, % of GDP, % of government spending, USD per person)',type:'string'}]},
+   examples:[{args:{measure:'constant_usd',year:2025},finds:'United States ($929 bn), China ($335 bn)…'}],
+   pitfalls:['China, Russia, Saudi Arabia and others are SIPRI estimates, not official budgets.','Use constant_usd for trends and current_usd for one year\'s comparison; the base year of constant prices moves with each release.','Countries with missing data are absent, not zero.']},
+  series:{means:'A country\'s spending over the years.',params:{measure:{type:'string',means:'Measure.',required:true},country:{type:'string',means:'Country as SIPRI names it.',required:true,example:'United States of America'},from:{type:'integer',means:'From year.'}},
+   returns:{shape:'records',fields:[{name:'year',means:'Year',type:'number'},{name:'value',means:'Value',type:'number'}]},examples:[{args:{measure:'current_usd',country:'China',from:2020},finds:'China\'s spending since 2020.'}]},
+ },
+ check:{operation:'ranking',args:{measure:'share_gdp',year:2024},expect:{minRows:50,fields:['country','value']}},
+};

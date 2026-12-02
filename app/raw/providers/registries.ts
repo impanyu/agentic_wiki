@@ -78,7 +78,7 @@ return {id:'ariregister',name:'e-Business Register (Estonia)',description:'Eston
    return {source:'e-Business Register open data',rows};}),
  tool('revenue','Companies ranked by sales revenue in their annual report for a year, optionally of an activity (EMTAK prefix).',{year:int('Financial year.',2019,2100),activity:opt(str('EMTAK (NACE-based) code prefix of the main activity, e.g. "62" (IT), "4711".',5,/^\d{1,5}$/)),consolidated:opt(bool('Use consolidated group reports instead of single-company reports.')),count:opt(int('How many (default 200, up to 5000).',1,5000))},
   async(a,{http})=>{const d=await import('@/app/raw/dump');const files=await reportFiles(http);
-   const [gPath,rPath,cPath]=await Promise.all([d.dumpFile(files.general,{maxAgeHours:30*24,maxMB:100}),d.dumpFile(files.revenue,{maxAgeHours:30*24,maxMB:100}),d.dumpFile(COMPANIES,{maxAgeHours:7*24,maxMB:100})]);
+   const [gPath,rPath,cPath]=await Promise.all([d.dumpFile(files.general,{maxAgeHours:30*24,maxMB:100,key:'ariregister-general.zip'}),d.dumpFile(files.revenue,{maxAgeHours:30*24,maxMB:100,key:'ariregister-revenue.zip'}),d.dumpFile(COMPANIES,{maxAgeHours:7*24,maxMB:100})]);
    const reports=new Map<string,{code:string;end:string}>();
    for await(const r of d.records(gPath,{sep:';',zipEntry:await entry(d,gPath)})){if(Number(r.aruandeaasta)!==a.year||(r['kas konsolideeritud?']==='Jah')!==!!a.consolidated)continue;
     reports.set(String(r.report_id),{code:String(r.registrikood),end:String(r.period_end||'')});}
@@ -90,5 +90,47 @@ return {id:'ariregister',name:'e-Business Register (Estonia)',description:'Eston
    const names=new Map<string,any>();const want=new Set(ranked.map(([c])=>c));
    for await(const r of d.records(cPath,{sep:';',zipEntry:'ettevotja_rekvisiidid__lihtandmed.csv'}))if(want.has(String(r.ariregistri_kood)))names.set(String(r.ariregistri_kood),r);
    return {source:'e-Business Register annual reports '+a.year,rows:ranked.map(([code,e],i)=>{const c=names.get(code);return {rank:i+1,code,name:c?.nimi||null,legalForm:c?.ettevotja_oiguslik_vorm||null,mainActivity:e.main,revenueEur:e.rev,year:a.year,consolidated:!!a.consolidated,reportId:e.report};})};}),
+]};
+})();
+
+export const companiesHouse:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+// The whole register as one daily zip whose name carries the date: read the link from the download page and keep
+// one cached copy (refreshed weekly) under a fixed name.
+const file=async()=>{const d=await import('@/app/raw/dump');
+ const page=await fetch('https://download.companieshouse.gov.uk/en_output.html',{headers:{'User-Agent':'rankwiki-bot/1.0 (+https://rankwiki.aisoup.net)'},signal:AbortSignal.timeout(60_000)}).then(r=>r.ok?r.text():'').catch(()=>'');
+ const name=page.match(/BasicCompanyDataAsOneFile-\d{4}-\d{2}-\d{2}\.zip/)?.[0]||'BasicCompanyDataAsOneFile-'+new Date(Date.now()-864e5).toISOString().slice(0,10)+'.zip';
+ return {d,path:await d.dumpFile('https://download.companieshouse.gov.uk/'+name,{maxAgeHours:7*24,maxMB:700,key:'companies-house-basic.zip'})};};
+const iso=(dmy:string|null)=>{if(!dmy)return null;const [dd,mm,yy]=dmy.split('/');return yy&&mm&&dd?yy+'-'+mm+'-'+dd:dmy;};
+const sics=(r:Record<string,string|null>)=>[r['SICCode.SicText_1'],r['SICCode.SicText_2'],r['SICCode.SicText_3'],r['SICCode.SicText_4']].filter(Boolean) as string[];
+type F={name?:string;sic?:string;postcode?:string;town?:string;status?:string;category?:string;from?:number;to?:number};
+const keep=(r:Record<string,string|null>,a:F)=>{
+ if(a.status&&(r.CompanyStatus||'').toLowerCase()!==a.status.toLowerCase())return false;
+ if(a.category&&!(r.CompanyCategory||'').toLowerCase().includes(a.category.toLowerCase()))return false;
+ if(a.sic&&!sics(r).some(s=>s.startsWith(a.sic!)))return false;
+ if(a.postcode&&!(r['RegAddress.PostCode']||'').toUpperCase().startsWith(a.postcode.toUpperCase()))return false;
+ if(a.town&&(r['RegAddress.PostTown']||'').toUpperCase()!==a.town.toUpperCase())return false;
+ if(a.from||a.to){const y=Number((r.IncorporationDate||'').slice(-4));if(!y||(a.from&&y<a.from)||(a.to&&y>a.to))return false;}
+ if(a.name){const n=(r.CompanyName||'').toUpperCase();if(!a.name.toUpperCase().split(/\s+/).every(w=>n.includes(w)))return false;}
+ return true;};
+const filters={name:opt(str('Words all in the company name.',120)),sic:opt(str('SIC 2007 code or its prefix (e.g. "62" IT, "56101" restaurants).',5,/^\d{1,5}$/)),postcode:opt(str('Registered-office postcode prefix (e.g. "CB2", "EH").',8)),town:opt(str('Post town (e.g. "LEEDS").',60)),status:opt(str('Status, e.g. "Active", "Liquidation".',60)),category:opt(str('Category contains, e.g. "Private Limited", "PLC", "Limited Liability Partnership".',80)),from:opt(int('Incorporated in or after this year.',1800,2100)),to:opt(int('Incorporated in or before this year.',1800,2100))};
+return {id:'companies_house',name:'Companies House (UK company register)',description:'Every live company on the UK register (~5.6 million: limited companies, PLCs, LLPs, partnerships) with number, registered office, type, status, incorporation date, SIC industry codes, accounts category and previous names — from Companies House\'s free daily snapshot.',tools:[
+ tool('companies','Companies matching filters (name words, SIC code, postcode, town, status, type, incorporation years), oldest first unless newest is set.',{...filters,newest:opt(A.bool('Newest first.')),count:opt(int('How many (default 200, up to 5000).',1,5000))},
+  async a=>{const {d,path}=await file();const want=a.count||200;const rows:any[]=[];
+   // Keep only the best few in memory: the register has millions of rows.
+   const order=(x:any[])=>x.sort((p,q)=>String(p.incorporated||'9').localeCompare(String(q.incorporated||'9'))*(a.newest?-1:1));
+   for await(const r of d.records(path,{zipEntry:'BasicCompanyDataAsOneFile-*'})){if(!keep(r,a))continue;
+    rows.push({company:r.CompanyName,number:r.CompanyNumber,category:r.CompanyCategory,status:r.CompanyStatus,incorporated:iso(r.IncorporationDate),town:r['RegAddress.PostTown'],postcode:r['RegAddress.PostCode'],country:r['RegAddress.Country'],sic:sics(r).join('; '),accounts:r['Accounts.AccountCategory'],lastAccounts:iso(r['Accounts.LastMadeUpDate']),charges:d.num(r['Mortgages.NumMortCharges']),previousName:r['PreviousName_1.CompanyName']||null,url:'https://find-and-update.company-information.service.gov.uk/company/'+r.CompanyNumber});
+    if(rows.length>=want*4){order(rows);rows.length=want;}}
+   order(rows);
+   return {source:'Companies House basic company data',rows:rows.slice(0,want)};}),
+ tool('counts','Companies counted by SIC code, incorporation year, post town, postcode area, category, status or accounts category, with the same filters.',{by:oneOf(['sic','year','town','postcode_area','category','status','accounts'],'Count by.'),...filters,count:opt(int('How many groups (default 200, up to 5000).',1,5000))},
+  async a=>{const {d,path}=await file();const n=new Map<string,number>();
+   for await(const r of d.records(path,{zipEntry:'BasicCompanyDataAsOneFile-*'})){if(!keep(r,a))continue;
+    const ks=a.by==='sic'?sics(r):[a.by==='year'?(r.IncorporationDate||'').slice(-4):a.by==='town'?(r['RegAddress.PostTown']||'').toUpperCase():a.by==='postcode_area'?((r['RegAddress.PostCode']||'').toUpperCase().match(/^[A-Z]{1,2}/)?.[0]||''):a.by==='category'?r.CompanyCategory:a.by==='status'?r.CompanyStatus:r['Accounts.AccountCategory']];
+    for(const k of ks)if(k)n.set(k,(n.get(k)||0)+1);}
+   const rows:any[]=[...n].map(([k,v])=>({[a.by]:k,companies:v}));if(a.by==='year')rows.sort((p,q)=>String(q.year).localeCompare(String(p.year)));else rows.sort((p,q)=>q.companies-p.companies);
+   return {source:'Companies House basic company data',rows:rows.slice(0,a.count||200)};}),
 ]};
 })();

@@ -14,10 +14,11 @@ const DIR=process.env.RAW_CACHE_DIR||join(tmpdir(),'rankwiki-raw');
 const inflight=new Map<string,Promise<string>>();
 const safeName=(url:string)=>url.replace(/^https:\/\//,'').replace(/[^A-Za-z0-9._-]+/g,'_').slice(-180);
 
-export async function dumpFile(url:string,{maxAgeHours=24,maxMB=1500,headers={}}:{maxAgeHours?:number;maxMB?:number;headers?:Record<string,string>}={}):Promise<string>{
+// key: a fixed cache name for files whose URL carries a date (one copy kept, not one per day).
+export async function dumpFile(url:string,{maxAgeHours=24,maxMB=1500,headers={},key}:{maxAgeHours?:number;maxMB?:number;headers?:Record<string,string>;key?:string}={}):Promise<string>{
  if(!url.startsWith('https://'))throw Error('Bulk files are read over HTTPS only.');
  mkdirSync(DIR,{recursive:true});
- const path=join(DIR,safeName(url));
+ const path=join(DIR,safeName(key||url));
  if(existsSync(path)&&Date.now()-statSync(path).mtimeMs<maxAgeHours*3600_000)return path;
  const running=inflight.get(path);if(running)return running;
  const job=(async()=>{
@@ -70,11 +71,12 @@ export async function* records(path:string,{sep=',',gzip=false,columns,skip=0,zi
  }
 }
 // One file inside a downloaded .zip, streamed (never unpacked to disk): publishers like FAOSTAT and USDA ship one
-// large CSV per zip.
+// large CSV per zip. An entry ending in * matches by name prefix (dated names).
 export async function zipEntryStream(path:string,entry:string):Promise<NodeJS.ReadableStream>{
  const yauzl=(await import('yauzl')).default as any;
  return new Promise((ok,fail)=>yauzl.open(path,{lazyEntries:true},(e:Error|null,z:any)=>{if(e)return fail(e);
-  z.on('entry',(x:any)=>{if(x.fileName===entry||x.fileName.endsWith('/'+entry))z.openReadStream(x,(e2:Error|null,s:NodeJS.ReadableStream)=>e2?fail(e2):ok(s));else z.readEntry();});
+  const hit=(n:string)=>entry.endsWith('*')?n.replace(/^.*\//,'').startsWith(entry.slice(0,-1)):n===entry||n.endsWith('/'+entry);
+  z.on('entry',(x:any)=>{if(hit(x.fileName))z.openReadStream(x,(e2:Error|null,s:NodeJS.ReadableStream)=>e2?fail(e2):ok(s));else z.readEntry();});
   z.on('end',()=>fail(Error('No '+entry+' in the zip.')));z.on('error',fail);z.readEntry();}));
 }
 

@@ -56,3 +56,36 @@ return {id:'cisa_kev',name:'CISA Known Exploited Vulnerabilities',description:'T
    return {source:'CISA KEV',rows:[...n].sort((p,q)=>q[1].n-p[1].n).map(([k,e])=>({[a.by||'vendor']:k,exploited:e.n,usedByRansomware:e.r,lastAdded:e.last}))};}),
 ]};
 })();
+
+export const sipri:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const SHEETS:Record<string,{sheet:RegExp;unit:string}>={constant_usd:{sheet:/^Constant/,unit:'USD millions, constant prices of the base year'},current_usd:{sheet:/^Current US/,unit:'USD millions, current prices'},share_gdp:{sheet:/^Share of GDP/,unit:'% of GDP'},per_capita:{sheet:/^Per capita/,unit:'current USD per person'},share_govt:{sheet:/^Share of Govt/,unit:'% of general government spending'}};
+// The workbook's name changes with each release: read the link from the database page.
+const load=async(measure:string)=>{const d=await import('@/app/raw/dump');
+ const page=await fetch('https://www.sipri.org/databases/milex',{headers:{'User-Agent':'rankwiki-bot/1.0 (+https://rankwiki.aisoup.net)'},signal:AbortSignal.timeout(60_000)}).then(r=>r.ok?r.text():'').catch(()=>'');
+ const href=page.match(/(?:https?:)?\/\/www\.sipri\.org\/sites\/default\/files\/SIPRI-Milex-data-[^"]+\.xlsx/)?.[0];
+ const path=await d.dumpFile(href?'https:'+href.replace(/^https?:/,''):'https://www.sipri.org/sites/default/files/SIPRI-Milex-data-1949-2025_v1.2.xlsx',{maxAgeHours:30*24,maxMB:20,key:'sipri-milex.xlsx'});
+ const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);
+ const ws=wb.worksheets.find(w=>SHEETS[measure].sheet.test(w.name));if(!ws)throw Error('SIPRI workbook has no sheet for '+measure);
+ const v=(c:any)=>c&&typeof c==='object'?(c.result??c.text??c.richText?.map((t:any)=>t.text).join('')??null):c;
+ let years:number[]=[];let yearCol=0;const out:{country:string;year:number;value:number}[]=[];
+ ws.eachRow({includeEmpty:false},r=>{const cells=(r.values as unknown[]).slice(1).map(v);
+  if(!years.length){if(cells[0]==='Country'){yearCol=cells.findIndex(c=>typeof c==='number'&&c>1900);years=cells.slice(yearCol) as number[];}return;}
+  const country=String(cells[0]??'').trim();if(!country)return;
+  // Shares are stored as fractions (0.034 = 3.4%).
+  const k=/^share/.test(measure)?100:1;years.forEach((y,i)=>{const x=cells[yearCol+i];if(typeof x==='number'&&Number.isFinite(x))out.push({country,year:y,value:Math.round(x*k*1000)/1000});});});
+ const title=String(v(ws.getRow(1).getCell(1).value)||'').replace(/\s+©.*$/,'').trim();const base=title.match(/constant \((\d{4})\)/)?.[1];
+ return {rows:out,title,unit:base?SHEETS[measure].unit.replace('the base year',base):SHEETS[measure].unit};};
+const measure=oneOf(Object.keys(SHEETS),'constant_usd (USD m at constant prices, for trends), current_usd (USD m, that year\'s prices), share_gdp (% of GDP), per_capita (USD per person), share_govt (% of government spending).');
+return {id:'sipri',name:'SIPRI Military Expenditure Database',description:'The Stockholm International Peace Research Institute\'s military spending of 170+ countries since 1949, in US dollars (current and constant), per person, and as a share of GDP and of government spending.',tools:[
+ tool('ranking','Every country\'s military spending for a year, highest first.',{measure,year:int('Year.',1949,2100)},
+  async a=>{const t=await load(a.measure);const rows=t.rows.filter(r=>r.year===a.year).sort((p,q)=>q.value-p.value);
+   if(!rows.length)throw Error('No SIPRI figures for '+a.year+' (latest: '+Math.max(...t.rows.map(r=>r.year))+').');
+   return {source:t.title,unit:t.unit,rows:rows.map((r,i)=>({rank:i+1,country:r.country,year:r.year,value:r.value,unit:t.unit}))};}),
+ tool('series','A country\'s military spending over the years.',{measure,country:str('Country as SIPRI names it (e.g. "United States of America", "China", "UK").',80),from:opt(int('From year.',1949,2100))},
+  async a=>{const t=await load(a.measure);const c=a.country.toLowerCase();
+   const rows=t.rows.filter(r=>r.country.toLowerCase().replace(/[†‡§¶‖\d\s]+$/,'')===c||r.country.toLowerCase().startsWith(c)).filter(r=>!a.from||r.year>=a.from);
+   return {source:t.title,unit:t.unit,rows:rows.map(r=>({country:r.country,year:r.year,value:r.value,unit:t.unit}))};}),
+]};
+})();
