@@ -37,7 +37,8 @@ const portal=str('Portal host, e.g. "data.cityofnewyork.us", "data.cdc.gov".',10
 return {id:'socrata',name:'Socrata open data portals',description:'Any Socrata portal (US states, cities and federal agencies: NYC, Chicago, San Francisco, CDC, CMS, New York State…): find datasets, read their columns, query rows with SoQL.',tools:[
  tool('search','Datasets of a portal matching words, most viewed first.',{portal,query:opt(str('Words.',200)),count:opt(int('How many (default 20, up to 100).',1,100))},
   async(a,{http})=>{const p=new URLSearchParams({domains:a.portal,only:'datasets',limit:String(a.count||20),order:'page_views_total'});if(a.query)p.set('q',a.query);
-   const r=await http.json('https://api.us.socrata.com/api/catalog/v1?'+p,{cacheMs:24*3600_000}) as any;
+   // Socrata keeps two catalogues: US and EU portals are found in one or the other.
+   const r=await http.json('https://api.us.socrata.com/api/catalog/v1?'+p,{cacheMs:24*3600_000}).catch(e=>/404|not found/i.test(String((e as Error).message))?http.json('https://api.eu.socrata.com/api/catalog/v1?'+p,{cacheMs:24*3600_000}):Promise.reject(e)) as any;
    return {total:r.resultSetSize,rows:(r.results||[]).map((x:any)=>({id:x.resource.id,title:x.resource.name,description:String(x.resource.description||'').slice(0,300),updated:x.resource.data_updated_at?.slice(0,10),columns:x.resource.columns_field_name,views:x.resource.page_views?.page_views_total}))};}),
  tool('columns','A dataset\'s columns with types and descriptions.',{portal,dataset:str('Dataset id (xxxx-xxxx).',9,/^[a-z0-9]{4}-[a-z0-9]{4}$/)},
   async(a,{http})=>{const r=await http.json('https://'+a.portal+'/api/views/'+a.dataset+'.json',{cacheMs:7*24*3600_000}) as any;
