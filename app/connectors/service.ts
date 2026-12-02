@@ -55,7 +55,8 @@ async function execute(c:Connection,userId:string,tool:string,args:unknown,signa
  if(c.provider==='earthengine'){if(tool!=='run_earth_engine')throw Error('Unknown Earth Engine tool.');const {runEarthEngine}=await import('@/app/earth-engine/service');return runEarthEngine({code:(args as {code?:unknown}|null)?.code,account:'mine'},userId,signal);}
  if(c.kind==='storage')return providerOperation(storageRequest.parse({provider:c.id,operation:tool,args}),await storageToken(c.id as StorageProvider,userId));
  const secret=await vaultRead(await vaultPath(userId,'connector-'+c.id));if(!secret)throw Error('Reconnect this connector.');
- const result=c.kind==='api'?await executeApiConnector(c.provider!,secret.token,tool,args,signal):await callMcp(c.url!,secret.token,tool,args,signal);const json=JSON.stringify(result);return JSON.parse(secret.token?json.split(secret.token).join('[redacted]'):json);
+ const token=c.kind==='mcp'&&secret.oauth?await (await import('./mcp-oauth')).mcpAccessToken(userId,c.id,secret):secret.token;
+ const result=c.kind==='api'?await executeApiConnector(c.provider!,secret.token,tool,args,signal):await callMcp(c.url!,token,tool,args,signal);const json=JSON.stringify(result);return JSON.parse(token?json.split(token).join('[redacted]'):json);
 }
 // Verification runs (checking a generated app before it is saved or proposed) may only
 // execute calls the user already approved as automatic; anything else would queue an

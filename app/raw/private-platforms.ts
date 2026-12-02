@@ -5,7 +5,7 @@ import type {SourceSpec} from './spec';
 // through a connection are stored under that user's access descriptor (app/framework/access.ts), visible only to them.
 // Remote MCP endpoints below were probed 2026-12-01 (each answers 401 to an anonymous initialize: it exists and wants
 // the user's credentials). auth "token": the user pastes an API key or personal token; "oauth": sign-in flow required.
-export type PrivatePlatform={id:string;name:string;category:string;holds:string;kind:'mcp'|'storage'|'database'|'api';url?:string;auth:'token'|'oauth'|'none';setup:string;docs:string};
+export type PrivatePlatform={id:string;name:string;category:string;holds:string;kind:'mcp'|'storage'|'database'|'api';url?:string;auth:'token'|'oauth'|'none';setup:string;docs:string;needsApp?:boolean};
 const m=(id:string,name:string,category:string,holds:string,url:string,auth:'token'|'oauth',setup:string,docs:string):PrivatePlatform=>({id,name,category,holds,kind:'mcp',url,auth,setup,docs});
 export const PRIVATE_PLATFORMS:PrivatePlatform[]=[
  // Files and documents
@@ -80,11 +80,18 @@ export const PRIVATE_PLATFORMS:PrivatePlatform[]=[
  {id:'salesforce',name:'Salesforce',category:'CRM',holds:'Accounts, opportunities, any object of the user\'s org',kind:'api',auth:'oauth',setup:'Sign in with Salesforce.',docs:'https://developer.salesforce.com/docs/apis'},
  {id:'kaggle',name:'Kaggle',category:'Datasets',holds:'Kaggle datasets (public and the user\'s private ones)',kind:'api',auth:'token',setup:'Create a Kaggle API token (kaggle.json) and paste username and key.',docs:'https://www.kaggle.com/docs/api'},
 ];
+// OAuth servers that do not let this app register itself (probed 2026-12-02 with the real redirect address): no
+// dynamic client registration (box, hubspot, zendesk, xero, docusign, slack), or registration open only to approved
+// vendors / allow-listed redirect addresses (intercom, zoominfo, pitchbook, square, gamma, vercel, figma, canva, attio).
+// Signing in needs an app registered with, or approved by, each platform first. The other 16 sign in directly.
+const NEEDS_APP=new Set(['box','hubspot','zendesk','xero','docusign','slack','intercom','zoominfo','pitchbook','square','gamma','vercel','figma','canva','attio']);
+for(const p of PRIVATE_PLATFORMS)if(p.auth==='oauth'&&p.kind==='mcp'&&NEEDS_APP.has(p.id))p.needsApp=true;
+
 // Each platform as a studied source "private:<id>": connected per user, never checked on the platform's behalf.
 export function privateSpecs():SourceSpec[]{
  return PRIVATE_PLATFORMS.map((p):SourceSpec=>({id:'private:'+p.id,name:p.name,publisher:p.name+' (the connecting user\'s own account)',firstHand:true,homepage:p.docs,docs:p.docs,
   terms:{licence:'The user\'s own data (or data they license)',use:'Read only for the user who connected it; stored values stay private to them (access descriptor of that user).'},
-  access:{auth:'key',rateLimit:'Per the user\'s plan.',notes:'Connect: '+(p.auth==='oauth'?'OAuth sign-in. ':p.auth==='token'?'token. ':'')+p.setup+(p.url?' Endpoint: '+p.url:'')},
+  access:{auth:'key',rateLimit:'Per the user\'s plan.',notes:'Connect: '+(p.auth==='oauth'?(p.needsApp?'OAuth sign-in (needs an app registered with or approved by the platform first; not available yet). ':'OAuth sign-in (Connectors → Sign in). '):p.auth==='token'?'token. ':'')+p.setup+(p.url?' Endpoint: '+p.url:'')},
   updates:'Live (read at the user\'s request).',coverage:p.holds+'. Category: '+p.category+'.',
   operations:p.kind==='mcp'?{
    tools:{means:'The tools the platform\'s MCP server offers to this connection (names, descriptions, inputs).',params:{},returns:{shape:'records',fields:[{name:'name',means:'Tool name',type:'string'},{name:'description',means:'What it does',type:'string'}]},examples:[{args:{},finds:'What can be read.'}]},

@@ -65,6 +65,10 @@ async function callPrivate(s:SourceSpec,operation:string,args:Row,userId:string,
  if(!c)throw Error('Connect '+p.name+' first (Connectors: '+p.setup+').');
  if(p.kind==='mcp'){
   if(operation==='tools')return {rows:c.tools.filter(t=>c.allowed.includes(t.name)).map(t=>({name:t.name,description:t.description}))};
+  // Collection only reads: a tool that may change the user's data is not called from here.
+  const tool=c.tools.find(t=>t.name===String(args.tool));
+  if(!tool)throw Error(p.name+' has no tool '+args.tool+'; its tools: '+c.tools.map(t=>t.name).join(', '));
+  if(!tool.annotations?.readOnlyHint)throw Error(p.name+'.'+tool.name+' is not marked read-only by the platform: data collection uses read tools only.');
   let a:unknown={};try{a=args.args?JSON.parse(String(args.args)):{};}catch{throw Error('args must be a JSON object.');}
   return callConnector(userId,c.id,String(args.tool),a,undefined,signal);
  }
