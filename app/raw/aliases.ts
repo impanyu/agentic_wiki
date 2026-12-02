@@ -4,6 +4,12 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'faostat',re:/faostat|fao production statistic/i},
+ {id:'usda_psd',re:/\bpsd\b.*usda|usda.*(psd|production, supply|foreign agricultural service)|psd ?online/i},
+ {id:'defillama',re:/defi ?llama/i},
+ {id:'nvd',re:/national vulnerability database|\bnvd\b/i},
+ {id:'cisa_kev',re:/known exploited vulnerabilit|\bkev\b/i},
+ {id:'ember',re:/\bember\b.*(electricity|energy)|ember-energy|ember climate/i},
  {id:'pantheon',re:/aidb|famous people dataset|pantheon[^/]*(huggingface|kaggle|github)/i,copy:true},
  {id:'pantheon',re:/pantheon/i},
  {id:'openalex',re:/openalex/i},

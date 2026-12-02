@@ -52,8 +52,8 @@ const openQuote=(s:string)=>{let n=0;for(const c of s)if(c==='"')n++;return n%2=
 
 // Every record of a delimited file as an object keyed by its header (or by the given columns). A field that spans
 // lines (inside quotes) is joined. null marks "\N" (IMDb) and empty fields.
-export async function* records(path:string,{sep=',',gzip=false,columns,skip=0}:{sep?:string;gzip?:boolean;columns?:string[];skip?:number}={}):AsyncGenerator<Record<string,string|null>>{
- const input=gzip?createReadStream(path).pipe(createGunzip()):createReadStream(path);
+export async function* records(path:string,{sep=',',gzip=false,columns,skip=0,zipEntry}:{sep?:string;gzip?:boolean;columns?:string[];skip?:number;zipEntry?:string}={}):AsyncGenerator<Record<string,string|null>>{
+ const input=zipEntry?await zipEntryStream(path,zipEntry):gzip?createReadStream(path).pipe(createGunzip()):createReadStream(path);
  const lines=createInterface({input,crlfDelay:Infinity});
  let head=columns||null,pending='',n=0;
  for await(const line of lines){
@@ -69,6 +69,15 @@ export async function* records(path:string,{sep=',',gzip=false,columns,skip=0}:{
   yield r;
  }
 }
+// One file inside a downloaded .zip, streamed (never unpacked to disk): publishers like FAOSTAT and USDA ship one
+// large CSV per zip.
+export async function zipEntryStream(path:string,entry:string):Promise<NodeJS.ReadableStream>{
+ const yauzl=(await import('yauzl')).default as any;
+ return new Promise((ok,fail)=>yauzl.open(path,{lazyEntries:true},(e:Error|null,z:any)=>{if(e)return fail(e);
+  z.on('entry',(x:any)=>{if(x.fileName===entry||x.fileName.endsWith('/'+entry))z.openReadStream(x,(e2:Error|null,s:NodeJS.ReadableStream)=>e2?fail(e2):ok(s));else z.readEntry();});
+  z.on('end',()=>fail(Error('No '+entry+' in the zip.')));z.on('error',fail);z.readEntry();}));
+}
+
 export const num=(v:string|null|undefined)=>{if(v==null||v==='')return null;const n=Number(v);return Number.isFinite(n)?n:null;};
 
 // POST with a JSON body to a fixed publisher endpoint (PxWeb and Statistics Canada answer queries only by POST).
