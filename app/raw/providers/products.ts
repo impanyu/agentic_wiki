@@ -25,7 +25,7 @@ export const nhtsa:ProviderDef=(()=>{
 const {str,int,opt}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const API='https://api.nhtsa.gov/SafetyRatings';
-return {id:'nhtsa',name:'NHTSA 5-Star Safety Ratings',description:'US government crash-test ratings of cars (overall, frontal, side, rollover stars; rollover risk) by model year, make and model.',tools:[
+return {id:'nhtsa',name:'NHTSA 5-Star Safety Ratings',description:'US government crash-test ratings of cars (overall, frontal, side, rollover stars; rollover risk) by model year, make and model, and their safety recalls.',tools:[
  tool('ratings','Safety ratings of every rated variant of a make in a model year (or one model).',{year:int('Model year.',1990,2100),make:str('Make, e.g. "Toyota".',40),model:opt(str('Model, e.g. "Camry".',60))},
   async(a,{http})=>{const enc=encodeURIComponent;const models=a.model?[a.model]:((await http.json(API+'/modelyear/'+a.year+'/make/'+enc(a.make),{cacheMs:7*24*3600_000}) as any).Results||[]).map((m:any)=>m.Model);
    const rows:Record<string,unknown>[]=[];
@@ -34,6 +34,10 @@ return {id:'nhtsa',name:'NHTSA 5-Star Safety Ratings',description:'US government
      const n=(s:unknown)=>/^\d$/.test(String(s))?Number(s):null;
      rows.push({vehicle:x.VehicleDescription,vehicleId:x.VehicleId,make:a.make,model:m,year:a.year,overall:n(r.OverallRating),frontal:n(r.OverallFrontCrashRating),side:n(r.OverallSideCrashRating),rollover:n(r.RolloverRating),rolloverRiskPct:r.RolloverPossibility!=null?Math.round(Number(r.RolloverPossibility)*1000)/10:null,complaints:r.ComplaintsCount??null,recalls:r.RecallsCount??null});}}
    return {source:'NHTSA SafetyRatings API',rows};}),
+ tool('recalls','Safety recalls of a vehicle (make, model, model year).',{make:str('Make.',40),model:str('Model.',60),year:int('Model year.',1950,2100)},
+  async(a,{http})=>{const r=await http.json('https://api.nhtsa.gov/recalls/recallsByVehicle?'+new URLSearchParams({make:a.make,model:a.model,modelYear:String(a.year)}),{cacheMs:24*3600_000}) as any;
+   const iso=(d:string)=>{const m=String(d||'').match(/^(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+'-'+m[2]+'-'+m[1]:d||null;};
+   return {source:'NHTSA recalls',rows:(r.results||[]).map((x:any)=>({campaign:x.NHTSACampaignNumber,reported:iso(x.ReportReceivedDate),manufacturer:x.Manufacturer,component:x.Component,summary:x.Summary,consequence:x.Consequence,remedy:x.Remedy,overTheAir:!!x.overTheAirUpdate,parkIt:!!x.parkIt}))};}),
 ]};
 })();
 
@@ -48,3 +52,18 @@ return {id:'openproductfacts',name:'Open Beauty, Pet Food and Products Facts',de
    return {source:HOST[a.database as keyof typeof HOST],rows:(r.products||[]).map((x:any)=>({barcode:x.code,name:x.product_name,brands:x.brands,countries:x.countries,categories:x.categories,ingredients:String(x.ingredients_text||'').slice(0,500)||null,scans:x.unique_scans_n??null}))};}),
 ]};
 })();
+
+// US Consumer Product Safety Commission recalls (open REST API).
+export const cpsc:ProviderDef=(()=>{
+const {str,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+return {id:'cpsc',name:'CPSC product recalls',description:'US Consumer Product Safety Commission recalls of consumer products since 1973: product, manufacturer, country of manufacture, units, hazard, injuries, remedy.',tools:[
+ tool('recalls','Recalls between two dates, optionally of a product or manufacturer.',{from:str('From date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/),to:opt(str('To date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/)),product:opt(str('Words in the product name.',80)),manufacturer:opt(str('Manufacturer words.',80))},
+  async(a,{http})=>{const p=new URLSearchParams({format:'json',RecallDateStart:a.from});if(a.to)p.set('RecallDateEnd',a.to);if(a.product)p.set('ProductName',a.product);if(a.manufacturer)p.set('Manufacturer',a.manufacturer);
+   const r=await http.json('https://www.saferproducts.gov/RestWebServices/Recall?'+p,{cacheMs:24*3600_000,timeoutMs:90_000}) as any[];
+   const units=(v:string)=>{const m=String(v||'').replace(/,/g,'').match(/\d+(\.\d+)?/);return m?Number(m[0])*(/million/i.test(v)?1e6:1):null;};
+   return {source:'CPSC recalls',rows:(r||[]).map(x=>({recall:x.RecallNumber,date:String(x.RecallDate||'').slice(0,10),title:x.Title,product:(x.Products||[]).map((p:any)=>p.Name).join('; '),productType:(x.Products||[]).map((p:any)=>p.Type).filter(Boolean).join('; '),units:units((x.Products||[])[0]?.NumberOfUnits),unitsText:(x.Products||[])[0]?.NumberOfUnits||null,
+    manufacturers:(x.Manufacturers||[]).map((m:any)=>m.Name).join('; '),madeIn:(x.ManufacturerCountries||[]).map((m:any)=>m.Country).join('; '),retailers:(x.Retailers||[]).map((m:any)=>m.Name).join('; '),hazard:(x.Hazards||[]).map((h:any)=>h.Name).join(' '),injuries:(x.Injuries||[]).map((h:any)=>h.Name).join(' '),remedy:(x.Remedies||[]).map((h:any)=>h.Name).join(' '),url:x.URL}))};}),
+]};
+})();
+

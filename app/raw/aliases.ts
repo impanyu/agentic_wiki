@@ -49,6 +49,7 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'openligadb',re:/openligadb/i,copy:true},
  {id:'datagovmy',re:/data\.gov\.my|opendosm|department of statistics malaysia/i},
  {id:'cbr',re:/bank of russia|cbr\.ru|central bank of (the )?russia/i},
+ {id:'cpsc',re:/\bcpsc\b|consumer product safety commission|saferproducts\.gov/i},
  {id:'unhcr',re:/\bunhcr\b|un refugee agency/i},
  {id:'anilist',re:/anilist/i},
  {id:'hyg_stars',re:/\bhyg\b|astronexus/i,copy:true},
