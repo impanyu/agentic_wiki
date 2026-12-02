@@ -25,6 +25,8 @@ import {openstreetmapSpec} from './sources/openstreetmap';
 import {ourairportsSpec} from './sources/ourairports';
 import {packagesSpec} from './sources/packages';
 import {pantheonSpec} from './sources/pantheon';
+import {ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec} from './sources/portals';
+import {exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec} from './sources/science';
 import {scryfallSpec} from './sources/scryfall';
 import {sdmxSpec} from './sources/sdmx';
 import {secSpec} from './sources/sec';
@@ -45,7 +47,9 @@ import {youtubeSpec} from './sources/youtube';
 // The Raw data layer's source database (raw_sources): every studied source's spec, mirrored from code, with the state
 // of its live check and the keeper's notes. Collectors read it (raw_spec) to pinpoint where data is and how to get it;
 // the keeper writes notes (raw_note) when a source changes; the scheduled check runs each source's own call.
-export const SPECS:SourceSpec[]=[appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
+import {portalSpecs} from './portal-specs';
+// Studied sources: each written spec, plus one per probed open data portal.
+export const SPECS:SourceSpec[]=[...portalSpecs(),appstoreSpec,arcgisSpec,blsSpec,censusSpec,kworbSpec,forbesSpec,numbeoSpec,tiobeSpec,skyscrapersSpec,wdpaSpec,productDataSpec,cmsSpec,coingeckoSpec,collegescorecardSpec,countriesSpec,cremonaSpec,energystarSpec,fdicSpec,gbifSpec,githubSpec,hackernewsSpec,huggingfaceSpec,imdbSpec,musicbrainzSpec,pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,openalexSpec,openlibrarySpec,openstreetmapSpec,ourairportsSpec,packagesSpec,pantheonSpec,ckanSpec,socrataSpec,opendatasoftSpec,udataSpec,arcgisHubSpec,exoplanetsSpec,jplSbdbSpec,earthquakesSpec,openmeteoSpec,fooddataSpec,openfecSpec,openfoodfactsSpec,scryfallSpec,sdmxSpec,secSpec,transfermarktSpec,premierleagueSpec,mlsSpec,uefaSpec,tennisSpec,sportsReferenceSpec,stackexchangeSpec,steamSpec,trancoSpec,tvmazeSpec,unescoSpec,uniprotSpec,urbanEducationSpec,usgsWaterSpec,whoSpec,wikidataSpec,wikipediaSpec,worldbankSpec,youtubeSpec];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];
@@ -63,7 +67,7 @@ export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):P
  for(const s of SPECS.filter(x=>!only?.length||only.includes(x.id))){
   checked++;let error='';let rows=0;
   try{
-   const r=await callPublicSource(s.id,s.check.operation,s.check.args,{userId:'system'}) as {rows?:Record<string,unknown>[]}|Record<string,unknown>[];
+   const r=await callPublicSource(s.via?.provider||s.id,s.check.operation,{...s.check.args,...(s.via?.args||{})},{userId:'system'}) as {rows?:Record<string,unknown>[]}|Record<string,unknown>[];
    // Big results come back saved as a dataset: its preview carries the fields, rowCount the size.
    const o=r as {rows?:Record<string,unknown>[];items?:Record<string,unknown>[];rowCount?:number;dataset?:{preview?:Record<string,unknown>[]}};
    const list=Array.isArray(r)?r:Array.isArray(o?.rows)?o.rows:Array.isArray(o?.items)?o.items:Array.isArray(o?.dataset?.preview)?o.dataset!.preview!:[];

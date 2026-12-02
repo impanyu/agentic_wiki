@@ -56,3 +56,12 @@ export function sdmxStructure(xml:string,maxCodes=300):{dimensions:{id:string;po
   return {id:attr(b,'id'),position:Number(attr(b,'position'))||0,codes:codes.slice(0,maxCodes),codeCount:codes.length};}).filter(d=>d.id);
  return {name:enName(flow),dimensions:dims.sort((a,b)=>a.position-b.position)};
 }
+
+// A downloaded data file (CSV with any common delimiter, or JSON) into rows.
+export function dataFileRows(text:string,format?:string):Record<string,unknown>[]{
+ const t=text.replace(/^﻿/,'');const f=(format||'').toLowerCase();
+ if(f.includes('json')||/^\s*[\[{]/.test(t)){const j=JSON.parse(t);const arr=Array.isArray(j)?j:Array.isArray(j?.data)?j.data:Array.isArray(j?.records)?j.records:Array.isArray(j?.features)?j.features.map((x:any)=>x.properties||x.attributes||x):Array.isArray(j?.results)?j.results:[];return arr;}
+ const head=t.slice(0,t.indexOf('\n')>0?t.indexOf('\n'):t.length);
+ const sep=[';','\t','|',','].map(c=>[c,head.split(c).length] as const).sort((a,b)=>b[1]-a[1])[0][0];
+ return csvRows(t,sep).map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,numOrText(v)])));
+}

@@ -28,6 +28,9 @@ export type SourceSpec={
  updates:string;coverage:string;
  operations:Record<string,OperationSpec>;
  check:{operation:string;args:Record<string,unknown>;expect:{minRows:number;fields:string[]}};
+ // A source served through a shared protocol adapter (a CKAN or Socrata portal…): calls go to that provider with these
+ // arguments fixed (e.g. {portal:"data.gov.uk"}). country/languages place the source for a multilingual site.
+ via?:{provider:string;args:Record<string,unknown>};country?:string;languages?:string[];
 };
 // A spec is complete when every operation is described down to its fields and has an example, and its check names an
 // operation it has.

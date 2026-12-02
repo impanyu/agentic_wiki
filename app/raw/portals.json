@@ -1,0 +1,7125 @@
+{
+ "2021amerigeoweek.amerigeo.org": {
+  "base": "https://2021amerigeoweek.amerigeo.org",
+  "country": null,
+  "datasets": 25,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "AmeriGEO Week 2021",
+  "type": "arcgis_hub"
+ },
+ "360.departement18.fr": {
+  "base": "https://360.departement18.fr",
+  "country": "FR",
+  "datasets": 17,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Cher 360",
+  "type": "arcgis_hub"
+ },
+ "3d-city-model.esrij.com": {
+  "base": "https://3d-city-model.esrij.com",
+  "country": null,
+  "datasets": 116,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "国土交通省 3D都市モデル 「Project PLATEAU」の活用",
+  "type": "arcgis_hub"
+ },
+ "911.maryland.gov": {
+  "base": "https://911.maryland.gov",
+  "country": "US",
+  "datasets": 48,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Maryland 911 Site",
+  "type": "arcgis_hub"
+ },
+ "acquisition.gis.nm.gov": {
+  "base": "https://acquisition.gis.nm.gov",
+  "country": "US",
+  "datasets": 14,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Spatial Data Acquisition Community",
+  "type": "arcgis_hub"
+ },
+ "addressing.gis.cuyahogacounty.gov": {
+  "base": "https://addressing.gis.cuyahogacounty.gov",
+  "country": "US",
+  "datasets": 12,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Addressing Hub",
+  "type": "arcgis_hub"
+ },
+ "admin.opendatani.gov.uk": {
+  "base": "https://admin.opendatani.gov.uk",
+  "country": "GB",
+  "datasets": 1079,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Department of Finance and Personnel of Northern Ireland",
+  "title": "OpenDataNI",
+  "type": "ckan"
+ },
+ "aechub.esriuk.com": {
+  "base": "https://aechub.esriuk.com",
+  "country": null,
+  "datasets": 24,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "AEC Customer Success Hub",
+  "type": "arcgis_hub"
+ },
+ "africaopendata.org": {
+  "base": "https://africaopendata.org",
+  "country": null,
+  "datasets": 6983,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Africa Open Data",
+  "title": "Africa Open Data",
+  "type": "ckan"
+ },
+ "aghub.catchmentbasedapproach.org": {
+  "base": "https://aghub.catchmentbasedapproach.org",
+  "country": null,
+  "datasets": 15,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Agricultural Advice Hub",
+  "type": "arcgis_hub"
+ },
+ "air.princeedwardisland.ca": {
+  "base": "https://air.princeedwardisland.ca",
+  "country": "CA",
+  "datasets": 11,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "PEI Air Monitoring Data",
+  "type": "arcgis_hub"
+ },
+ "alohachallenge.hawaii.gov": {
+  "base": "https://alohachallenge.hawaii.gov",
+  "country": "US",
+  "datasets": 986,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Aloha Challenge",
+  "type": "arcgis_hub"
+ },
+ "arcgishub.timmons.com": {
+  "base": "https://arcgishub.timmons.com",
+  "country": null,
+  "datasets": 7,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "ArcGIS Hub @ Timmons Group",
+  "type": "arcgis_hub"
+ },
+ "archivehub.kansasgis.org": {
+  "base": "https://archivehub.kansasgis.org",
+  "country": null,
+  "datasets": 174,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Archive Kansas GIS Data",
+  "type": "arcgis_hub"
+ },
+ "asc.ddot.dc.gov": {
+  "base": "https://asc.ddot.dc.gov",
+  "country": "US",
+  "datasets": 16,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Automated Safety Camera (ASC) Program",
+  "type": "arcgis_hub"
+ },
+ "atvirasgis.kaunas.lt": {
+  "base": "https://atvirasgis.kaunas.lt",
+  "country": "LT",
+  "datasets": 25,
+  "languages": [
+   "lt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Atviras GIS",
+  "type": "arcgis_hub"
+ },
+ "baileybridgeconnector.timmons.com": {
+  "base": "https://baileybridgeconnector.timmons.com",
+  "country": null,
+  "datasets": 10,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Bailey Bridge Connector",
+  "type": "arcgis_hub"
+ },
+ "bostonopendata-boston.opendata.arcgis.com": {
+  "base": "https://bostonopendata-boston.opendata.arcgis.com",
+  "country": "US",
+  "datasets": 152,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Boston",
+  "title": "Boston Maps Open Data",
+  "type": "arcgis_hub"
+ },
+ "broadband.commerce.fl.gov": {
+  "base": "https://broadband.commerce.fl.gov",
+  "country": "US",
+  "datasets": 74,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Florida Office of Broadband",
+  "type": "arcgis_hub"
+ },
+ "broadbandhub.colorado.gov": {
+  "base": "https://broadbandhub.colorado.gov",
+  "country": "US",
+  "datasets": 10,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "CO Broadband Hub",
+  "type": "arcgis_hub"
+ },
+ "broadbandmaps.ct.gov": {
+  "base": "https://broadbandmaps.ct.gov",
+  "country": "US",
+  "datasets": 30,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Connecticut Broadband Mapping Hub",
+  "type": "arcgis_hub"
+ },
+ "budget.topeka.org": {
+  "base": "https://budget.topeka.org",
+  "country": null,
+  "datasets": 66,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Topeka Open Budget",
+  "type": "arcgis_hub"
+ },
+ "calaim.dhcs.ca.gov": {
+  "base": "https://calaim.dhcs.ca.gov",
+  "country": "US",
+  "datasets": 38,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Medi-Cal Transformation",
+  "type": "arcgis_hub"
+ },
+ "calemp.sccwrp.org": {
+  "base": "https://calemp.sccwrp.org",
+  "country": null,
+  "datasets": 17,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "California Estuary Monitoring Program (CalEMP)",
+  "type": "arcgis_hub"
+ },
+ "caribbeanscienceatlas.tnc.org": {
+  "base": "https://caribbeanscienceatlas.tnc.org",
+  "country": null,
+  "datasets": 166,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Caribbean Science Atlas",
+  "type": "arcgis_hub"
+ },
+ "catalogodatos.gub.uy": {
+  "base": "https://catalogodatos.gub.uy",
+  "country": "UY",
+  "datasets": 2720,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Uruguay",
+  "title": "datos.gub.uy - Catálogo de Datos Abiertos",
+  "type": "ckan"
+ },
+ "censusmaps.aapidata.com": {
+  "base": "https://censusmaps.aapidata.com",
+  "country": null,
+  "datasets": 34,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Census and Beyond: Mapping the Geography and Diversity of AAPIs",
+  "type": "arcgis_hub"
+ },
+ "cetacean.gcoos.org": {
+  "base": "https://cetacean.gcoos.org",
+  "country": null,
+  "datasets": 459,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "CETACEAN",
+  "type": "arcgis_hub"
+ },
+ "checkbook.topeka.org": {
+  "base": "https://checkbook.topeka.org",
+  "country": null,
+  "datasets": 66,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Topeka Open Checkbook",
+  "type": "arcgis_hub"
+ },
+ "cityhub.lexingtonnc.gov": {
+  "base": "https://cityhub.lexingtonnc.gov",
+  "country": "US",
+  "datasets": 46,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Lexington GeoHub",
+  "type": "arcgis_hub"
+ },
+ "ckan.opendata.swiss": {
+  "base": "https://ckan.opendata.swiss",
+  "country": "CH",
+  "datasets": 16259,
+  "languages": [
+   "de fr it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Schweizerische Eidgenossenschaft",
+  "title": "Offene Behördendaten der Schweiz",
+  "type": "ckan"
+ },
+ "climat.esri.ca": {
+  "base": "https://climat.esri.ca",
+  "country": "CA",
+  "datasets": 267,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Ressources et donnees concernant le changement climatique",
+  "type": "arcgis_hub"
+ },
+ "climate.esri.ca": {
+  "base": "https://climate.esri.ca",
+  "country": "CA",
+  "datasets": 261,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Climate Change Data and Resources",
+  "type": "arcgis_hub"
+ },
+ "climateandhealth.suffolkcountyny.gov": {
+  "base": "https://climateandhealth.suffolkcountyny.gov",
+  "country": "US",
+  "datasets": 75,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Climate Health ",
+  "type": "arcgis_hub"
+ },
+ "climatedataportal.metoffice.gov.uk": {
+  "base": "https://climatedataportal.metoffice.gov.uk",
+  "country": "GB",
+  "datasets": 99,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "The Met Office climate data portal",
+  "type": "arcgis_hub"
+ },
+ "climatereadyforests.dc.gov": {
+  "base": "https://climatereadyforests.dc.gov",
+  "country": "US",
+  "datasets": 5,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Urban Forest Climate Adaptation",
+  "type": "arcgis_hub"
+ },
+ "coastalresilience.allatlanticocean.org": {
+  "base": "https://coastalresilience.allatlanticocean.org",
+  "country": null,
+  "datasets": 11,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "All-Atlantic Coastal Resilience Hub",
+  "type": "arcgis_hub"
+ },
+ "colorado-river-portal.usgs.gov": {
+  "base": "https://colorado-river-portal.usgs.gov",
+  "country": "US",
+  "datasets": 142,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Colorado River Basin ASIST",
+  "type": "arcgis_hub"
+ },
+ "compliance-data.defra.gov.uk": {
+  "base": "https://compliance-data.defra.gov.uk",
+  "country": "GB",
+  "datasets": 450,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Air Quality Compliance Data Hub",
+  "type": "arcgis_hub"
+ },
+ "coronavirus-resources.esri.com": {
+  "base": "https://coronavirus-resources.esri.com",
+  "country": null,
+  "datasets": 388,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "COVID-19  Resources",
+  "type": "arcgis_hub"
+ },
+ "count.lahsa.org": {
+  "base": "https://count.lahsa.org",
+  "country": null,
+  "datasets": 14,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "The Greater Los Angeles Homeless Count Hub",
+  "type": "arcgis_hub"
+ },
+ "covid-hub.gio.georgia.gov": {
+  "base": "https://covid-hub.gio.georgia.gov",
+  "country": "US",
+  "datasets": 179,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Georgia COVID-19 Data Hub",
+  "type": "arcgis_hub"
+ },
+ "covid19.africansurveyors.net": {
+  "base": "https://covid19.africansurveyors.net",
+  "country": null,
+  "datasets": 6,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Coronavirus Response in Zimbabwe",
+  "type": "arcgis_hub"
+ },
+ "covid19.esriuk.com": {
+  "base": "https://covid19.esriuk.com",
+  "country": null,
+  "datasets": 52,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Technical Resources - COVID-19 GIS Hub - Esri UK & Ireland",
+  "type": "arcgis_hub"
+ },
+ "covid19.tempe.gov": {
+  "base": "https://covid19.tempe.gov",
+  "country": "US",
+  "datasets": 446,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Innovation in Advancing Community Health and Fighting COVID-19",
+  "type": "arcgis_hub"
+ },
+ "cpd-transparency.como.gov": {
+  "base": "https://cpd-transparency.como.gov",
+  "country": "US",
+  "datasets": 10,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Police Transparency",
+  "type": "arcgis_hub"
+ },
+ "cra.esri-ps.com": {
+  "base": "https://cra.esri-ps.com",
+  "country": null,
+  "datasets": 6,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MITRE Critical Resource Atlas ",
+  "type": "arcgis_hub"
+ },
+ "dados.fortaleza.ce.gov.br": {
+  "base": "https://dados.fortaleza.ce.gov.br",
+  "country": "BR",
+  "datasets": 640,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Município de Fortaleza (City of Fortaleza, Ceará, Brazil)",
+  "title": "Fortaleza Dados Abertos",
+  "type": "ckan"
+ },
+ "dados.gov.pt": {
+  "base": "https://dados.gov.pt",
+  "country": "PT",
+  "datasets": 21049,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "dados.gov.pt",
+  "type": "udata"
+ },
+ "dados.pb.gov.br": {
+  "base": "https://dados.pb.gov.br",
+  "country": "BR",
+  "datasets": 7,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Paraíba, Brazil",
+  "title": "Dados PB",
+  "type": "ckan"
+ },
+ "dados.pe.gov.br": {
+  "base": "https://dados.pe.gov.br",
+  "country": "BR",
+  "datasets": 47,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Pernambuco, Brazil",
+  "title": "Dados abertos – Governo de Pernambuco",
+  "type": "ckan"
+ },
+ "dados.prefeitura.sp.gov.br": {
+  "base": "https://dados.prefeitura.sp.gov.br",
+  "country": "BR",
+  "datasets": 588,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Município de São Paulo (City of São Paulo, SP, Brazil)",
+  "title": "Portal de Dados Abertos da Cidade de São Paulo",
+  "type": "ckan"
+ },
+ "dados.recife.pe.gov.br": {
+  "base": "https://dados.recife.pe.gov.br",
+  "country": "BR",
+  "datasets": 223,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Município de Recife (City of Recife, Pernambuco, Brazil)",
+  "title": "Dados Recife",
+  "type": "ckan"
+ },
+ "dados.rs.gov.br": {
+  "base": "https://dados.rs.gov.br",
+  "country": "BR",
+  "datasets": 416,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Rio Grande do Sul, Brazil",
+  "title": "Dados RS",
+  "type": "ckan"
+ },
+ "dados.tce.rs.gov.br": {
+  "base": "https://dados.tce.rs.gov.br",
+  "country": "BR",
+  "datasets": 73440,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Tribunal de Contas do Estado do Rio Grande do Sul (Court of Accounts of the State of Rio Grande do Sul, Brazil)",
+  "title": "Dados Abertos TCE-RS",
+  "type": "ckan"
+ },
+ "dane.mpu.lodz.pl": {
+  "base": "https://dane.mpu.lodz.pl",
+  "country": "PL",
+  "datasets": 510,
+  "languages": [
+   "pl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Łódzki System Informacji Planistycznej - Data Hub",
+  "type": "arcgis_hub"
+ },
+ "dashboards.lancasterconservation.org": {
+  "base": "https://dashboards.lancasterconservation.org",
+  "country": null,
+  "datasets": 45,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Lancaster County Conservation District",
+  "type": "arcgis_hub"
+ },
+ "data-academy.tempe.gov": {
+  "base": "https://data-academy.tempe.gov",
+  "country": "US",
+  "datasets": 445,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data Academy",
+  "type": "arcgis_hub"
+ },
+ "data-avl.opendata.arcgis.com": {
+  "base": "https://data-avl.opendata.arcgis.com",
+  "country": "US",
+  "datasets": 535,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Asheville",
+  "title": "City of Asheville Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data-cityofmadison.opendata.arcgis.com": {
+  "base": "https://data-cityofmadison.opendata.arcgis.com",
+  "country": "US",
+  "datasets": 151,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Madison",
+  "title": "City of Madison Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.acgov.org": {
+  "base": "https://data.acgov.org",
+  "country": null,
+  "datasets": 176,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Alameda County Open Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.act.gov.au": {
+  "base": "https://data.act.gov.au",
+  "country": "AU",
+  "datasets": 383,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "ACT Government Government Information Office",
+  "title": "dataACT (Australian Capital Territory)",
+  "type": "socrata"
+ },
+ "data.amerigeoss.org": {
+  "base": "https://data.amerigeoss.org",
+  "country": null,
+  "datasets": 681548,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.amerigeoss.org",
+  "type": "ckan"
+ },
+ "data.angers.fr": {
+  "base": "https://data.angers.fr",
+  "country": "FR",
+  "datasets": 144,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Angers government",
+  "title": "Angers Loire Metropol Data Catalog",
+  "type": "opendatasoft"
+ },
+ "data.applevalley.org": {
+  "base": "https://data.applevalley.org",
+  "country": null,
+  "datasets": 9,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Town of Apple Valley Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.auburnwa.gov": {
+  "base": "https://data.auburnwa.gov",
+  "country": "US",
+  "datasets": 31,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Auburn, Washington",
+  "title": "Auburn Open Data",
+  "type": "socrata"
+ },
+ "data.baltimorecity.gov": {
+  "base": "https://data.baltimorecity.gov",
+  "country": "US",
+  "datasets": 987,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Baltimore",
+  "title": "Baltimore, Maryland",
+  "type": "arcgis_hub"
+ },
+ "data.bellevuewa.gov": {
+  "base": "https://data.bellevuewa.gov",
+  "country": "US",
+  "datasets": 198,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Bellevue",
+  "title": "City of Bellevue Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.bergenopzoom.nl": {
+  "base": "https://data.bergenopzoom.nl",
+  "country": "NL",
+  "datasets": 60,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "BoZ Atlas",
+  "type": "arcgis_hub"
+ },
+ "data.bl.ch": {
+  "base": "https://data.bl.ch",
+  "country": "CH",
+  "datasets": 188,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Amt für Daten und Statistik Kanton Basel-Land",
+  "title": "Datenkatalog Kanton Basel-Land",
+  "type": "opendatasoft"
+ },
+ "data.bloomington.in.gov": {
+  "base": "https://data.bloomington.in.gov",
+  "country": "US",
+  "datasets": 203,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Bloomington, Indiana",
+  "title": "Bloomington Open Data",
+  "type": "socrata"
+ },
+ "data.blueaccounting.org": {
+  "base": "https://data.blueaccounting.org",
+  "country": null,
+  "datasets": 53,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Blue Accounting Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.bratislava.sk": {
+  "base": "https://data.bratislava.sk",
+  "country": "SK",
+  "datasets": 740,
+  "languages": [
+   "sk"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OpenData Bratislava",
+  "type": "arcgis_hub"
+ },
+ "data.bristoltn.gov": {
+  "base": "https://data.bristoltn.gov",
+  "country": "US",
+  "datasets": 67,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Bristol Open Data - Homepage",
+  "type": "arcgis_hub"
+ },
+ "data.brla.gov": {
+  "base": "https://data.brla.gov",
+  "country": "US",
+  "datasets": 240,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Baton Rouge",
+  "title": "Open Data BR",
+  "type": "socrata"
+ },
+ "data.bs.ch": {
+  "base": "https://data.bs.ch",
+  "country": "CH",
+  "datasets": 370,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Statistisches Amt Kanton Basel-Stadt",
+  "title": "Datenkatalog Kanton Basel-Stadt",
+  "type": "opendatasoft"
+ },
+ "data.buenosaires.gob.ar": {
+  "base": "https://data.buenosaires.gob.ar",
+  "country": "AR",
+  "datasets": 462,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+  "title": "Buenos Aires Data",
+  "type": "ckan"
+ },
+ "data.buncombenc.gov": {
+  "base": "https://data.buncombenc.gov",
+  "country": "US",
+  "datasets": 285,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Buncombe County GIS Open Data Explorer,  NC 1",
+  "type": "arcgis_hub"
+ },
+ "data.burnaby.ca": {
+  "base": "https://data.burnaby.ca",
+  "country": "CA",
+  "datasets": 81,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Burnaby",
+  "title": "City of Burnaby Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.ca.gov": {
+  "base": "https://data.ca.gov",
+  "country": "US",
+  "datasets": 4687,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of California",
+  "title": "California",
+  "type": "ckan"
+ },
+ "data.cabarruscounty.us": {
+  "base": "https://data.cabarruscounty.us",
+  "country": "US",
+  "datasets": 496,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Cabarrus County North Carolina Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.calgary.ca": {
+  "base": "https://data.calgary.ca",
+  "country": "CA",
+  "datasets": 414,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.calgary.ca",
+  "type": "socrata"
+ },
+ "data.cambridgema.gov": {
+  "base": "https://data.cambridgema.gov",
+  "country": "US",
+  "datasets": 291,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Cambridge, Massachusetts",
+  "title": "Cambridge Open Data",
+  "type": "socrata"
+ },
+ "data.castco.org": {
+  "base": "https://data.castco.org",
+  "country": null,
+  "datasets": 128,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "CaSTCo Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.cdc.gov": {
+  "base": "https://data.cdc.gov",
+  "country": "US",
+  "datasets": 1098,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.cdc.gov",
+  "type": "socrata"
+ },
+ "data.charlottenc.gov": {
+  "base": "https://data.charlottenc.gov",
+  "country": "US",
+  "datasets": 335,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Charlotte Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.chattanooga.gov": {
+  "base": "https://data.chattanooga.gov",
+  "country": "US",
+  "datasets": 105,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Chattanooga Hub",
+  "type": "arcgis_hub"
+ },
+ "data.chesapeakebay.net": {
+  "base": "https://data.chesapeakebay.net",
+  "country": null,
+  "datasets": 308,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "ChesapeakeData",
+  "type": "arcgis_hub"
+ },
+ "data.cincinnati-oh.gov": {
+  "base": "https://data.cincinnati-oh.gov",
+  "country": "US",
+  "datasets": 82,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Cincinnati, Ohio",
+  "title": "Cincinnati Open Data",
+  "type": "socrata"
+ },
+ "data.citrusheights.net": {
+  "base": "https://data.citrusheights.net",
+  "country": null,
+  "datasets": 21,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.cityofchicago.org": {
+  "base": "https://data.cityofchicago.org",
+  "country": "US",
+  "datasets": 928,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Chicago",
+  "title": "Chicago, Illinois",
+  "type": "socrata"
+ },
+ "data.cityofevanston.org": {
+  "base": "https://data.cityofevanston.org",
+  "country": null,
+  "datasets": 69,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Evanston Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.cityofgainesville.org": {
+  "base": "https://data.cityofgainesville.org",
+  "country": "US",
+  "datasets": 86,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Gainesville, Florida",
+  "title": "Gainesville Open Data",
+  "type": "socrata"
+ },
+ "data.cityofnewyork.us": {
+  "base": "https://data.cityofnewyork.us",
+  "country": "US",
+  "datasets": 2422,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of New York",
+  "title": "NYC Open Data",
+  "type": "socrata"
+ },
+ "data.cityoforlando.net": {
+  "base": "https://data.cityoforlando.net",
+  "country": "US",
+  "datasets": 27,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Orlando, Florida",
+  "title": "Orlando Open Data",
+  "type": "socrata"
+ },
+ "data.cityofpasadena.net": {
+  "base": "https://data.cityofpasadena.net",
+  "country": "US",
+  "datasets": 146,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Passadena",
+  "title": "City of Pasadena Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.cityofrochester.gov": {
+  "base": "https://data.cityofrochester.gov",
+  "country": "US",
+  "datasets": 269,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DataROC",
+  "type": "arcgis_hub"
+ },
+ "data.cityofsacramento.org": {
+  "base": "https://data.cityofsacramento.org",
+  "country": "US",
+  "datasets": 151,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Sacramento",
+  "title": "City of Sacramento Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.cityofsalem.net": {
+  "base": "https://data.cityofsalem.net",
+  "country": null,
+  "datasets": 194,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DataSalem",
+  "type": "arcgis_hub"
+ },
+ "data.cityofsydney.nsw.gov.au": {
+  "base": "https://data.cityofsydney.nsw.gov.au",
+  "country": "AU",
+  "datasets": 188,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Sydney Data hub",
+  "type": "arcgis_hub"
+ },
+ "data.clevelandohio.gov": {
+  "base": "https://data.clevelandohio.gov",
+  "country": "US",
+  "datasets": 251,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Cleveland Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.colorado.gov": {
+  "base": "https://data.colorado.gov",
+  "country": "US",
+  "datasets": 639,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Colorado",
+  "title": "Colorado Information Marketplace",
+  "type": "socrata"
+ },
+ "data.coquitlam.ca": {
+  "base": "https://data.coquitlam.ca",
+  "country": "CA",
+  "datasets": 59,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Coquitlam Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.county.milwaukee.gov": {
+  "base": "https://data.county.milwaukee.gov",
+  "country": "US",
+  "datasets": 16,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Welcome – Milwaukee County, WI Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.countyofriverside.us": {
+  "base": "https://data.countyofriverside.us",
+  "country": "US",
+  "datasets": 28,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "County of Riverside, California",
+  "title": "Riverside County Open Data",
+  "type": "socrata"
+ },
+ "data.cstx.gov": {
+  "base": "https://data.cstx.gov",
+  "country": "US",
+  "datasets": 20,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of College Station, Texas",
+  "title": "College Station Open Data",
+  "type": "socrata"
+ },
+ "data.ct.gov": {
+  "base": "https://data.ct.gov",
+  "country": "US",
+  "datasets": 593,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Connecticut",
+  "title": "Connecticut Open Data",
+  "type": "socrata"
+ },
+ "data.delaware.gov": {
+  "base": "https://data.delaware.gov",
+  "country": "US",
+  "datasets": 181,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Delaware",
+  "title": "Delaware Open Data",
+  "type": "socrata"
+ },
+ "data.delft.nl": {
+  "base": "https://data.delft.nl",
+  "country": "NL",
+  "datasets": 61,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Delft Open Data Portaal",
+  "type": "arcgis_hub"
+ },
+ "data.detroitmi.gov": {
+  "base": "https://data.detroitmi.gov",
+  "country": "US",
+  "datasets": 321,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Detroit",
+  "title": "Detroit Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.dhsgis.wi.gov": {
+  "base": "https://data.dhsgis.wi.gov",
+  "country": "US",
+  "datasets": 41,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Wisconsin Department of Health Services Open Spatial Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.dordogne.fr": {
+  "base": "https://data.dordogne.fr",
+  "country": "FR",
+  "datasets": 88,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Dordogne Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.dublincity.ie": {
+  "base": "https://data.dublincity.ie",
+  "country": "IE",
+  "datasets": 94,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Dublin City Maps Hub",
+  "type": "arcgis_hub"
+ },
+ "data.dumfriesva.gov": {
+  "base": "https://data.dumfriesva.gov",
+  "country": "US",
+  "datasets": 39,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Town of Dumfries, Virginia",
+  "title": "Dumfries Open Data",
+  "type": "socrata"
+ },
+ "data.e-gov.go.jp": {
+  "base": "https://data.e-gov.go.jp/data",
+  "country": "JP",
+  "datasets": 18834,
+  "languages": [
+   "jp"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "National Strategy Office of Information and Communications Technology in Cabinet Secretariat",
+  "title": "e-Gov Data Portal",
+  "type": "ckan"
+ },
+ "data.economie.gouv.fr": {
+  "base": "https://data.economie.gouv.fr",
+  "country": "FR",
+  "datasets": 637,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.economie.gouv.fr",
+  "type": "opendatasoft"
+ },
+ "data.edinburghcouncilmaps.info": {
+  "base": "https://data.edinburghcouncilmaps.info",
+  "country": null,
+  "datasets": 64,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Edinburgh Council Open Spatial Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.edmonton.ca": {
+  "base": "https://data.edmonton.ca",
+  "country": "CA",
+  "datasets": 1426,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Edmonton",
+  "title": "Edmonton, Alberta",
+  "type": "socrata"
+ },
+ "data.energystar.gov": {
+  "base": "https://data.energystar.gov",
+  "country": "US",
+  "datasets": 53,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.energystar.gov",
+  "type": "socrata"
+ },
+ "data.everettwa.gov": {
+  "base": "https://data.everettwa.gov",
+  "country": "US",
+  "datasets": 122,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Everett, Washington",
+  "title": "Everett Open Data",
+  "type": "socrata"
+ },
+ "data.fayettevillenc.gov": {
+  "base": "https://data.fayettevillenc.gov",
+  "country": "US",
+  "datasets": 69,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Fayetteville Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.fingal.ie": {
+  "base": "https://data.fingal.ie",
+  "country": "IE",
+  "datasets": 416,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Fingal County Council",
+  "title": "Fingal Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.fontanaca.gov": {
+  "base": "https://data.fontanaca.gov",
+  "country": "US",
+  "datasets": 43,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Fontana",
+  "type": "arcgis_hub"
+ },
+ "data.fortworthtexas.gov": {
+  "base": "https://data.fortworthtexas.gov",
+  "country": "US",
+  "datasets": 10,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data",
+  "type": "socrata"
+ },
+ "data.framinghamma.gov": {
+  "base": "https://data.framinghamma.gov",
+  "country": "US",
+  "datasets": 25,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Framingham, Massachusetts",
+  "title": "Framingham Open Data",
+  "type": "socrata"
+ },
+ "data.fultoncountyga.gov": {
+  "base": "https://data.fultoncountyga.gov",
+  "country": "US",
+  "datasets": 18,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Fulton County, Georgia",
+  "title": "Fulton County Open Data",
+  "type": "socrata"
+ },
+ "data.gis.ny.gov": {
+  "base": "https://data.gis.ny.gov",
+  "country": "US",
+  "datasets": 377,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "NYS GIS Clearinghouse Data",
+  "type": "arcgis_hub"
+ },
+ "data.glasgow.gov.uk": {
+  "base": "https://data.glasgow.gov.uk",
+  "country": "GB",
+  "datasets": 138,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Glasgow Open Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.glc.org": {
+  "base": "https://data.glc.org",
+  "country": null,
+  "datasets": 105,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.glc.org",
+  "type": "arcgis_hub"
+ },
+ "data.gov.au": {
+  "base": "https://data.gov.au/data",
+  "country": "AU",
+  "datasets": 142876,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Department of Finance",
+  "title": "Australian Government Catalogue",
+  "type": "ckan"
+ },
+ "data.gov.gr": {
+  "base": "https://data.gov.gr",
+  "country": "GR",
+  "datasets": 23611,
+  "languages": [
+   "en gr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "General Secretariat of the Greek Prime Minister",
+  "title": "Greece National Data Portal",
+  "type": "ckan"
+ },
+ "data.gov.hk": {
+  "base": "https://data.gov.hk/en-data",
+  "country": "HK",
+  "datasets": 1000,
+  "languages": [
+   "zh",
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Hong Kong Government Open Data",
+  "title": "Hong Kong Government Open Data",
+  "type": "ckan"
+ },
+ "data.gov.hr": {
+  "base": "https://data.gov.hr/ckan",
+  "country": "HR",
+  "datasets": 3973,
+  "languages": [
+   "hr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Ministarstvo uprave",
+  "title": "Data.Gov.HR - Portal otvorenih podataka Republike Hrvatske",
+  "type": "ckan"
+ },
+ "data.gov.ie": {
+  "base": "https://data.gov.ie",
+  "country": "IE",
+  "datasets": 1000,
+  "languages": [
+   "en",
+   "ga"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Ireland Open Data Portal",
+  "title": "Ireland Open Data Portal",
+  "type": "ckan"
+ },
+ "data.gov.il": {
+  "base": "https://data.gov.il",
+  "country": "IL",
+  "datasets": 1232,
+  "languages": [
+   "il"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Government of Israel",
+  "title": "gov.il",
+  "type": "ckan"
+ },
+ "data.gov.lv": {
+  "base": "https://data.gov.lv/dati",
+  "country": "LV",
+  "datasets": 1000,
+  "languages": [
+   "lv"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Latvian Open Data Portal",
+  "title": "Latvian Open Data Portal",
+  "type": "ckan"
+ },
+ "data.gov.ma": {
+  "base": "https://data.gov.ma/data",
+  "country": "MA",
+  "datasets": 741,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Morocco OpenData",
+  "type": "ckan"
+ },
+ "data.gov.rs": {
+  "base": "https://data.gov.rs",
+  "country": "RS",
+  "datasets": 3551,
+  "languages": [
+   "Serbian"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Office for Information Technology and Electronic Government",
+  "title": "Serbian Open Data Portal",
+  "type": "udata"
+ },
+ "data.gov.si": {
+  "base": "https://data.gov.si",
+  "country": "SI",
+  "datasets": 9336,
+  "languages": [
+   "sl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.gov.si",
+  "type": "ckan"
+ },
+ "data.gov.ua": {
+  "base": "https://data.gov.ua",
+  "country": "UA",
+  "datasets": 36886,
+  "languages": [
+   "Ukrainian"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "The State agency on e-governance",
+  "title": "Official Ukrainian Government Portal",
+  "type": "ckan"
+ },
+ "data.gov.uk": {
+  "base": "https://data.gov.uk",
+  "country": "GB",
+  "datasets": 61007,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.gov.uk",
+  "type": "ckan"
+ },
+ "data.greenbaywi.gov": {
+  "base": "https://data.greenbaywi.gov",
+  "country": "US",
+  "datasets": 28,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Green Bay Open Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.greensboro-nc.gov": {
+  "base": "https://data.greensboro-nc.gov",
+  "country": "US",
+  "datasets": 81,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Gate City",
+  "type": "arcgis_hub"
+ },
+ "data.grid3.org": {
+  "base": "https://data.grid3.org",
+  "country": null,
+  "datasets": 333,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GRID3 Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.hartford.gov": {
+  "base": "https://data.hartford.gov",
+  "country": "US",
+  "datasets": 128,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Hartford",
+  "title": "Hartford Data",
+  "type": "arcgis_hub"
+ },
+ "data.honolulu.gov": {
+  "base": "https://data.honolulu.gov",
+  "country": "US",
+  "datasets": 70,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City and County of Honolulu",
+  "title": "data.honolulu.gov",
+  "type": "socrata"
+ },
+ "data.humdata.org": {
+  "base": "https://data.humdata.org",
+  "country": null,
+  "datasets": 27650,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "UN Office for the Coordination of Humanitarian Affairs (OCHA)",
+  "title": "The Humanitarian Data Exchange (HDX)",
+  "type": "ckan"
+ },
+ "data.iledefrance.fr": {
+  "base": "https://data.iledefrance.fr",
+  "country": "FR",
+  "datasets": 1039,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.iledefrance.fr",
+  "type": "opendatasoft"
+ },
+ "data.internationalmidwives.org": {
+  "base": "https://data.internationalmidwives.org",
+  "country": null,
+  "datasets": 43,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Midwives' Data Hub: Super-User Site",
+  "type": "arcgis_hub"
+ },
+ "data.jmk.cz": {
+  "base": "https://data.jmk.cz",
+  "country": "CZ",
+  "datasets": 204,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data JMK",
+  "type": "arcgis_hub"
+ },
+ "data.kcmo.org": {
+  "base": "https://data.kcmo.org",
+  "country": "US",
+  "datasets": 195,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Kansas City",
+  "title": "Open Data KC",
+  "type": "socrata"
+ },
+ "data.kingcounty.gov": {
+  "base": "https://data.kingcounty.gov",
+  "country": "US",
+  "datasets": 271,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "King County",
+  "title": "King County, Washington",
+  "type": "socrata"
+ },
+ "data.kr-vysocina.cz": {
+  "base": "https://data.kr-vysocina.cz",
+  "country": "CZ",
+  "datasets": 11,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data KV",
+  "type": "arcgis_hub"
+ },
+ "data.lacity.org": {
+  "base": "https://data.lacity.org",
+  "country": "US",
+  "datasets": 361,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Los Angeles",
+  "title": "DataLA",
+  "type": "socrata"
+ },
+ "data.leduc.ca": {
+  "base": "https://data.leduc.ca",
+  "country": "CA",
+  "datasets": 10,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Leduc Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.lexingtonky.gov": {
+  "base": "https://data.lexingtonky.gov",
+  "country": "US",
+  "datasets": 153,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "LexingtonKY.gov",
+  "title": "data.lexingtonky.gov",
+  "type": "arcgis_hub"
+ },
+ "data.lichfielddc.gov.uk": {
+  "base": "https://data.lichfielddc.gov.uk",
+  "country": "GB",
+  "datasets": 222,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "LichfieldDC-Data",
+  "type": "arcgis_hub"
+ },
+ "data.lisieux-normandie.fr": {
+  "base": "https://data.lisieux-normandie.fr",
+  "country": "FR",
+  "datasets": 65,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OpenData",
+  "type": "arcgis_hub"
+ },
+ "data.loire-atlantique.fr": {
+  "base": "https://data.loire-atlantique.fr",
+  "country": "FR",
+  "datasets": 344,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Departement Loire-Atlantique",
+  "title": "Loire-Atlantique Data Portal",
+  "type": "opendatasoft"
+ },
+ "data.louisvilleco.gov": {
+  "base": "https://data.louisvilleco.gov",
+  "country": "US",
+  "datasets": 9,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Louisville Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.macoupincountyil.gov": {
+  "base": "https://data.macoupincountyil.gov",
+  "country": "US",
+  "datasets": 46,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Macoupin County, Illinois",
+  "title": "Macoupin County Open Data",
+  "type": "socrata"
+ },
+ "data.magutah.gov": {
+  "base": "https://data.magutah.gov",
+  "country": "US",
+  "datasets": 42,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MAG Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.marincounty.gov": {
+  "base": "https://data.marincounty.gov",
+  "country": "US",
+  "datasets": 40,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "County of Marin, California",
+  "title": "Marin County Open Data",
+  "type": "socrata"
+ },
+ "data.melbourne.vic.gov.au": {
+  "base": "https://data.melbourne.vic.gov.au",
+  "country": "AU",
+  "datasets": 240,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Melbourne",
+  "title": "Melbourne Data",
+  "type": "opendatasoft"
+ },
+ "data.menlopark.gov": {
+  "base": "https://data.menlopark.gov",
+  "country": "US",
+  "datasets": 49,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Menlo Park GIS Hub",
+  "type": "arcgis_hub"
+ },
+ "data.mesaaz.gov": {
+  "base": "https://data.mesaaz.gov",
+  "country": "US",
+  "datasets": 18,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Mesa, Arizona",
+  "title": "Mesa Open Data",
+  "type": "socrata"
+ },
+ "data.michigan.gov": {
+  "base": "https://data.michigan.gov",
+  "country": "US",
+  "datasets": 241,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Michigan",
+  "title": "Michigan",
+  "type": "socrata"
+ },
+ "data.mo.gov": {
+  "base": "https://data.mo.gov",
+  "country": "US",
+  "datasets": 262,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Missouri",
+  "title": "Missouri",
+  "type": "socrata"
+ },
+ "data.modestogov.com": {
+  "base": "https://data.modestogov.com",
+  "country": "US",
+  "datasets": 30,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Modesto, California",
+  "title": "Modesto Open Data",
+  "type": "socrata"
+ },
+ "data.montgomerycountymd.gov": {
+  "base": "https://data.montgomerycountymd.gov",
+  "country": "US",
+  "datasets": 471,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Montgomery County, Maryland",
+  "title": "Montgomery County Open Data",
+  "type": "socrata"
+ },
+ "data.mulhouse-alsace.fr": {
+  "base": "https://data.mulhouse-alsace.fr",
+  "country": "FR",
+  "datasets": 146,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Mulhouse",
+  "title": "Open Data Mulhouse Alsace Agglomération",
+  "type": "opendatasoft"
+ },
+ "data.namur.be": {
+  "base": "https://data.namur.be",
+  "country": "BE",
+  "datasets": 294,
+  "languages": [
+   "fr",
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.namur.be",
+  "type": "opendatasoft"
+ },
+ "data.nantesmetropole.fr": {
+  "base": "https://data.nantesmetropole.fr",
+  "country": "FR",
+  "datasets": 593,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Mairie de Nantes",
+  "title": "Open Data Nantes Métropole",
+  "type": "opendatasoft"
+ },
+ "data.napacounty.gov": {
+  "base": "https://data.napacounty.gov",
+  "country": "US",
+  "datasets": 82,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "County of Napa, California",
+  "title": "Napa County Open Data",
+  "type": "socrata"
+ },
+ "data.naperville.il.us": {
+  "base": "https://data.naperville.il.us",
+  "country": "US",
+  "datasets": 102,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Naperville",
+  "type": "arcgis_hub"
+ },
+ "data.nashville.gov": {
+  "base": "https://data.nashville.gov",
+  "country": "US",
+  "datasets": 164,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Metropolitan Government of Nashville and Davidson County",
+  "title": "Nashville Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.nj.gov": {
+  "base": "https://data.nj.gov",
+  "country": "US",
+  "datasets": 117,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of New Jersey",
+  "title": "New Jersey Open Data",
+  "type": "socrata"
+ },
+ "data.nola.gov": {
+  "base": "https://data.nola.gov",
+  "country": "US",
+  "datasets": 210,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of New Orleans",
+  "title": "New Orleans, Louisiana",
+  "type": "socrata"
+ },
+ "data.norfolk.gov": {
+  "base": "https://data.norfolk.gov",
+  "country": "US",
+  "datasets": 105,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Norfolk, Virginia",
+  "title": "Norfolk Open Data",
+  "type": "socrata"
+ },
+ "data.noumea.nc": {
+  "base": "https://data.noumea.nc",
+  "country": null,
+  "datasets": 27,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Nouméa Data",
+  "type": "arcgis_hub"
+ },
+ "data.nsw.gov.au": {
+  "base": "https://data.nsw.gov.au/data",
+  "country": "AU",
+  "datasets": 17250,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "NSW Department of Finance and Services",
+  "title": "New South Wales State (Australia) Open Data Catalog",
+  "type": "ckan"
+ },
+ "data.ny.gov": {
+  "base": "https://data.ny.gov",
+  "country": "US",
+  "datasets": 1037,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of New York",
+  "title": "Open New York",
+  "type": "socrata"
+ },
+ "data.oaklandca.gov": {
+  "base": "https://data.oaklandca.gov",
+  "country": "US",
+  "datasets": 313,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Oakland, California",
+  "title": "Oakland Open Data",
+  "type": "socrata"
+ },
+ "data.okc.gov": {
+  "base": "https://data.okc.gov",
+  "country": "US",
+  "datasets": 84,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.ontario.ca": {
+  "base": "https://data.ontario.ca",
+  "country": "CA",
+  "datasets": 2971,
+  "languages": [
+   "en fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Province of Ontario ( Queen's Printer for Ontario)",
+  "title": "Ontario",
+  "type": "ckan"
+ },
+ "data.oregon.gov": {
+  "base": "https://data.oregon.gov",
+  "country": "US",
+  "datasets": 544,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Oregon",
+  "title": "Oregon",
+  "type": "socrata"
+ },
+ "data.overheid.nl": {
+  "base": "https://data.overheid.nl/data",
+  "country": "NL",
+  "datasets": 20858,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "BZK/WM/KOOP (Government ICT Office)",
+  "title": "Netherlands Public Data Catalogue",
+  "type": "ckan"
+ },
+ "data.pa.gov": {
+  "base": "https://data.pa.gov",
+  "country": "US",
+  "datasets": 352,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Commonwealth of Pennsylvania",
+  "title": "Pennsylvania Open Data",
+  "type": "socrata"
+ },
+ "data.pardubickykraj.cz": {
+  "base": "https://data.pardubickykraj.cz",
+  "country": "CZ",
+  "datasets": 120,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Katalog otevřených dat Pardubického kraje",
+  "type": "arcgis_hub"
+ },
+ "data.parkvillemo.gov": {
+  "base": "https://data.parkvillemo.gov",
+  "country": "US",
+  "datasets": 26,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Parkville Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.peelregion.ca": {
+  "base": "https://data.peelregion.ca",
+  "country": "CA",
+  "datasets": 168,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data Portal - Peel Region",
+  "type": "arcgis_hub"
+ },
+ "data.pkc.gov.uk": {
+  "base": "https://data.pkc.gov.uk",
+  "country": "GB",
+  "datasets": 75,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.portmoody.ca": {
+  "base": "https://data.portmoody.ca",
+  "country": "CA",
+  "datasets": 160,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Port Moody",
+  "type": "arcgis_hub"
+ },
+ "data.preventingplasticpollution.com": {
+  "base": "https://data.preventingplasticpollution.com",
+  "country": null,
+  "datasets": 40,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Preventing Plastic Pollution",
+  "type": "arcgis_hub"
+ },
+ "data.princegeorgescountymd.gov": {
+  "base": "https://data.princegeorgescountymd.gov",
+  "country": "US",
+  "datasets": 139,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Prince George's County, Maryland",
+  "title": "Prince George's County Open Data",
+  "type": "socrata"
+ },
+ "data.providenceri.gov": {
+  "base": "https://data.providenceri.gov",
+  "country": "US",
+  "datasets": 122,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Providence",
+  "title": "City of Providence Open Data Portal",
+  "type": "socrata"
+ },
+ "data.public.lu": {
+  "base": "https://data.public.lu",
+  "country": "LU",
+  "datasets": 3224,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Government of Luxembourg",
+  "title": "data.public.lu",
+  "type": "udata"
+ },
+ "data.qld.gov.au": {
+  "base": "https://data.qld.gov.au",
+  "country": "AU",
+  "datasets": 188904,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Brisbane City Council",
+  "title": "Brisbane Datastore",
+  "type": "ckan"
+ },
+ "data.quinteconservation.ca": {
+  "base": "https://data.quinteconservation.ca",
+  "country": "CA",
+  "datasets": 25,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Quinte Conservation Authority",
+  "type": "arcgis_hub"
+ },
+ "data.raleighnc.gov": {
+  "base": "https://data.raleighnc.gov",
+  "country": "US",
+  "datasets": 207,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Jason Hare / Open Data Program Manager (Consultant)",
+  "title": "Open Raleigh",
+  "type": "arcgis_hub"
+ },
+ "data.readingpa.gov": {
+  "base": "https://data.readingpa.gov",
+  "country": "US",
+  "datasets": 19,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Reading, Pennsylvania",
+  "title": "Reading Open Data",
+  "type": "socrata"
+ },
+ "data.rennesmetropole.fr": {
+  "base": "https://data.rennesmetropole.fr",
+  "country": "FR",
+  "datasets": 673,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.rennesmetropole.fr",
+  "type": "opendatasoft"
+ },
+ "data.richmondgov.com": {
+  "base": "https://data.richmondgov.com",
+  "country": "US",
+  "datasets": 31,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Richmond",
+  "title": "City of Richmond Open Data Portal",
+  "type": "socrata"
+ },
+ "data.sa.gov.au": {
+  "base": "https://data.sa.gov.au/data",
+  "country": "AU",
+  "datasets": 1943,
+  "languages": [
+   "EN"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Government of South Australia",
+  "title": "Data South Australia",
+  "type": "ckan"
+ },
+ "data.santamonica.gov": {
+  "base": "https://data.santamonica.gov",
+  "country": "US",
+  "datasets": 82,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Santa Monica",
+  "title": "Santa Monica Open Data",
+  "type": "ckan"
+ },
+ "data.sccgov.org": {
+  "base": "https://data.sccgov.org",
+  "country": "US",
+  "datasets": 131,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "County of Santa Clara, California",
+  "title": "Santa Clara County Open Data",
+  "type": "socrata"
+ },
+ "data.somervillema.gov": {
+  "base": "https://data.somervillema.gov",
+  "country": "US",
+  "datasets": 35,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Somerville, Massachusetts",
+  "title": "Somerville Open Data",
+  "type": "socrata"
+ },
+ "data.sonomacounty.ca.gov": {
+  "base": "https://data.sonomacounty.ca.gov",
+  "country": "US",
+  "datasets": 24,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "County of Sonoma, California",
+  "title": "Sonoma County Open Data",
+  "type": "socrata"
+ },
+ "data.stad.gent": {
+  "base": "https://data.stad.gent",
+  "country": null,
+  "datasets": 318,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.stad.gent",
+  "type": "opendatasoft"
+ },
+ "data.stadt-zuerich.ch": {
+  "base": "https://data.stadt-zuerich.ch",
+  "country": "CH",
+  "datasets": 481,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Stadt Zürich",
+  "title": "Portal der Stadt Zürich",
+  "type": "ckan"
+ },
+ "data.strasbourg.eu": {
+  "base": "https://data.strasbourg.eu",
+  "country": null,
+  "datasets": 399,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "data.strasbourg.eu",
+  "type": "opendatasoft"
+ },
+ "data.sunshinecoast.qld.gov.au": {
+  "base": "https://data.sunshinecoast.qld.gov.au",
+  "country": "AU",
+  "datasets": 669,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Sunshine Coast Council",
+  "title": "Sunshine Coast Council Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.sz.ch": {
+  "base": "https://data.sz.ch",
+  "country": "CH",
+  "datasets": 370,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Kanton Schwyz",
+  "title": "Datenkatalog Kanton Schwyz",
+  "type": "opendatasoft"
+ },
+ "data.tacoma.gov": {
+  "base": "https://data.tacoma.gov",
+  "country": "US",
+  "datasets": 210,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Tacoma",
+  "title": "Tacoma Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.tempe.gov": {
+  "base": "https://data.tempe.gov",
+  "country": "US",
+  "datasets": 448,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data Catalog",
+  "type": "arcgis_hub"
+ },
+ "data.texas.gov": {
+  "base": "https://data.texas.gov",
+  "country": "US",
+  "datasets": 814,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Texas",
+  "title": "Texas",
+  "type": "socrata"
+ },
+ "data.tg.ch": {
+  "base": "https://data.tg.ch",
+  "country": "CH",
+  "datasets": 475,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Kanton Thurgau",
+  "title": "Datenkatalog Kanton Thurgau",
+  "type": "opendatasoft"
+ },
+ "data.toledo.gov": {
+  "base": "https://data.toledo.gov",
+  "country": "US",
+  "datasets": 44,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Toledo Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.topeka.gov": {
+  "base": "https://data.topeka.gov",
+  "country": "US",
+  "datasets": 148,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Topeka Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.toulouse-metropole.fr": {
+  "base": "https://data.toulouse-metropole.fr",
+  "country": "FR",
+  "datasets": 840,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Communauté Urbaine du Grand Toulouse",
+  "title": "Open Data Toulouse Métropole",
+  "type": "opendatasoft"
+ },
+ "data.trubel.co": {
+  "base": "https://data.trubel.co",
+  "country": "CO",
+  "datasets": 201,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "trubel&co Data Hub",
+  "type": "arcgis_hub"
+ },
+ "data.vector.co.nz": {
+  "base": "https://data.vector.co.nz",
+  "country": "NZ",
+  "datasets": 44,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Vector Limited",
+  "type": "arcgis_hub"
+ },
+ "data.vermont.gov": {
+  "base": "https://data.vermont.gov",
+  "country": "US",
+  "datasets": 174,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Vermont",
+  "title": "Vermont Open Data",
+  "type": "socrata"
+ },
+ "data.virginiabeach.gov": {
+  "base": "https://data.virginiabeach.gov",
+  "country": "US",
+  "datasets": 124,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "The City of Virginia Beach Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.wa.gov": {
+  "base": "https://data.wa.gov",
+  "country": "US",
+  "datasets": 1080,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Washington",
+  "title": "Washington",
+  "type": "socrata"
+ },
+ "data.weho.org": {
+  "base": "https://data.weho.org",
+  "country": "US",
+  "datasets": 38,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of West Hollywood",
+  "title": "City of West Hollywood Open Data",
+  "type": "socrata"
+ },
+ "data.wfrc.utah.gov": {
+  "base": "https://data.wfrc.utah.gov",
+  "country": "US",
+  "datasets": 123,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "WFRC Open Data",
+  "type": "arcgis_hub"
+ },
+ "data.whiterockcity.ca": {
+  "base": "https://data.whiterockcity.ca",
+  "country": "CA",
+  "datasets": 245,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of White Rock Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "data.winnipeg.ca": {
+  "base": "https://data.winnipeg.ca",
+  "country": "CA",
+  "datasets": 237,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Winnipeg",
+  "title": "Winnipeg, Manitoba",
+  "type": "socrata"
+ },
+ "data.wprdc.org": {
+  "base": "https://data.wprdc.org",
+  "country": "US",
+  "datasets": 375,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "University of Pittsburgh",
+  "title": "Western Pennsylvania Regional Data Center",
+  "type": "ckan"
+ },
+ "data.zagreb.hr": {
+  "base": "https://data.zagreb.hr",
+  "country": "HR",
+  "datasets": 201,
+  "languages": [
+   "hr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Zagreb",
+  "title": "data.zagreb.hr Official Open Data Portal",
+  "type": "ckan"
+ },
+ "data16.lacharente.fr": {
+  "base": "https://data16.lacharente.fr",
+  "country": "FR",
+  "datasets": 100,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data16",
+  "type": "arcgis_hub"
+ },
+ "datacatalog.cookcountyil.gov": {
+  "base": "https://datacatalog.cookcountyil.gov",
+  "country": "US",
+  "datasets": 523,
+  "languages": [
+   "English"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Local Authority",
+  "title": "Open Data Portal for Cook County Government",
+  "type": "socrata"
+ },
+ "dataharvest.gio.in.gov": {
+  "base": "https://dataharvest.gio.in.gov",
+  "country": "US",
+  "datasets": 17,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Indiana GIS Data Harvest",
+  "type": "arcgis_hub"
+ },
+ "datahub-en.natur.cuni.cz": {
+  "base": "https://datahub-en.natur.cuni.cz",
+  "country": "CZ",
+  "datasets": 66,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DataHub English",
+  "type": "arcgis_hub"
+ },
+ "datahub.bcrc-caribbean.org": {
+  "base": "https://datahub.bcrc-caribbean.org",
+  "country": null,
+  "datasets": 6,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "POPs-RIS",
+  "type": "arcgis_hub"
+ },
+ "datahub.cityofwestsacramento.org": {
+  "base": "https://datahub.cityofwestsacramento.org",
+  "country": null,
+  "datasets": 43,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "West Sacramento Open Government Hub",
+  "type": "arcgis_hub"
+ },
+ "datahub.cmap.illinois.gov": {
+  "base": "https://datahub.cmap.illinois.gov",
+  "country": "US",
+  "datasets": 158,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "CMAP Data Hub",
+  "type": "arcgis_hub"
+ },
+ "datahub.dca.nj.gov": {
+  "base": "https://datahub.dca.nj.gov",
+  "country": "US",
+  "datasets": 92,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DCA Data Hub",
+  "type": "arcgis_hub"
+ },
+ "datahub.johnscreekga.gov": {
+  "base": "https://datahub.johnscreekga.gov",
+  "country": "US",
+  "datasets": 198,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DataHub - Johns Creek Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "datahub.moretonbay.qld.gov.au": {
+  "base": "https://datahub.moretonbay.qld.gov.au",
+  "country": "AU",
+  "datasets": 343,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Moreton Bay Datahub",
+  "type": "arcgis_hub"
+ },
+ "datahub.natur.cuni.cz": {
+  "base": "https://datahub.natur.cuni.cz",
+  "country": "CZ",
+  "datasets": 227,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DataHub",
+  "type": "arcgis_hub"
+ },
+ "datahub.shiftcities.org": {
+  "base": "https://datahub.shiftcities.org",
+  "country": null,
+  "datasets": 46,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "UrbanShift Data Hub",
+  "type": "arcgis_hub"
+ },
+ "datahub.smcgov.org": {
+  "base": "https://datahub.smcgov.org",
+  "country": "US",
+  "datasets": 443,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "County of San Mateo, California",
+  "title": "San Mateo County Open Data",
+  "type": "socrata"
+ },
+ "datahub.westonfl.org": {
+  "base": "https://datahub.westonfl.org",
+  "country": null,
+  "datasets": 97,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Weston Open Data Public HUB",
+  "type": "arcgis_hub"
+ },
+ "dataportal.kenoshacounty.org": {
+  "base": "https://dataportal.kenoshacounty.org",
+  "country": null,
+  "datasets": 64,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Kenosha County Data Portal",
+  "type": "arcgis_hub"
+ },
+ "dataportal.sccwrp.org": {
+  "base": "https://dataportal.sccwrp.org",
+  "country": null,
+  "datasets": 264,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "SCCWRP Data Portal",
+  "type": "arcgis_hub"
+ },
+ "daten.sg.ch": {
+  "base": "https://daten.sg.ch",
+  "country": "CH",
+  "datasets": 240,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Kanton St. Gallen",
+  "title": "Datenkatalog Kanton St. Gallen",
+  "type": "opendatasoft"
+ },
+ "dati.comune.matera.it": {
+  "base": "https://dati.comune.matera.it",
+  "country": "IT",
+  "datasets": 249,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Comune di Matera",
+  "title": "Portale Dati aperti del Comune di Matera",
+  "type": "ckan"
+ },
+ "dati.comune.milano.it": {
+  "base": "https://dati.comune.milano.it",
+  "country": "IT",
+  "datasets": 2624,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Comune di Milano",
+  "title": "City of Milan Open Data",
+  "type": "ckan"
+ },
+ "dati.gov.it": {
+  "base": "https://dati.gov.it/opendata",
+  "country": "IT",
+  "datasets": 77158,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Italian Ministry for Public Administration and Innovation",
+  "title": "dati.gov.it",
+  "type": "ckan"
+ },
+ "dati.lombardia.it": {
+  "base": "https://dati.lombardia.it",
+  "country": "IT",
+  "datasets": 2806,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "dati.lombardia.it",
+  "type": "socrata"
+ },
+ "dati.toscana.it": {
+  "base": "https://dati.toscana.it",
+  "country": "IT",
+  "datasets": 12530,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Regione Toscana",
+  "title": "Open Data Regione Toscana",
+  "type": "ckan"
+ },
+ "dati.trentino.it": {
+  "base": "https://dati.trentino.it",
+  "country": "IT",
+  "datasets": 3329,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Provincia Autonoma di Trento",
+  "title": "Open Data Trentino",
+  "type": "ckan"
+ },
+ "datos.gob.cl": {
+  "base": "https://datos.gob.cl",
+  "country": "CL",
+  "datasets": 3170,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Gobierno de Chile (Chile government)",
+  "title": "datos.gob.cl",
+  "type": "ckan"
+ },
+ "datos.madrid.es": {
+  "base": "https://datos.madrid.es",
+  "country": "ES",
+  "datasets": 680,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Ayuntamiento de Madrid",
+  "title": "Datos abiertos",
+  "type": "ckan"
+ },
+ "datosabiertos.malaga.eu": {
+  "base": "https://datosabiertos.malaga.eu",
+  "country": "ES",
+  "datasets": 1383,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Ayuntamiento de Málaga",
+  "title": "Portal Datos Abiertos Ayuntamiento de Málaga",
+  "type": "ckan"
+ },
+ "datosabiertos.navarra.es": {
+  "base": "https://datosabiertos.navarra.es",
+  "country": "ES",
+  "datasets": 2114,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Navarra",
+  "type": "ckan"
+ },
+ "dbrp.sdg.org": {
+  "base": "https://dbrp.sdg.org",
+  "country": null,
+  "datasets": 7,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DBRP",
+  "type": "arcgis_hub"
+ },
+ "departement-data16.lacharente.fr": {
+  "base": "https://departement-data16.lacharente.fr",
+  "country": "FR",
+  "datasets": 51,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data du Département de la Charente",
+  "type": "arcgis_hub"
+ },
+ "discover-milton.hub.arcgis.com": {
+  "base": "https://discover-milton.hub.arcgis.com",
+  "country": "CA",
+  "datasets": 45,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Town of Milton",
+  "title": "Milton, Ontario",
+  "type": "arcgis_hub"
+ },
+ "discover.barrie.ca": {
+  "base": "https://discover.barrie.ca",
+  "country": "CA",
+  "datasets": 167,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Discover Barrie",
+  "type": "arcgis_hub"
+ },
+ "discover.data.vic.gov.au": {
+  "base": "https://discover.data.vic.gov.au",
+  "country": "AU",
+  "datasets": 5623,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "discover.data.vic.gov.au",
+  "type": "ckan"
+ },
+ "donneespubliques.niortagglo.fr": {
+  "base": "https://donneespubliques.niortagglo.fr",
+  "country": "FR",
+  "datasets": 53,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OPEN DATA : Données publiques de la Ville de Niort et de Niort Agglo",
+  "type": "arcgis_hub"
+ },
+ "drainage.dnco.org": {
+  "base": "https://drainage.dnco.org",
+  "country": null,
+  "datasets": 38,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Del Norte Regional Drainage Study",
+  "type": "arcgis_hub"
+ },
+ "dtmprojects.tucsonaz.gov": {
+  "base": "https://dtmprojects.tucsonaz.gov",
+  "country": "US",
+  "datasets": 12,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Department of Transportation and Mobility Improvement Projects",
+  "type": "arcgis_hub"
+ },
+ "duiche-en.udaras.ie": {
+  "base": "https://duiche-en.udaras.ie",
+  "country": "IE",
+  "datasets": 31,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Dúiche: Gaeltacht Data Hub",
+  "type": "arcgis_hub"
+ },
+ "ecowas.africageoportal.com": {
+  "base": "https://ecowas.africageoportal.com",
+  "country": null,
+  "datasets": 12,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "ECOWAS GeoPortal - Powered by Esri",
+  "type": "arcgis_hub"
+ },
+ "egis.arizona.edu": {
+  "base": "https://egis.arizona.edu",
+  "country": null,
+  "datasets": 25,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "UArizona Enterprise GIS",
+  "type": "arcgis_hub"
+ },
+ "encampment-protocol.tucsonaz.gov": {
+  "base": "https://encampment-protocol.tucsonaz.gov",
+  "country": "US",
+  "datasets": 13,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Encampment Protocol Hub",
+  "type": "arcgis_hub"
+ },
+ "energydata.info": {
+  "base": "https://energydata.info",
+  "country": null,
+  "datasets": 1191,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "energydata.info",
+  "type": "ckan"
+ },
+ "ethiopia.africageoportal.com": {
+  "base": "https://ethiopia.africageoportal.com",
+  "country": null,
+  "datasets": 61,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Ethiopia GeoPortal - powered by Esri",
+  "type": "arcgis_hub"
+ },
+ "explore.guelph.ca": {
+  "base": "https://explore.guelph.ca",
+  "country": "CA",
+  "datasets": 90,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Guelph",
+  "title": "Guelph, Ontario",
+  "type": "arcgis_hub"
+ },
+ "flooding.stirling.gov.uk": {
+  "base": "https://flooding.stirling.gov.uk",
+  "country": "GB",
+  "datasets": 50,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Stirling Council Flood Protection Schemes",
+  "type": "arcgis_hub"
+ },
+ "floodmaps.pinellas.gov": {
+  "base": "https://floodmaps.pinellas.gov",
+  "country": "US",
+  "datasets": 50,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Pinellas County Flood Map Service Center",
+  "type": "arcgis_hub"
+ },
+ "floods.service.yukon.ca": {
+  "base": "https://floods.service.yukon.ca",
+  "country": "CA",
+  "datasets": 10,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Floods",
+  "type": "arcgis_hub"
+ },
+ "floridaavene-intersection.ddot.dc.gov": {
+  "base": "https://floridaavene-intersection.ddot.dc.gov",
+  "country": "US",
+  "datasets": 73,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Florida Ave NE Intersection",
+  "type": "arcgis_hub"
+ },
+ "forestactionplan.dc.gov": {
+  "base": "https://forestactionplan.dc.gov",
+  "country": "US",
+  "datasets": 11,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DC Forest Action Plan",
+  "type": "arcgis_hub"
+ },
+ "gallatinvalleyplan.bozeman.net": {
+  "base": "https://gallatinvalleyplan.bozeman.net",
+  "country": null,
+  "datasets": 135,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Gallatin Valley Sensitive Lands Protection Plan",
+  "type": "arcgis_hub"
+ },
+ "gds.stone-env.net": {
+  "base": "https://gds.stone-env.net",
+  "country": null,
+  "datasets": 35,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geospatial and Data Solutions",
+  "type": "arcgis_hub"
+ },
+ "geo.huizen.nl": {
+  "base": "https://geo.huizen.nl",
+  "country": "NL",
+  "datasets": 110,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geoportaal Huizen",
+  "type": "arcgis_hub"
+ },
+ "geo.ontarioca.gov": {
+  "base": "https://geo.ontarioca.gov",
+  "country": "US",
+  "datasets": 15,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Ontario GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geo.vilascountywi.gov": {
+  "base": "https://geo.vilascountywi.gov",
+  "country": "US",
+  "datasets": 250,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Vilas County Geospatial Online",
+  "type": "arcgis_hub"
+ },
+ "geoaware.caloes.ca.gov": {
+  "base": "https://geoaware.caloes.ca.gov",
+  "country": "US",
+  "datasets": 28,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoAware",
+  "type": "arcgis_hub"
+ },
+ "geodata.colorado.gov": {
+  "base": "https://geodata.colorado.gov",
+  "country": "US",
+  "datasets": 537,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Colorado Geospatial Portal",
+  "type": "arcgis_hub"
+ },
+ "geodata.floridagio.gov": {
+  "base": "https://geodata.floridagio.gov",
+  "country": "US",
+  "datasets": 225,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Florida Geospatial Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "geodata.iowa.gov": {
+  "base": "https://geodata.iowa.gov",
+  "country": "US",
+  "datasets": 274,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Iowa Geospatial Data Clearinghouse",
+  "type": "arcgis_hub"
+ },
+ "geohazards-data.cuni.cz": {
+  "base": "https://geohazards-data.cuni.cz",
+  "country": "CZ",
+  "datasets": 41,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geohazards",
+  "type": "arcgis_hub"
+ },
+ "geohub.albanyga.gov": {
+  "base": "https://geohub.albanyga.gov",
+  "country": "US",
+  "datasets": 95,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Albany, GA Geohub",
+  "type": "arcgis_hub"
+ },
+ "geohub.austintexas.gov": {
+  "base": "https://geohub.austintexas.gov",
+  "country": "US",
+  "datasets": 384,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Austin GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.bloomington.in.gov": {
+  "base": "https://geohub.bloomington.in.gov",
+  "country": "US",
+  "datasets": 22,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoHub - City of Bloomington",
+  "type": "arcgis_hub"
+ },
+ "geohub.ceu.edu": {
+  "base": "https://geohub.ceu.edu",
+  "country": null,
+  "datasets": 19,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.cochrane.ca": {
+  "base": "https://geohub.cochrane.ca",
+  "country": "CA",
+  "datasets": 83,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Cochrane GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.gov.mt": {
+  "base": "https://geohub.gov.mt",
+  "country": "MT",
+  "datasets": 38,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Malta GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.hamiltoncounty.in.gov": {
+  "base": "https://geohub.hamiltoncounty.in.gov",
+  "country": "US",
+  "datasets": 68,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Hamilton County Indiana GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.houstontx.gov": {
+  "base": "https://geohub.houstontx.gov",
+  "country": "US",
+  "datasets": 197,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Houston Public Works Open Data",
+  "type": "arcgis_hub"
+ },
+ "geohub.kpb.us": {
+  "base": "https://geohub.kpb.us",
+  "country": "US",
+  "datasets": 110,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "KPB GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.longueuil.quebec": {
+  "base": "https://geohub.longueuil.quebec",
+  "country": null,
+  "datasets": 66,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoHub - Ville de Longueuil",
+  "type": "arcgis_hub"
+ },
+ "geohub.mariettaga.gov": {
+  "base": "https://geohub.mariettaga.gov",
+  "country": "US",
+  "datasets": 26,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Marietta Georgia Hub Site 2025",
+  "type": "arcgis_hub"
+ },
+ "geohub.mwrd.org": {
+  "base": "https://geohub.mwrd.org",
+  "country": null,
+  "datasets": 41,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Metropolitan Water Reclamation Dist of Greater Chicago",
+  "type": "arcgis_hub"
+ },
+ "geohub.nnva.gov": {
+  "base": "https://geohub.nnva.gov",
+  "country": "US",
+  "datasets": 172,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoHub Newport News",
+  "type": "arcgis_hub"
+ },
+ "geohub.npdc.govt.nz": {
+  "base": "https://geohub.npdc.govt.nz",
+  "country": "NZ",
+  "datasets": 168,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "NPDC GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.oregon.gov": {
+  "base": "https://geohub.oregon.gov",
+  "country": "US",
+  "datasets": 356,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Oregon GEOHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.pncc.govt.nz": {
+  "base": "https://geohub.pncc.govt.nz",
+  "country": "NZ",
+  "datasets": 61,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Palmy GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.roundrocktexas.gov": {
+  "base": "https://geohub.roundrocktexas.gov",
+  "country": "US",
+  "datasets": 221,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geohub.tasman.govt.nz": {
+  "base": "https://geohub.tasman.govt.nz",
+  "country": "NZ",
+  "datasets": 114,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Tasman District Council (TDC) GeoHUB",
+  "type": "arcgis_hub"
+ },
+ "geohub.wilcotx.gov": {
+  "base": "https://geohub.wilcotx.gov",
+  "country": "US",
+  "datasets": 7,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoHub",
+  "type": "arcgis_hub"
+ },
+ "geoportaal.lvnl.nl": {
+  "base": "https://geoportaal.lvnl.nl",
+  "country": "NL",
+  "datasets": 63,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "LVNL Geoportaal",
+  "type": "arcgis_hub"
+ },
+ "geoportal.dft.gov.uk": {
+  "base": "https://geoportal.dft.gov.uk",
+  "country": "GB",
+  "datasets": 45,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DfT Transport Statistics Geography Portal",
+  "type": "arcgis_hub"
+ },
+ "geoportal.gov.mb.ca": {
+  "base": "https://geoportal.gov.mb.ca",
+  "country": "CA",
+  "datasets": 268,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data MB",
+  "type": "arcgis_hub"
+ },
+ "geoportal.psk.sk": {
+  "base": "https://geoportal.psk.sk",
+  "country": "SK",
+  "datasets": 305,
+  "languages": [
+   "sk"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geoportal PSK",
+  "type": "arcgis_hub"
+ },
+ "geoportal.vancouver.ca": {
+  "base": "https://geoportal.vancouver.ca",
+  "country": "CA",
+  "datasets": 256,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "VanMap Home",
+  "type": "arcgis_hub"
+ },
+ "geospatial.gis.cuyahogacounty.gov": {
+  "base": "https://geospatial.gis.cuyahogacounty.gov",
+  "country": "US",
+  "datasets": 55,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "CuyahogaGIS Hub",
+  "type": "arcgis_hub"
+ },
+ "geospatial.stem.cap.gov": {
+  "base": "https://geospatial.stem.cap.gov",
+  "country": "US",
+  "datasets": 10,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Civil Air Patrol Geospatial STEM",
+  "type": "arcgis_hub"
+ },
+ "geospatial.tnc.org": {
+  "base": "https://geospatial.tnc.org",
+  "country": null,
+  "datasets": 452,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geospatial Conservation Atlas",
+  "type": "arcgis_hub"
+ },
+ "gis-owts.sonomacounty.gov": {
+  "base": "https://gis-owts.sonomacounty.gov",
+  "country": "US",
+  "datasets": 9,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OWTS Mapping Tool Hub",
+  "type": "arcgis_hub"
+ },
+ "gis.cap.gov": {
+  "base": "https://gis.cap.gov",
+  "country": "US",
+  "datasets": 6,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Civil Air Patrol Geospatial Program",
+  "type": "arcgis_hub"
+ },
+ "gis.data.chhs.ca.gov": {
+  "base": "https://gis.data.chhs.ca.gov",
+  "country": "US",
+  "datasets": 46,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "California Health and Human Services Open GIS",
+  "type": "arcgis_hub"
+ },
+ "gis.data.vbgov.com": {
+  "base": "https://gis.data.vbgov.com",
+  "country": null,
+  "datasets": 102,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "The City of Virginia Beach - Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "gis.dhcs.ca.gov": {
+  "base": "https://gis.dhcs.ca.gov",
+  "country": "US",
+  "datasets": 29,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DHCS GIS Data Hub",
+  "type": "arcgis_hub"
+ },
+ "gis.ducks.org": {
+  "base": "https://gis.ducks.org",
+  "country": null,
+  "datasets": 31,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Ducks Unlimited Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "gis.fbctx.gov": {
+  "base": "https://gis.fbctx.gov",
+  "country": "US",
+  "datasets": 47,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Fort Bend County GIS",
+  "type": "arcgis_hub"
+ },
+ "gis.gio.in.gov": {
+  "base": "https://gis.gio.in.gov",
+  "country": "US",
+  "datasets": 9,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GIS Enterprise Operations",
+  "type": "arcgis_hub"
+ },
+ "gis.greenvillesc.gov": {
+  "base": "https://gis.greenvillesc.gov",
+  "country": "US",
+  "datasets": 37,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GVL GIS",
+  "type": "arcgis_hub"
+ },
+ "gis.lansingks.org": {
+  "base": "https://gis.lansingks.org",
+  "country": null,
+  "datasets": 87,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Lansing Maps and Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "gis.mctx.org": {
+  "base": "https://gis.mctx.org",
+  "country": null,
+  "datasets": 133,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MCTX IT-GIS Hub",
+  "type": "arcgis_hub"
+ },
+ "gis.mendocinocounty.gov": {
+  "base": "https://gis.mendocinocounty.gov",
+  "country": "US",
+  "datasets": 35,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Mendocino County Geographic Information Systems",
+  "type": "arcgis_hub"
+ },
+ "gis.rivco.org": {
+  "base": "https://gis.rivco.org",
+  "country": null,
+  "datasets": 8,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Riverside County Geographic Information Systems (GIS)",
+  "type": "arcgis_hub"
+ },
+ "gis.sarpy.gov": {
+  "base": "https://gis.sarpy.gov",
+  "country": "US",
+  "datasets": 186,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Sarpy County GIS",
+  "type": "arcgis_hub"
+ },
+ "gis.shelbycounty911.org": {
+  "base": "https://gis.shelbycounty911.org",
+  "country": null,
+  "datasets": 6,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Shelby County 911 Open Data  Portal",
+  "type": "arcgis_hub"
+ },
+ "gis.solanogis.org": {
+  "base": "https://gis.solanogis.org",
+  "country": null,
+  "datasets": 45,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Solano County GIS",
+  "type": "arcgis_hub"
+ },
+ "gis.sonomacounty.gov": {
+  "base": "https://gis.sonomacounty.gov",
+  "country": "US",
+  "datasets": 137,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Sonoma County GIS",
+  "type": "arcgis_hub"
+ },
+ "gis.stlouiscountymo.gov": {
+  "base": "https://gis.stlouiscountymo.gov",
+  "country": "US",
+  "datasets": 61,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geospatial Data Center",
+  "type": "arcgis_hub"
+ },
+ "gis.threeriversparks.org": {
+  "base": "https://gis.threeriversparks.org",
+  "country": null,
+  "datasets": 134,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Three Rivers Park District",
+  "type": "arcgis_hub"
+ },
+ "gis.tnstateparks.com": {
+  "base": "https://gis.tnstateparks.com",
+  "country": null,
+  "datasets": 9,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Tennessee State Parks Public Data Portal",
+  "type": "arcgis_hub"
+ },
+ "gisapps.tucsonaz.gov": {
+  "base": "https://gisapps.tucsonaz.gov",
+  "country": "US",
+  "datasets": 35,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GIS Applications",
+  "type": "arcgis_hub"
+ },
+ "gisdata-istc.opendata.arcgis.com": {
+  "base": "https://gisdata-istc.opendata.arcgis.com",
+  "country": "US",
+  "datasets": 31,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Idaho State Tax Commission Taxing District Portal",
+  "type": "arcgis_hub"
+ },
+ "gisdata.inyo.gov": {
+  "base": "https://gisdata.inyo.gov",
+  "country": "US",
+  "datasets": 164,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Inyo County Open Data",
+  "type": "arcgis_hub"
+ },
+ "gisdata.nanaimo.ca": {
+  "base": "https://gisdata.nanaimo.ca",
+  "country": "CA",
+  "datasets": 98,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GIS Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "gisdata.napacounty.gov": {
+  "base": "https://gisdata.napacounty.gov",
+  "country": "US",
+  "datasets": 282,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Napa County Open Data Portal & Catalog",
+  "type": "arcgis_hub"
+ },
+ "gisdata.santamonica.gov": {
+  "base": "https://gisdata.santamonica.gov",
+  "country": "US",
+  "datasets": 352,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Santa Monica GIS Data",
+  "type": "arcgis_hub"
+ },
+ "gishub.cityofglendora.org": {
+  "base": "https://gishub.cityofglendora.org",
+  "country": null,
+  "datasets": 45,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Glendora Mapping Solutions",
+  "type": "arcgis_hub"
+ },
+ "gishub.weldgov.com": {
+  "base": "https://gishub.weldgov.com",
+  "country": null,
+  "datasets": 68,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Weld GIS Hub",
+  "type": "arcgis_hub"
+ },
+ "gisopendata.livermoreca.gov": {
+  "base": "https://gisopendata.livermoreca.gov",
+  "country": "US",
+  "datasets": 41,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Livermore Open Data Hub",
+  "type": "arcgis_hub"
+ },
+ "gisopendata.marincounty.gov": {
+  "base": "https://gisopendata.marincounty.gov",
+  "country": "US",
+  "datasets": 129,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Marin County GIS Open Data",
+  "type": "arcgis_hub"
+ },
+ "gisportal.franklincountypa.gov": {
+  "base": "https://gisportal.franklincountypa.gov",
+  "country": "US",
+  "datasets": 16,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GIS Department",
+  "type": "arcgis_hub"
+ },
+ "gmesgeoportal.rcmrd.org": {
+  "base": "https://gmesgeoportal.rcmrd.org",
+  "country": null,
+  "datasets": 312,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "RCMRD GMES and Africa Geoportal",
+  "type": "arcgis_hub"
+ },
+ "gohub.mapacog.org": {
+  "base": "https://gohub.mapacog.org",
+  "country": null,
+  "datasets": 113,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GOHub",
+  "type": "arcgis_hub"
+ },
+ "govdata.de": {
+  "base": "https://govdata.de/ckan",
+  "country": "DE",
+  "datasets": 169265,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "BMI",
+  "title": "German National Data Portal",
+  "type": "ckan"
+ },
+ "gpp.ippc.int": {
+  "base": "https://gpp.ippc.int",
+  "country": null,
+  "datasets": 31,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Africa Phytosanitary Programme",
+  "type": "arcgis_hub"
+ },
+ "grandangouleme-data16.lacharente.fr": {
+  "base": "https://grandangouleme-data16.lacharente.fr",
+  "country": "FR",
+  "datasets": 39,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data de GrandAngoulême",
+  "type": "arcgis_hub"
+ },
+ "grid3.africageoportal.com": {
+  "base": "https://grid3.africageoportal.com",
+  "country": null,
+  "datasets": 369,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GRID3 GeoPortal - powered by Esri",
+  "type": "arcgis_hub"
+ },
+ "haiti.caribbeangeoportal.com": {
+  "base": "https://haiti.caribbeangeoportal.com",
+  "country": null,
+  "datasets": 235,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Haiti GeoPortal - powered by Esri",
+  "type": "arcgis_hub"
+ },
+ "hbgis.hillsboro-oregon.gov": {
+  "base": "https://hbgis.hillsboro-oregon.gov",
+  "country": "US",
+  "datasets": 82,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Hillsboro GIS",
+  "type": "arcgis_hub"
+ },
+ "home.sierrasequoiaphd.com": {
+  "base": "https://home.sierrasequoiaphd.com",
+  "country": null,
+  "datasets": 60,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Sierra Sequoia PHD",
+  "type": "arcgis_hub"
+ },
+ "housingdata.bendoregon.gov": {
+  "base": "https://housingdata.bendoregon.gov",
+  "country": "US",
+  "datasets": 14,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Bend Housing Data Hub",
+  "type": "arcgis_hub"
+ },
+ "hrcd.wdfw.wa.gov": {
+  "base": "https://hrcd.wdfw.wa.gov",
+  "country": "US",
+  "datasets": 105,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "High Resolution Change Detection",
+  "type": "arcgis_hub"
+ },
+ "hub-cookcountyil.opendata.arcgis.com": {
+  "base": "https://hub-cookcountyil.opendata.arcgis.com",
+  "country": "US",
+  "datasets": 505,
+  "languages": [
+   "English"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Cook County Government",
+  "title": "Cook Central",
+  "type": "arcgis_hub"
+ },
+ "hub-frstadkomm.opendata.arcgis.com": {
+  "base": "https://hub-frstadkomm.opendata.arcgis.com",
+  "country": "NO",
+  "datasets": 150,
+  "languages": [
+   "no"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Fredrikstad kommune",
+  "title": "Åpne data i Fredrikstad kommune",
+  "type": "arcgis_hub"
+ },
+ "hub.chicagowilderness.org": {
+  "base": "https://hub.chicagowilderness.org",
+  "country": null,
+  "datasets": 265,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Chicago Wilderness Hub",
+  "type": "arcgis_hub"
+ },
+ "hub.clcgisc.com": {
+  "base": "https://hub.clcgisc.com",
+  "country": null,
+  "datasets": 31,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Cheyenne and Laramie County GIS Cooperative",
+  "type": "arcgis_hub"
+ },
+ "hub.fmtn.org": {
+  "base": "https://hub.fmtn.org",
+  "country": null,
+  "datasets": 17,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Farmington, NM",
+  "type": "arcgis_hub"
+ },
+ "hub.geospatialassetsolutions.com": {
+  "base": "https://hub.geospatialassetsolutions.com",
+  "country": null,
+  "datasets": 9,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geospatial Asset Solutions",
+  "type": "arcgis_hub"
+ },
+ "hub.kansasgis.org": {
+  "base": "https://hub.kansasgis.org",
+  "country": null,
+  "datasets": 658,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Kansas Geoportal",
+  "type": "arcgis_hub"
+ },
+ "hub.lane-geodata.org": {
+  "base": "https://hub.lane-geodata.org",
+  "country": null,
+  "datasets": 127,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "LGDC GeoHub",
+  "type": "arcgis_hub"
+ },
+ "hub.marinecadastre.gov": {
+  "base": "https://hub.marinecadastre.gov",
+  "country": "US",
+  "datasets": 218,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Marine Cadastre Hub",
+  "type": "arcgis_hub"
+ },
+ "hub.oregonexplorer.info": {
+  "base": "https://hub.oregonexplorer.info",
+  "country": null,
+  "datasets": 347,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Oregon Explorer",
+  "type": "arcgis_hub"
+ },
+ "hub.planyukon.ca": {
+  "base": "https://hub.planyukon.ca",
+  "country": "CA",
+  "datasets": 8,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Yukon Regional Planning Data Hub",
+  "type": "arcgis_hub"
+ },
+ "hub.scag.ca.gov": {
+  "base": "https://hub.scag.ca.gov",
+  "country": "US",
+  "datasets": 216,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Regional Data Platform (RDP) Home  Southern California Association of Governments",
+  "type": "arcgis_hub"
+ },
+ "hub.tnstateparks.com": {
+  "base": "https://hub.tnstateparks.com",
+  "country": null,
+  "datasets": 37,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Smart Parks Mapping Hub",
+  "type": "arcgis_hub"
+ },
+ "hydro.tn.gov": {
+  "base": "https://hydro.tn.gov",
+  "country": "US",
+  "datasets": 7,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Tennessee Hydrography Program",
+  "type": "arcgis_hub"
+ },
+ "ianprogress.leegov.com": {
+  "base": "https://ianprogress.leegov.com",
+  "country": null,
+  "datasets": 27,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Ian Progress Report",
+  "type": "arcgis_hub"
+ },
+ "ibh.healthlandscape.org": {
+  "base": "https://ibh.healthlandscape.org",
+  "country": null,
+  "datasets": 17,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Integrated Behavioral Health Information Hub",
+  "type": "arcgis_hub"
+ },
+ "ide.minvu.cl": {
+  "base": "https://ide.minvu.cl",
+  "country": "CL",
+  "datasets": 519,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Geoportal Open Data Minvu",
+  "type": "arcgis_hub"
+ },
+ "imagery.tn.gov": {
+  "base": "https://imagery.tn.gov",
+  "country": "US",
+  "datasets": 14,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Tennessee Imagery Program",
+  "type": "arcgis_hub"
+ },
+ "imap.maryland.gov": {
+  "base": "https://imap.maryland.gov",
+  "country": "US",
+  "datasets": 61,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MD iMAP Portal",
+  "type": "arcgis_hub"
+ },
+ "impdtransparency.indy.gov": {
+  "base": "https://impdtransparency.indy.gov",
+  "country": "US",
+  "datasets": 36,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "IMPD Transparency Hub",
+  "type": "arcgis_hub"
+ },
+ "inspire2021-agenda.napsgfoundation.org": {
+  "base": "https://inspire2021-agenda.napsgfoundation.org",
+  "country": null,
+  "datasets": 22,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "InSPIRE 2021-Agenda",
+  "type": "arcgis_hub"
+ },
+ "inspire2021.napsgfoundation.org": {
+  "base": "https://inspire2021.napsgfoundation.org",
+  "country": null,
+  "datasets": 22,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "InSPIRE 2021 Live",
+  "type": "arcgis_hub"
+ },
+ "intertidal-dna.sccwrp.org": {
+  "base": "https://intertidal-dna.sccwrp.org",
+  "country": null,
+  "datasets": 6,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Intertidal DNA",
+  "type": "arcgis_hub"
+ },
+ "kenya.africageoportal.com": {
+  "base": "https://kenya.africageoportal.com",
+  "country": null,
+  "datasets": 16,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Kenya GeoPortal - powered by Esri",
+  "type": "arcgis_hub"
+ },
+ "lavalette-tude-dronne-data16.lacharente.fr": {
+  "base": "https://lavalette-tude-dronne-data16.lacharente.fr",
+  "country": "FR",
+  "datasets": 11,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data de la CDC Lavalette Tude Dronne",
+  "type": "arcgis_hub"
+ },
+ "lbr.forest-atlas.org": {
+  "base": "https://lbr.forest-atlas.org",
+  "country": null,
+  "datasets": 14,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Forest Atlas of Liberia",
+  "type": "arcgis_hub"
+ },
+ "lecturewithgis.co.uk": {
+  "base": "https://lecturewithgis.co.uk",
+  "country": "GB",
+  "datasets": 517,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Lecture with GIS ",
+  "type": "arcgis_hub"
+ },
+ "lidar.gov.bc.ca": {
+  "base": "https://lidar.gov.bc.ca",
+  "country": "CA",
+  "datasets": 6,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "LidarBC",
+  "type": "arcgis_hub"
+ },
+ "lidar.tn.gov": {
+  "base": "https://lidar.tn.gov",
+  "country": "US",
+  "datasets": 20,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Tennessee Elevation/LiDAR Program",
+  "type": "arcgis_hub"
+ },
+ "livingatlas.esriuk.com": {
+  "base": "https://livingatlas.esriuk.com",
+  "country": null,
+  "datasets": 5,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Living Atlas Hub",
+  "type": "arcgis_hub"
+ },
+ "lrh.kfn.ca": {
+  "base": "https://lrh.kfn.ca",
+  "country": "CA",
+  "datasets": 7,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "KFN Land Resources and Heritage GeoHub",
+  "type": "arcgis_hub"
+ },
+ "map.muskoka.on.ca": {
+  "base": "https://map.muskoka.on.ca",
+  "country": "CA",
+  "datasets": 59,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Muskoka GeoHub",
+  "type": "arcgis_hub"
+ },
+ "mapas.vigo.org": {
+  "base": "https://mapas.vigo.org",
+  "country": null,
+  "datasets": 104,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Mapas Concello de Vigo - Open Data",
+  "type": "arcgis_hub"
+ },
+ "mapping.eugene-or.gov": {
+  "base": "https://mapping.eugene-or.gov",
+  "country": "US",
+  "datasets": 93,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Eugene Mapping Hub",
+  "type": "arcgis_hub"
+ },
+ "maps.ashlandoregon.gov": {
+  "base": "https://maps.ashlandoregon.gov",
+  "country": "US",
+  "datasets": 191,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Ashland Oregon Hub",
+  "type": "arcgis_hub"
+ },
+ "maps.belmont-ma.gov": {
+  "base": "https://maps.belmont-ma.gov",
+  "country": "US",
+  "datasets": 24,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Town of Belmont - GIS",
+  "type": "arcgis_hub"
+ },
+ "maps.boprc.govt.nz": {
+  "base": "https://maps.boprc.govt.nz",
+  "country": "NZ",
+  "datasets": 251,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "BayMaps",
+  "type": "arcgis_hub"
+ },
+ "maps.buckscounty.gov": {
+  "base": "https://maps.buckscounty.gov",
+  "country": "US",
+  "datasets": 38,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Bucks County",
+  "type": "arcgis_hub"
+ },
+ "maps.edmondok.gov": {
+  "base": "https://maps.edmondok.gov",
+  "country": "US",
+  "datasets": 26,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Edmond",
+  "type": "arcgis_hub"
+ },
+ "maps.leegov.com": {
+  "base": "https://maps.leegov.com",
+  "country": null,
+  "datasets": 111,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Lee County Maps and Apps",
+  "type": "arcgis_hub"
+ },
+ "maps.longbeach.gov": {
+  "base": "https://maps.longbeach.gov",
+  "country": "US",
+  "datasets": 74,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MapsLB",
+  "type": "arcgis_hub"
+ },
+ "maps.newhavenct.gov": {
+  "base": "https://maps.newhavenct.gov",
+  "country": "US",
+  "datasets": 26,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "New Haven GIS Gallery",
+  "type": "arcgis_hub"
+ },
+ "maps.npca.org": {
+  "base": "https://maps.npca.org",
+  "country": null,
+  "datasets": 72,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "National Park Conservation Association",
+  "type": "arcgis_hub"
+ },
+ "maps.pearlandtx.gov": {
+  "base": "https://maps.pearlandtx.gov",
+  "country": "US",
+  "datasets": 62,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Pearland GIS",
+  "type": "arcgis_hub"
+ },
+ "maps.savingplaces.org": {
+  "base": "https://maps.savingplaces.org",
+  "country": null,
+  "datasets": 10,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Preservation Geospatial Resource Hub",
+  "type": "arcgis_hub"
+ },
+ "maps.sogdatacentre.ca": {
+  "base": "https://maps.sogdatacentre.ca",
+  "country": "CA",
+  "datasets": 31,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Strait of Georgia Data Centre Map Catalogue",
+  "type": "arcgis_hub"
+ },
+ "maps.wfrc.utah.gov": {
+  "base": "https://maps.wfrc.utah.gov",
+  "country": "US",
+  "datasets": 6,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "WFRC Map Gallery",
+  "type": "arcgis_hub"
+ },
+ "me.rkutsch.com": {
+  "base": "https://me.rkutsch.com",
+  "country": null,
+  "datasets": 9,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "My Portfolio",
+  "type": "arcgis_hub"
+ },
+ "mejc.maryland.gov": {
+  "base": "https://mejc.maryland.gov",
+  "country": "US",
+  "datasets": 15,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Maryland Equitable Justice Collaborative",
+  "type": "arcgis_hub"
+ },
+ "metalearth.geohub.laurentian.ca": {
+  "base": "https://metalearth.geohub.laurentian.ca",
+  "country": "CA",
+  "datasets": 485,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Metal Earth Hub",
+  "type": "arcgis_hub"
+ },
+ "monitoring.arc-trust.org": {
+  "base": "https://monitoring.arc-trust.org",
+  "country": null,
+  "datasets": 28,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "National Amphibian and Reptile Monitoring Programme",
+  "type": "arcgis_hub"
+ },
+ "monitoringhub.catchmentbasedapproach.org": {
+  "base": "https://monitoringhub.catchmentbasedapproach.org",
+  "country": null,
+  "datasets": 9,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "CaBA Metadata Hub",
+  "type": "arcgis_hub"
+ },
+ "mpd-data.medfordoregon.gov": {
+  "base": "https://mpd-data.medfordoregon.gov",
+  "country": "US",
+  "datasets": 33,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Public Information Portal",
+  "type": "arcgis_hub"
+ },
+ "namibia.africageoportal.com": {
+  "base": "https://namibia.africageoportal.com",
+  "country": null,
+  "datasets": 54,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Namibia GeoPortal",
+  "type": "arcgis_hub"
+ },
+ "national-government.esrij.com": {
+  "base": "https://national-government.esrij.com",
+  "country": null,
+  "datasets": 270,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "政府機関オープンデータポータル",
+  "type": "arcgis_hub"
+ },
+ "nbam.ntia.gov": {
+  "base": "https://nbam.ntia.gov",
+  "country": "US",
+  "datasets": 10,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Home",
+  "type": "arcgis_hub"
+ },
+ "ng911-hub.gio.georgia.gov": {
+  "base": "https://ng911-hub.gio.georgia.gov",
+  "country": "US",
+  "datasets": 32,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "NextGen911",
+  "type": "arcgis_hub"
+ },
+ "nigeria.africageoportal.com": {
+  "base": "https://nigeria.africageoportal.com",
+  "country": null,
+  "datasets": 46,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Nigeria GeoPortal",
+  "type": "arcgis_hub"
+ },
+ "nmgic.gis.nm.gov": {
+  "base": "https://nmgic.gis.nm.gov",
+  "country": "US",
+  "datasets": 80,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "NM Geo -  NMGIC Community",
+  "type": "arcgis_hub"
+ },
+ "odp-cctegis.opendata.arcgis.com": {
+  "base": "https://odp-cctegis.opendata.arcgis.com",
+  "country": "ZA",
+  "datasets": 267,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Cape Town",
+  "title": "City of Cape Town Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "odre.opendatasoft.com": {
+  "base": "https://odre.opendatasoft.com",
+  "country": null,
+  "datasets": 184,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "odre.opendatasoft.com",
+  "type": "opendatasoft"
+ },
+ "opdatahub.dc.gov": {
+  "base": "https://opdatahub.dc.gov",
+  "country": "US",
+  "datasets": 177,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OP Demographic Data HUB",
+  "type": "arcgis_hub"
+ },
+ "open-data.bouldercolorado.gov": {
+  "base": "https://open-data.bouldercolorado.gov",
+  "country": "US",
+  "datasets": 191,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Boulder Open Data",
+  "type": "arcgis_hub"
+ },
+ "open-data.stadtatlas.dessau-rosslau.de": {
+  "base": "https://open-data.stadtatlas.dessau-rosslau.de",
+  "country": "DE",
+  "datasets": 33,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Stadtatlas Dessau-Rosslau",
+  "type": "arcgis_hub"
+ },
+ "open-data.stat.gov.lt": {
+  "base": "https://open-data.stat.gov.lt",
+  "country": "LT",
+  "datasets": 502,
+  "languages": [
+   "lt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open data sets",
+  "type": "arcgis_hub"
+ },
+ "open.africa": {
+  "base": "https://open.africa",
+  "country": null,
+  "datasets": 6983,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "open.africa",
+  "type": "ckan"
+ },
+ "open.alberta.ca": {
+  "base": "https://open.alberta.ca",
+  "country": "CA",
+  "datasets": 37695,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Province of Alberta (Her Majesty the Queen in right of Alberta)",
+  "title": "Alberta",
+  "type": "ckan"
+ },
+ "open.canada.ca": {
+  "base": "https://open.canada.ca/data",
+  "country": "CA",
+  "datasets": 48379,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Government of Canada",
+  "title": "Canada",
+  "type": "ckan"
+ },
+ "open.hilversum.nl": {
+  "base": "https://open.hilversum.nl",
+  "country": "NL",
+  "datasets": 162,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Hilversum",
+  "type": "arcgis_hub"
+ },
+ "open.nbse.ca": {
+  "base": "https://open.nbse.ca",
+  "country": "CA",
+  "datasets": 36,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Hub",
+  "type": "arcgis_hub"
+ },
+ "open.niagararegion.ca": {
+  "base": "https://open.niagararegion.ca",
+  "country": "CA",
+  "datasets": 45,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Regional Municipality of Niagara",
+  "title": "Region of Niagara, Ontario",
+  "type": "arcgis_hub"
+ },
+ "open.nrw": {
+  "base": "https://open.nrw",
+  "country": "DE",
+  "datasets": 11156,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State Government of North Rhine-Westphalia",
+  "title": "open NRW",
+  "type": "ckan"
+ },
+ "open.penticton.ca": {
+  "base": "https://open.penticton.ca",
+  "country": "CA",
+  "datasets": 148,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Penticton",
+  "type": "arcgis_hub"
+ },
+ "open.piercecountywa.gov": {
+  "base": "https://open.piercecountywa.gov",
+  "country": "US",
+  "datasets": 9,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Pierce County, Washington",
+  "title": "Pierce County Open Data",
+  "type": "socrata"
+ },
+ "open.sbcounty.gov": {
+  "base": "https://open.sbcounty.gov",
+  "country": "US",
+  "datasets": 244,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "San Bernardino County",
+  "type": "arcgis_hub"
+ },
+ "open.tempe.gov": {
+  "base": "https://open.tempe.gov",
+  "country": "US",
+  "datasets": 448,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Tempe",
+  "type": "arcgis_hub"
+ },
+ "open.welland.ca": {
+  "base": "https://open.welland.ca",
+  "country": "CA",
+  "datasets": 75,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Welland",
+  "title": "Welland, Ontario",
+  "type": "arcgis_hub"
+ },
+ "opencom.no": {
+  "base": "https://opencom.no",
+  "country": "NO",
+  "datasets": 360,
+  "languages": [
+   "no"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Stavanger kommune",
+  "title": "Åpne data Stavangerregionen",
+  "type": "ckan"
+ },
+ "opendata-ajuntament.barcelona.cat": {
+  "base": "https://opendata-ajuntament.barcelona.cat/data",
+  "country": null,
+  "datasets": 558,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "opendata-ajuntament.barcelona.cat",
+  "type": "ckan"
+ },
+ "opendata-contrast.zoetermeer.nl": {
+  "base": "https://opendata-contrast.zoetermeer.nl",
+  "country": "NL",
+  "datasets": 12,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OpendataHC",
+  "type": "arcgis_hub"
+ },
+ "opendata-geospatialdenver.hub.arcgis.com": {
+  "base": "https://opendata-geospatialdenver.hub.arcgis.com",
+  "country": "US",
+  "datasets": 347,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City and County of Denver",
+  "title": "Denver Open Data Catalog",
+  "type": "arcgis_hub"
+ },
+ "opendata-sig.saintdenis.re": {
+  "base": "https://opendata-sig.saintdenis.re",
+  "country": null,
+  "datasets": 78,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Ville de Saint-Denis",
+  "type": "arcgis_hub"
+ },
+ "opendata.aacounty.org": {
+  "base": "https://opendata.aacounty.org",
+  "country": null,
+  "datasets": 298,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.agglo-lenslievin.fr": {
+  "base": "https://opendata.agglo-lenslievin.fr",
+  "country": "FR",
+  "datasets": 260,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OpenData  CALL",
+  "type": "arcgis_hub"
+ },
+ "opendata.alburywodonga.gov.au": {
+  "base": "https://opendata.alburywodonga.gov.au",
+  "country": "AU",
+  "datasets": 139,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Albury Wodonga Open Data Hub",
+  "type": "arcgis_hub"
+ },
+ "opendata.aragon.es": {
+  "base": "https://opendata.aragon.es",
+  "country": "ES",
+  "datasets": 2596,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Gobierno de Aragón",
+  "title": "Aragón Open Data",
+  "type": "ckan"
+ },
+ "opendata.arlingtontx.gov": {
+  "base": "https://opendata.arlingtontx.gov",
+  "country": "US",
+  "datasets": 100,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Arlington Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.arnhem.nl": {
+  "base": "https://opendata.arnhem.nl",
+  "country": "NL",
+  "datasets": 195,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.atlantapd.org": {
+  "base": "https://opendata.atlantapd.org",
+  "country": null,
+  "datasets": 5,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Atlanta Police Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.baltimorecountymd.gov": {
+  "base": "https://opendata.baltimorecountymd.gov",
+  "country": "US",
+  "datasets": 230,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.barrie.ca": {
+  "base": "https://opendata.barrie.ca",
+  "country": "CA",
+  "datasets": 136,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City Of Barrie Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.blackhawkcounty.iowa.gov": {
+  "base": "https://opendata.blackhawkcounty.iowa.gov",
+  "country": "US",
+  "datasets": 105,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Black Hawk County",
+  "type": "arcgis_hub"
+ },
+ "opendata.bloemendaal.nl": {
+  "base": "https://opendata.bloemendaal.nl",
+  "country": "NL",
+  "datasets": 349,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Portaal",
+  "type": "arcgis_hub"
+ },
+ "opendata.bordeaux-metropole.fr": {
+  "base": "https://opendata.bordeaux-metropole.fr",
+  "country": "FR",
+  "datasets": 566,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "opendata.bordeaux-metropole.fr",
+  "type": "opendatasoft"
+ },
+ "opendata.bristol.gov.uk": {
+  "base": "https://opendata.bristol.gov.uk",
+  "country": "GB",
+  "datasets": 211,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Bristol City Council",
+  "title": "Open Data Bristol",
+  "type": "arcgis_hub"
+ },
+ "opendata.buckeyeaz.gov": {
+  "base": "https://opendata.buckeyeaz.gov",
+  "country": "US",
+  "datasets": 75,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Buckeye Open Data ",
+  "type": "arcgis_hub"
+ },
+ "opendata.camden.gov.uk": {
+  "base": "https://opendata.camden.gov.uk",
+  "country": "GB",
+  "datasets": 113,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "opendata.camden.gov.uk",
+  "type": "socrata"
+ },
+ "opendata.chatham-kent.ca": {
+  "base": "https://opendata.chatham-kent.ca",
+  "country": "CA",
+  "datasets": 40,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Chatham-Kent",
+  "title": "Chatham-Kent, Ontario",
+  "type": "arcgis_hub"
+ },
+ "opendata.columbus.gov": {
+  "base": "https://opendata.columbus.gov",
+  "country": "US",
+  "datasets": 69,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GIS Open Data  Columbus, OH",
+  "type": "arcgis_hub"
+ },
+ "opendata.com.pk": {
+  "base": "https://opendata.com.pk",
+  "country": "PK",
+  "datasets": 1505,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Lahore University of Management Sciences (LUMS)",
+  "title": "Open Data Pakistan",
+  "type": "ckan"
+ },
+ "opendata.comune.bari.it": {
+  "base": "https://opendata.comune.bari.it",
+  "country": "IT",
+  "datasets": 171,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Comune di Bari",
+  "title": "Bari Open Data",
+  "type": "ckan"
+ },
+ "opendata.comune.bologna.it": {
+  "base": "https://opendata.comune.bologna.it",
+  "country": "IT",
+  "datasets": 678,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "opendata.comune.bologna.it",
+  "type": "opendatasoft"
+ },
+ "opendata.countygp.ab.ca": {
+  "base": "https://opendata.countygp.ab.ca",
+  "country": "CA",
+  "datasets": 22,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "County of Grande Prairie Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.countyofessex.ca": {
+  "base": "https://opendata.countyofessex.ca",
+  "country": "CA",
+  "datasets": 130,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Essex County Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.durham.ca": {
+  "base": "https://opendata.durham.ca",
+  "country": "CA",
+  "datasets": 353,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Regional Municipality of Durham - Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.elpasotexas.gov": {
+  "base": "https://opendata.elpasotexas.gov",
+  "country": "US",
+  "datasets": 54,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of El Paso Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.esquimalt.ca": {
+  "base": "https://opendata.esquimalt.ca",
+  "country": "CA",
+  "datasets": 40,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Esquimalt Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "opendata.eure.fr": {
+  "base": "https://opendata.eure.fr",
+  "country": "FR",
+  "datasets": 23,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Eure",
+  "type": "arcgis_hub"
+ },
+ "opendata.fr.ch": {
+  "base": "https://opendata.fr.ch",
+  "country": "CH",
+  "datasets": 134,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Canton de Fribourg",
+  "title": "Opendata Canton de Fribourg",
+  "type": "opendatasoft"
+ },
+ "opendata.gis.ms.gov": {
+  "base": "https://opendata.gis.ms.gov",
+  "country": "US",
+  "datasets": 50,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Mississippi Geospatial Data Catalog",
+  "type": "arcgis_hub"
+ },
+ "opendata.grandforks.ca": {
+  "base": "https://opendata.grandforks.ca",
+  "country": "CA",
+  "datasets": 19,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Grand Forks Open Data Hub",
+  "type": "arcgis_hub"
+ },
+ "opendata.gw.govt.nz": {
+  "base": "https://opendata.gw.govt.nz",
+  "country": "NZ",
+  "datasets": 240,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Greater Wellington Open Data (Current)",
+  "type": "arcgis_hub"
+ },
+ "opendata.harriscountytx.gov": {
+  "base": "https://opendata.harriscountytx.gov",
+  "country": "US",
+  "datasets": 24,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Harris County Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.hauts-de-seine.fr": {
+  "base": "https://opendata.hauts-de-seine.fr",
+  "country": "FR",
+  "datasets": 255,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Hauts-de-Seine government",
+  "title": "Hauts de Seine Data Portal",
+  "type": "opendatasoft"
+ },
+ "opendata.hayward-ca.gov": {
+  "base": "https://opendata.hayward-ca.gov",
+  "country": "US",
+  "datasets": 21,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Hayward Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.heemstede.nl": {
+  "base": "https://opendata.heemstede.nl",
+  "country": "NL",
+  "datasets": 25,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Portaal ",
+  "type": "arcgis_hub"
+ },
+ "opendata.howardcountymd.gov": {
+  "base": "https://opendata.howardcountymd.gov",
+  "country": "US",
+  "datasets": 125,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Howard County, Maryland",
+  "title": "Howard County Open Data",
+  "type": "socrata"
+ },
+ "opendata.jihlava.cz": {
+  "base": "https://opendata.jihlava.cz",
+  "country": "CZ",
+  "datasets": 52,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DATAJi-open data portal",
+  "type": "arcgis_hub"
+ },
+ "opendata.kelowna.ca": {
+  "base": "https://opendata.kelowna.ca",
+  "country": "CA",
+  "datasets": 281,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Kelowna",
+  "type": "arcgis_hub"
+ },
+ "opendata.kosice.sk": {
+  "base": "https://opendata.kosice.sk",
+  "country": "SK",
+  "datasets": 95,
+  "languages": [
+   "sk"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Košice",
+  "type": "arcgis_hub"
+ },
+ "opendata.kreis-borken.de": {
+  "base": "https://opendata.kreis-borken.de",
+  "country": "DE",
+  "datasets": 376,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OpenDataPortal",
+  "type": "arcgis_hub"
+ },
+ "opendata.lethbridge.ca": {
+  "base": "https://opendata.lethbridge.ca",
+  "country": "CA",
+  "datasets": 125,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Lethbridge Open Data Catalogue",
+  "type": "arcgis_hub"
+ },
+ "opendata.london.ca": {
+  "base": "https://opendata.london.ca",
+  "country": "CA",
+  "datasets": 236,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of London (Ontario)",
+  "title": "London, Ontario",
+  "type": "arcgis_hub"
+ },
+ "opendata.maryland.gov": {
+  "base": "https://opendata.maryland.gov",
+  "country": "US",
+  "datasets": 1520,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "State of Maryland",
+  "title": "Maryland Open Data",
+  "type": "socrata"
+ },
+ "opendata.medicinehat.ca": {
+  "base": "https://opendata.medicinehat.ca",
+  "country": "CA",
+  "datasets": 40,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Medicine Hat",
+  "title": "Medicine Hat, Alberta",
+  "type": "arcgis_hub"
+ },
+ "opendata.mesacounty.us": {
+  "base": "https://opendata.mesacounty.us",
+  "country": "US",
+  "datasets": 100,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Mesa County Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.minneapolismn.gov": {
+  "base": "https://opendata.minneapolismn.gov",
+  "country": "US",
+  "datasets": 284,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Minneapolis",
+  "title": "Open Data Minneapolis",
+  "type": "arcgis_hub"
+ },
+ "opendata.montgomeryal.gov": {
+  "base": "https://opendata.montgomeryal.gov",
+  "country": "US",
+  "datasets": 79,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Montgomery - Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "opendata.nature.scot": {
+  "base": "https://opendata.nature.scot",
+  "country": null,
+  "datasets": 183,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "NatureScot Spatial Data Hub",
+  "type": "arcgis_hub"
+ },
+ "opendata.newwestcity.ca": {
+  "base": "https://opendata.newwestcity.ca",
+  "country": "CA",
+  "datasets": 165,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "opendata.nhcgov.com": {
+  "base": "https://opendata.nhcgov.com",
+  "country": null,
+  "datasets": 89,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "New Hanover County, NC",
+  "type": "arcgis_hub"
+ },
+ "opendata.olomouc.eu": {
+  "base": "https://opendata.olomouc.eu",
+  "country": null,
+  "datasets": 68,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data Olomouc",
+  "type": "arcgis_hub"
+ },
+ "opendata.parklandcounty.com": {
+  "base": "https://opendata.parklandcounty.com",
+  "country": null,
+  "datasets": 24,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Parkland County Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.ptcp.provincia.perugia.it": {
+  "base": "https://opendata.ptcp.provincia.perugia.it",
+  "country": "IT",
+  "datasets": 154,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OpenData degli strati informativi del  PTCP",
+  "type": "arcgis_hub"
+ },
+ "opendata.redland.qld.gov.au": {
+  "base": "https://opendata.redland.qld.gov.au",
+  "country": "AU",
+  "datasets": 38,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "RCC Open Data ",
+  "type": "arcgis_hub"
+ },
+ "opendata.roosendaal.nl": {
+  "base": "https://opendata.roosendaal.nl",
+  "country": "NL",
+  "datasets": 28,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "opendata",
+  "type": "arcgis_hub"
+ },
+ "opendata.sambusgeospatial.com": {
+  "base": "https://opendata.sambusgeospatial.com",
+  "country": null,
+  "datasets": 67,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Sambus Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.sanmarcostx.gov": {
+  "base": "https://opendata.sanmarcostx.gov",
+  "country": "US",
+  "datasets": 71,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "opendata.saskatoon.ca": {
+  "base": "https://opendata.saskatoon.ca",
+  "country": "CA",
+  "datasets": 19,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Saskatoon",
+  "title": "Saskatoon, Saskatchewan",
+  "type": "arcgis_hub"
+ },
+ "opendata.smithcountymapsite.org": {
+  "base": "https://opendata.smithcountymapsite.org",
+  "country": null,
+  "datasets": 117,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "OpenDataHub",
+  "type": "arcgis_hub"
+ },
+ "opendata.suffolkcountyny.gov": {
+  "base": "https://opendata.suffolkcountyny.gov",
+  "country": "US",
+  "datasets": 282,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Suffolk County Open Data",
+  "type": "arcgis_hub"
+ },
+ "opendata.swiss": {
+  "base": "https://opendata.swiss",
+  "country": "CH",
+  "datasets": 16259,
+  "languages": [
+   "de fr it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Schweizerische Eidgenossenschaft",
+  "title": "Offene Behördendaten der Schweiz",
+  "type": "ckan"
+ },
+ "opendata.thunderbay.ca": {
+  "base": "https://opendata.thunderbay.ca",
+  "country": "CA",
+  "datasets": 104,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Thunder Bay",
+  "title": "Thunder Bay, Ontario",
+  "type": "arcgis_hub"
+ },
+ "opendata.transport.nsw.gov.au": {
+  "base": "https://opendata.transport.nsw.gov.au",
+  "country": "AU",
+  "datasets": 230,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Transport for NSW",
+  "title": "Transport for NSW Open Data Hub",
+  "type": "ckan"
+ },
+ "opendata.tul.cz": {
+  "base": "https://opendata.tul.cz",
+  "country": "CZ",
+  "datasets": 35,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Otevřená geodata TUL",
+  "type": "arcgis_hub"
+ },
+ "opendata.tunbridgewells.gov.uk": {
+  "base": "https://opendata.tunbridgewells.gov.uk",
+  "country": "GB",
+  "datasets": 139,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Tunbridge Wells",
+  "type": "arcgis_hub"
+ },
+ "opendata.ugr.es": {
+  "base": "https://opendata.ugr.es",
+  "country": "ES",
+  "datasets": 65,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "University of Granada",
+  "title": "Bienvenido a OpenData UGR",
+  "type": "ckan"
+ },
+ "opendata.umea.se": {
+  "base": "https://opendata.umea.se",
+  "country": "SE",
+  "datasets": 334,
+  "languages": [
+   "sv"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Umeå kommun",
+  "title": "Open Data Umeå",
+  "type": "opendatasoft"
+ },
+ "opendata.unley.sa.gov.au": {
+  "base": "https://opendata.unley.sa.gov.au",
+  "country": "AU",
+  "datasets": 33,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "opendata.vancouver.ca": {
+  "base": "https://opendata.vancouver.ca",
+  "country": "CA",
+  "datasets": 200,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "opendata.vancouver.ca",
+  "type": "opendatasoft"
+ },
+ "opendata.victoria.ca": {
+  "base": "https://opendata.victoria.ca",
+  "country": "CA",
+  "datasets": 510,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Victoria",
+  "title": "Victoria, British Columbia",
+  "type": "arcgis_hub"
+ },
+ "opendata.yellowknife.ca": {
+  "base": "https://opendata.yellowknife.ca",
+  "country": "CA",
+  "datasets": 11,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "opendatakingston.cityofkingston.ca": {
+  "base": "https://opendatakingston.cityofkingston.ca",
+  "country": "CA",
+  "datasets": 418,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Kingston",
+  "title": "Kingston, Ontario",
+  "type": "arcgis_hub"
+ },
+ "opendataportal-lasvegas.opendata.arcgis.com": {
+  "base": "https://opendataportal-lasvegas.opendata.arcgis.com",
+  "country": "US",
+  "datasets": 56,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Las Vegas",
+  "title": "City of Las Vegas Data Portal",
+  "type": "arcgis_hub"
+ },
+ "opengis.mesaaz.gov": {
+  "base": "https://opengis.mesaaz.gov",
+  "country": "US",
+  "datasets": 23,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Mesa GIS",
+  "type": "arcgis_hub"
+ },
+ "opengisdata.chesterfield.gov": {
+  "base": "https://opengisdata.chesterfield.gov",
+  "country": "US",
+  "datasets": 70,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Chesterfield Open GIS Data",
+  "type": "arcgis_hub"
+ },
+ "openregina.ca": {
+  "base": "https://openregina.ca",
+  "country": "CA",
+  "datasets": 1391,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Regina",
+  "title": "Regina, Saskatchewan",
+  "type": "ckan"
+ },
+ "ouvert.nbse.ca": {
+  "base": "https://ouvert.nbse.ca",
+  "country": "CA",
+  "datasets": 18,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data Hub - Fr",
+  "type": "arcgis_hub"
+ },
+ "padashboard.lifeunitesus.com": {
+  "base": "https://padashboard.lifeunitesus.com",
+  "country": null,
+  "datasets": 38,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "PA Opioid & Substance Use Disorder Stigma Data",
+  "type": "arcgis_hub"
+ },
+ "pavedc.ddot.dc.gov": {
+  "base": "https://pavedc.ddot.dc.gov",
+  "country": "US",
+  "datasets": 6,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "PaveDC",
+  "type": "arcgis_hub"
+ },
+ "performance.greensboro-nc.gov": {
+  "base": "https://performance.greensboro-nc.gov",
+  "country": "US",
+  "datasets": 71,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Gate City Stats",
+  "type": "arcgis_hub"
+ },
+ "philly-stat-360.phila.gov": {
+  "base": "https://philly-stat-360.phila.gov",
+  "country": "US",
+  "datasets": 219,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Philly Stat 360 Hub",
+  "type": "arcgis_hub"
+ },
+ "policedata.bendoregon.gov": {
+  "base": "https://policedata.bendoregon.gov",
+  "country": "US",
+  "datasets": 7,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Bend Police Data Hub",
+  "type": "arcgis_hub"
+ },
+ "portal.tdem.texas.gov": {
+  "base": "https://portal.tdem.texas.gov",
+  "country": "US",
+  "datasets": 19,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "TDEM Portal",
+  "type": "arcgis_hub"
+ },
+ "portwatch.imf.org": {
+  "base": "https://portwatch.imf.org",
+  "country": null,
+  "datasets": 2209,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "PortWatch",
+  "type": "arcgis_hub"
+ },
+ "postfire.sccwrp.org": {
+  "base": "https://postfire.sccwrp.org",
+  "country": null,
+  "datasets": 18,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Post-Fire Monitoring Coordination 2025",
+  "type": "arcgis_hub"
+ },
+ "projects.topeka.org": {
+  "base": "https://projects.topeka.org",
+  "country": null,
+  "datasets": 66,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "City of Topeka Open Projects",
+  "type": "arcgis_hub"
+ },
+ "rba.eamra.gl": {
+  "base": "https://rba.eamra.gl",
+  "country": null,
+  "datasets": 134,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Regional Baseline Assessments",
+  "type": "arcgis_hub"
+ },
+ "rcmrd.africageoportal.com": {
+  "base": "https://rcmrd.africageoportal.com",
+  "country": null,
+  "datasets": 394,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "RCMRD on Africa Geoportal",
+  "type": "arcgis_hub"
+ },
+ "rcoe-artsandmaps.rcmrd.org": {
+  "base": "https://rcoe-artsandmaps.rcmrd.org",
+  "country": null,
+  "datasets": 12,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "ArtsandMaps",
+  "type": "arcgis_hub"
+ },
+ "resilience.climate.gov": {
+  "base": "https://resilience.climate.gov",
+  "country": "US",
+  "datasets": 246,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Climate Mapping for Resilience and Adaptation",
+  "type": "arcgis_hub"
+ },
+ "rwanda.africageoportal.com": {
+  "base": "https://rwanda.africageoportal.com",
+  "country": null,
+  "datasets": 382,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Rwanda GeoPortal - powered by Esri",
+  "type": "arcgis_hub"
+ },
+ "seaturtleatlas.gcoos.org": {
+  "base": "https://seaturtleatlas.gcoos.org",
+  "country": null,
+  "datasets": 324,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Sea Turtle Atlas",
+  "type": "arcgis_hub"
+ },
+ "servicehub.bplco.com": {
+  "base": "https://servicehub.bplco.com",
+  "country": null,
+  "datasets": 10,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "BPL Service Hub",
+  "type": "arcgis_hub"
+ },
+ "sids.sdg.org": {
+  "base": "https://sids.sdg.org",
+  "country": null,
+  "datasets": 66,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "New SIDS Global Data Hub",
+  "type": "arcgis_hub"
+ },
+ "sjcmaps.votesjc.gov": {
+  "base": "https://sjcmaps.votesjc.gov",
+  "country": "US",
+  "datasets": 56,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "St Johns County Supervisor of Elections",
+  "type": "arcgis_hub"
+ },
+ "spatial.falkirk.gov.uk": {
+  "base": "https://spatial.falkirk.gov.uk",
+  "country": "GB",
+  "datasets": 69,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Falkirk Council Open Spatial Data Hub",
+  "type": "arcgis_hub"
+ },
+ "stadsatlas.capelle.nl": {
+  "base": "https://stadsatlas.capelle.nl",
+  "country": "NL",
+  "datasets": 139,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "stadsatlas.capelle.nl",
+  "type": "arcgis_hub"
+ },
+ "stadsatlas.zoetermeer.nl": {
+  "base": "https://stadsatlas.zoetermeer.nl",
+  "country": "NL",
+  "datasets": 79,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Stadsatlas Zoetermeer",
+  "type": "arcgis_hub"
+ },
+ "state-of-gis.kingcounty.gov": {
+  "base": "https://state-of-gis.kingcounty.gov",
+  "country": "US",
+  "datasets": 82,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "King County State of GIS",
+  "type": "arcgis_hub"
+ },
+ "sudanwitness.info-res.org": {
+  "base": "https://sudanwitness.info-res.org",
+  "country": null,
+  "datasets": 20,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Sudan Witness Data Hub",
+  "type": "arcgis_hub"
+ },
+ "sustainability.mn.gov": {
+  "base": "https://sustainability.mn.gov",
+  "country": "US",
+  "datasets": 28,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MN Sustainability",
+  "type": "arcgis_hub"
+ },
+ "techinnovation.napsgfoundation.org": {
+  "base": "https://techinnovation.napsgfoundation.org",
+  "country": null,
+  "datasets": 10,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Technology Innovation for Preparedness and Operations",
+  "type": "arcgis_hub"
+ },
+ "thespatialuniversity.umn.edu": {
+  "base": "https://thespatialuniversity.umn.edu",
+  "country": null,
+  "datasets": 29,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "The Spatial University",
+  "type": "arcgis_hub"
+ },
+ "tmp.reporting.kelowna.ca": {
+  "base": "https://tmp.reporting.kelowna.ca",
+  "country": "CA",
+  "datasets": 58,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "TMP Reporting - 2025",
+  "type": "arcgis_hub"
+ },
+ "transparency.westerville.org": {
+  "base": "https://transparency.westerville.org",
+  "country": null,
+  "datasets": 19,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Westerville Transparency Hub",
+  "type": "arcgis_hub"
+ },
+ "transparenz.karlsruhe.de": {
+  "base": "https://transparenz.karlsruhe.de",
+  "country": "DE",
+  "datasets": 150,
+  "languages": [
+   "German"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Karlsruhe, Germany",
+  "title": "Transparency Portal for the City of Karlsruhe, Germany",
+  "type": "ckan"
+ },
+ "ukpowernetworks.opendatasoft.com": {
+  "base": "https://ukpowernetworks.opendatasoft.com",
+  "country": "GB",
+  "datasets": 131,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "UK Power Networks",
+  "title": "UK Power Networks Open Data Portal",
+  "type": "opendatasoft"
+ },
+ "urbaninnovation.georgetown.edu": {
+  "base": "https://urbaninnovation.georgetown.edu",
+  "country": null,
+  "datasets": 26,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Home",
+  "type": "arcgis_hub"
+ },
+ "vcp.lci.ca.gov": {
+  "base": "https://vcp.lci.ca.gov",
+  "country": "US",
+  "datasets": 36,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Vulnerable Communities Platform",
+  "type": "arcgis_hub"
+ },
+ "vegmap.marincounty.gov": {
+  "base": "https://vegmap.marincounty.gov",
+  "country": "US",
+  "datasets": 7,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Marin County Vegetation and Land Cover Data",
+  "type": "arcgis_hub"
+ },
+ "visionzeromdc.miamidade.gov": {
+  "base": "https://visionzeromdc.miamidade.gov",
+  "country": "US",
+  "datasets": 24,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Vision Zero Hub",
+  "type": "arcgis_hub"
+ },
+ "vtransparency.vermont.gov": {
+  "base": "https://vtransparency.vermont.gov",
+  "country": "US",
+  "datasets": 11,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": " VTransparency    Agency of Transportation",
+  "type": "arcgis_hub"
+ },
+ "wastewater.tempe.gov": {
+  "base": "https://wastewater.tempe.gov",
+  "country": "US",
+  "datasets": 14,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Tempe Wastewater BioIntel Program",
+  "type": "arcgis_hub"
+ },
+ "water.princeedwardisland.ca": {
+  "base": "https://water.princeedwardisland.ca",
+  "country": "CA",
+  "datasets": 63,
+  "languages": [
+   "en",
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "PEI Water Registry",
+  "type": "arcgis_hub"
+ },
+ "wetland-data-explorer.wwt.org.uk": {
+  "base": "https://wetland-data-explorer.wwt.org.uk",
+  "country": "GB",
+  "datasets": 10,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "WWT Wetland Data Explorer",
+  "type": "arcgis_hub"
+ },
+ "www.ambientare-geotech.com.br": {
+  "base": "https://www.ambientare-geotech.com.br",
+  "country": "BR",
+  "datasets": 8,
+  "languages": [
+   "pt"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoTech - Home Page Oficial",
+  "type": "arcgis_hub"
+ },
+ "www.californianature.ca.gov": {
+  "base": "https://www.californianature.ca.gov",
+  "country": "US",
+  "datasets": 111,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "30x30 California",
+  "type": "arcgis_hub"
+ },
+ "www.communityprosperityhub.com": {
+  "base": "https://www.communityprosperityhub.com",
+  "country": null,
+  "datasets": 210,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Community Prosperity Hub",
+  "type": "arcgis_hub"
+ },
+ "www.compplantlc.com": {
+  "base": "https://www.compplantlc.com",
+  "country": null,
+  "datasets": 7,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Tallahassee-Leon County Comprehensive Plan",
+  "type": "arcgis_hub"
+ },
+ "www.dallasopendata.com": {
+  "base": "https://www.dallasopendata.com",
+  "country": "US",
+  "datasets": 342,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "City of Dallas",
+  "title": "Dallas Open Data",
+  "type": "socrata"
+ },
+ "www.data.brisbane.qld.gov.au": {
+  "base": "https://www.data.brisbane.qld.gov.au",
+  "country": "AU",
+  "datasets": 448,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Brisbane City Council",
+  "title": "Brisbane Datastore",
+  "type": "opendatasoft"
+ },
+ "www.data.go.jp": {
+  "base": "https://www.data.go.jp/data",
+  "country": "JP",
+  "datasets": 18834,
+  "languages": [
+   "ja"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "www.data.go.jp",
+  "type": "ckan"
+ },
+ "www.data.gouv.fr": {
+  "base": "https://www.data.gouv.fr",
+  "country": "FR",
+  "datasets": 75649,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Etalab",
+  "title": "data.gouv.fr",
+  "type": "udata"
+ },
+ "www.data.gov.bc.ca": {
+  "base": "https://www.data.gov.bc.ca",
+  "country": "CA",
+  "datasets": 3373,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Province of British Columbia",
+  "title": "British Columbia (DataBC)",
+  "type": "ckan"
+ },
+ "www.data.gov.bh": {
+  "base": "https://www.data.gov.bh",
+  "country": "BH",
+  "datasets": 515,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": "Information & eGovernment Authority",
+  "title": "Bahrain Open Data Portal",
+  "type": "opendatasoft"
+ },
+ "www.data.gov.qa": {
+  "base": "https://www.data.gov.qa",
+  "country": "QA",
+  "datasets": 2279,
+  "languages": [
+   "en, ar"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Government of Qatar",
+  "title": "Qatar Open Data Portal",
+  "type": "opendatasoft"
+ },
+ "www.data.gov.uk": {
+  "base": "https://www.data.gov.uk",
+  "country": "GB",
+  "datasets": 61007,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "UK Government",
+  "title": "data.gov.uk (National Data Library)",
+  "type": "ckan"
+ },
+ "www.data.qa": {
+  "base": "https://www.data.qa",
+  "country": "QA",
+  "datasets": 2279,
+  "languages": [
+   "ar"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "www.data.qa",
+  "type": "opendatasoft"
+ },
+ "www.data.qld.gov.au": {
+  "base": "https://www.data.qld.gov.au",
+  "country": "AU",
+  "datasets": 1000,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Queensland Government Open Data",
+  "title": "Queensland Government Open Data",
+  "type": "ckan"
+ },
+ "www.datakhk.cz": {
+  "base": "https://www.datakhk.cz",
+  "country": "CZ",
+  "datasets": 830,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Data KHK",
+  "type": "arcgis_hub"
+ },
+ "www.datazapad.cz": {
+  "base": "https://www.datazapad.cz",
+  "country": "CZ",
+  "datasets": 303,
+  "languages": [
+   "cs"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "DATA ZAPAD",
+  "type": "arcgis_hub"
+ },
+ "www.dati.gov.it": {
+  "base": "https://www.dati.gov.it/opendata",
+  "country": "IT",
+  "datasets": 77158,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "www.dati.gov.it",
+  "type": "ckan"
+ },
+ "www.dati.lombardia.it": {
+  "base": "https://www.dati.lombardia.it",
+  "country": "IT",
+  "datasets": 2806,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Regional Government of Lombardia",
+  "title": "Data Regione Lombardia",
+  "type": "socrata"
+ },
+ "www.dati.puglia.it": {
+  "base": "https://www.dati.puglia.it/ckan",
+  "country": "IT",
+  "datasets": 2095,
+  "languages": [
+   "it"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Puglia regional government",
+  "title": "Puglia Data Portal",
+  "type": "ckan"
+ },
+ "www.datos.gov.co": {
+  "base": "https://www.datos.gov.co",
+  "country": "CO",
+  "datasets": 8467,
+  "languages": [
+   "es"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Gobierno de Colombia",
+  "title": "Catálogo de Datos del Estado Colombiano\n",
+  "type": "socrata"
+ },
+ "www.dawoodtechnologies.net": {
+  "base": "https://www.dawoodtechnologies.net",
+  "country": null,
+  "datasets": 25,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Dawood - Geospatial Technologies",
+  "type": "arcgis_hub"
+ },
+ "www.donneesquebec.ca": {
+  "base": "https://www.donneesquebec.ca",
+  "country": "CA",
+  "datasets": 1621,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Province de Québec",
+  "title": "Québec",
+  "type": "ckan"
+ },
+ "www.edc.uri.edu": {
+  "base": "https://www.edc.uri.edu",
+  "country": null,
+  "datasets": 16,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "EDC Home",
+  "type": "arcgis_hub"
+ },
+ "www.epc-dpwdata.com": {
+  "base": "https://www.epc-dpwdata.com",
+  "country": null,
+  "datasets": 56,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "EPC DPW Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "www.erwp.org": {
+  "base": "https://www.erwp.org",
+  "country": null,
+  "datasets": 347,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Elbow River Watershed Partnership",
+  "type": "arcgis_hub"
+ },
+ "www.floridagio.gov": {
+  "base": "https://www.floridagio.gov",
+  "country": "US",
+  "datasets": 242,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "State of Florida Geographic Information Office",
+  "type": "arcgis_hub"
+ },
+ "www.forustreehtx.org": {
+  "base": "https://www.forustreehtx.org",
+  "country": null,
+  "datasets": 44,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "ForUsTree HUB",
+  "type": "arcgis_hub"
+ },
+ "www.geodeatlas.nl": {
+  "base": "https://www.geodeatlas.nl",
+  "country": "NL",
+  "datasets": 747,
+  "languages": [
+   "nl"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GEODE Atlas",
+  "type": "arcgis_hub"
+ },
+ "www.geoglows.org": {
+  "base": "https://www.geoglows.org",
+  "country": null,
+  "datasets": 32,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GEOGLOWS",
+  "type": "arcgis_hub"
+ },
+ "www.geohive.ie": {
+  "base": "https://www.geohive.ie",
+  "country": "IE",
+  "datasets": 327,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "GeoHive Hub",
+  "type": "arcgis_hub"
+ },
+ "www.gis.ms.gov": {
+  "base": "https://www.gis.ms.gov",
+  "country": "US",
+  "datasets": 40,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Mississippi GIS",
+  "type": "arcgis_hub"
+ },
+ "www.govdata.de": {
+  "base": "https://www.govdata.de/ckan",
+  "country": "DE",
+  "datasets": 169265,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "www.govdata.de",
+  "type": "ckan"
+ },
+ "www.gwinnettfloodplain.com": {
+  "base": "https://www.gwinnettfloodplain.com",
+  "country": null,
+  "datasets": 25,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Gwinnett Flood Portal Hub",
+  "type": "arcgis_hub"
+ },
+ "www.huarimappingproject.org": {
+  "base": "https://www.huarimappingproject.org",
+  "country": null,
+  "datasets": 45,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "The Huari Mapping Project",
+  "type": "arcgis_hub"
+ },
+ "www.knowyourriver.com": {
+  "base": "https://www.knowyourriver.com",
+  "country": null,
+  "datasets": 58,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Know Your River",
+  "type": "arcgis_hub"
+ },
+ "www.maconinsights.com": {
+  "base": "https://www.maconinsights.com",
+  "country": null,
+  "datasets": 170,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Macon-Bibb County Open Data",
+  "type": "arcgis_hub"
+ },
+ "www.mapforsyth.org": {
+  "base": "https://www.mapforsyth.org",
+  "country": null,
+  "datasets": 37,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MapForsyth Hub - Main",
+  "type": "arcgis_hub"
+ },
+ "www.mcgis.org": {
+  "base": "https://www.mcgis.org",
+  "country": null,
+  "datasets": 41,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "McGIS Website",
+  "type": "arcgis_hub"
+ },
+ "www.meiti-map.org": {
+  "base": "https://www.meiti-map.org",
+  "country": null,
+  "datasets": 17,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "MEITI-map",
+  "type": "arcgis_hub"
+ },
+ "www.movingamillion.org": {
+  "base": "https://www.movingamillion.org",
+  "country": null,
+  "datasets": 15,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Moving A Million",
+  "type": "arcgis_hub"
+ },
+ "www.national4hgeospatialteam.us": {
+  "base": "https://www.national4hgeospatialteam.us",
+  "country": "US",
+  "datasets": 34,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "National 4-H Geospatial Team",
+  "type": "arcgis_hub"
+ },
+ "www.nebraskamap.gov": {
+  "base": "https://www.nebraskamap.gov",
+  "country": "US",
+  "datasets": 256,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "NebraskaMap",
+  "type": "arcgis_hub"
+ },
+ "www.noveladata.com": {
+  "base": "https://www.noveladata.com",
+  "country": null,
+  "datasets": 61,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Novela Data Solutions",
+  "type": "arcgis_hub"
+ },
+ "www.open.canada.ca": {
+  "base": "https://www.open.canada.ca/data",
+  "country": "CA",
+  "datasets": 48379,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Government of Canada",
+  "title": "Canada",
+  "type": "ckan"
+ },
+ "www.opendata-hro.de": {
+  "base": "https://www.opendata-hro.de",
+  "country": "DE",
+  "datasets": 281,
+  "languages": [
+   "de"
+  ],
+  "probed": "2026-12-01",
+  "publisher": "Hansestadt Rostock, Büro des Oberbürgermeisters",
+  "title": "OpenData.HRO - Portal für offene Data der Hansestadt Rostock",
+  "type": "ckan"
+ },
+ "www.opendata76.fr": {
+  "base": "https://www.opendata76.fr",
+  "country": "FR",
+  "datasets": 285,
+  "languages": [
+   "fr"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Open Data 76",
+  "type": "arcgis_hub"
+ },
+ "www.oregonwaterdata.org": {
+  "base": "https://www.oregonwaterdata.org",
+  "country": null,
+  "datasets": 178,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Oregon Water Data Portal",
+  "type": "arcgis_hub"
+ },
+ "www.poudrecommunityhub.com": {
+  "base": "https://www.poudrecommunityhub.com",
+  "country": null,
+  "datasets": 12,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Upper Poudre Canyon Community Hub",
+  "type": "arcgis_hub"
+ },
+ "www.prosam.no": {
+  "base": "https://www.prosam.no",
+  "country": "NO",
+  "datasets": 262,
+  "languages": [
+   "no"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Prosam",
+  "type": "arcgis_hub"
+ },
+ "www.quikstats.co.uk": {
+  "base": "https://www.quikstats.co.uk",
+  "country": "GB",
+  "datasets": 17,
+  "languages": [
+   "en"
+  ],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "QuikSTATS",
+  "type": "arcgis_hub"
+ },
+ "www.rm-gpn.org": {
+  "base": "https://www.rm-gpn.org",
+  "country": null,
+  "datasets": 15,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Rocky Mountain GPN",
+  "type": "arcgis_hub"
+ },
+ "www.rmuampo.com": {
+  "base": "https://www.rmuampo.com",
+  "country": null,
+  "datasets": 15,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Rocky Mount Urban Area MPO",
+  "type": "arcgis_hub"
+ },
+ "www.sangis.org": {
+  "base": "https://www.sangis.org",
+  "country": null,
+  "datasets": 11,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "SanGIS Website",
+  "type": "arcgis_hub"
+ },
+ "www.sdg.org": {
+  "base": "https://www.sdg.org",
+  "country": null,
+  "datasets": 53,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "SDG org",
+  "type": "arcgis_hub"
+ },
+ "www.seebfd.com": {
+  "base": "https://www.seebfd.com",
+  "country": null,
+  "datasets": 12,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Berkeley Fire Open Data Portal",
+  "type": "arcgis_hub"
+ },
+ "www.smartsouthend.org": {
+  "base": "https://www.smartsouthend.org",
+  "country": null,
+  "datasets": 47,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "SmartSouthend",
+  "type": "arcgis_hub"
+ },
+ "www.snigis.org": {
+  "base": "https://www.snigis.org",
+  "country": null,
+  "datasets": 8,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Seneca Nation Geographic Information Services - GIS",
+  "type": "arcgis_hub"
+ },
+ "www.southocwqip.org": {
+  "base": "https://www.southocwqip.org",
+  "country": null,
+  "datasets": 15,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "South OC WQIP Hub Site ",
+  "type": "arcgis_hub"
+ },
+ "www.tefenua.data.gov.pf": {
+  "base": "https://www.tefenua.data.gov.pf",
+  "country": null,
+  "datasets": 142,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "ADMIN - Hub - Portail OpenData Tefenua ",
+  "type": "arcgis_hub"
+ },
+ "www.theucsbguide.com": {
+  "base": "https://www.theucsbguide.com",
+  "country": null,
+  "datasets": 148,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "The UCSB Guide to the Geographic Approach  GIScience Education for the Modern Era  UCSB",
+  "type": "arcgis_hub"
+ },
+ "www.vtculverts.org": {
+  "base": "https://www.vtculverts.org",
+  "country": null,
+  "datasets": 19,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "VT Culverts",
+  "type": "arcgis_hub"
+ },
+ "www.westbohemiadata.eu": {
+  "base": "https://www.westbohemiadata.eu",
+  "country": null,
+  "datasets": 303,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "West Bohemia Data",
+  "type": "arcgis_hub"
+ },
+ "www.westernpagis.com": {
+  "base": "https://www.westernpagis.com",
+  "country": null,
+  "datasets": 21,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "Western PA GIS Conference",
+  "type": "arcgis_hub"
+ },
+ "za.africageoportal.com": {
+  "base": "https://za.africageoportal.com",
+  "country": null,
+  "datasets": 17,
+  "languages": [],
+  "probed": "2026-12-01",
+  "publisher": null,
+  "title": "South Africa GeoPortal - powered by Esri",
+  "type": "arcgis_hub"
+ }
+}

@@ -63,6 +63,10 @@ async function deliver(result:unknown,s:ProviderDef,tool:string,ctx:{userId:stri
  return {...rest,title:title||undefined,rowCount:rows.length,dataset,note:rows.length+' rows saved as dataset '+dataset.datasetId+' (preview shows the first '+dataset.preview.length+'). Work with the dataset by its datasetId (sort, filter, join, chart) instead of copying rows; the values on the page must come from it.'};
 }
 export async function callPublicSource(sourceId:string,tool:string,args:unknown,ctx:{userId:string;agent?:{id:string}|null},signal?:AbortSignal){
+ // A studied source served through an adapter ("portal:data.gov.uk"): the adapter is called with the portal fixed.
+ if(sourceId.startsWith('portal:')){const m=await import('@/app/raw/portal-specs');const spec=m.portalSpecs().find(x=>x.id===sourceId);
+  if(!spec?.via)throw Error('Unknown portal '+sourceId+'. raw_spec lists the studied portals.');
+  return callPublicSource(spec.via.provider,tool,{...(args&&typeof args==='object'?args as Record<string,unknown>:{}),...spec.via.args},ctx,signal);}
  const s=PUBLIC_SOURCES.find(x=>x.id===sourceId);if(!s||!available(s))throw Error('Unknown public source '+sourceId+'. Call list_public_sources first.');
  if(isMcp(s)){const tools=await mcpTools(s,signal);if(!tools.some(t=>t.name===tool))throw Error('Unknown tool '+tool+' for '+s.name+'. Call list_public_sources first.');return callMcp(s.mcp,undefined,tool,args,signal);}
  const def=s.tools.find(t=>t.name===tool);
