@@ -7,6 +7,7 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'caida_asrank',re:/as ?rank|caida/i},
  {id:'ecosystems',re:/ecosyste\.ms/i},
  {id:'arxiv',re:/\barxiv\b/i},
+ {id:'nps_visits',re:/national park service.*visit|irma.*stats|nps visitor/i},
  {id:'cfpb_complaints',re:/consumer complaint database|\bcfpb\b/i},
  {id:'nflverse',re:/nflverse|nflfastr/i},
  {id:'eu_ets',re:/\beu ets\b|emissions trading system|union registry|\beutl\b/i},

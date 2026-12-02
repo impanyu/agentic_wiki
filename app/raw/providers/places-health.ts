@@ -64,3 +64,20 @@ return {id:'npi',name:'NPI Registry (NPPES)',description:'The US National Plan a
    return {source:'NPPES NPI Registry',rows:rows.slice(0,want)};}),
 ]};
 })();
+
+export const npsVisits:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://irmaservices.nps.gov/v3/rest/stats/visitation?';const H={headers:{Accept:'application/json'}};
+return {id:'nps_visits',name:'US National Park Service visitor use statistics',description:'Official monthly recreation visits to every unit of the US National Park System (~400 parks, monuments, historic sites, seashores, parkways) since 1979.',tools:[
+ tool('ranking','Park units ranked by recreation visits in a year (optionally only names containing a word, e.g. "NP" for national parks).',{year:int('Year.',1979,2100),type:opt(str('Words in the unit name (e.g. "NP", "NM", "NHP", "Seashore").',40)),count:opt(int('How many (default 100, up to 500).',1,500))},
+  async(a,{http})=>{const r=await http.json(API+new URLSearchParams({startMonth:'1',startYear:String(a.year),endMonth:'12',endYear:String(a.year)}),{...H,cacheMs:7*24*3600_000,timeoutMs:120_000}) as any[];
+   const m=new Map<string,{name:string;rec:number;non:number;months:number}>();for(const x of r||[]){const e=m.get(x.UnitCode)||{name:x.UnitName,rec:0,non:0,months:0};e.rec+=x.RecreationVisitors||0;e.non+=x.NonRecreationVisitors||0;e.months++;m.set(x.UnitCode,e);}
+   const w=a.type?new RegExp('\\b'+a.type.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i'):null;
+   const rows=[...m].filter(([,e])=>!w||w.test(e.name)).map(([code,e])=>({unit:e.name,code,year:a.year,recreationVisits:e.rec,nonRecreationVisits:e.non,monthsReported:e.months})).sort((p,q)=>q.recreationVisits-p.recreationVisits);
+   return {source:'NPS Visitor Use Statistics '+a.year,rows:rows.slice(0,a.count||100).map((x,i)=>({rank:i+1,...x}))};}),
+ tool('series','Monthly recreation visits of given units over years.',{units:A.list('Unit codes (e.g. YELL, GRSM, GRCA).',20,4),from:int('From year.',1979,2100),to:int('To year.',1979,2100)},
+  async(a,{http})=>{const r=await http.json(API+new URLSearchParams({unitCodes:a.units.join(','),startMonth:'1',startYear:String(a.from),endMonth:'12',endYear:String(a.to)}),{...H,cacheMs:7*24*3600_000,timeoutMs:120_000}) as any[];
+   return {source:'NPS Visitor Use Statistics',rows:(r||[]).map(x=>({unit:x.UnitName,code:x.UnitCode,year:x.Year,month:x.Month,recreationVisits:x.RecreationVisitors,nonRecreationVisits:x.NonRecreationVisitors}))};}),
+]};
+})();

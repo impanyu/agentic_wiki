@@ -38,3 +38,15 @@ export const npiSpec:SourceSpec={
  },
  check:{operation:'providers',args:{taxonomy:'Family Medicine',state:'NE',count:5},expect:{minRows:5,fields:['npi','name']}},
 };
+export const npsVisitsSpec:SourceSpec={
+ id:'nps_visits',name:'US National Park Service visitor use statistics',publisher:'US National Park Service (IRMA Visitor Use Statistics)',firstHand:true,homepage:'https://irma.nps.gov/Stats/',docs:'https://irmaservices.nps.gov/v3/rest/stats/help',
+ terms:{licence:'US government work (public domain)',use:'Free reuse.'},access:{auth:'none',notes:'JSON with Accept: application/json; one call returns every unit\'s months for a span.'},
+ updates:'Monthly (a few weeks after month end); annual figures final in February.',coverage:'~400 reporting units of the National Park System since 1979.',
+ operations:{
+  ranking:{means:'Units ranked by recreation visits in a year.',params:{year:{type:'integer',means:'Year.',required:true},type:{type:'string',means:'Words in the unit name.',example:'NP'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'unit',means:'Unit name (NP national park, NM monument, NHP historical park…)',type:'string'},{name:'code',means:'Unit code',type:'id'},{name:'recreationVisits',means:'Recreation visits in the year',type:'number'},{name:'nonRecreationVisits',means:'Non-recreation visits (commuters, through traffic)',type:'number'},{name:'monthsReported',means:'Months with data',type:'number'}]},
+   examples:[{args:{year:2024,type:'NP'},finds:'Great Smoky Mountains NP first.'}],pitfalls:['Visits are entries counted by traffic counters and multipliers, not unique people.','Parkways (Blue Ridge, Golden Gate NRA) top the all-units list: filter by type for parks.','The current year is partial and provisional.']},
+  series:{means:'Monthly visits of given units.',params:{units:{type:'list',means:'Unit codes.',required:true},from:{type:'integer',means:'From year.',required:true},to:{type:'integer',means:'To year.',required:true}},returns:{shape:'records',fields:[{name:'year',means:'Year',type:'number'},{name:'month',means:'Month',type:'number'},{name:'recreationVisits',means:'Visits',type:'number'}]},examples:[{args:{units:['YELL'],from:2023,to:2024},finds:'Yellowstone by month.'}]},
+ },
+ check:{operation:'ranking',args:{year:2024,type:'NP',count:10},expect:{minRows:10,fields:['unit','recreationVisits']}},
+};
