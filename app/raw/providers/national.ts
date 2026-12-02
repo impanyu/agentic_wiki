@@ -18,6 +18,8 @@ const OFF:Record<string,{base:string;name:string}>={
  SI:{base:'https://pxweb.stat.si/SiStatData/api/v1/en/Data',name:'Statistical Office of Slovenia (SiStat)'},
  IS:{base:'https://px.hagstofa.is/pxen/api/v1/en',name:'Statistics Iceland'},
  PH:{base:'https://openstat.psa.gov.ph/PXWeb/api/v1/en/DB',name:'Philippine Statistics Authority (OpenSTAT)'},
+ IRENA:{base:'https://pxweb.irena.org/api/v1/en',name:'IRENA (renewable energy capacity, generation and costs, every country)'},
+ UNECE:{base:'https://w3.unece.org/PXWeb2015/api/v1/en/STAT',name:'UNECE (56 member states: economy, transport, gender, forests, population)'},
 };
 const C=Object.keys(OFF);
 return {id:'pxweb',name:'National statistics offices on PxWeb (Nordic, Baltic, Swiss, Slovenian, Philippine)',description:'Official statistics of '+C.map(c=>OFF[c].name).join(', ')+': population, economy, labour, education, housing, down to municipalities.',tools:[
