@@ -7,7 +7,9 @@ import {A} from '@/app/public-data/sources';
 export const sdmx:ProviderDef=(()=>{
 const {str,int,oneOf,opt}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
-const AG:Record<string,{base:string;flows:string;accept:string;sep?:string;name:string}>={
+// struct: the path of structure queries (Bundesbank serves them under /metadata); dataId: the data path takes the bare
+// flow id instead of the full ref.
+const AG:Record<string,{base:string;flows:string;accept:string;sep?:string;name:string;struct?:string;dataId?:boolean}>={
  OECD:{base:'https://sdmx.oecd.org/public/rest',flows:'/dataflow/all',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'OECD (38 member countries and partners)'},
  ESTAT:{base:'https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1',flows:'/dataflow/ESTAT/all/latest',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'Eurostat (EU, EFTA and candidate countries, regions)'},
  IMF:{base:'https://api.imf.org/external/sdmx/2.1',flows:'/dataflow/all',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'International Monetary Fund (WEO, IFS, BOP…)'},
@@ -16,6 +18,11 @@ const AG:Record<string,{base:string;flows:string;accept:string;sep?:string;name:
  ECB:{base:'https://data-api.ecb.europa.eu/service',flows:'/dataflow/ECB',accept:'text/csv',name:'European Central Bank'},
  BIS:{base:'https://stats.bis.org/api/v1',flows:'/dataflow/BIS',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'Bank for International Settlements'},
  ABS:{base:'https://data.api.abs.gov.au/rest',flows:'/dataflow/ABS',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'Australian Bureau of Statistics'},
+ FAO:{base:'https://nsi-release-ro-statsuite.fao.org/rest',flows:'/dataflow/FAO',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'Food and Agriculture Organization (the SDG indicators FAO is custodian of: hunger, food loss, fish stocks, forests, land, water)'},
+ SPC:{base:'https://stats-sdmx-disseminate.pacificdata.org/rest',flows:'/dataflow/SPC',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'Pacific Community (22 Pacific island countries and territories)'},
+ BBK:{base:'https://api.statistiken.bundesbank.de/rest',flows:'/metadata/dataflow/BBK',struct:'/metadata/dataflow',dataId:true,accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'Deutsche Bundesbank (German banking, money, exchange rates, external sector)'},
+ NB:{base:'https://data.norges-bank.no/api',flows:'/dataflow/NB',accept:'application/vnd.sdmx.data+csv;version=1.0.0',dataId:true,name:'Norges Bank (exchange rates, interest rates, Norway)'},
+ ISTAT:{base:'https://esploradati.istat.it/SDMXWS/rest',flows:'/dataflow/IT1',accept:'application/vnd.sdmx.data+csv;version=1.0.0',name:'Istat, Italian National Institute of Statistics'},
 };
 const AGENCIES=Object.keys(AG);
 const H=(ag:string)=>({Accept:AG[ag].accept,'Accept-Language':'en'});
@@ -32,7 +39,12 @@ return {id:'sdmx',name:'Official statistics (SDMX)',description:'Statistics publ
   async a=>{
    const f=await import('@/app/raw/formats');const [agency,id,version]=a.flow.split(',');
    if(!id)throw Error('flow must be the ref from dataflows: "AGENCY,ID,VERSION".');
-   const s=f.sdmxStructure(await xmlOf(AG[a.agency].base+'/dataflow/'+agency+'/'+id+'/'+(version||'latest')+'?references=descendants&detail=referencepartial'),a.dimension?100000:300);
+   const G=AG[a.agency];let xml:string;
+   // Bundesbank: the dataflow names its data structure, which is asked for with its codelists.
+   if(G.struct){const flowXml=await xmlOf(G.base+G.struct+'/'+agency+'/'+id);const dsd=(flowXml.match(/<Ref [^>]*class="DataStructure"[^>]*>/)?.[0]||'').match(/\bid="([^"]+)"/)?.[1];
+    if(!dsd)throw Error('No data structure named by '+a.flow);xml=flowXml+await xmlOf(G.base+'/metadata/datastructure/'+agency+'/'+dsd+'?references=children');}
+   else xml=await xmlOf(G.base+'/dataflow/'+agency+'/'+id+'/'+(version||'latest')+'?references=descendants&detail=referencepartial');
+   const s=f.sdmxStructure(xml,a.dimension?100000:300);
    const q=(a.codeQuery||'').toLowerCase();
    const dims=s.dimensions.filter(d=>!a.dimension||d.id===a.dimension).map(d=>({...d,codes:q?d.codes.filter(c=>(c.name+' '+c.id).toLowerCase().includes(q)):d.codes}));
    return {name:s.name,keyOrder:s.dimensions.map(d=>d.id).join('.'),dimensions:dims};
@@ -44,9 +56,9 @@ return {id:'sdmx',name:'Official statistics (SDMX)',description:'Statistics publ
   async(a,{http})=>{
    const p=new URLSearchParams();if(a.startPeriod)p.set('startPeriod',a.startPeriod);if(a.endPeriod)p.set('endPeriod',a.endPeriod);if(a.lastN)p.set('lastNObservations',String(a.lastN));
    if(!http.text)throw Error('text transport unavailable');
-   const text=await http.text(AG[a.agency].base+'/data/'+a.flow+'/'+(a.key||'all')+(p.size?'?'+p:''),{headers:H(a.agency),cacheMs:12*3600_000,timeoutMs:90_000});
+   const text=await http.text(AG[a.agency].base+'/data/'+(AG[a.agency].dataId?a.flow.split(',')[1]||a.flow:a.flow)+'/'+(a.key||'all')+(p.size?'?'+p:''),{headers:H(a.agency),cacheMs:12*3600_000,timeoutMs:90_000});
    const f=await import('@/app/raw/formats');const sep=(text.split('\n')[0].match(/;/g)||[]).length>(text.split('\n')[0].match(/,/g)||[]).length?';':',';
-   const rows=f.csvRows(text,sep).map(r=>{const o:Record<string,unknown>={};for(const [k,v] of Object.entries(r))if(v!=='')o[k]=k==='OBS_VALUE'?f.numOrText(v):v;return o;});
+   const rows=f.csvRows(text,sep).map(r=>{const o:Record<string,unknown>={};for(const [h,v] of Object.entries(r)){const k=h.split(':')[0].trim();if(v!=='')o[k]=k==='OBS_VALUE'?f.numOrText(v):v;}return o;});
    return {title:a.agency+' '+a.flow,source:AG[a.agency].name+' SDMX '+a.flow,rows};
   }),
 ]};
