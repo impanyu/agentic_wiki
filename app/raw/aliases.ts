@@ -65,6 +65,8 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'zillow',re:/zillow|\bzhvi\b/i},
  {id:'ukhpi',re:/uk house price index|land registry/i},
  {id:'opensky_aircraft',re:/opensky/i,copy:true},
+ {id:'deezer',re:/deezer/i},
+ {id:'radio_browser',re:/radio-?browser/i},
  {id:'unhcr',re:/\bunhcr\b|un refugee agency/i},
  {id:'anilist',re:/anilist/i},
  {id:'hyg_stars',re:/\bhyg\b|astronexus/i,copy:true},
