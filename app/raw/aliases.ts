@@ -8,6 +8,7 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'pantheon',re:/pantheon/i},
  {id:'openalex',re:/openalex/i},
  {id:'geonames',re:/geonames/i},
+ {id:'europeana',re:/europeana/i},
  {id:'fueleconomy',re:/fueleconomy|fuel economy/i},
  {id:'nhtsa',re:/\bnhtsa\b/i},
  {id:'openproductfacts',re:/open ?(beauty|pet ?food|products) ?facts/i},
