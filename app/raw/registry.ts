@@ -20,6 +20,7 @@ import {huggingfaceSpec} from './sources/huggingface';
 import {imdbSpec} from './sources/imdb';
 import {musicbrainzSpec} from './sources/musicbrainz';
 import {pxwebSpec,csoSpec,ibgeSpec,inseeSpec,cbsSpec,onsSpec,statcanSpec,unsdgSpec,mospiSpec,statbankSpec,bdlSpec,ineEsSpec} from './sources/national';
+import {datosArSpec,bcbSpec,singstatSpec,bojSpec,inePtSpec,cbsIlSpec} from './sources/national-more';
 import {openalexSpec} from './sources/openalex';
 import {openlibrarySpec} from './sources/openlibrary';
 import {openstreetmapSpec} from './sources/openstreetmap';

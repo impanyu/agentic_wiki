@@ -17,9 +17,10 @@ const OFF:Record<string,{base:string;name:string}>={
  LV:{base:'https://data.stat.gov.lv/api/v1/en/OSP_PUB',name:'Official Statistics Portal of Latvia (CSB)'},
  SI:{base:'https://pxweb.stat.si/SiStatData/api/v1/en/Data',name:'Statistical Office of Slovenia (SiStat)'},
  IS:{base:'https://px.hagstofa.is/pxen/api/v1/en',name:'Statistics Iceland'},
+ PH:{base:'https://openstat.psa.gov.ph/PXWeb/api/v1/en/DB',name:'Philippine Statistics Authority (OpenSTAT)'},
 };
 const C=Object.keys(OFF);
-return {id:'pxweb',name:'National statistics offices on PxWeb (Nordic, Baltic, Swiss, Slovenian)',description:'Official statistics of '+C.map(c=>OFF[c].name).join(', ')+': population, economy, labour, education, housing, down to municipalities.',tools:[
+return {id:'pxweb',name:'National statistics offices on PxWeb (Nordic, Baltic, Swiss, Slovenian, Philippine)',description:'Official statistics of '+C.map(c=>OFF[c].name).join(', ')+': population, economy, labour, education, housing, down to municipalities.',tools:[
  tool('browse','List a folder of the office\'s table tree ("" = top), or a table\'s variables and their values when the path is a table.',{country:oneOf(C,'Office.'),path:opt(str('Folder or table path, e.g. "BE/BE0101/BE0101A/BefolkningNy" (SE) or "07459" (NO).',200,/^[A-Za-z0-9_\/.-]*$/))},
   async(a,{http})=>{
    const r=await http.json(OFF[a.country].base+'/'+(a.path||''),{cacheMs:7*24*3600_000}) as any;
