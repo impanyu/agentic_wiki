@@ -119,3 +119,28 @@ return {id:'top500',name:'TOP500 and Green500 supercomputer lists',description:'
    return {source:'TOP500 lists',rows};}),
 ]};
 })();
+
+// SPECpower_ssj2008 (studied 2026-12-03): every published result on one page
+// (www.spec.org/power_ssj2008/results/power_ssj2008.html, about 1.4 MB, about 1,300 results since 2007).
+export const specPower:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const URL='https://www.spec.org/power_ssj2008/results/power_ssj2008';
+const strip=(s:string)=>s.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+const n=(s?:string)=>{if(s==null)return null;const t=strip(s).replace(/,/g,'');const v=Number(t);return t!==''&&Number.isFinite(v)?v:null;};
+const parse=(html:string)=>{const rows:any[]=[];for(const m of html.slice(html.indexOf('<tbody')).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)){const tr=m[1];const c=(k:string)=>{const x=new RegExp('<td class="'+k+'">([\\s\\S]*?)</td>').exec(tr);return x?x[1]:undefined;};
+  const model=c('wkld_ssj_global_config_hw_model');if(model==null)continue;const date=/([A-Z][a-z]{2}) +(\d{1,2}), (\d{4})/.exec(model)?.slice(1).join(' ');const href=/href="([^"]+\.html)"/.exec(model)?.[1];
+  rows.push({vendor:strip(c('wkld_ssj_global_config_hw_vendor')||''),system:strip(model.split(/<span class="disclosures">/)[0]).replace(/\bNone\b$/,'').trim(),nodes:n(c('hwnodes')),processor:strip(c('wkld_ssj_global_config_hw_cpu')||''),mhz:n(c('wkld_ssj_global_config_hw_cpu_mhz')),chips:n(c('aggregate_config_cpu_chips')),cores:n(c('aggregate_config_cpu_cores')),threads:n(c('hwtotalthreads')),memoryGb:n(c('aggregate_config_memory_gb')),
+   ssjOpsAt100:n(c('submetric_ssjops_0')),wattsAt100:n(c('submetric_power_0')),wattsIdle:n(c('submetric_power_10')),opsPerWatt:n(c('metric_performance_power_ratio')),published:date&&!isNaN(+new Date(date+' UTC'))?new Date(date+' UTC').toISOString().slice(0,10):null,url:href?'https://www.spec.org'+href:null});}
+ return rows;};
+const load=async(http:any)=>{const r=parse(String(await http.text(URL,{cacheMs:7*24*3600_000,timeoutMs:120_000})));if(r.length<500)throw Error('SPECpower page parsed to only '+r.length+' rows.');return r;};
+return {id:'spec_power',name:'SPECpower_ssj2008 server energy efficiency results',description:'Every published result of SPECpower_ssj2008, the SPEC benchmark of server energy efficiency: throughput (ssj_ops) and wall power from full load down to active idle, giving overall ssj_ops per watt, for about 1,300 servers since 2007.',tools:[
+ hwTool('results','Published results ranked by overall efficiency (ssj_ops per watt) or another measure.',{query:opt(str('Text in processor, system or vendor (e.g. EPYC 9005, Xeon 6, Lenovo).',60)),since:opt(int('Published from this year.',2007,2100)),by:opt(oneOf(['efficiency','throughput','idleWatts'],'Order: efficiency (default), throughput at 100%, or lowest idle power.')),nodes:opt(int('Only results with this many nodes (1 = single servers).',1,64)),count:opt(int('How many (default 50, up to 1500).',1,1500))},
+  async(a,{http})=>{let r=await load(http);if(a.query){const t=a.query.toLowerCase();r=r.filter((x:any)=>(x.processor+' '+x.system+' '+x.vendor).toLowerCase().includes(t));}if(a.since)r=r.filter((x:any)=>x.published&&Number(x.published.slice(0,4))>=a.since);if(a.nodes)r=r.filter((x:any)=>x.nodes===a.nodes);
+   const k=a.by==='throughput'?(x:any)=>x.ssjOpsAt100??-1:a.by==='idleWatts'?(x:any)=>-(x.wattsIdle??1e12):(x:any)=>x.opsPerWatt??-1;r=[...r].sort((x:any,z:any)=>k(z)-k(x));
+   return {source:'SPECpower_ssj2008 published results',rows:r.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,...x}))};}),
+ hwTool('processors','Processors ranked by their best published efficiency.',{since:opt(int('Published from this year.',2007,2100)),count:opt(int('How many (default 50).',1,500))},
+  async(a,{http})=>{const m=new Map<string,any>();for(const x of await load(http)){if(!x.processor||x.opsPerWatt==null)continue;if(a.since&&(!x.published||Number(x.published.slice(0,4))<a.since))continue;const o=m.get(x.processor);if(!o||x.opsPerWatt>o.best.opsPerWatt)m.set(x.processor,{best:x,n:(o?.n||0)+1});else o.n++;}
+   const e=[...m.entries()].sort((x,z)=>z[1].best.opsPerWatt-x[1].best.opsPerWatt).slice(0,a.count||50);
+   return {source:'SPECpower_ssj2008 published results (best result per processor)',rows:e.map(([p,o],i)=>({rank:i+1,processor:p,bestOpsPerWatt:o.best.opsPerWatt,results:o.n,bestSystem:o.best.system,bestVendor:o.best.vendor,chips:o.best.chips,cores:o.best.cores,published:o.best.published,url:o.best.url}))};}),
+]};
+})();

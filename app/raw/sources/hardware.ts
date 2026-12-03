@@ -55,3 +55,18 @@ export const top500Spec:SourceSpec={
  },
  check:{operation:'systems',args:{count:100},expect:{minRows:100,fields:['system','rmaxPflops']}},
 };
+
+export const specPowerSpec:SourceSpec={
+ id:'spec_power',name:'SPECpower_ssj2008 server energy efficiency results',publisher:'Standard Performance Evaluation Corporation (SPEC)',firstHand:true,homepage:'https://www.spec.org/power_ssj2008/',docs:'https://www.spec.org/power_ssj2008/results/',
+ terms:{licence:'Published results are public; use is governed by the SPEC Fair Use Rule',use:'Results may be quoted and compared if the metric is named correctly (overall ssj_ops/watt), the result is identified and www.spec.org is cited.',attribution:'SPEC® and SPECpower® are registered trademarks of the Standard Performance Evaluation Corporation; results from www.spec.org.'},access:{auth:'none',notes:'One page lists every result (power_ssj2008, about 1.4 MB); fetched at most weekly and parsed.'},
+ updates:'A few results a month.',coverage:'About 1,200 published results since December 2007 for single servers and multi-node systems from about 40 vendors: processor, chips, cores, memory, ssj_ops and watts at 100% load and active idle, and overall ssj_ops per watt.',
+ operations:{
+  results:{means:'Results ranked by efficiency, throughput or idle power.',params:{query:{type:'string',means:'Processor, system or vendor text.'},since:{type:'integer',means:'Published from year.'},by:{type:'string',means:'Order.',values:['efficiency','throughput','idleWatts']},nodes:{type:'integer',means:'Node count.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'vendor',means:'Hardware vendor',type:'string'},{name:'system',means:'System',type:'string'},{name:'nodes',means:'Nodes',type:'number'},{name:'processor',means:'Processor',type:'string'},{name:'mhz',means:'Nominal clock',unit:'MHz',type:'number'},{name:'chips',means:'Chips',type:'number'},{name:'cores',means:'Cores',type:'number'},{name:'threads',means:'Threads',type:'number'},{name:'memoryGb',means:'Memory',unit:'GB',type:'number'},{name:'ssjOpsAt100',means:'Throughput at full load',unit:'ssj_ops',type:'number'},{name:'wattsAt100',means:'Average power at full load',unit:'W',type:'number'},{name:'wattsIdle',means:'Average power at active idle',unit:'W',type:'number'},{name:'opsPerWatt',means:'Overall ssj_ops per watt',type:'number'},{name:'published',means:'Publication date',type:'date'},{name:'url',means:'Full disclosure',type:'url'}]},
+   examples:[{args:{count:3},finds:'Single-socket 256-core AMD EPYC 9976/9996 servers near 50,000 ssj_ops/W in late 2026.'}],pitfalls:['A Java business workload; efficiency on other workloads differs.','Vendors choose which configurations to publish (often minimal memory and disks).']},
+  processors:{means:'Processors by best published efficiency.',params:{since:{type:'integer',means:'From year.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'processor',means:'Processor',type:'string'},{name:'bestOpsPerWatt',means:'Best overall ssj_ops per watt',type:'number'},{name:'results',means:'Results',type:'number'},{name:'bestSystem',means:'System of the best result',type:'string'},{name:'bestVendor',means:'Its vendor',type:'string'},{name:'chips',means:'Chips',type:'number'},{name:'cores',means:'Cores',type:'number'},{name:'published',means:'Date',type:'date'},{name:'url',means:'Disclosure',type:'url'}]},
+   examples:[{args:{},finds:'AMD EPYC 9976 and 9996 at the top.'}],pitfalls:[]},
+ },
+ check:{operation:'results',args:{count:100},expect:{minRows:100,fields:['processor','opsPerWatt']}},
+};

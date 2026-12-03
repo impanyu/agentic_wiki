@@ -4,6 +4,7 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'spec_power',re:/specpower|ssj_ops|power_ssj2008/i},
  {id:'top500',re:/\btop ?500\b|green ?500|fastest supercomputers?/i},
  {id:'steam_hwsurvey',re:/steam hardware (&|and) software survey|steam (hardware )?survey|hwsurvey/i},
  {id:'spec_cpu',re:/spec ?cpu ?2017|specrate|specspeed|spec\.org\/cpu/i},
