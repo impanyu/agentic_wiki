@@ -1,8 +1,8 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
 // Studied 2026-12-02 (live calls): US DOT aviation open data on data.transportation.gov (T-100 international segment
-// passengers xgub-n9bw; Consumer Airfare Report Table 6 yj5y-b2ir), NASA's copy of the Meteoritical Society's
-// meteorite landings list.
+// passengers xgub-n9bw; Consumer Airfare Report Table 6 yj5y-b2ir). (NASA's meteorite list was tried and dropped:
+// data.nasa.gov does not answer from the server's network.)
 
 const amTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 
@@ -34,29 +34,5 @@ return {id:'dot_aviation',name:'US DOT aviation statistics (international passen
    const r=await soql(http,FARES,{select:'city1,city2,nsmiles,passengers,fare,carrier_lg,large_ms,fare_lg,carrier_low,lf_ms,fare_low',where:w.join(' and '),order:ord,limit:String(a.count||100)});
    const r2=(v:any,d=2)=>v==null?null:Math.round(Number(v)*10**d)/10**d;
    return {source:'US DOT Consumer Airfare Report Table 6, '+y+' Q'+q,rows:r.map((x,i)=>({rank:i+1,city1:x.city1,city2:x.city2,miles:N(x.nsmiles),passengersPerDay:r2(x.passengers,1),averageFare:r2(x.fare),farePerMile:x.nsmiles>0?r2(Number(x.fare)/Number(x.nsmiles),3):null,largestCarrier:x.carrier_lg,largestCarrierShare:r2(x.large_ms,3),largestCarrierFare:r2(x.fare_lg),lowestFareCarrier:x.carrier_low,lowestFareCarrierShare:r2(x.lf_ms,3),lowestCarrierFare:r2(x.fare_low)}))};}),
-]};
-})();
-
-export const meteorites:ProviderDef=(()=>{
-const {str,int,opt,oneOf}=A;
-type M={name:string;id:string;valid:boolean;cls:string;mass:number|null;fell:boolean;year:number|null;lat:number|null;lon:number|null};
-let cache:{at:number;v:M[]}|null=null;
-const load=async()=>{if(cache&&Date.now()-cache.at<24*3600_000)return cache.v;const d=await import('@/app/raw/dump');
- const path=await d.dumpFile('https://data.nasa.gov/docs/legacy/meteorite_landings/Meteorite_Landings.csv',{maxAgeHours:30*24,maxMB:20,key:'meteorite-landings.csv'});const v:M[]=[];
- for await(const r of d.records(path)){const lat=d.num(r.reclat),lon=d.num(r.reclong);v.push({name:r.name!,id:r.id!,valid:r.nametype==='Valid',cls:r.recclass||'',mass:d.num(r['mass (g)']),fell:r.fall==='Fell',year:d.num(r.year),lat:lat===0&&lon===0?null:lat,lon:lat===0&&lon===0?null:lon});}
- cache={at:Date.now(),v};return v;};
-const group=(c:string)=>/^Iron|^I[ABC]+|^II|^III|^IV/i.test(c)?'Iron':/Pallasite|Mesosiderite/i.test(c)?'Stony-iron':/^(Lunar|Martian)/i.test(c)?c.split(' ')[0]!:/^(H|L|LL|E|EH|EL)[\d-/]|^C[IMOVKR]|^R\d|Chondrite/i.test(c)?'Chondrite':'Achondrite / other';
-return {id:'meteorites',name:'Meteorite Landings (Meteoritical Society, via NASA)',description:'The Meteoritical Society\'s list of about 45,700 known meteorites (as published by NASA): name, classification, mass, whether it was seen to fall or found later, year and location.',tools:[
- amTool('largest','Heaviest known meteorites, optionally only observed falls or one class.',{fall:opt(oneOf(['fell','found'],'Seen falling or found later.')),class:opt(str('Classification text (e.g. Iron, L6, Pallasite, Martian).',40)),since:opt(int('Only from this year.',800,2100)),count:opt(int('How many (default 50, up to 2000).',1,2000))},
-  async a=>{const c=(a.class||'').toLowerCase();const rows=(await load()).filter(m=>m.valid&&m.mass!=null&&(!a.fall||m.fell===(a.fall==='fell'))&&(!c||m.cls.toLowerCase().includes(c))&&(!a.since||(m.year!=null&&m.year>=a.since)))
-   .sort((p,q)=>q.mass!-p.mass!).slice(0,a.count||50);
-   return {source:'Meteoritical Society via NASA Open Data',rows:rows.map((m,i)=>({rank:i+1,meteorite:m.name,massKg:Math.round(m.mass!/10)/100,class:m.cls,group:group(m.cls),fell:m.fell,year:m.year,lat:m.lat,lon:m.lon,id:m.id}))};}),
- amTool('classes','Meteorite classes ranked by number of meteorites or total mass.',{by:opt(oneOf(['count','mass'],'Order (default count).')),fall:opt(oneOf(['fell','found'],'Seen falling or found later.'))},
-  async a=>{const g=new Map<string,{n:number;mass:number;fell:number}>();for(const m of await load()){if(!m.valid||(a.fall&&m.fell!==(a.fall==='fell')))continue;const x=g.get(m.cls)||{n:0,mass:0,fell:0};x.n++;x.mass+=m.mass||0;if(m.fell)x.fell++;g.set(m.cls,x);}
-   const rows=[...g.entries()].sort((p,q)=>a.by==='mass'?q[1].mass-p[1].mass:q[1].n-p[1].n);
-   return {source:'Meteoritical Society via NASA Open Data',rows:rows.map(([c,x],i)=>({rank:i+1,class:c,group:group(c),meteorites:x.n,observedFalls:x.fell,totalMassKg:Math.round(x.mass/1000)}))};}),
- amTool('falls','Observed meteorite falls per year or decade.',{per:opt(oneOf(['year','decade'],'Per year or per decade (default decade).')),since:opt(int('From this year (default 1800).',800,2100))},
-  async a=>{const g=new Map<number,{n:number;mass:number}>();const step=a.per==='year'?1:10;for(const m of await load()){if(!m.valid||!m.fell||m.year==null||m.year<(a.since||1800))continue;const k=Math.floor(m.year/step)*step;const x=g.get(k)||{n:0,mass:0};x.n++;x.mass+=m.mass||0;g.set(k,x);}
-   return {source:'Meteoritical Society via NASA Open Data',rows:[...g.entries()].sort((p,q)=>p[0]-q[0]).map(([k,x])=>({[step===1?'year':'decade']:k,falls:x.n,totalMassKg:Math.round(x.mass/1000)}))};}),
 ]};
 })();

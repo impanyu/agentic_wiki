@@ -1,4 +1,4 @@
-import {createWriteStream,createReadStream,existsSync,statSync,mkdirSync,renameSync,rmSync} from 'node:fs';
+import {createWriteStream,createReadStream,existsSync,statSync,mkdirSync,renameSync,rmSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createGunzip} from 'node:zlib';
@@ -10,19 +10,24 @@ import {USER_AGENT} from '@/app/public-data/fetcher';
 // query API: the file is downloaded once per refresh period to local disk and every call filters it locally, so a
 // recipe still asks for exactly the rows it needs (the parameters) and the publisher is asked once a day at most.
 // Only fixed publisher URLs written in source providers come here (never an agent-supplied address).
-const DIR=process.env.RAW_CACHE_DIR||join(tmpdir(),'rankwiki-raw');
+// Kept under DATA_DIR on the server so downloads survive restarts (services run with a private /tmp that is wiped on
+// every deploy); files untouched for 120 days are removed once a day.
+const DIR=process.env.RAW_CACHE_DIR||(process.env.DATA_DIR?join(process.env.DATA_DIR,'rawcache'):join(tmpdir(),'rankwiki-raw'));
+let prunedAt=0;
+const prune=()=>{if(Date.now()-prunedAt<24*3600_000)return;prunedAt=Date.now();
+ try{for(const f of readdirSync(DIR)){const p=join(DIR,f);try{const st=statSync(p);if(st.isFile()&&Date.now()-st.mtimeMs>(f.endsWith('.part')?86400_000:120*86400_000))rmSync(p,{force:true});}catch{}}}catch{}};
 const inflight=new Map<string,Promise<string>>();
 const safeName=(url:string)=>url.replace(/^https:\/\//,'').replace(/[^A-Za-z0-9._-]+/g,'_').slice(-180);
 
 // key: a fixed cache name for files whose URL carries a date (one copy kept, not one per day).
 export async function dumpFile(url:string,{maxAgeHours=24,maxMB=1500,headers={},key}:{maxAgeHours?:number;maxMB?:number;headers?:Record<string,string>;key?:string}={}):Promise<string>{
  if(!url.startsWith('https://'))throw Error('Bulk files are read over HTTPS only.');
- mkdirSync(DIR,{recursive:true});
+ mkdirSync(DIR,{recursive:true});prune();
  const path=join(DIR,safeName(key||url));
  if(existsSync(path)&&Date.now()-statSync(path).mtimeMs<maxAgeHours*3600_000)return path;
  const running=inflight.get(path);if(running)return running;
  const job=(async()=>{
-  const tmp=path+'.part';
+  const tmp=path+'.'+process.pid+'.part'; // several services share the folder
   try{
    const res=await fetch(url,{headers:{'User-Agent':USER_AGENT,...headers},redirect:'follow',signal:AbortSignal.timeout(20*60_000)});
    if(!res.ok||!res.body){

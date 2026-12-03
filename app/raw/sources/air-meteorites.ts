@@ -21,21 +21,3 @@ export const dotAviationSpec:SourceSpec={
  },
  check:{operation:'intl_airports',args:{count:20},expect:{minRows:20,fields:['airport','internationalPassengers']}},
 };
-
-export const meteoritesSpec:SourceSpec={
- id:'meteorites',name:'Meteorite Landings',publisher:'NASA Open Data Portal',firstHand:false,copyOf:'The Meteoritical Society\'s Meteoritical Bulletin Database (as of 2013).',homepage:'https://data.nasa.gov/dataset/meteorite-landings',docs:'https://www.lpi.usra.edu/meteor/',
- terms:{licence:'US government open data (public domain)',use:'Free to reuse; credit the Meteoritical Society.',attribution:'The Meteoritical Society'},access:{auth:'none',notes:'One CSV (4 MB).'},
- updates:'Static snapshot (the list stops in 2013).',coverage:'About 45,700 meteorites recognised by the Meteoritical Society: about 1,100 observed falls and 44,600 finds, with classification, mass, year and location.',
- operations:{
-  largest:{means:'Heaviest meteorites.',params:{fall:{type:'string',means:'Fell or found.',values:['fell','found']},class:{type:'string',means:'Classification text.'},since:{type:'integer',means:'From year.'},count:{type:'integer',means:'How many.'}},
-   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'meteorite',means:'Name',type:'string'},{name:'massKg',means:'Total known mass',unit:'kg',type:'number'},{name:'class',means:'Classification',type:'string'},{name:'group',means:'Broad group (chondrite, achondrite, iron, stony-iron, lunar, martian)',type:'string'},{name:'fell',means:'Seen falling, true or false',type:'string'},{name:'year',means:'Year fell or found',type:'number'},{name:'lat',means:'Latitude',type:'number'},{name:'lon',means:'Longitude',type:'number'},{name:'id',means:'Meteoritical Society id',type:'id'}]},
-   examples:[{args:{},finds:'Hoba (Namibia, 60 t) and Cape York (58 t).'},{args:{fall:'fell'},finds:'Sikhote-Alin (1947, 23 t) heaviest observed fall.'}],pitfalls:['Not updated since 2013: Chelyabinsk and later meteorites are missing.','Antarctic finds have many small pieces with separate names.']},
-  classes:{means:'Classes by count or total mass.',params:{by:{type:'string',means:'Order.',values:['count','mass']},fall:{type:'string',means:'Fell or found.',values:['fell','found']}},
-   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'class',means:'Classification',type:'string'},{name:'group',means:'Broad group',type:'string'},{name:'meteorites',means:'Meteorites',type:'number'},{name:'observedFalls',means:'Observed falls',type:'number'},{name:'totalMassKg',means:'Total mass',unit:'kg',type:'number'}]},
-   examples:[{args:{},finds:'L6 and H5 ordinary chondrites most numerous.'}],pitfalls:[]},
-  falls:{means:'Observed falls per year or decade.',params:{per:{type:'string',means:'Year or decade.',values:['year','decade']},since:{type:'integer',means:'From year.'}},
-   returns:{shape:'series',fields:[{name:'decade',means:'Decade (or year)',type:'number'},{name:'falls',means:'Observed falls',type:'number'},{name:'totalMassKg',means:'Mass recovered',unit:'kg',type:'number'}]},
-   examples:[{args:{},finds:'Roughly 50-70 recovered falls per decade in the 20th century.'}],pitfalls:[]},
- },
- check:{operation:'largest',args:{count:20},expect:{minRows:20,fields:['meteorite','massKg']}},
-};

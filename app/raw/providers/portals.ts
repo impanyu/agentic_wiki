@@ -134,7 +134,7 @@ return {id:'datagovsg',name:'data.gov.sg (Singapore)',description:'Singapore gov
  tool('search','Datasets matching words (in title, agency or description), newest first.',{query:opt(str('Words.',200)),count:opt(int('How many (default 20, up to 500).',1,500))},
   async(a,{http})=>{
    const fs=await import('node:fs');const path=await import('node:path');const os=await import('node:os');
-   const dir=process.env.RAW_CACHE_DIR||path.join(os.tmpdir(),'rankwiki-raw');const file=path.join(dir,'datagovsg-catalogue.json');
+   const dir=process.env.RAW_CACHE_DIR||(process.env.DATA_DIR?path.join(process.env.DATA_DIR,'rawcache'):path.join(os.tmpdir(),'rankwiki-raw'));const file=path.join(dir,'datagovsg-catalogue.json');
    let all:any[]=[];
    if(fs.existsSync(file)&&Date.now()-fs.statSync(file).mtimeMs<7*24*3600_000)all=JSON.parse(fs.readFileSync(file,'utf8'));
    else{const page=async(n:number)=>((await http.json('https://api-production.data.gov.sg/v2/public/api/datasets?page='+n,{cacheMs:24*3600_000,timeoutMs:60_000}) as any).data||{});
