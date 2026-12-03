@@ -4,6 +4,9 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'jpl_ssd',re:/\bcneos\b|fireball (data|api)|close[- ]approach data|\bsentry\b.*(impact|risk)|ssd-api\.jpl/i},
+ {id:'nifc_wildfires',re:/\bwfigs\b|\bnifc\b|national interagency fire|\birwin\b.*fire/i},
+ {id:'gbfs',re:/\bgbfs\b|general bikeshare feed/i},
  {id:'noaa_fisheries',re:/fisheries one stop|\bfoss\b.*landings|commercial (fish(eries)? )?landings/i},
  {id:'open_payments',re:/open ?payments|sunshine act/i},
  {id:'medicaid_drugs',re:/state drug utilization|\bsdud\b|medicaid drug/i},
