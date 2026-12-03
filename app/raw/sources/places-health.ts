@@ -150,3 +150,17 @@ export const medicareDrugsSpec:SourceSpec={
  },
  check:{operation:'partD',args:{count:20},expect:{minRows:20,fields:['brand','spending']}},
 };
+export const cmsDataSpec:SourceSpec={
+ id:'cms_data',name:'data.cms.gov',publisher:'US Centers for Medicare & Medicaid Services (CMS)',firstHand:true,homepage:'https://data.cms.gov',docs:'https://data.cms.gov/api-docs',
+ terms:{licence:'US federal government data (public domain)',use:'Free to reuse.',attribution:'Centers for Medicare & Medicaid Services'},access:{auth:'none',notes:'Data API per dataset release (filter[col]=value, sort=-col, column=, keyword=, size up to 5,000); the newest release of each family comes from the catalog (data.json).'},
+ updates:'Each family yearly or quarterly.',coverage:'~160 dataset families with a data API: Medicare inpatient and outpatient hospitals by provider and DRG, physicians and other practitioners, Part D prescribers, durable medical equipment, nursing homes (owners, staffing, chains), hospital and nursing-home ownership, enrollment, Medicaid spending by drug.',
+ operations:{
+  datasets:{means:'Dataset families.',params:{query:{type:'string',means:'Words in the title or description.'}},
+   returns:{shape:'records',fields:[{name:'dataset',means:'Family title',type:'string'},{name:'latest',means:'Newest release',type:'string'},{name:'releases',means:'Releases in the catalog',type:'number'},{name:'id',means:'Newest release id',type:'id'},{name:'description',means:'Description',type:'string'}]},examples:[{args:{query:'nursing home'},finds:'Nursing home chain, owner and staffing datasets.'}]},
+  columns:{means:'Columns of a dataset.',params:{dataset:{type:'string',means:'Family title or id.',required:true}},returns:{shape:'records',fields:[{name:'column',means:'Column',type:'string'},{name:'example',means:'Example value',type:'string'}]},examples:[{args:{dataset:'Medicare Inpatient Hospitals - by Provider'},finds:'Rndrng_Prvdr_Org_Name, Tot_Dschrgs, Tot_Pymt_Amt…'}]},
+  rows:{means:'Filtered, sorted rows.',params:{dataset:{type:'string',means:'Family title or id.',required:true},filters:{type:'list',means:'Column=value matches.'},sort:{type:'string',means:'Sort column (- for descending).'},columns:{type:'list',means:'Columns.'},keyword:{type:'string',means:'Keyword.'},count:{type:'integer',means:'How many.'},offset:{type:'integer',means:'Offset.'}},
+   returns:{shape:'table',fields:[{name:'(columns of the dataset)',means:'As named by CMS; numbers converted, codes with leading zeros kept as text',type:'object'}]},
+   examples:[{args:{dataset:'Medicare Inpatient Hospitals - by Provider',sort:'-Tot_Dschrgs'},finds:'AdventHealth Orlando (32,000 Medicare discharges) then NewYork-Presbyterian.'}],pitfalls:['Medicare fee-for-service only: Medicare Advantage patients are not counted.','Rows with fewer than 11 beneficiaries are suppressed for privacy.']},
+ },
+ check:{operation:'rows',args:{dataset:'Medicare Inpatient Hospitals - by Provider',sort:'-Tot_Dschrgs',count:20},expect:{minRows:20,fields:['Rndrng_Prvdr_Org_Name','Tot_Dschrgs']}},
+};

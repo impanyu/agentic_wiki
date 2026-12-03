@@ -238,16 +238,20 @@ return {id:'climate_at_a_glance',name:'NOAA Climate at a Glance',description:'NO
 ]};
 })();
 
+// The data.cms.gov catalog: each dataset family (title before " : ") with its newest release that has a data API.
+type CmsFamily={title:string;id:string;version:string;description:string;versions:number};
+let cmsCat:{at:number;f:Map<string,CmsFamily>}|null=null;
+const cmsFamilies=async()=>{if(cmsCat&&Date.now()-cmsCat.at<24*3600_000)return cmsCat.f;const d=await import('@/app/raw/dump');const path=await d.dumpFile('https://data.cms.gov/data.json',{maxAgeHours:7*24,maxMB:80,key:'cms-data-catalog.json'});
+ const j=JSON.parse(await (await import('fs/promises')).readFile(path,'utf8'));const f=new Map<string,CmsFamily>();
+ for(const x of j.dataset||[]){const [title,version='']=String(x.title).split(' : ');const u=(x.distribution||[]).map((y:any)=>y.accessURL).find((y:string)=>/data-api\/v1\/dataset\/[^/]+\/data$/.test(y||''));if(!u)continue;
+  const id=u.match(/dataset\/([^/]+)\/data/)![1];const o=f.get(title);if(!o||version>o.version)f.set(title,{title,id,version,description:String(x.description||'').slice(0,400),versions:(o?.versions||0)+1});else o.versions++;}
+ cmsCat={at:Date.now(),f};return f;};
+
 export const medicareDrugs:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const TITLE={d:'Medicare Part D Spending by Drug',b:'Medicare Part B Spending by Drug'} as const;
-let cat:{at:number;ids:Record<string,string>}|null=null;
-const ids=async()=>{if(cat&&Date.now()-cat.at<24*3600_000)return cat.ids;const d=await import('@/app/raw/dump');const path=await d.dumpFile('https://data.cms.gov/data.json',{maxAgeHours:7*24,maxMB:80,key:'cms-data-catalog.json'});
- const j=JSON.parse(await (await import('fs/promises')).readFile(path,'utf8'));const out:Record<string,string>={};
- for(const [k,t] of Object.entries(TITLE)){const l=(j.dataset||[]).filter((x:any)=>String(x.title).startsWith(t+' :')).sort((p:any,q:any)=>String(q.title).localeCompare(String(p.title)));
-  const u=l[0]?.distribution?.map((x:any)=>x.accessURL).find((x:string)=>/data-api\/v1\/dataset\/[^/]+\/data/.test(x||''));if(u)out[k]=u.match(/dataset\/([^/]+)\/data/)![1];}
- cat={at:Date.now(),ids:out};return out;};
+const ids=async()=>{const f=await cmsFamilies();const out:Record<string,string>={};for(const [k,t] of Object.entries(TITLE)){const x=f.get(t);if(x)out[k]=x.id;}return out;};
 const cache=new Map<string,{at:number;rows:any[]}>();
 const load=async(http:any,part:'d'|'b')=>{const c=cache.get(part);if(c&&Date.now()-c.at<24*3600_000)return c.rows;const id=(await ids())[part];if(!id)throw Error('CMS catalog has no '+TITLE[part]+' dataset.');
  const rows:any[]=[];for(let off=0;off<100000;off+=5000){const r=await http.json('https://data.cms.gov/data-api/v1/dataset/'+id+'/data?size=5000&offset='+off,{cacheMs:7*24*3600_000,timeoutMs:120_000}) as any[];rows.push(...r);if(r.length<5000)break;}
@@ -265,5 +269,28 @@ const run=(part:'d'|'b')=>async(a:any,{http}:any)=>{const all=await load(http,pa
 return {id:'medicare_drugs',name:'Medicare drug spending (Part D and Part B)',description:'CMS\'s yearly Medicare spending by drug: for every prescription drug in Part D (pharmacy) and every drug administered by doctors in Part B, total spending, claims, beneficiaries and spending per person over five years — the official ranking of which drugs cost Medicare most.',tools:[
  tool('partD','Prescription drugs (Medicare Part D, pharmacy) ranked by spending, use or growth.',F,run('d')),
  tool('partB','Drugs given in doctors\' offices and outpatient clinics (Medicare Part B) ranked by spending, use or growth.',F,run('b')),
+]};
+})();
+
+export const cmsData:ProviderDef=(()=>{
+const {str,int,opt,list}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://data.cms.gov/data-api/v1/dataset/';
+const resolve=async(name:string)=>{if(/^[0-9a-f-]{36}$/.test(name))return {id:name,title:name,version:''};const f=await cmsFamilies();const x=f.get(name)||[...f.values()].find(v=>v.title.toLowerCase()===name.toLowerCase())||[...f.values()].find(v=>v.title.toLowerCase().includes(name.toLowerCase()));
+ if(!x)throw Error('No data.cms.gov dataset named like "'+name+'"; use datasets to search.');return x;};
+const num=(v:any)=>typeof v==='string'&&/^-?(0|[1-9]\d*)(\.\d+)?$/.test(v)&&v.length<16?Number(v):v===''?null:v;// keeps codes with leading zeros (CCN, ZIP, FIPS) as text
+return {id:'cms_data',name:'data.cms.gov (Medicare and Medicaid datasets)',description:'The Centers for Medicare & Medicaid Services\' data catalog: ~160 dataset families (Medicare inpatient and outpatient hospitals, physicians and practitioners, prescribers, nursing homes and their owners, durable equipment, Part D, Medicaid drug spending, enrollment…), each released yearly, with filtering and sorting at the source.',tools:[
+ tool('datasets','Dataset families matching words, with their newest release.',{query:opt(str('Words in the title (default all).',80))},
+  async a=>{const f=await cmsFamilies();const q=(a.query||'').toLowerCase().split(/\s+/).filter(Boolean);
+   return {source:'data.cms.gov catalog',rows:[...f.values()].filter(x=>q.every((w:string)=>(x.title+' '+x.description).toLowerCase().includes(w))).sort((p,q2)=>p.title.localeCompare(q2.title)).map(x=>({dataset:x.title,latest:x.version,releases:x.versions,id:x.id,description:x.description}))};}),
+ tool('columns','Column names of a dataset with an example row.',{dataset:str('Dataset family title (or its id).',200)},
+  async(a,{http})=>{const x=await resolve(a.dataset);const [r]=await http.json(API+x.id+'/data?size=1',{cacheMs:7*24*3600_000}) as any[];const st=await http.json(API+x.id+'/data/stats',{cacheMs:7*24*3600_000}) as any;
+   return {source:'data.cms.gov: '+x.title+' '+x.version,totalRows:st?.total_rows??null,rows:Object.entries(r||{}).map(([column,example])=>({column,example}))};}),
+ tool('rows','Rows of a dataset\'s newest release, filtered by exact column values and sorted by a column at the source.',{dataset:str('Dataset family title (or its id).',200),filters:opt(list('Exact matches as "Column=value" (e.g. Rndrng_Prvdr_State_Abrvtn=NE).',10,200)),sort:opt(str('Column to sort by; prefix with - for highest first (e.g. -Tot_Dschrgs).',80)),columns:opt(list('Only these columns.',40,80)),keyword:opt(str('Full-text keyword.',80)),count:opt(int('How many (default 100, up to 5000).',1,5000)),offset:opt(int('Skip this many rows.',0,10000000))},
+  async(a,{http})=>{const x=await resolve(a.dataset);const p:string[]=['size='+(a.count||100),'offset='+(a.offset||0)];
+   for(const f of a.filters||[]){const i=f.indexOf('=');if(i<1)throw Error('Filter "'+f+'" must look like Column=value.');p.push('filter['+encodeURIComponent(f.slice(0,i).trim())+']='+encodeURIComponent(f.slice(i+1).trim()));}
+   if(a.sort)p.push('sort='+encodeURIComponent(a.sort));if(a.columns)p.push('column='+a.columns.map(encodeURIComponent).join(','));if(a.keyword)p.push('keyword='+encodeURIComponent(a.keyword));
+   const r=await http.json(API+x.id+'/data?'+p.join('&'),{cacheMs:24*3600_000,timeoutMs:120_000}) as any[];
+   return {source:'data.cms.gov: '+x.title+' '+x.version,rows:r.map(o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,num(v)])))};}),
 ]};
 })();
