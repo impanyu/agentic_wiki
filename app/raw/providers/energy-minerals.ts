@@ -132,7 +132,8 @@ export const eiaBulk:ProviderDef=(()=>{
 const {str,int,opt}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const BULK='https://www.eia.gov/opendata/bulk/';
-const manifest=async(http:any)=>((await http.json(BULK+'manifest.txt',{cacheMs:24*3600_000})) as any).dataset as Record<string,any>;
+// The manifest is JSON served as text; EIA's server answers 406 to an Accept of application/json.
+const manifest=async(http:any)=>JSON.parse(await http.text!(BULK+'manifest.txt',{cacheMs:24*3600_000,headers:{Accept:'*/*'}})).dataset as Record<string,any>;
 const file=async(http:any,ds:string)=>{const m=await manifest(http);const e=m[ds];if(!e)throw Error('No EIA bulk dataset '+ds+'; see datasets.');const d=await import('@/app/raw/dump');
  return {d,path:await d.dumpFile(e.accessURL,{maxAgeHours:7*24,maxMB:400,key:'eia-'+ds.toLowerCase()+'.zip'}),updated:e.last_updated};};
 const lines=async function*(path:string){const d=await import('@/app/raw/dump');const {createInterface}=await import('readline');for await(const l of createInterface({input:await d.zipEntryStream(path,'*'),crlfDelay:Infinity}))if(l)yield l as string;};
