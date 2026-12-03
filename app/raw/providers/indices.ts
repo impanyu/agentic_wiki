@@ -155,3 +155,20 @@ return {id:'nd_gain',name:'ND-GAIN Country Index',description:'The University of
    return {source:'ND-GAIN Country Index '+edition,rows:Object.keys(r).filter(k=>/^\d{4}$/.test(k)).map(k=>({country:r.Name,year:Number(k),value:d.num(r[k])})).filter(x=>x.value!=null)};}),
 ]};
 })();
+
+export const fsi:ProviderDef=(()=>{
+const {int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const PAGE='https://fragilestatesindex.org/excel/';
+const IND:Record<string,RegExp>={total:/^Total$/i,security:/^C1/,factionalizedElites:/^C2/,groupGrievance:/^C3/,economy:/^E1/,inequality:/^E2/,brainDrain:/^E3/,legitimacy:/^P1/,publicServices:/^P2/,humanRights:/^P3/,demographicPressures:/^S1/,refugees:/^S2/,externalIntervention:/^X1/};
+return {id:'fsi',name:'Fragile States Index',description:'The Fund for Peace\'s yearly Fragile States Index of 178 countries (2006–): a 0–120 score (higher = more fragile) from 12 indicators of cohesion, economy, politics and society.',tools:[
+ tool('ranking','Countries ranked by the total score or one indicator in a year (most fragile first unless order is low).',{year:int('Year.',2006,2100),by:opt(oneOf(Object.keys(IND),'Total (default) or one indicator.')),order:opt(oneOf(['high','low'],'Most fragile (high, default) or most stable first.'))},
+  async(a,{http})=>{const html=await http.text!(PAGE,{cacheMs:7*24*3600_000});const url=[...html.matchAll(/https?:\/\/[^"']+\.xlsx/g)].map(m=>m[0]).find(u=>new RegExp('fsi-'+a.year+'(-download)?\\.xlsx$','i').test(u));
+   if(!url)throw Error('No Fragile States Index spreadsheet for '+a.year+' on '+PAGE+'.');
+   const d=await import('@/app/raw/dump');const path=await d.dumpFile(url,{maxAgeHours:30*24,maxMB:20,key:'fsi-'+a.year+'.xlsx'});const rows=await d.tableFromBytes(new Uint8Array(await (await import('fs/promises')).readFile(path)),{name:'fsi.xlsx'});
+   const head=Object.keys(rows[0]||{});const col=head.find(h=>IND[a.by||'total'].test(h.trim()));if(!col)throw Error('Indicator column not found in '+a.year+' file.');
+   const out=rows.filter((r:any)=>r.Country&&r[col]!=null&&r[col]!=='').map((r:any)=>({country:String(r.Country).trim(),score:Math.round(Number(r[col])*10)/10,total:Math.round(Number(r.Total)*10)/10,officialRank:r.Rank!=null?Number(String(r.Rank).replace(/\D/g,''))||null:null}));
+   out.sort((p,q)=>a.order==='low'?p.score-q.score:q.score-p.score);
+   return {source:'Fund for Peace, Fragile States Index '+a.year+(a.by&&a.by!=='total'?' — '+col:''),rows:out.map((r,i)=>({rank:i+1,...r}))};}),
+]};
+})();

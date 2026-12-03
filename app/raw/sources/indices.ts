@@ -95,3 +95,14 @@ export const ndGainSpec:SourceSpec={
  },
  check:{operation:'ranking',args:{measure:'gain'},expect:{minRows:150,fields:['country','value']}},
 };
+export const fsiSpec:SourceSpec={
+ id:'fsi',name:'Fragile States Index',publisher:'The Fund for Peace',firstHand:true,homepage:'https://fragilestatesindex.org',docs:'https://fragilestatesindex.org/methodology/',
+ terms:{licence:'Free to use with attribution (Fund for Peace)',use:'Reuse with attribution; FFP asks that scores not be altered.',attribution:'The Fund for Peace, Fragile States Index'},access:{auth:'none',notes:'One .xlsx per year linked from the Excel page (2006–2023 at the time of study).'},
+ updates:'Yearly (spring).',coverage:'178–179 countries; 12 indicators scored 0–10 (total 0–120), from content analysis, quantitative data and expert review.',
+ operations:{
+  ranking:{means:'Countries ranked by total or one indicator.',params:{year:{type:'integer',means:'Year.',required:true},by:{type:'string',means:'Total or indicator.',values:['total','security','factionalizedElites','groupGrievance','economy','inequality','brainDrain','legitimacy','publicServices','humanRights','demographicPressures','refugees','externalIntervention']},order:{type:'string',means:'Most fragile (high) or most stable (low) first.',values:['high','low']}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank in this ordering',type:'number'},{name:'country',means:'Country',type:'string'},{name:'score',means:'Score of the chosen measure (indicators 0–10)',type:'number'},{name:'total',means:'Total score 0–120',type:'number'},{name:'officialRank',means:'FFP\'s own rank (1 = most fragile)',type:'number'}]},
+   examples:[{args:{year:2023},finds:'Somalia (111.9), Yemen, South Sudan first.'},{args:{year:2023,order:'low'},finds:'Norway (14.5) and Iceland most stable.'}],pitfalls:['Higher means more fragile — the opposite of most indices.','Scores are relative judgements; FFP revises methods, so compare trends within FFP\'s own notes.']},
+ },
+ check:{operation:'ranking',args:{year:2023},expect:{minRows:150,fields:['country','score']}},
+};

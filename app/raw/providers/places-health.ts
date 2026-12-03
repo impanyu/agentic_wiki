@@ -152,3 +152,28 @@ return {id:'opportunity_insights',name:'Opportunity Insights (social mobility)',
    return {source:'Opportunity Insights, Opportunity Atlas county outcomes (children born 1978–83)',measure:a.by.startsWith('income')?'mean adult household income percentile rank (0–1) of children with parents at the 25th percentile':'share incarcerated on 1 April 2010 among children with parents at the 25th percentile',rows:rows.slice(0,a.count||100).map((r:any,i:number)=>({rank:i+1,...r}))};}),
 ]};
 })();
+
+export const dsld:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://api.ods.od.nih.gov/dsld/v9/';
+const search=async(http:any,q:string,max:number,brand?:string)=>{const out:any[]=[];let total=0;
+ for(let from=0;out.length<max&&from<10000;from+=1000){const p=new URLSearchParams({q,size:String(Math.min(1000,max-out.length)),from:String(from)});if(brand)p.set('brand',brand);
+  const r=await http.json(API+'search-filter?'+p,{cacheMs:7*24*3600_000,timeoutMs:90_000}) as any;total=r.stats?.count||0;const h=r.hits||[];out.push(...h);if(h.length<1000)break;}
+ return {total,hits:out};};
+const row=(h:any)=>{const s=h._source||{};return {id:Number(h._id),product:s.fullName,brand:s.brandName,type:s.productType?.langualCodeDescription||null,form:s.physicalState?.langualCodeDescription||null,onMarket:s.offMarket!==1,entryDate:s.entryDate||null,ingredients:(s.allIngredients||[]).filter((i:any)=>i.category!=='other'&&i.category!=='sugar').map((i:any)=>i.name).slice(0,12).join('; '),url:'https://dsld.od.nih.gov/label/'+h._id};};
+return {id:'dsld',name:'NIH Dietary Supplement Label Database',description:'The NIH Office of Dietary Supplements\' database of 200,000+ US dietary supplement labels (on and off market): product, brand, form, ingredients and amounts per serving, claims and label images.',tools:[
+ tool('products','Supplement products matching words (ingredient, product or brand), optionally one brand; on-market only unless asked.',{query:str('Words, e.g. "creatine", "vitamin d3 5000", "ashwagandha".',120),brand:opt(str('Brand name as on the label.',80)),offMarket:opt(A.bool('Include products no longer sold.')),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async(a,{http})=>{const {total,hits}=await search(http,a.query,a.offMarket?(a.count||100):Math.min(10000,(a.count||100)*3),a.brand);const rows=hits.map(row).filter(r=>a.offMarket||r.onMarket);
+   return {source:'NIH Dietary Supplement Label Database',total,rows:rows.slice(0,a.count||100)};}),
+ tool('brands','Brands ranked by how many on-market products match the words.',{query:str('Words (ingredient or product type).',120),count:opt(int('How many (default 50).',1,1000))},
+  async(a,{http})=>{const {total,hits}=await search(http,a.query,10000);const g=new Map<string,{products:number;onMarket:number}>();
+   for(const h of hits){const r=row(h);const x=g.get(r.brand)||{products:0,onMarket:0};x.products++;if(r.onMarket)x.onMarket++;g.set(r.brand,x);}
+   return {source:'NIH Dietary Supplement Label Database',matched:total,scanned:hits.length,rows:[...g].map(([brand,x])=>({brand,...x})).sort((p,q)=>q.onMarket-p.onMarket||q.products-p.products).slice(0,a.count||50).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('labels','Full label of products by id: serving size and every ingredient with its amount per serving and % daily value.',{ids:A.list('Label ids from products.',20,12)},
+  async(a,{http})=>{const rows:any[]=[];for(const id of a.ids){const l=await http.json(API+'label/'+encodeURIComponent(id),{cacheMs:30*24*3600_000}) as any;const ss=(l.servingSizes||[])[0];
+   const walk=(list:any[],parent?:string)=>{for(const i of list||[]){const q=(i.quantity||[])[0];rows.push({id:l.id,product:l.fullName,brand:l.brandName,servingSize:ss?(ss.minQuantity??ss.quantity)+' '+(ss.unit||''):null,ingredient:i.name,partOf:parent||null,amount:q?.quantity??null,unit:q?.unit||null,dailyValuePct:q?.dailyValueTargetGroup?.[0]?.percent??null,forms:(i.forms||[]).map((f:any)=>f.name).join('; ')||null});walk(i.nestedRows,i.name);}};
+   walk(l.ingredientRows);}
+   return {source:'NIH Dietary Supplement Label Database',rows};}),
+]};
+})();

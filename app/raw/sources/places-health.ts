@@ -90,3 +90,16 @@ export const opportunityInsightsSpec:SourceSpec={
  },
  check:{operation:'colleges',args:{by:'mobility',count:20},expect:{minRows:20,fields:['college','mobility']}},
 };
+export const dsldSpec:SourceSpec={
+ id:'dsld',name:'NIH Dietary Supplement Label Database',publisher:'NIH Office of Dietary Supplements (with the National Library of Medicine)',firstHand:true,homepage:'https://dsld.od.nih.gov',docs:'https://dsld.od.nih.gov/api-guide',
+ terms:{licence:'US federal government data (public domain); label images belong to manufacturers',use:'Facts free to reuse.',attribution:'NIH Office of Dietary Supplements, Dietary Supplement Label Database'},access:{auth:'none',notes:'Search returns up to 1,000 hits a call (10,000 in all).'},
+ updates:'Continuous (new labels added from the market and manufacturers).',coverage:'200,000+ supplement labels sold in the US since about 2008, on and off market; label content as printed, not tested.',
+ operations:{
+  products:{means:'Products matching words.',params:{query:{type:'string',means:'Words.',required:true,example:'creatine'},brand:{type:'string',means:'Brand.'},offMarket:{type:'boolean',means:'Include off-market.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'id',means:'DSLD label id',type:'id'},{name:'product',means:'Product name',type:'string'},{name:'brand',means:'Brand',type:'string'},{name:'type',means:'Product type',type:'string'},{name:'form',means:'Physical form',type:'string'},{name:'onMarket',means:'Still sold (true/false)',type:'string'},{name:'entryDate',means:'Date added',type:'date'},{name:'ingredients',means:'Main ingredients',type:'string'},{name:'url',means:'DSLD page',type:'url'}]},
+   examples:[{args:{query:'creatine'},finds:'~2,400 labels; GNC, NutraBio, BPI among frequent brands.'}],pitfalls:['Label claims, not lab-tested contents.','Several versions of one product appear as separate labels.']},
+  brands:{means:'Brands ranked by matching products.',params:{query:{type:'string',means:'Words.',required:true},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'brand',means:'Brand',type:'string'},{name:'products',means:'Matching labels',type:'number'},{name:'onMarket',means:'Matching labels on market',type:'number'}]},examples:[{args:{query:'ashwagandha'},finds:'The brands with the most ashwagandha products.'}],pitfalls:['Counts labels, not sales.']},
+  labels:{means:'Ingredient amounts of labels.',params:{ids:{type:'list',means:'Label ids.',required:true}},returns:{shape:'records',fields:[{name:'product',means:'Product',type:'string'},{name:'servingSize',means:'Serving size',type:'string'},{name:'ingredient',means:'Ingredient',type:'string'},{name:'amount',means:'Amount per serving',type:'number'},{name:'unit',means:'Unit',type:'string'},{name:'dailyValuePct',means:'% daily value',type:'number',unit:'%'}]},examples:[{args:{ids:['20581']},finds:'Nutrition Now vitamin D gummies: amounts per 2 gummies.'}]},
+ },
+ check:{operation:'products',args:{query:'creatine',count:20},expect:{minRows:20,fields:['product','brand']}},
+};
