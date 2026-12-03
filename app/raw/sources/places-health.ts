@@ -177,3 +177,18 @@ export const medicaidDrugsSpec:SourceSpec={
  },
  check:{operation:'drugs',args:{count:20},expect:{minRows:20,fields:['drug','spending']}},
 };
+export const openPaymentsSpec:SourceSpec={
+ id:'open_payments',name:'CMS Open Payments',publisher:'US Centers for Medicare & Medicaid Services (CMS), Open Payments program',firstHand:true,homepage:'https://openpaymentsdata.cms.gov',docs:'https://openpaymentsdata.cms.gov/about/api',
+ terms:{licence:'US federal government data (public domain)',use:'Free to reuse; recipients may dispute records.',attribution:'CMS Open Payments'},access:{auth:'none',notes:'DKAN datastore query API (POST, server-side sums) over the yearly grouped tables found in the metastore.'},
+ updates:'Yearly (June 30 for the previous program year, refreshed in January).',coverage:'All general payments (~$3-4B, ~14M records a year) from ~2,000 drug and device makers and group purchasing organizations to US physicians, non-physician prescribers and teaching hospitals, program years 2019 onward (older years in other files); research and ownership payments are separate and not included.',
+ operations:{
+  companies:{means:'Companies ranked by general payments.',params:{year:{type:'integer',means:'Program year.'},nature:{type:'string',means:'Kind of payment.',values:['consulting','speaking','honoraria','gift','entertainment','food','travel','education','charity','royalty','grant','spaceRental','faculty','debtForgiveness','deviceLoan','acquisitions']},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'company',means:'Paying manufacturer or GPO',type:'string'},{name:'companyId',means:'Open Payments company id',type:'id'},{name:'paymentsUsd',means:'Total general payments',type:'number',unit:'USD'},{name:'payments',means:'Payment records',type:'number'}]},
+   examples:[{args:{year:2024},finds:'BioNTech (royalties) then AbbVie ($157M across 1.7M payments).'},{args:{year:2024,nature:'food'},finds:'The companies paying most for meals.'}],pitfalls:['Royalties and acquisitions dominate the top: filter by nature for marketing-type payments (food, speaking, travel).']},
+  recipients:{means:'Recipients ranked.',params:{year:{type:'integer',means:'Program year.'},nature:{type:'string',means:'Kind of payment.'},recipientType:{type:'string',means:'Recipient type.',values:['physician','nonPhysician','hospital']},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'recipient',means:'Physician, practitioner or teaching hospital',type:'string'},{name:'type',means:'Recipient type',type:'string'},{name:'npi',means:'National Provider Identifier',type:'id'},{name:'openPaymentsId',means:'Open Payments recipient id',type:'id'},{name:'paymentsUsd',means:'Total received',type:'number',unit:'USD'},{name:'payments',means:'Payment records',type:'number'}]},
+   examples:[{args:{year:2024,recipientType:'hospital'},finds:'Hospital of the University of Pennsylvania ($190M) first.'}],pitfalls:['A few royalty or acquisition payments to inventors top the physician list; filter by nature for typical payments.']},
+  natures:{means:'Payments by kind.',params:{year:{type:'integer',means:'Program year.'}},returns:{shape:'records',fields:[{name:'nature',means:'Kind of payment',type:'string'},{name:'key',means:'Value to pass as nature',type:'string'},{name:'paymentsUsd',means:'Total',type:'number',unit:'USD'},{name:'payments',means:'Records',type:'number'}]},examples:[{args:{year:2024},finds:'Royalties ($855M) then speaking fees ($706M).'}]},
+ },
+ check:{operation:'companies',args:{count:20},expect:{minRows:20,fields:['company','paymentsUsd']}},
+};

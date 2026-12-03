@@ -325,3 +325,34 @@ return {id:'medicaid_drugs',name:'Medicaid State Drug Utilization Data',descript
    return {source:'CMS State Drug Utilization Data '+y+(a.quarter?' Q'+a.quarter:''),rows:rows.filter(r=>r.state!=='XX').map((r,i)=>({rank:i+1,state:r.state,...nums(r)}))};}),
 ]};
 })();
+
+export const openPayments:ProviderDef=(()=>{
+const {int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const H='https://openpaymentsdata.cms.gov/api/1/';
+// Nature-of-payment codes of the grouped tables, matched to the named state totals (program year 2024).
+const NATURE:Record<string,string>={'1':'Consulting fee','2':'Compensation for services other than consulting (e.g. speaking)','3':'Honoraria','4':'Gift','5':'Entertainment','6':'Food and beverage','7':'Travel and lodging','8':'Education','9':'Charitable contribution','10':'Royalty or license','14':'Grant','15':'Space rental or facility fees','16':'Faculty or speaker for a medical education program','17':'Debt forgiveness','18':'Long-term medical supply or device loan','19':'Acquisitions'};
+const NAT_KEYS:Record<string,string>={consulting:'1',speaking:'2',honoraria:'3',gift:'4',entertainment:'5',food:'6',travel:'7',education:'8',charity:'9',royalty:'10',grant:'14',spaceRental:'15',faculty:'16',debtForgiveness:'17',deviceLoan:'18',acquisitions:'19'};
+let meta:{at:number;l:any[]}|null=null;
+const table=async(http:any,kind:'entity'|'recipient',year?:number)=>{if(!meta||Date.now()-meta.at>24*3600_000)meta={at:Date.now(),l:await http.json(H+'metastore/schemas/dataset/items?show-reference-ids=false',{cacheMs:24*3600_000}) as any[]};
+ const re=kind==='entity'?/^(\d{4}) payments grouped by reporting entities and nature of payments$/:/^(\d{4}) payments grouped by covered recipient and nature of payments$/;
+ const m=new Map<number,string>();for(const x of meta.l){const y=String(x.title).match(re);if(y)m.set(Number(y[1]),x.identifier);}const y=year||Math.max(...m.keys());const id=m.get(y);if(!id)throw Error('Program years: '+[...m.keys()].sort().join(', '));return {y,id};};
+const qc=new Map<string,{at:number;rows:any[]}>();
+const q=async(id:string,body:any)=>{const b={...body,count:false,schema:false,results:true};const k=id+JSON.stringify(b);const c=qc.get(k);if(c&&Date.now()-c.at<24*3600_000)return c.rows;
+ const d=await import('@/app/raw/dump');const r=await d.postJson(H+'datastore/query/'+id+'/0',b,{timeoutMs:180_000,maxMB:20});const rows=(r.results||[]) as any[];if(qc.size>200)qc.clear();qc.set(k,{at:Date.now(),rows});return rows;};
+const sum=(col:string,alias:string)=>({expression:{operator:'sum',operands:[col]},alias});
+const natCond=(a:any)=>a.nature?[{property:'nature_of_payment_type_code',value:NAT_KEYS[a.nature],operator:'='}]:[];
+const N={year:opt(int('Program year (2019 on; default the latest).',2013,2100)),nature:opt(oneOf(Object.keys(NAT_KEYS),'Only one kind of payment (consulting, speaking, food, travel, royalty, grant…).'))};
+return {id:'open_payments',name:'CMS Open Payments (industry payments to doctors and hospitals)',description:'The US Open Payments program (Physician Payments Sunshine Act): every payment or transfer of value from drug and medical device makers to US physicians, other prescribers and teaching hospitals — general payments by company, by recipient and by kind (consulting, speaking, meals, travel, royalties, grants…).',tools:[
+ tool('companies','Drug and device companies ranked by general payments made in a year.',{...N,count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async(a,{http})=>{const {y,id}=await table(http,'entity',a.year);const rows=await q(id,{properties:['amgpo_id','amgpo_name',sum('total_amount','usd'),sum('number_of_transaction','n')],groupings:['amgpo_id','amgpo_name'],conditions:natCond(a),sorts:[{property:'usd',order:'desc'}],limit:a.count||100});
+   return {source:'CMS Open Payments general payments, program year '+y+(a.nature?' ('+NATURE[NAT_KEYS[a.nature]]+')':''),rows:rows.map((r,i)=>({rank:i+1,company:r.amgpo_name,companyId:r.amgpo_id,paymentsUsd:Math.round(Number(r.usd)),payments:Number(r.n)}))};}),
+ tool('recipients','Physicians, other prescribers or teaching hospitals ranked by general payments received in a year.',{...N,recipientType:opt(oneOf(['physician','nonPhysician','hospital'],'Physicians (default), non-physician practitioners (nurse practitioners, physician assistants…) or teaching hospitals.')),count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async(a,{http})=>{const {y,id}=await table(http,'recipient',a.year);const t={physician:'Covered Recipient Physician',nonPhysician:'Covered Recipient Non-Physician Practitioner',hospital:'Covered Recipient Teaching Hospital'}[(a.recipientType||'physician') as 'physician'];
+   const rows=await q(id,{properties:['recipient_id','covered_recipient_npi','covered_recipient_profile_first_name','covered_recipient_profile_last_name','teaching_hospital_name',sum('total_amount','usd'),sum('number_of_transaction','n')],groupings:['recipient_id','covered_recipient_npi','covered_recipient_profile_first_name','covered_recipient_profile_last_name','teaching_hospital_name'],conditions:[{property:'recipient_type',value:t,operator:'='},...natCond(a)],sorts:[{property:'usd',order:'desc'}],limit:a.count||100});
+   return {source:'CMS Open Payments general payments, program year '+y,rows:rows.map((r,i)=>({rank:i+1,recipient:r.teaching_hospital_name||[r.covered_recipient_profile_first_name,r.covered_recipient_profile_last_name].filter(Boolean).join(' '),type:a.recipientType||'physician',npi:r.covered_recipient_npi||null,openPaymentsId:r.recipient_id,paymentsUsd:Math.round(Number(r.usd)),payments:Number(r.n)}))};}),
+ tool('natures','General payments of a year split by kind of payment.',{year:N.year},
+  async(a,{http})=>{const {y,id}=await table(http,'entity',a.year);const rows=await q(id,{properties:['nature_of_payment_type_code',sum('total_amount','usd'),sum('number_of_transaction','n')],groupings:['nature_of_payment_type_code'],sorts:[{property:'usd',order:'desc'}],limit:50});
+   return {source:'CMS Open Payments general payments, program year '+y,rows:rows.map(r=>({nature:NATURE[r.nature_of_payment_type_code]||'code '+r.nature_of_payment_type_code,key:Object.keys(NAT_KEYS).find(k=>NAT_KEYS[k]===r.nature_of_payment_type_code)||null,paymentsUsd:Math.round(Number(r.usd)),payments:Number(r.n)}))};}),
+]};
+})();
