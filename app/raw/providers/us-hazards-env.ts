@@ -145,3 +145,27 @@ return {id:'nbi_bridges',name:'National Bridge Inventory',description:'The Feder
    return {source:'FHWA National Bridge Inventory '+year,rows:[...g.values()].map(x=>({...x,poorPercent:x.bridges?Math.round(x.poor/x.bridges*1000)/10:null,poorDeckPercent:x.deckAreaM2?Math.round(x.poorDeckAreaM2/x.deckAreaM2*1000)/10:null,deckAreaM2:Math.round(x.deckAreaM2),poorDeckAreaM2:Math.round(x.poorDeckAreaM2)})).sort((p,q2)=>q2.bridges-p.bridges)};}),
 ]};
 })();
+
+export const epaAirData:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const cache=new Map<string,{at:number;rows:any[]}>();
+const load=async(kind:'county'|'cbsa',y:number)=>{const k=kind+y;const c=cache.get(k);if(c&&Date.now()-c.at<12*3600_000)return c.rows;const d=await import('@/app/raw/dump');
+ let path:string;try{path=await d.dumpFile('https://aqs.epa.gov/aqsweb/airdata/annual_aqi_by_'+kind+'_'+y+'.zip',{maxAgeHours:30*24,maxMB:50,key:'epa-aqi-'+k+'.zip'});}catch{throw Error('EPA has no annual AQI file for '+y+' (years 1980 on; the current year fills in through the year).');}
+ const rows:any[]=[];for await(const r of d.records(path,{zipEntry:'annual_aqi_by_*'})){const n=(x:string)=>Number(r[x])||0;const days=n('Days with AQI');
+  const bad=n('Unhealthy for Sensitive Groups Days')+n('Unhealthy Days')+n('Very Unhealthy Days')+n('Hazardous Days');
+  rows.push({...(kind==='county'?{state:r.State,county:r.County}:{metro:r.CBSA,cbsaCode:r['CBSA Code']}),year:y,daysMeasured:days,medianAqi:n('Median AQI'),p90Aqi:n('90th Percentile AQI'),maxAqi:n('Max AQI'),
+   goodDays:n('Good Days'),moderateDays:n('Moderate Days'),unhealthyDays:bad,veryUnhealthyOrWorseDays:n('Very Unhealthy Days')+n('Hazardous Days'),goodShare:days?Math.round(n('Good Days')/days*1000)/10:null,
+   ozoneDays:n('Days Ozone'),pm25Days:n('Days PM2.5'),pm10Days:n('Days PM10'),no2Days:n('Days NO2'),coDays:n('Days CO')});}
+ cache.set(k,{at:Date.now(),rows});return rows;};
+const BY=['medianAqi','p90Aqi','maxAqi','unhealthyDays','goodShare'];
+const F={year:int('Year (1980 on).',1980,2100),by:oneOf(BY,'Rank by: median, 90th-percentile or maximum daily AQI, days unhealthy for sensitive groups or worse, or share of good days.'),order:opt(oneOf(['worst','best'],'Worst air first (default) or best.')),minDays:opt(int('Only places measured on at least this many days (default 300).',1,366)),count:opt(int('How many (default 100).',1,2000))};
+const rank=(rows:any[],a:any)=>{const worst=a.order!=='best';const sign=(a.by==='goodShare'?-1:1)*(worst?1:-1);
+ return rows.filter(r=>r.daysMeasured>=(a.minDays??300)&&r[a.by]!=null).sort((p,q)=>sign*(q[a.by]-p[a.by])||sign*(q.p90Aqi-p.p90Aqi)).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}));};
+return {id:'epa_air',name:'EPA air quality (annual AQI by county and metro)',description:'The US EPA\'s yearly Air Quality Index summaries from its monitoring network (AQS): for every county and metro area with monitors, days of good, moderate and unhealthy air, median, 90th-percentile and worst AQI, and which pollutant drove each day.',tools:[
+ tool('counties','Counties ranked by air quality for a year.',{...F,state:opt(str('State (full name, e.g. California).',40))},
+  async a=>({source:'EPA AirData annual AQI by county '+a.year,rows:rank((await load('county',a.year)).filter(r=>!a.state||r.state.toLowerCase()===a.state.toLowerCase()),a)})),
+ tool('metros','Metro areas (CBSAs) ranked by air quality for a year.',{...F,query:opt(str('Only metros whose name contains this (e.g. ", CA").',60))},
+  async a=>({source:'EPA AirData annual AQI by metro area '+a.year,rows:rank((await load('cbsa',a.year)).filter(r=>!a.query||r.metro.toLowerCase().includes(a.query.toLowerCase())),a)})),
+]};
+})();
