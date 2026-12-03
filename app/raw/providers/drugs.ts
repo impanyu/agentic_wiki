@@ -123,3 +123,40 @@ return {id:'ema_medicines',name:'European Medicines Agency medicines (EPAR)',des
    return {source:'European Medicines Agency, authorised human medicines (a medicine counts in each of its areas)',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n).slice(0,a.count||50).map(([t,o],i)=>({rank:i+1,therapeuticArea:t,authorisedMedicines:o.n,orphan:o.orphan}))};}),
 ]};
 })();
+
+// Health Canada Drug Product Database (studied 2026-12-03): REST API health-products.canada.ca/api/drug/{drugproduct,
+// status,therapeuticclass,schedule,activeingredient}/?lang=en&type=json; each list endpoint returns every product
+// (about 58,500, 3 to 16 MB each). Open Government Licence - Canada. Read at most daily and joined locally.
+const DPD_ATC1:Record<string,string>={A:'Alimentary tract and metabolism',B:'Blood and blood forming organs',C:'Cardiovascular system',D:'Dermatologicals',G:'Genito-urinary system and sex hormones',H:'Systemic hormonal preparations',J:'Anti-infectives for systemic use',L:'Antineoplastic and immunomodulating agents',M:'Musculo-skeletal system',N:'Nervous system',P:'Antiparasitic products, insecticides and repellents',R:'Respiratory system',S:'Sensory organs',V:'Various'};
+export const canadaDpd:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://health-products.canada.ca/api/drug/';
+type P={code:number;din:string;brand:string;company:string;klass:string;status:string;firstMarketed:string|null;statusDate:string|null;atc:string|null;atcName:string|null;schedules:string[];ingredients:string[]};
+let memo:{at:number;rows:P[]}|null=null;
+const list=async(name:string)=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const path=await d.dumpFile(B+name+'/?lang=en&type=json',{maxAgeHours:24,maxMB:100,key:'canada-dpd-'+name+'.json'});const j=JSON.parse(await readFile(path,'utf8'));if(!Array.isArray(j))throw Error('Health Canada '+name+' list not as expected.');return j as any[];};
+const load=async():Promise<P[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;
+ const prods=await list('drugproduct');const by=new Map<number,P>();for(const x of prods)by.set(x.drug_code,{code:x.drug_code,din:x.drug_identification_number,brand:x.brand_name,company:x.company_name,klass:x.class_name,status:'',firstMarketed:null,statusDate:null,atc:null,atcName:null,schedules:[],ingredients:[]});
+ for(const x of await list('status')){const p=by.get(x.drug_code);if(p){p.status=x.status||'';p.firstMarketed=x.original_market_date||null;p.statusDate=x.history_date||null;}}
+ for(const x of await list('therapeuticclass')){const p=by.get(x.drug_code);if(p&&!p.atc){p.atc=x.tc_atc_number||null;p.atcName=x.tc_atc||null;}}
+ for(const x of await list('schedule')){const p=by.get(x.drug_code);if(p&&x.schedule_name)p.schedules.push(x.schedule_name);}
+ for(const x of await list('activeingredient')){const p=by.get(x.drug_code);if(p&&x.ingredient_name)p.ingredients.push((x.ingredient_name+(x.strength?' '+x.strength+' '+(x.strength_unit||''):'')).trim());}
+ const rows=[...by.values()];if(rows.length<40000)throw Error('Health Canada list has only '+rows.length+' products.');memo={at:Date.now(),rows};return rows;};
+const rx=(p:P)=>p.schedules.some(s=>/^prescription|schedule|narcotic|controlled|targeted/i.test(s))?'prescription':p.schedules.some(s=>/non-prescription|^otc/i.test(s))?'non-prescription':p.schedules.join(', ')||null;
+const out=(p:P,i:number)=>({rank:i+1,brand:p.brand,din:p.din,company:p.company,class:p.klass,status:p.status,firstMarketed:p.firstMarketed,statusDate:p.statusDate,atc:p.atc,atcName:p.atcName,schedule:p.schedules.join(', ')||null,ingredients:p.ingredients.join('; ')||null});
+return {id:'canada_dpd',name:'Health Canada Drug Product Database',description:'Health Canada\'s register of every drug product with a Drug Identification Number (about 58,500 human, veterinary, disinfectant and radiopharmaceutical products, about 13,400 currently marketed): brand name, company, active ingredients and strengths, ATC class, prescription schedule, status and first market date.',tools:[
+ dgTool('products','Drug products matching a brand, ingredient, company or ATC code, newest first marketed first.',{query:opt(str('Text in brand name or active ingredient (e.g. semaglutide, ozempic).',60)),company:opt(str('Text in the company name.',60)),atc:opt(str('ATC code prefix (e.g. A10BJ, L01).',10)),status:opt(oneOf(['Marketed','Approved','Dormant','Cancelled Post Market','Cancelled Pre Market','any'],'Status (default Marketed).')),productClass:opt(oneOf(['Human','Veterinary','Disinfectant','Radiopharmaceutical'],'Class (default Human).')),count:opt(int('How many (default 50, up to 2000).',1,2000))},
+  async(a)=>{let r=(await load()).filter(p=>p.klass===(a.productClass||'Human')&&(a.status==='any'||p.status===(a.status||'Marketed')));
+   if(a.query){const t=a.query.toLowerCase();r=r.filter(p=>(p.brand+' '+p.ingredients.join(' ')).toLowerCase().includes(t));}if(a.company){const t=a.company.toLowerCase();r=r.filter(p=>p.company.toLowerCase().includes(t));}if(a.atc){const t=a.atc.toUpperCase();r=r.filter(p=>(p.atc||'').startsWith(t));}
+   r=[...r].sort((x,z)=>String(z.firstMarketed||'').localeCompare(String(x.firstMarketed||'')));
+   return {source:'Health Canada Drug Product Database',rows:r.slice(0,a.count||50).map(out)};}),
+ dgTool('companies','Companies ranked by currently marketed human drug products.',{kind:opt(oneOf(['all','prescription','non-prescription'],'Which products (default all).')),count:opt(int('How many (default 50).',1,1000))},
+  async(a)=>{const m=new Map<string,{n:number;rx:number;otc:number}>();for(const p of await load()){if(p.klass!=='Human'||p.status!=='Marketed')continue;const k=rx(p);if(a.kind&&a.kind!=='all'&&k!==a.kind)continue;const o=m.get(p.company)||{n:0,rx:0,otc:0};o.n++;if(k==='prescription')o.rx++;else if(k==='non-prescription')o.otc++;m.set(p.company,o);}
+   return {source:'Health Canada Drug Product Database (marketed human products; each DIN counted)',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n).slice(0,a.count||50).map(([c,o],i)=>({rank:i+1,company:c,marketedProducts:o.n,prescription:o.rx,nonPrescription:o.otc}))};}),
+ dgTool('atc_classes','ATC classes ranked by currently marketed human drug products, with the number of companies.',{level:opt(int('ATC code length to group by: 1, 3 (default), 4, 5 or 7.',1,7)),count:opt(int('How many (default 50).',1,2000))},
+  async(a)=>{const lv=a.level||3;const m=new Map<string,{n:number;co:Set<string>;name:string|null}>();for(const p of await load()){if(p.klass!=='Human'||p.status!=='Marketed'||!p.atc)continue;const k=p.atc.slice(0,lv);const o=m.get(k)||{n:0,co:new Set<string>(),name:p.atc.length===lv?p.atcName:lv===1?DPD_ATC1[k]||null:null};o.n++;o.co.add(p.company);m.set(k,o);}
+   return {source:'Health Canada Drug Product Database (marketed human products)',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n).slice(0,a.count||50).map(([k,o],i)=>({rank:i+1,atc:k,name:o.name,group:DPD_ATC1[k[0]]||null,marketedProducts:o.n,companies:o.co.size}))};}),
+ dgTool('new_products','Human drug products first marketed per year (with new marketed products of the latest year listed with count).',{since:opt(int('From this year (default 2000).',1940,2100))},
+  async(a)=>{const m=new Map<string,{n:number;rx:number}>();for(const p of await load()){if(p.klass!=='Human'||!p.firstMarketed)continue;const y=p.firstMarketed.slice(0,4);if(Number(y)<(a.since||2000))continue;const o=m.get(y)||{n:0,rx:0};o.n++;if(rx(p)==='prescription')o.rx++;m.set(y,o);}
+   return {source:'Health Canada Drug Product Database (human products by first market date, any current status)',rows:[...m.entries()].sort((x,z)=>x[0].localeCompare(z[0])).map(([y,o])=>({year:Number(y),productsFirstMarketed:o.n,prescription:o.rx}))};}),
+]};
+})();
