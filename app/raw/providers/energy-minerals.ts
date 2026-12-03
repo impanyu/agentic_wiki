@@ -127,3 +127,44 @@ return {id:'msha_mines',name:'MSHA mine data',description:'The US Mine Safety an
    return {source:'MSHA quarterly mine employment and production, '+a.year,rows:[...g.values()].filter(x=>x[key]>0).sort((p,q)=>q[key]-p[key]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
 ]};
 })();
+
+export const eiaBulk:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const BULK='https://www.eia.gov/opendata/bulk/';
+const manifest=async(http:any)=>((await http.json(BULK+'manifest.txt',{cacheMs:24*3600_000})) as any).dataset as Record<string,any>;
+const file=async(http:any,ds:string)=>{const m=await manifest(http);const e=m[ds];if(!e)throw Error('No EIA bulk dataset '+ds+'; see datasets.');const d=await import('@/app/raw/dump');
+ return {d,path:await d.dumpFile(e.accessURL,{maxAgeHours:7*24,maxMB:400,key:'eia-'+ds.toLowerCase()+'.zip'}),updated:e.last_updated};};
+const lines=async function*(path:string){const d=await import('@/app/raw/dump');const {createInterface}=await import('readline');for await(const l of createInterface({input:await d.zipEntryStream(path,'*'),crlfDelay:Infinity}))if(l)yield l as string;};
+const idx=new Map<string,{at:number;measures:Map<string,{name:string;units:string;f:string;series:number;sample:string[]}>}>();
+const measures=async(http:any,ds:string)=>{const c=idx.get(ds);if(c&&Date.now()-c.at<12*3600_000)return c.measures;const {path}=await file(http,ds);const m=new Map<string,any>();
+ for await(const l of lines(path)){if(!l.startsWith('{"series_id"'))continue;const s=JSON.parse(l.replace(/,"data":\[.*\]\}$/,'}'));const k=s.geoset_id||s.series_id;const x=m.get(k)||{name:s.name,units:s.units,f:s.f,series:0,sample:[]};x.series++;if(x.sample.length<3)x.sample.push(s.name);m.set(k,x);}
+ idx.set(ds,{at:Date.now(),measures:m});return m;};
+const common=(names:string[])=>{if(names.length<2)return {pre:'',suf:''};let pre=names[0],suf=names[0];for(const n of names){while(!n.startsWith(pre))pre=pre.slice(0,-1);while(!n.endsWith(suf))suf=suf.slice(1);}
+ const cut=(x:string)=>Math.max(x.lastIndexOf(', ')+2,x.lastIndexOf(' : ')+3,0);pre=pre.slice(0,cut(pre));
+ const j=[suf.indexOf(', '),suf.indexOf(' : ')].filter(x=>x>=0);suf=j.length?suf.slice(Math.min(...j)):'';return {pre,suf};};
+// Groups, not single places: country groups (codes joined by +), the world, and the US total beside its states.
+const aggregate=(geo:string,all:Set<string>)=>geo.includes('+')||geo==='WLD'||(geo==='USA'&&[...all].some(g=>g.startsWith('USA-')));
+return {id:'eia_bulk',name:'EIA open data (bulk files)',description:'The US Energy Information Administration\'s complete open data as bulk files (no key): international energy by country (production, consumption, reserves, emissions of oil, gas, coal, electricity, renewables), US state energy (SEDS), electricity by plant and state, coal, natural gas, petroleum, total energy and outlooks.',tools:[
+ tool('datasets','The EIA bulk datasets with their last update.',{},
+  async(_a,{http})=>({source:'EIA bulk manifest',rows:Object.entries(await manifest(http)).map(([id,e])=>({dataset:id,title:e.title,updated:String(e.last_updated||'').slice(0,10),url:e.accessURL}))})),
+ tool('measures','Measures of a dataset (one measure = the same quantity for every country, state or plant), matching words.',{dataset:str('Dataset id (INTL, SEDS, ELEC, COAL, NG, PET, TOTAL, STEO…).',20,/^[A-Z0-9_.]+$/),query:opt(str('Words in the measure name (all must match), e.g. "crude oil production", "electricity generation solar".',120)),count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async(a,{http})=>{const w=(a.query||'').toLowerCase().split(/\s+/).filter(Boolean);const rows:any[]=[];
+   for(const [k,x] of await measures(http,a.dataset)){const nm=x.name.toLowerCase();if(w.every((t:string)=>nm.includes(t)))rows.push({measure:k,example:x.name,units:x.units,frequency:x.f,series:x.series});}
+   return {source:'EIA bulk '+a.dataset,total:rows.length,rows:rows.sort((p,q)=>q.series-p.series).slice(0,a.count||100)};}),
+ tool('ranking','Countries, states or plants ranked by one measure in a period (default the latest period with data).',{dataset:str('Dataset id.',20,/^[A-Z0-9_.]+$/),measure:str('Measure id from measures (a geoset id such as "INTL.57-1-TBPD.A").',80),period:opt(str('Period as EIA writes it: "2024", "202406", "2024Q2".',10,/^\d{4}(\d{2}|Q\d)?$/)),aggregates:opt(A.bool('Include regions and country groups (default no).')),count:opt(int('How many (default all).',1,20000))},
+  async(a,{http})=>{const {path,updated}=await file(http,a.dataset);const key=a.measure.includes('"')?'':'"'+a.measure+'"';const got:any[]=[];
+   for await(const l of lines(path)){if(!l.startsWith('{"series_id"')||!l.includes(key))continue;const s=JSON.parse(l);if((s.geoset_id||s.series_id)!==a.measure)continue;got.push(s);}
+   if(!got.length)throw Error('No series of measure '+a.measure+' in '+a.dataset+'.');
+   const per=a.period||got.map(s=>s.end).sort().pop();const {pre,suf}=common(got.map(s=>s.name));
+   const geos=new Set(got.map(s=>String(s.geography||'')));const rows=got.filter(s=>a.aggregates||!aggregate(String(s.geography||''),geos)).map(s=>{const v=(s.data||[]).find((p:any)=>p[0]===per);return {area:s.name.slice(pre.length,s.name.length-suf.length)||s.name,geography:s.geography||null,value:v&&typeof v[1]==='number'?v[1]:null,units:s.units,period:per,series:s.series_id};}).filter(r=>r.value!=null).sort((p,q)=>(q.value as number)-(p.value as number)||Number(q.series.includes('-'+q.geography+'-'))-Number(p.series.includes('-'+p.geography+'-')));
+   // INTL repeats some countries under a second code (e.g. WP27 = United States): one row per place.
+   const seen=new Set<string>();const uniq=rows.filter(r=>{const k=(r.geography||r.series)+'|'+r.area;if(seen.has(k))return false;seen.add(k);return true;});
+   return {source:'EIA bulk '+a.dataset+' (updated '+String(updated).slice(0,10)+'): '+(pre+'…'+suf).replace(/^, |, $/g,''),rows:uniq.slice(0,a.count||1e9).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('series','Values of named series over time.',{dataset:str('Dataset id.',20,/^[A-Z0-9_.]+$/),series:A.list('Series ids (e.g. "INTL.57-1-USA-TBPD.A").',20,80),from:opt(str('First period.',10)),to:opt(str('Last period.',10))},
+  async(a,{http})=>{const {path}=await file(http,a.dataset);const want=new Set(a.series);const rows:any[]=[];
+   for await(const l of lines(path)){if(!l.startsWith('{"series_id"'))continue;const id=l.slice(14,l.indexOf('"',14));if(!want.has(id))continue;const s=JSON.parse(l);
+    for(const [p,v] of s.data||[]){if(a.from&&p<a.from)continue;if(a.to&&p>a.to)continue;rows.push({series:id,name:s.name,period:p,value:typeof v==='number'?v:null,units:s.units});}}
+   return {source:'EIA bulk '+a.dataset,rows:rows.sort((p,q)=>p.series.localeCompare(q.series)||String(p.period).localeCompare(String(q.period)))};}),
+]};
+})();
