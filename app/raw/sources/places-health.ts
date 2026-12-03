@@ -137,3 +137,16 @@ export const climateAtAGlanceSpec:SourceSpec={
  },
  check:{operation:'states',args:{param:'tavg',year:2024,count:20},expect:{minRows:20,fields:['state','value']}},
 };
+export const medicareDrugsSpec:SourceSpec={
+ id:'medicare_drugs',name:'Medicare Part D and Part B Spending by Drug',publisher:'US Centers for Medicare & Medicaid Services (CMS)',firstHand:true,homepage:'https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug',docs:'https://data.cms.gov/resources/medicare-part-d-spending-by-drug-methodology',
+ terms:{licence:'US federal government data (public domain)',use:'Free to reuse.',attribution:'CMS Medicare Spending by Drug'},access:{auth:'none',notes:'data.cms.gov data API (5,000 rows a page); the newest release is found in the CMS catalog (data.json).'},
+ updates:'Yearly (spring), covering the year before last.',coverage:'Every drug paid by Medicare Part D (~14,500 brand/generic pairs) and Part B (~700 HCPCS codes), five years per release; spending is gross (before manufacturer rebates).',
+ operations:{
+  partD:{means:'Part D drugs ranked.',params:{year:{type:'integer',means:'Year.'},by:{type:'string',means:'Measure.',values:['spending','claims','beneficiaries','spendingPerBeneficiary','spendingPerClaim','spendingGrowthPct']},query:{type:'string',means:'Name contains.'},minBeneficiaries:{type:'integer',means:'Minimum beneficiaries.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'brand',means:'Brand name',type:'string'},{name:'generic',means:'Generic name',type:'string'},{name:'manufacturers',means:'Manufacturers of the product (Part D)',type:'number'},{name:'hcpcs',means:'HCPCS billing code (Part B)',type:'id'},{name:'description',means:'HCPCS description (Part B)',type:'string'},{name:'year',means:'Year',type:'number'},{name:'spending',means:'Total gross spending',type:'number',unit:'USD'},{name:'claims',means:'Claims (fills or administrations)',type:'number'},{name:'beneficiaries',means:'Beneficiaries using the drug',type:'number'},{name:'spendingPerBeneficiary',means:'Spending per beneficiary',type:'number',unit:'USD'},{name:'spendingPerClaim',means:'Spending per claim',type:'number',unit:'USD'},{name:'spendingYearBefore',means:'Spending the year before',type:'number',unit:'USD'},{name:'spendingGrowthPct',means:'Growth in spending',type:'number',unit:'%'}]},
+   examples:[{args:{},finds:'Eliquis ($20.8B in 2024) then Ozempic ($13.0B).'},{args:{query:'semaglutide'},finds:'Ozempic, Rybelsus, Wegovy.'}],pitfalls:['Gross spending before confidential rebates, which can cut net cost by half for some brands.','Growth rankings require at least $1M spending the year before.']},
+  partB:{means:'Part B drugs ranked.',params:{year:{type:'integer',means:'Year.'},by:{type:'string',means:'Measure.'},query:{type:'string',means:'Name contains.'},minBeneficiaries:{type:'integer',means:'Minimum beneficiaries.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'brand',means:'Brand',type:'string'},{name:'spending',means:'Total spending',type:'number',unit:'USD'}]},examples:[{args:{},finds:'Keytruda ($6.0B in 2024) first.'}]},
+ },
+ check:{operation:'partD',args:{count:20},expect:{minRows:20,fields:['brand','spending']}},
+};

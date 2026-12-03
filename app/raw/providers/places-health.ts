@@ -237,3 +237,33 @@ return {id:'climate_at_a_glance',name:'NOAA Climate at a Glance',description:'NO
    return {source:'NOAA NCEI Climate at a Glance: '+(r.description?.title||''),units:r.description?.units||MEANS[a.param],rows};}),
 ]};
 })();
+
+export const medicareDrugs:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const TITLE={d:'Medicare Part D Spending by Drug',b:'Medicare Part B Spending by Drug'} as const;
+let cat:{at:number;ids:Record<string,string>}|null=null;
+const ids=async()=>{if(cat&&Date.now()-cat.at<24*3600_000)return cat.ids;const d=await import('@/app/raw/dump');const path=await d.dumpFile('https://data.cms.gov/data.json',{maxAgeHours:7*24,maxMB:80,key:'cms-data-catalog.json'});
+ const j=JSON.parse(await (await import('fs/promises')).readFile(path,'utf8'));const out:Record<string,string>={};
+ for(const [k,t] of Object.entries(TITLE)){const l=(j.dataset||[]).filter((x:any)=>String(x.title).startsWith(t+' :')).sort((p:any,q:any)=>String(q.title).localeCompare(String(p.title)));
+  const u=l[0]?.distribution?.map((x:any)=>x.accessURL).find((x:string)=>/data-api\/v1\/dataset\/[^/]+\/data/.test(x||''));if(u)out[k]=u.match(/dataset\/([^/]+)\/data/)![1];}
+ cat={at:Date.now(),ids:out};return out;};
+const cache=new Map<string,{at:number;rows:any[]}>();
+const load=async(http:any,part:'d'|'b')=>{const c=cache.get(part);if(c&&Date.now()-c.at<24*3600_000)return c.rows;const id=(await ids())[part];if(!id)throw Error('CMS catalog has no '+TITLE[part]+' dataset.');
+ const rows:any[]=[];for(let off=0;off<100000;off+=5000){const r=await http.json('https://data.cms.gov/data-api/v1/dataset/'+id+'/data?size=5000&offset='+off,{cacheMs:7*24*3600_000,timeoutMs:120_000}) as any[];rows.push(...r);if(r.length<5000)break;}
+ cache.set(part,{at:Date.now(),rows});return rows;};
+const BY=['spending','claims','beneficiaries','spendingPerBeneficiary','spendingPerClaim','spendingGrowthPct'];
+const F={year:opt(int('Year (default the latest in the file).',2010,2100)),by:opt(oneOf(BY,'Rank by total spending (default), claims, beneficiaries, spending per beneficiary or per claim, or growth in spending over the year.')),query:opt(str('Only drugs whose brand or generic name contains this.',60)),minBeneficiaries:opt(int('Only drugs with at least this many beneficiaries (default 0; 1,000 for per-person and growth rankings).',0,1e8)),count:opt(int('How many (default 100, up to 15000).',1,15000))};
+const run=(part:'d'|'b')=>async(a:any,{http}:any)=>{const all=await load(http,part);const years=Object.keys(all[0]||{}).map(k=>k.match(/^Tot_Spndng_(\d{4})$/)?.[1]).filter(Boolean).map(Number).sort();const y=a.year||years[years.length-1];
+ if(!years.includes(y))throw Error('Years in this file: '+years.join(', '));const n=(r:any,k:string,yy=y)=>{const v=Number(r[k+'_'+yy]);return isFinite(v)&&r[k+'_'+yy]!==''?v:null;};
+ const by=a.by||'spending';const min=a.minBeneficiaries??(/Per|Growth/.test(by)?1000:0);
+ const rows=all.filter(r=>(part==='b'||r.Mftr_Name==='Overall')&&(!a.query||(r.Brnd_Name+' '+r.Gnrc_Name).toLowerCase().includes(a.query.toLowerCase()))).map(r=>{const s=n(r,'Tot_Spndng'),p=n(r,'Tot_Spndng',y-1),b=n(r,'Tot_Benes'),c=n(r,'Tot_Clms');
+  return {brand:String(r.Brnd_Name).replace(/\*$/,''),generic:String(r.Gnrc_Name).replace(/\*$/,''),...(part==='b'?{hcpcs:r.HCPCS_Cd,description:r.HCPCS_Desc}:{manufacturers:Number(r.Tot_Mftr)||null}),year:y,spending:s,claims:c,beneficiaries:b,
+   spendingPerBeneficiary:s!=null&&b?Math.round(s/b):null,spendingPerClaim:s!=null&&c?Math.round(s/c*100)/100:null,spendingYearBefore:p,spendingGrowthPct:s!=null&&p?Math.round((s/p-1)*1000)/10:null};})
+  .filter(r=>(r as any)[by]!=null&&(r.beneficiaries??0)>=min&&(by!=='spendingGrowthPct'||(r.spendingYearBefore??0)>=1e6)).sort((p:any,q:any)=>q[by]-p[by]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}));
+ return {source:'CMS '+TITLE[part]+', '+y,rows};};
+return {id:'medicare_drugs',name:'Medicare drug spending (Part D and Part B)',description:'CMS\'s yearly Medicare spending by drug: for every prescription drug in Part D (pharmacy) and every drug administered by doctors in Part B, total spending, claims, beneficiaries and spending per person over five years — the official ranking of which drugs cost Medicare most.',tools:[
+ tool('partD','Prescription drugs (Medicare Part D, pharmacy) ranked by spending, use or growth.',F,run('d')),
+ tool('partB','Drugs given in doctors\' offices and outpatient clinics (Medicare Part B) ranked by spending, use or growth.',F,run('b')),
+]};
+})();
