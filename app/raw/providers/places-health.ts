@@ -294,3 +294,34 @@ return {id:'cms_data',name:'data.cms.gov (Medicare and Medicaid datasets)',descr
    return {source:'data.cms.gov: '+x.title+' '+x.version,rows:r.map(o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,num(v)])))};}),
 ]};
 })();
+
+export const medicaidDrugs:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const META='https://data.medicaid.gov/api/1/metastore/schemas/dataset/items?show-reference-ids=false';
+let years:{at:number;m:Map<number,string>}|null=null;
+const yearIds=async(http:any)=>{if(years&&Date.now()-years.at<24*3600_000)return years.m;const l=await http.json(META,{cacheMs:24*3600_000,timeoutMs:120_000}) as any[];const m=new Map<number,string>();
+ for(const x of l){const y=String(x.title).match(/^State Drug Utilization Data (\d{4})$/);if(y)m.set(Number(y[1]),x.identifier);}years={at:Date.now(),m};return m;};
+const qcache=new Map<string,{at:number;rows:any[]}>();
+const MEAS:Record<string,string>={spending:'total_amount_reimbursed',medicaidSpending:'medicaid_amount_reimbursed',prescriptions:'number_of_prescriptions',units:'units_reimbursed'};
+const query=async(http:any,year:number|undefined,body:any)=>{const m=await yearIds(http);const y=year||Math.max(...m.keys());const id=m.get(y);if(!id)throw Error('Years available: '+[...m.keys()].sort().join(', '));
+ const b={...body,count:false,schema:false,results:true};const k=id+JSON.stringify(b);const c=qcache.get(k);if(c&&Date.now()-c.at<24*3600_000)return {y,rows:c.rows};
+ const d=await import('@/app/raw/dump');const r=await d.postJson('https://data.medicaid.gov/api/1/datastore/query/'+id+'/0',b,{timeoutMs:180_000,maxMB:20});const rows=(r.results||[]) as any[];
+ if(qcache.size>200)qcache.clear();qcache.set(k,{at:Date.now(),rows});return {y,rows};};
+const props=()=>[...Object.entries(MEAS).map(([alias,col])=>({expression:{operator:'sum',operands:[col]},alias}))];
+const F={year:opt(int('Year (default the latest; the current year fills in quarter by quarter).',1991,2100)),by:opt(oneOf(Object.keys(MEAS),'Rank by total reimbursed (default), the Medicaid share of it, prescriptions or units.')),quarter:opt(int('Only this quarter.',1,4))};
+const cond=(a:any,extra:any[])=>[...extra,...(a.quarter?[{property:'quarter',value:String(a.quarter),operator:'='}]:[])];
+const nums=(r:any)=>Object.fromEntries(Object.keys(MEAS).map(k=>[k,r[k]!=null?Math.round(Number(r[k])):null]));
+return {id:'medicaid_drugs',name:'Medicaid State Drug Utilization Data',description:'CMS\'s State Drug Utilization Data: every outpatient prescription paid by Medicaid, by state, drug (NDC) and quarter since 1991 — amounts reimbursed, prescriptions and units, aggregated at the source into drug and state rankings.',tools:[
+ tool('drugs','Drugs ranked by Medicaid reimbursement or prescriptions, nationally or in one state.',{...F,state:opt(str('State (two letters; default the national total).',2,/^[A-Z]{2}$/)),query:opt(str('Only product names containing this.',40)),count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async(a,{http})=>{const by=a.by||'spending';const c=cond(a,[{property:'state',value:a.state||'XX',operator:'='},...(a.query?[{property:'product_name',value:'%'+a.query.toUpperCase()+'%',operator:'like'}]:[])]);
+   const {y,rows}=await query(http,a.year,{properties:['product_name',...props()],groupings:['product_name'],conditions:c,sorts:[{property:by,order:'desc'}],limit:Math.min(5000,(a.count||100)*3)});
+   const m=new Map<string,any>();for(const r of rows){const k=String(r.product_name||'').trim().toUpperCase();const x=m.get(k)||{drug:k,...Object.fromEntries(Object.keys(MEAS).map(n=>[n,0]))};for(const n of Object.keys(MEAS))x[n]+=Number(r[n])||0;m.set(k,x);}
+   const out=[...m.values()].sort((p,q)=>q[by]-p[by]).slice(0,a.count||100).map((x,i)=>({rank:i+1,drug:x.drug,...nums(x),spendingPerPrescription:x.prescriptions?Math.round(x.spending/x.prescriptions*100)/100:null}));
+   return {source:'CMS State Drug Utilization Data '+y+(a.quarter?' Q'+a.quarter:'')+', '+(a.state||'all states'),rows:out};}),
+ tool('states','States ranked by Medicaid drug reimbursement or prescriptions, optionally for one drug.',{...F,query:opt(str('Only product names containing this.',40))},
+  async(a,{http})=>{const by=a.by||'spending';const c=cond(a,a.query?[{property:'product_name',value:'%'+a.query.toUpperCase()+'%',operator:'like'}]:[]);
+   const {y,rows}=await query(http,a.year,{properties:['state',...props()],groupings:['state'],conditions:c,sorts:[{property:by,order:'desc'}],limit:100});
+   return {source:'CMS State Drug Utilization Data '+y+(a.quarter?' Q'+a.quarter:''),rows:rows.filter(r=>r.state!=='XX').map((r,i)=>({rank:i+1,state:r.state,...nums(r)}))};}),
+]};
+})();

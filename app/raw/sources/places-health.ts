@@ -164,3 +164,16 @@ export const cmsDataSpec:SourceSpec={
  },
  check:{operation:'rows',args:{dataset:'Medicare Inpatient Hospitals - by Provider',sort:'-Tot_Dschrgs',count:20},expect:{minRows:20,fields:['Rndrng_Prvdr_Org_Name','Tot_Dschrgs']}},
 };
+export const medicaidDrugsSpec:SourceSpec={
+ id:'medicaid_drugs',name:'Medicaid State Drug Utilization Data',publisher:'US Centers for Medicare & Medicaid Services (CMS), Medicaid Drug Rebate Program',firstHand:true,homepage:'https://www.medicaid.gov/medicaid/prescription-drugs/state-drug-utilization-data',docs:'https://data.medicaid.gov/about/api',
+ terms:{licence:'US federal government data (public domain)',use:'Free to reuse.',attribution:'CMS State Drug Utilization Data'},access:{auth:'none',notes:'DKAN datastore query API on data.medicaid.gov with server-side sums and groupings (POST); one dataset per year, found from the metastore.'},
+ updates:'Quarterly.',coverage:'Every covered outpatient drug paid by state Medicaid programs (fee-for-service and managed care), by state, NDC and quarter, 1991 onward (~5M rows a year); state code XX is the national total.',
+ operations:{
+  drugs:{means:'Drugs ranked nationally or in a state.',params:{year:{type:'integer',means:'Year.'},by:{type:'string',means:'Measure.',values:['spending','medicaidSpending','prescriptions','units']},quarter:{type:'integer',means:'Quarter.'},state:{type:'string',means:'State.'},query:{type:'string',means:'Name contains.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'drug',means:'Product name (as reported, first 10 characters)',type:'string'},{name:'spending',means:'Total amount reimbursed (Medicaid and other payers)',type:'number',unit:'USD'},{name:'medicaidSpending',means:'Medicaid share reimbursed',type:'number',unit:'USD'},{name:'prescriptions',means:'Prescriptions',type:'number'},{name:'units',means:'Units (tablets, mL…)',type:'number'},{name:'spendingPerPrescription',means:'Reimbursement per prescription',type:'number',unit:'USD'}]},
+   examples:[{args:{year:2025},finds:'Biktarvy ($3.4B) then Humira Pen.'},{args:{year:2025,state:'NE',by:'prescriptions'},finds:'Cetirizine and amoxicillin most prescribed in Nebraska.'}],pitfalls:['Product names are cut to 10 characters (e.g. AMOXICILLI) and differ by package; strengths and forms of one brand may appear as separate names.','Amounts are before manufacturer rebates, which are large in Medicaid.','Rows with fewer than 11 prescriptions are suppressed.']},
+  states:{means:'States ranked.',params:{year:{type:'integer',means:'Year.'},by:{type:'string',means:'Measure.'},quarter:{type:'integer',means:'Quarter.'},query:{type:'string',means:'Drug name contains.'}},
+   returns:{shape:'records',fields:[{name:'state',means:'State',type:'string'},{name:'spending',means:'Total reimbursed',type:'number',unit:'USD'},{name:'prescriptions',means:'Prescriptions',type:'number'}]},examples:[{args:{year:2025,query:'ozempic'},finds:'California then New York.'}]},
+ },
+ check:{operation:'drugs',args:{count:20},expect:{minRows:20,fields:['drug','spending']}},
+};
