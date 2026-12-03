@@ -108,3 +108,26 @@ return {id:'bank_of_canada',name:'Bank of Canada Valet',description:'The Bank of
    const r=await http.json(API+path+'?'+p,{cacheMs:6*3600_000,timeoutMs:90_000}) as any;return {source:'Bank of Canada Valet',rows:obs(r)};}),
 ]};
 })();
+
+export const irsSoi:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const URL=(y:number,kind:'cy'|'zp')=>'https://www.irs.gov/pub/irs-soi/'+String(y).slice(2)+(kind==='cy'?'incyallnoagi':'zpallnoagi')+'.csv';
+const cache=new Map<string,{at:number;rows:any[]}>();
+const load=async(y:number,kind:'cy'|'zp')=>{const k=y+kind;const c=cache.get(k);if(c&&Date.now()-c.at<6*3600_000)return c.rows;const d=await import('@/app/raw/dump');
+ let path:string;try{path=await d.dumpFile(URL(y,kind),{maxAgeHours:30*24,maxMB:200,key:'irs-soi-'+k+'.csv'});}catch{throw Error('IRS SOI has no '+(kind==='cy'?'county':'ZIP code')+' file for tax year '+y+' (published about two years after the year).');}
+ const rows:any[]=[];for await(const r0 of d.records(path)){const r:any={};for(const key in r0)r[key.toUpperCase()]=r0[key];const n=(x:string)=>Number(r[x])||0;const N1=n('N1');
+  rows.push({state:r.STATE,stateFips:r.STATEFIPS,code:kind==='cy'?r.COUNTYFIPS:r.ZIPCODE,name:kind==='cy'?r.COUNTYNAME:null,returns:N1,people:n('N2'),totalAgi:n('A00100')*1000,avgAgi:N1?Math.round(n('A00100')*1000/N1):null,avgWages:n('N00200')?Math.round(n('A00200')*1000/n('N00200')):null,avgCapitalGains:N1?Math.round(n('A01000')*1000/N1):null,avgDividends:N1?Math.round(n('A00600')*1000/N1):null,avgTax:N1?Math.round(n('A10300')*1000/N1):null,eitcShare:N1?Math.round(n('N59660')/N1*1000)/10:null,elderlyShare:N1?Math.round(n('ELDERLY')/N1*1000)/10:null});}
+ cache.set(k,{at:Date.now(),rows});return rows;};
+const BY=['avgAgi','totalAgi','returns','avgWages','avgCapitalGains','avgDividends','avgTax','eitcShare'];
+const F={year:int('Tax year (2011 or later; about two years behind).',2011,2100),by:oneOf(BY,'Rank by (averages are per tax return).'),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),count:opt(int('How many (default 100, up to 40000).',1,40000))};
+const rank=(rows:any[],a:any)=>rows.filter(r=>r[a.by]!=null).sort((p,q)=>a.order==='low'?p[a.by]-q[a.by]:q[a.by]-p[a.by]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}));
+return {id:'irs_soi',name:'IRS Statistics of Income (income by county and ZIP code)',description:'The IRS\'s individual income tax statistics by state, county and ZIP code: returns, adjusted gross income, wages, capital gains, dividends, tax and earned-income credit — from every individual tax return filed.',tools:[
+ tool('states','States ranked by an income measure.',{year:F.year,by:F.by,order:F.order},
+  async a=>({source:'IRS SOI county data, tax year '+a.year,rows:rank((await load(a.year,'cy')).filter(r=>r.code==='000'||r.code==='0').map(r=>({...r,name:r.name||r.state})),{...a,count:60})})),
+ tool('counties','Counties ranked by an income measure, optionally within a state.',{...F,minReturns:opt(int('Only counties with at least this many returns (default 1000).',0,10000000))},
+  async a=>({source:'IRS SOI county data, tax year '+a.year,rows:rank((await load(a.year,'cy')).filter(r=>r.code!=='000'&&r.code!=='0'&&(!a.state||r.state===a.state)&&r.returns>=(a.minReturns??1000)),a)})),
+ tool('zips','ZIP codes ranked by an income measure, optionally within a state.',{...F,minReturns:opt(int('Only ZIP codes with at least this many returns (default 1000).',0,10000000))},
+  async a=>({source:'IRS SOI ZIP code data, tax year '+a.year,rows:rank((await load(a.year,'zp')).filter(r=>r.code!=='00000'&&r.code!=='99999'&&(!a.state||r.state===a.state)&&r.returns>=(a.minReturns??1000)),a)})),
+]};
+})();
