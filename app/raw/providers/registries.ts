@@ -134,3 +134,29 @@ return {id:'companies_house',name:'Companies House (UK company register)',descri
    return {source:'Companies House basic company data',rows:rows.slice(0,a.count||200)};}),
 ]};
 })();
+
+export const h1bEmployers:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const URL=(y:number)=>'https://www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-'+y+'.csv';
+const NAICS:Record<string,string>={'11':'Agriculture','21':'Mining','22':'Utilities','23':'Construction','31':'Manufacturing','32':'Manufacturing','33':'Manufacturing','42':'Wholesale trade','44':'Retail trade','45':'Retail trade','48':'Transportation','49':'Transportation','51':'Information','52':'Finance and insurance','53':'Real estate','54':'Professional, scientific and technical services','55':'Management of companies','56':'Administrative and support services','61':'Educational services','62':'Health care and social assistance','71':'Arts and recreation','72':'Accommodation and food','81':'Other services','92':'Public administration'};
+const load=async(http:any,year:number)=>{const f=await import('@/app/raw/formats');let t:string;try{t=await http.text!(URL(year),{cacheMs:30*24*3600_000,timeoutMs:120_000});}catch{throw Error('USCIS publishes the H-1B Employer Data Hub file for fiscal years 2009–2023; later years are only in its interactive hub.');}
+ const pick=(r:any,re:RegExp)=>{for(const k in r)if(re.test(k))return Number(String(r[k]||'0').replace(/,/g,''))||0;return 0;};
+ return f.csvRows(t).map((r:any)=>({employer:String(r.Employer||'').trim(),state:r.State||null,city:r.City||null,naics:String(r.NAICS||'').trim(),initialApprovals:pick(r,/^Initial Approval/i),initialDenials:pick(r,/^Initial Denial/i),continuingApprovals:pick(r,/^Continuing Approval/i),continuingDenials:pick(r,/^Continuing Denial/i)})).filter((r:any)=>r.employer);};
+const key=(s:string)=>s.toUpperCase().replace(/[.,]/g,'').replace(/\s+(INC|LLC|LLP|LTD|CORP|CORPORATION|CO|COMPANY|LP|PC|PLLC)$/,'').replace(/\s+/g,' ').trim();
+const F={year:int('USCIS fiscal year (2009–2023).',2009,2023),state:opt(str('Employer state (two letters).',2,/^[A-Z]{2}$/)),industry:opt(str('Two-digit NAICS sector (e.g. "54" professional services, "51" information, "61" education).',2,/^\d\d$/))};
+const filt=(rows:any[],a:any)=>rows.filter(r=>(!a.state||r.state===a.state)&&(!a.industry||r.naics===a.industry)&&(!a.name||r.employer.toLowerCase().includes(a.name.toLowerCase())));
+return {id:'h1b_employers',name:'USCIS H-1B Employer Data Hub',description:'Every employer that filed H-1B petitions with US Citizenship and Immigration Services, fiscal years 2009–2023: initial (new) and continuing approvals and denials by employer, state, city and industry.',tools:[
+ tool('employers','Employers ranked by new H-1B approvals, all approvals or denials in a fiscal year, filtered by state, industry or name.',{...F,name:opt(str('Employer name contains.',100)),by:oneOf(['initial','total','denials'],'Rank by new (initial) approvals, all approvals, or all denials.'),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async(a,{http})=>{const g=new Map<string,any>();
+   for(const r of filt(await load(http,a.year),a)){const k=key(r.employer);const x=g.get(k)||{employer:r.employer,state:r.state,city:r.city,industry:NAICS[r.naics]||r.naics||null,initialApprovals:0,initialDenials:0,continuingApprovals:0,continuingDenials:0,records:0};
+    x.initialApprovals+=r.initialApprovals;x.initialDenials+=r.initialDenials;x.continuingApprovals+=r.continuingApprovals;x.continuingDenials+=r.continuingDenials;x.records++;g.set(k,x);}
+   const rows=[...g.values()].map(x=>({...x,totalApprovals:x.initialApprovals+x.continuingApprovals,totalDenials:x.initialDenials+x.continuingDenials,denialRate:Math.round((x.initialDenials+x.continuingDenials)/Math.max(1,x.initialApprovals+x.continuingApprovals+x.initialDenials+x.continuingDenials)*1000)/10}));
+   const k=a.by==='initial'?'initialApprovals':a.by==='total'?'totalApprovals':'totalDenials';
+   return {source:'USCIS H-1B Employer Data Hub, FY'+a.year,rows:rows.sort((p,q)=>q[k]-p[k]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('totals','Approvals and denials of a fiscal year summed by state or industry.',{...F,by:oneOf(['state','industry'],'Group by.')},
+  async(a,{http})=>{const g=new Map<string,any>();
+   for(const r of filt(await load(http,a.year),a)){const k=a.by==='state'?r.state||'unknown':NAICS[r.naics]||'unknown';const x=g.get(k)||{[a.by]:k,employers:new Set<string>(),initialApprovals:0,continuingApprovals:0,denials:0};x.employers.add(key(r.employer));x.initialApprovals+=r.initialApprovals;x.continuingApprovals+=r.continuingApprovals;x.denials+=r.initialDenials+r.continuingDenials;g.set(k,x);}
+   return {source:'USCIS H-1B Employer Data Hub, FY'+a.year,rows:[...g.values()].map(x=>({...x,employers:x.employers.size})).sort((p,q)=>q.initialApprovals-p.initialApprovals)};}),
+]};
+})();

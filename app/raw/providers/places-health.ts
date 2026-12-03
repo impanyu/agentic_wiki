@@ -107,3 +107,25 @@ return {id:'bls_qcew',name:'BLS QCEW (employment and wages by county and industr
    return {source:'BLS QCEW '+a.year+', '+(at.get(a.area)||a.area),rows:out.slice(0,a.count||100).map((r:any,i:number)=>({rank:i+1,...r}))};}),
 ]};
 })();
+
+export const countyHealth:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const URL=(y:number)=>'https://www.countyhealthrankings.org/sites/default/files/media/document/analytic_data'+y+'.csv';
+const cache=new Map<number,{at:number;names:Map<string,string>;rows:any[]}>();
+const load=async(year:number)=>{const c=cache.get(year);if(c&&Date.now()-c.at<6*3600_000)return c;const d=await import('@/app/raw/dump');
+ let path:string;try{path=await d.dumpFile(URL(year),{maxAgeHours:30*24,maxMB:100,key:'chr-'+year+'.csv'});}catch{throw Error('No County Health Rankings analytic file for release year '+year+'.');}
+ const {createReadStream}=await import('fs');const {createInterface}=await import('readline');let first='',second='';for await(const l of createInterface({input:createReadStream(path)})){if(!first)first=l;else{second=l;break;}}
+ const h1=d.splitLine(first,','),h2=d.splitLine(second,',');const names=new Map<string,string>();h2.forEach((code,i)=>{const m=code.match(/^(v\d+)_rawvalue$/);if(m)names.set(m[1],String(h1[i]).replace(/ raw value$/i,''));});
+ const rows:any[]=[];for await(const r of d.records(path,{skip:1}))rows.push(r);const out={at:Date.now(),names,rows};cache.set(year,out);return out;};
+const resolve=(names:Map<string,string>,m:string)=>{if(/^v\d+$/i.test(m)&&names.has(m.toLowerCase()))return m.toLowerCase();const w=m.toLowerCase();const hit=[...names].find(([,n])=>n.toLowerCase()===w)||[...names].find(([,n])=>n.toLowerCase().includes(w));if(!hit)throw Error('No measure "'+m+'"; see measures.');return hit[0];};
+return {id:'county_health',name:'County Health Rankings',description:'The University of Wisconsin Population Health Institute\'s County Health Rankings & Roadmaps: ~90 health measures for every US county and state — premature death, life expectancy, obesity, smoking, uninsured, physicians per person, overdose deaths, income inequality, air pollution, broadband and more — compiled yearly from CDC, Census and other federal data.',tools:[
+ tool('measures','The measures of a release year with their codes.',{year:int('Release year (data years are 1–4 years earlier).',2020,2100)},
+  async a=>{const {names}=await load(a.year);return {source:'County Health Rankings '+a.year,rows:[...names].map(([code,name])=>({code,measure:name}))};}),
+ tool('counties','Counties (or states) ranked by one measure, highest or lowest first, optionally within one state.',{year:int('Release year.',2020,2100),measure:str('Measure name or code (e.g. "Life Expectancy", "Adult Obesity", "v147").',80),order:oneOf(['high','low'],'Highest or lowest values first.'),level:opt(oneOf(['county','state'],'Counties (default) or states.')),state:opt(str('Only this state\'s counties (two letters).',2,/^[A-Z]{2}$/)),count:opt(int('How many (default 100, up to 3200).',1,3200))},
+  async a=>{const {names,rows}=await load(a.year);const code=resolve(names,a.measure);const lv=a.level||'county';
+   const out=rows.filter(r=>(lv==='state'?r.countycode==='000'&&r.statecode!=='00':r.countycode!=='000')&&(!a.state||r.state===a.state)).map(r=>({area:r.county,state:r.state,fips:r.fipscode,value:r[code+'_rawvalue']==null?null:Number(r[code+'_rawvalue']),numerator:r[code+'_numerator']==null?null:Number(r[code+'_numerator']),denominator:r[code+'_denominator']==null?null:Number(r[code+'_denominator']),ciLow:r[code+'_cilow']==null?null:Number(r[code+'_cilow']),ciHigh:r[code+'_cihigh']==null?null:Number(r[code+'_cihigh'])})).filter(r=>r.value!=null&&Number.isFinite(r.value));
+   out.sort((p,q)=>a.order==='high'?q.value!-p.value!:p.value!-q.value!);
+   return {source:'County Health Rankings '+a.year+': '+names.get(code),measure:names.get(code),code,rows:out.slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
+]};
+})();
