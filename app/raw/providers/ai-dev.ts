@@ -1,0 +1,64 @@
+import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
+import {A} from '@/app/public-data/sources';
+// Studied 2026-12-03 (live calls): OpenRouter public API (openrouter.ai/api/v1/models, /models/{id}/endpoints,
+// /providers; documented, no key needed for these). OpenRouter routes requests to hundreds of language models across
+// many inference providers; prices are per token in US dollars.
+
+const aiTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+
+export const openRouter:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://openrouter.ai/api/v1/';
+const perM=(v:any)=>{const n=Number(v);return v==null||!Number.isFinite(n)||n<0?null:Math.round(n*1e6*10000)/10000;};
+const day=(s:number)=>s?new Date(s*1000).toISOString().slice(0,10):null;
+const models=async(http:any)=>{const r=await http.json(B+'models',{cacheMs:6*3600_000,timeoutMs:60_000});const d=r?.data||[];if(d.length<100)throw Error('OpenRouter listed only '+d.length+' models.');return d;};
+const row=(m:any)=>({model:m.name,id:m.id,maker:String(m.id).split('/')[0],created:day(m.created),contextLength:m.context_length??null,maxOutput:m.top_provider?.max_completion_tokens??null,inputPerMillion:perM(m.pricing?.prompt),outputPerMillion:perM(m.pricing?.completion),cachedInputPerMillion:perM(m.pricing?.input_cache_read),inputs:(m.architecture?.input_modalities||[]).join(', '),outputs:(m.architecture?.output_modalities||[]).join(', '),openWeights:m.is_open_weight==null?null:m.is_open_weight?'yes':'no',huggingFace:m.hugging_face_id||null,tools:(m.supported_parameters||[]).includes('tools')?'yes':'no',reasoning:(m.supported_parameters||[]).includes('reasoning')?'yes':'no',url:'https://openrouter.ai/'+m.id});
+const BY:Record<string,(x:any)=>number>={newest:x=>-(Date.parse(x.created||'')||0),cheapest:x=>3*(x.inputPerMillion??1e9)+(x.outputPerMillion??1e9),priciest:x=>-(3*(x.inputPerMillion??0)+(x.outputPerMillion??0)),context:x=>-(x.contextLength??0)};
+return {id:'openrouter',name:'OpenRouter AI model catalogue',description:'OpenRouter\'s catalogue of about 470 large language and multimodal AI models from all major labs and open-weight makers, with price per million input and output tokens, context window, maximum output, input and output types, open-weight status, tool and reasoning support, and for each model the inference providers serving it with their price, quantisation, uptime, latency and throughput.',tools:[
+ aiTool('models','AI models ranked newest first, cheapest, priciest or by context window, filtered by maker, text, input type or open weights.',{by:opt(oneOf(Object.keys(BY),'Order (default newest); cheapest and priciest use a blended price of 3 input to 1 output tokens and skip models with a zero price.')),maker:opt(str('Maker id (e.g. openai, anthropic, google, meta-llama, deepseek, qwen, mistralai, x-ai).',40)),query:opt(str('Text in the model name or id.',60)),input:opt(oneOf(['text','image','audio','video','file'],'Accepts this input type.')),openWeights:opt(A.bool('Only open-weight models.')),free:opt(A.bool('Include free (zero-price) variants (default excluded from cheapest).')),count:opt(int('How many (default 50, up to 600).',1,600))},
+  async(a,{http})=>{let r=(await models(http)).map(row);if(a.maker){const t=a.maker.toLowerCase();r=r.filter((x:any)=>x.maker===t);}if(a.query){const t=a.query.toLowerCase();r=r.filter((x:any)=>(x.model+' '+x.id).toLowerCase().includes(t));}if(a.input)r=r.filter((x:any)=>x.inputs.split(', ').includes(a.input));if(a.openWeights)r=r.filter((x:any)=>x.openWeights==='yes');
+   if(!a.free)r=r.filter((x:any)=>!String(x.id).endsWith(':free')&&!(a.by==='cheapest'&&x.inputPerMillion===0&&x.outputPerMillion===0));r=r.filter((x:any)=>!(a.by==='cheapest'||a.by==='priciest')||(x.inputPerMillion>0&&x.outputPerMillion>0));
+   const k=BY[a.by||'newest'];r=[...r].sort((x:any,z:any)=>k(x)-k(z));
+   return {source:'OpenRouter model catalogue (prices in US dollars per million tokens)',rows:r.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,...x}))};}),
+ aiTool('model_providers','The inference providers serving one model, cheapest first, with quantisation, context, uptime, latency and throughput.',{id:str('Model id (e.g. deepseek/deepseek-chat, meta-llama/llama-3.3-70b-instruct).',100)},
+  async(a,{http})=>{const r=await http.json(B+'models/'+a.id.trim().split('/').map(encodeURIComponent).join('/')+'/endpoints',{cacheMs:3600_000,timeoutMs:60_000});const e=r?.data?.endpoints||[];
+   return {source:'OpenRouter endpoints, '+(r?.data?.name||a.id),rows:e.map((x:any)=>({provider:x.provider_name,tag:x.tag,quantization:x.quantization||null,inputPerMillion:perM(x.pricing?.prompt),outputPerMillion:perM(x.pricing?.completion),contextLength:x.context_length??null,maxOutput:x.max_completion_tokens??null,uptimeLastDayPercent:x.uptime_last_1d!=null?Math.round(x.uptime_last_1d*10)/10:null,latencyMs:x.latency_last_30m??null,tokensPerSecond:x.throughput_last_30m??null})).sort((x:any,z:any)=>((x.inputPerMillion??1e9)+(x.outputPerMillion??1e9))-((z.inputPerMillion??1e9)+(z.outputPerMillion??1e9))).map((x:any,i:number)=>({rank:i+1,...x}))};}),
+ aiTool('makers','Model makers ranked by number of models in the catalogue, with their newest model.',{count:opt(int('How many (default 50).',1,300))},
+  async(a,{http})=>{const m=new Map<string,{n:number;open:number;newest:any}>();for(const x of (await models(http)).map(row)){if(String(x.id).endsWith(':free'))continue;const o=m.get(x.maker)||{n:0,open:0,newest:null};o.n++;if(x.openWeights==='yes')o.open++;if(!o.newest||String(x.created)>String(o.newest.created))o.newest=x;m.set(x.maker,o);}
+   return {source:'OpenRouter model catalogue',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n).slice(0,a.count||50).map(([k,o],i)=>({rank:i+1,maker:k,models:o.n,openWeightModels:o.open,newestModel:o.newest?.model??null,newestModelDate:o.newest?.created??null}))};}),
+ aiTool('providers','Inference providers on OpenRouter with headquarters and data-centre countries.',{},
+  async(a,{http})=>{const r=await http.json(B+'providers',{cacheMs:24*3600_000,timeoutMs:60_000});
+   return {source:'OpenRouter providers',rows:(r?.data||[]).map((x:any)=>({provider:x.name,slug:x.slug,headquarters:x.headquarters??null,datacenters:(x.datacenters||[]).join(', ')||null,termsUrl:x.terms_of_service_url??null,privacyUrl:x.privacy_policy_url??null,statusPage:x.status_page_url??null}))};}),
+]};
+})();
+
+// Stack Overflow Developer Survey (studied 2026-12-03): the published aggregate results, one JSON per survey section
+// in github.com/StackExchange/Survey packages/archive/{year}/json/{technology,work,ai,knowledge}.json (ODbL for the
+// data; site text CC BY-SA 4.0). The 2026 survey changed the JSON layout to flat {slice, series, response, count, pct}
+// rows, which this reads; earlier years are reachable through the *_Timeseries entries.
+export const soSurvey:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://raw.githubusercontent.com/StackExchange/Survey/main/packages/archive/';
+const FILES=['technology','work','ai','knowledge'];
+const strip=(s:any)=>String(s||'').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
+const file=async(http:any,f:string,year?:number)=>{const cur=new Date().getUTCFullYear();const ys=year?[year]:[cur,cur-1,cur-2].filter(y=>y>=2026);
+ for(const y of ys){try{const j=await http.json(B+y+'/json/'+f+'.json',{cacheMs:7*24*3600_000,timeoutMs:60_000});if(j&&typeof j==='object'&&!Array.isArray(j))return {year:y,j};}catch(e){if(year)throw e;}}
+ throw Error('No Stack Overflow survey '+f+' results found for '+(year||ys.join('/'))+'.');};
+const find=async(http:any,q:string,year?:number,only?:string)=>{const t=q.toLowerCase();for(const f of only?[only]:FILES){const {year:y,j}=await file(http,f,year);const k=Object.keys(j).find(k=>k.toLowerCase()===t);if(k&&j[k]?.data)return {year:y,f,k,x:j[k]};}throw Error('No survey question named '+q+' (use the questions tool).');};
+return {id:'so_survey',name:'Stack Overflow Developer Survey',description:'Results of Stack Overflow\'s annual survey of developers worldwide (tens of thousands of respondents): share using each programming language, database, cloud platform, web framework, IDE, AI model vendor and tool, which are most admired and desired, trends since 2017, and median salary by role and country, split by experience.',tools:[
+ aiTool('questions','The survey questions available (keys to use with results).',{section:opt(oneOf(FILES,'Survey section (default all).')),year:opt(int('Survey year (2026 or later; default latest).',2026,2100))},
+  async(a,{http})=>{const rows:any[]=[];for(const f of a.section?[a.section]:FILES){const {year:y,j}=await file(http,f,a.year);for(const [k,x] of Object.entries<any>(j)){if(!x?.data||!x?.meta)continue;const s0=(x.meta.slices||[])[0];rows.push({question:k,section:f,year:y,text:strip(x.meta.question).slice(0,300),respondents:s0?.n??null,slices:(x.meta.slices||[]).map((s:any)=>s.slice_value).join('; '),series:[...new Set(x.data.map((r:any)=>r.series).filter((v:any)=>v!=null))].slice(0,12).join('; ')||null});}}
+   return {source:'Stack Overflow Developer Survey',rows};}),
+ aiTool('results','Answers to one survey question ranked by share of respondents (or median salary), for all respondents or one slice.',{question:str('Question key (e.g. Languages, Databases, CloudPlat, WebFramework, DevIDE, LLM, DA_Language, Compensation, Scatter_Compensation_Country, Country, Role).',60),series:opt(str('Series for questions that have one (e.g. Admired or Desired for DA_ questions; a year for _Timeseries).',40)),slice:opt(str('Slice name (default All Respondents; e.g. 16+ yrs work exp, Used for AI).',60)),year:opt(int('Survey year (2026 or later; default latest).',2026,2100)),minRespondents:opt(int('Leave out answers given by fewer respondents (default 30).',0,100000)),count:opt(int('How many (default 50, up to 500).',1,500))},
+  async(a,{http})=>{const {year:y,k,x}=await find(http,a.question,a.year);const sl=(x.meta.slices||[]);const si=a.slice?sl.findIndex((s:any)=>String(s.slice_value).toLowerCase()===a.slice!.toLowerCase()):0;if(si<0)throw Error('No slice '+a.slice+'; slices: '+sl.map((s:any)=>s.slice_value).join('; '));
+   const ser=[...new Set(x.data.filter((r:any)=>r.slice===si).map((r:any)=>r.series))];const want=a.series??(ser.length>1&&ser[0]!=null?ser[0]:undefined);
+   const mr=a.minRespondents??30;let r=x.data.filter((d:any)=>d.slice===si&&(want==null||String(d.series)===String(want))&&(d.count==null||d.count>=mr));const sal=r.some((d:any)=>d.median_yearly_salary_usd!=null);
+   r=[...r].sort((p:any,q:any)=>sal?(q.median_yearly_salary_usd??-1)-(p.median_yearly_salary_usd??-1):(q.pct??-1)-(p.pct??-1)||(q.count??0)-(p.count??0));
+   return {source:'Stack Overflow Developer Survey '+y+', '+k+(want!=null?' ('+want+')':'')+', '+(sl[si]?.slice_value||'all respondents')+(sl[si]?.n?' (n='+sl[si].n+')':''),rows:r.slice(0,a.count||50).map((d:any,i:number)=>({rank:i+1,answer:d.response,series:d.series??null,respondents:d.count??null,percent:d.pct!=null?Math.round(d.pct*1000)/10:null,medianSalaryUsd:d.median_yearly_salary_usd??null,meanYearsExperience:d.mean_prof_years??null}))};}),
+ aiTool('trend','Share of respondents using a technology in every survey year since 2017.',{topic:oneOf(['Languages','Databases','WebFramework'],'Which list.'),answer:opt(str('One technology (e.g. Rust, PostgreSQL, React); default all, latest year ranking.',40))},
+  async(a,{http})=>{const {year:y,x}=await find(http,a.topic+'_Timeseries',undefined,'technology');let r=x.data.filter((d:any)=>d.slice===0);
+   if(a.answer){const t=a.answer.toLowerCase();r=r.filter((d:any)=>String(d.series).toLowerCase()===t||String(d.series).toLowerCase().startsWith(t+' '));if(!r.length)throw Error('No '+a.answer+' in '+a.topic);return {source:'Stack Overflow Developer Survey, '+a.topic+' since 2017 (as of '+y+')',rows:r.sort((p:any,q:any)=>String(p.response).localeCompare(String(q.response))).map((d:any)=>({year:Number(d.response),technology:d.series,percent:d.pct!=null?Math.round(d.pct*1000)/10:null}))};}
+   const years=[...new Set<string>(r.map((d:any)=>String(d.response)))].sort();const last=years[years.length-1];const first=years[0];const by=new Map<string,Record<string,number|null>>();for(const d of r){const o=by.get(d.series)||{};o[String(d.response)]=d.pct;by.set(d.series,o);}
+   return {source:'Stack Overflow Developer Survey, '+a.topic+', '+first+' to '+last,rows:[...by.entries()].sort((p,q)=>(q[1][last]??-1)-(p[1][last]??-1)).map(([s,o],i)=>({rank:i+1,technology:s,percentLatest:o[last]!=null?Math.round(o[last]*1000)/10:null,percentFirstYear:o[first]!=null?Math.round(o[first]*1000)/10:null,latestYear:Number(last),firstYear:Number(first)}))};}),
+]};
+})();
