@@ -4,6 +4,9 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'open_vsx',re:/open ?vsx/i},
+ {id:'flathub',re:/\bflathub\b/i},
+ {id:'jetbrains_plugins',re:/jetbrains (marketplace|plugins?)|plugins\.jetbrains\.com/i},
  {id:'tsa_volumes',re:/tsa (checkpoint|passenger) (travel numbers|volumes|throughput)|tsa\.gov\/travel\/passenger-volumes/i},
  {id:'openskimap',re:/openskimap|skimap\.org|ski (areas|resorts) (of|in) the world/i},
  {id:'spec_power',re:/specpower|ssj_ops|power_ssj2008/i},
