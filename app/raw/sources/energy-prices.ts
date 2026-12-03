@@ -33,3 +33,16 @@ export const energyChartsSpec:SourceSpec={
  },
  check:{operation:'prices',args:{zones:['DE-LU','FR','ES']},expect:{minRows:3,fields:['zone','averagePrice']}},
 };
+
+export const pinkSheetSpec:SourceSpec={
+ id:'pink_sheet',name:'World Bank commodity prices (Pink Sheet)',publisher:'World Bank (Prospects Group)',firstHand:false,copyOf:'Exchanges and trade publications named in the workbook (Bloomberg, Platts, LME and others), compiled by the World Bank',homepage:'https://www.worldbank.org/en/research/commodity-markets',docs:'https://www.worldbank.org/en/research/commodity-markets',
+ terms:{licence:'CC BY 4.0',use:'Free to use with attribution.',attribution:'World Bank Commodity Price Data (The Pink Sheet)'},access:{auth:'none',notes:'CMO-Historical-Data-Monthly.xlsx; its thedocs.worldbank.org address changes every release and is read from the commodity-markets page; workbook read at most daily.'},
+ updates:'Monthly (early in the month).',coverage:'About 70 monthly commodity price series in nominal US dollars since January 1960: energy (crude oil, coal, natural gas), beverages, oils and meals, grains, other food, raw materials, fertilizers, metals and precious metals.',
+ operations:{
+  latest:{means:'Every commodity\'s latest price and changes.',params:{order:{type:'string',means:'Order.',values:['yearChange','monthChange','name']}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'commodity',means:'Commodity',type:'string'},{name:'unit',means:'Unit',type:'string'},{name:'month',means:'Latest month',type:'string'},{name:'price',means:'Price',type:'number'},{name:'monthChangePercent',means:'Change over one month',type:'number'},{name:'yearChangePercent',means:'Change over twelve months',type:'number'},{name:'fiveYearChangePercent',means:'Change over five years',type:'number'}]},
+   examples:[{args:{},finds:'European natural gas up about 170% on a year (November 2026).'}],pitfalls:['Nominal dollars, not adjusted for inflation.','A few series are indices (2010=100).']},
+  history:{means:'Monthly or yearly prices of one commodity.',params:{commodity:{type:'string',means:'Commodity name.',required:true},from:{type:'integer',means:'From year.'},yearly:{type:'boolean',means:'Yearly averages.'}},returns:{shape:'series',fields:[{name:'month',means:'Month',type:'string'},{name:'year',means:'Year (yearly)',type:'number'},{name:'price',means:'Price',type:'number'},{name:'months',means:'Months averaged',type:'number'}]},
+   examples:[{args:{commodity:'gold',from:2024,yearly:true},finds:'Gold averaged about $2,390 an ounce in 2024 and $3,440 in 2025.'}],pitfalls:['Series definitions changed over time (see the workbook description sheet).']},
+ },
+ check:{operation:'latest',args:{},expect:{minRows:50,fields:['commodity','price']}},
+};

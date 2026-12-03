@@ -74,3 +74,37 @@ return {id:'energy_charts',name:'Energy-Charts (European electricity prices and 
    return {source:'Energy-Charts, renewable share of load, '+a.country.toUpperCase()+' '+y,rows:d.map((s,i)=>({date:s.split('.').reverse().join('-'),renewableSharePercent:v[i]})).filter(x=>x.renewableSharePercent!=null)};}),
 ]};
 })();
+
+// World Bank Commodity Price Data, "the Pink Sheet" (studied 2026-12-03): monthly workbook CMO-Historical-Data-Monthly.xlsx
+// (about 0.8 MB; sheet "Monthly Prices": title rows, then commodity names and units, then rows like 1960M01). Its
+// address changes with each monthly release, so it is found on www.worldbank.org/en/research/commodity-markets.
+// CC BY 4.0.
+export const pinkSheet:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const PAGE='https://www.worldbank.org/en/research/commodity-markets';
+type S={name:string;unit:string;data:Map<string,number>};
+let memo:{at:number;series:S[];months:string[];updated:string}|null=null;
+const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;
+ const page=String(await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000}));const url=(/https:\/\/thedocs\.worldbank\.org\/[^"' ]*CMO-Historical-Data-Monthly\.xlsx/.exec(page)||[])[0];if(!url)throw Error('Pink Sheet link not found on the World Bank commodity markets page.');
+ const d=await import('@/app/raw/dump');const path=await d.dumpFile(url,{maxAgeHours:24,maxMB:30,key:'worldbank-pink-sheet-'+url.split('/').slice(-3,-2)[0]+'.xlsx'});
+ const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);const ws=wb.worksheets.find(s=>s.name==='Monthly Prices');if(!ws)throw Error('No Monthly Prices sheet.');
+ const v=(c:any)=>c&&typeof c==='object'&&'result' in c?c.result:c;let hr=0;for(let i=1;i<=12;i++){const r=ws.getRow(i).values as any[];if(typeof v(r[3])==='string'&&/crude oil/i.test(v(r[3])))hr=i;}if(!hr)throw Error('Pink Sheet header row not found.');
+ const names=ws.getRow(hr).values as any[],units=ws.getRow(hr+1).values as any[];const series:S[]=[];for(let c=2;c<names.length;c++){const n=v(names[c]);if(typeof n==='string'&&n.trim())series.push({name:n.replace(/\s*\*+\s*$/,'').trim(),unit:String(v(units[c])||'').replace(/[()]/g,''),data:new Map()});}
+ const cols:number[]=[];for(let c=2;c<names.length;c++){const n=v(names[c]);if(typeof n==='string'&&n.trim())cols.push(c);}
+ const months:string[]=[];ws.eachRow((row:any,i:number)=>{if(i<=hr+1)return;const vals=row.values as any[];const m=/^(\d{4})M(\d{2})$/.exec(String(v(vals[1])||''));if(!m)return;const k=m[1]+'-'+m[2];months.push(k);cols.forEach((c,j)=>{const x=v(vals[c]);if(typeof x==='number'&&Number.isFinite(x))series[j].data.set(k,x);});});
+ const upd=String(v((ws.getRow(4).values as any[])[1])||'').replace(/^Updated on /,'');
+ if(series.length<50||months.length<700)throw Error('Pink Sheet parsed to '+series.length+' series and '+months.length+' months.');memo={at:Date.now(),series,months,updated:upd};return memo;};
+const pct=(a?:number,b?:number)=>a!=null&&b!=null&&b!==0?Math.round(1000*(a-b)/b)/10:null;
+const shift=(k:string,n:number)=>{const [y,m]=k.split('-').map(Number);const t=y*12+(m-1)-n;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0');};
+const find=(ss:S[],q:string)=>{const t=q.toLowerCase();return ss.find(s=>s.name.toLowerCase()===t)||ss.find(s=>s.name.toLowerCase().includes(t));};
+return {id:'pink_sheet',name:'World Bank commodity prices (Pink Sheet)',description:'The World Bank\'s monthly commodity prices since 1960 for about 70 commodities: crude oil (Brent, Dubai, WTI), coal, natural gas (US, Europe, Japan LNG), cocoa, coffee, tea, vegetable oils, grains (maize, rice, wheat, barley), sugar, meat, cotton, rubber, timber, fertilizers, metals (aluminium, copper, iron ore, nickel, zinc, lead, tin) and precious metals (gold, silver, platinum).',tools:[
+ epTool('latest','Every commodity\'s latest monthly price with the change over one month and one year, ranked by the one-year change.',{order:opt(oneOf(['yearChange','monthChange','name'],'Order (default largest one-year rise first).'))},
+  async(a,{http})=>{const m=await load(http);const rows=m.series.map(s=>{const ks=[...s.data.keys()].sort();const k=ks[ks.length-1];if(!k)return null;const v=s.data.get(k)!;return {commodity:s.name,unit:s.unit,month:k,price:v,monthChangePercent:pct(v,s.data.get(shift(k,1))),yearChangePercent:pct(v,s.data.get(shift(k,12))),fiveYearChangePercent:pct(v,s.data.get(shift(k,60)))};}).filter((x):x is NonNullable<typeof x>=>!!x);
+   const o=a.order||'yearChange';rows.sort((x,z)=>o==='name'?x.commodity.localeCompare(z.commodity):((o==='monthChange'?z.monthChangePercent:z.yearChangePercent)??-1e9)-((o==='monthChange'?x.monthChangePercent:x.yearChangePercent)??-1e9));
+   return {source:'World Bank Pink Sheet, nominal US dollars (updated '+m.updated+')',rows:rows.map((x,i)=>({rank:i+1,...x}))};}),
+ epTool('history','Monthly (or yearly average) price of one commodity.',{commodity:str('Commodity (e.g. Crude oil, Brent; Gold; Copper; Coffee, Arabica; Wheat, US HRW; Natural gas, Europe).',60),from:opt(int('From year (default 2000).',1960,2100)),yearly:opt(A.bool('Yearly averages.'))},
+  async(a,{http})=>{const m=await load(http);const s=find(m.series,a.commodity);if(!s)throw Error('No commodity matches '+a.commodity+'; see the latest tool for names.');const from=String(a.from||2000);const e=[...s.data.entries()].filter(([k])=>k>=from).sort((x,z)=>x[0].localeCompare(z[0]));
+   if(a.yearly){const g=new Map<string,{s:number;n:number}>();for(const [k,v] of e){const y=k.slice(0,4);const o=g.get(y)||{s:0,n:0};o.s+=v;o.n++;g.set(y,o);}return {source:'World Bank Pink Sheet, '+s.name+' ('+s.unit+'), yearly average of months',rows:[...g.entries()].map(([y,o])=>({year:Number(y),price:Math.round(100*o.s/o.n)/100,months:o.n}))};}
+   return {source:'World Bank Pink Sheet, '+s.name+' ('+s.unit+')',rows:e.map(([k,v])=>({month:k,price:v}))};}),
+]};
+})();
