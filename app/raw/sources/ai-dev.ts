@@ -34,3 +34,19 @@ export const soSurveySpec:SourceSpec={
  },
  check:{operation:'results',args:{question:'Languages',count:30},expect:{minRows:30,fields:['answer','percent']}},
 };
+
+export const lmArenaSpec:SourceSpec={
+ id:'lmarena',name:'LMArena leaderboard',publisher:'LMArena (Arena Intelligence Inc., from LMSYS / UC Berkeley)',firstHand:true,homepage:'https://lmarena.ai/leaderboard',docs:'https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset',
+ terms:{licence:'CC BY 4.0',use:'Free to use with attribution.',attribution:'LMArena leaderboard (lmarena.ai), CC BY 4.0'},access:{auth:'none',notes:'Hugging Face dataset viewer API: datasets-server.huggingface.co/filter?dataset=lmarena-ai/leaderboard-dataset&config={arena}&split=latest|full&where="category"=\'…\'&orderby="rank" (100 rows a page); /statistics for categories. Busy at times; calls retry once.'},
+ updates:'New boards every week or two.',coverage:'Ratings (Bradley-Terry, Elo-like) with 95% bounds, rank and votes for about 430 text models in 29 categories, and for webdev, vision, search, document, agent, text-to-image, image-edit, text-to-video, image-to-video and video-edit arenas; style-controlled and factuality variants; every board published since 2023 (about 1.3 million text rows).',
+ operations:{
+  leaderboard:{means:'Current board of one arena and category.',params:{arena:{type:'string',means:'Arena config.'},category:{type:'string',means:'Category.'},organization:{type:'string',means:'Organisation.'},openOnly:{type:'boolean',means:'Only open-licence models.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank (ties share a rank by confidence interval)',type:'number'},{name:'model',means:'Model',type:'string'},{name:'organization',means:'Organisation',type:'string'},{name:'license',means:'Licence',type:'string'},{name:'rating',means:'Arena rating',type:'number'},{name:'ratingLower',means:'Lower 95% bound',type:'number'},{name:'ratingUpper',means:'Upper 95% bound',type:'number'},{name:'votes',means:'Votes',type:'number'},{name:'published',means:'Board date',type:'date'}]},
+   examples:[{args:{},finds:'Google Gemini 4 models lead the text arena (November 2026 board).'},{args:{category:'coding',openOnly:true},finds:'Best open models for coding, e.g. Xiaomi MiMo and Zhipu GLM.'}],pitfalls:['Ranks reflect human preference votes, not accuracy; style control variants reduce the effect of length and formatting.','Models with few votes have wide bounds.']},
+  categories:{means:'Categories of an arena.',params:{arena:{type:'string',means:'Arena.'}},returns:{shape:'records',fields:[{name:'category',means:'Category',type:'string'},{name:'models',means:'Models ranked',type:'number'}]},
+   examples:[{args:{},finds:'29 text categories including coding, math and many languages.'}],pitfalls:[]},
+  history:{means:'One model across published boards.',params:{model:{type:'string',means:'Exact model name.',required:true},arena:{type:'string',means:'Arena.'},category:{type:'string',means:'Category.'}},returns:{shape:'series',fields:[{name:'published',means:'Board date',type:'date'},{name:'model',means:'Model',type:'string'},{name:'rank',means:'Rank',type:'number'},{name:'rating',means:'Rating',type:'number'},{name:'votes',means:'Votes',type:'number'}]},
+   examples:[{args:{model:'gpt-4o-2024-05-13'},finds:'Rank 1 in May 2024, then falling as newer models arrived.'}],pitfalls:['Ratings on different boards are not exactly comparable (the pool of models changes).']},
+ },
+ check:{operation:'leaderboard',args:{count:50},expect:{minRows:50,fields:['model','rating']}},
+};

@@ -62,3 +62,29 @@ return {id:'so_survey',name:'Stack Overflow Developer Survey',description:'Resul
    return {source:'Stack Overflow Developer Survey, '+a.topic+', '+first+' to '+last,rows:[...by.entries()].sort((p,q)=>(q[1][last]??-1)-(p[1][last]??-1)).map(([s,o],i)=>({rank:i+1,technology:s,percentLatest:o[last]!=null?Math.round(o[last]*1000)/10:null,percentFirstYear:o[first]!=null?Math.round(o[first]*1000)/10:null,latestYear:Number(last),firstYear:Number(first)}))};}),
 ]};
 })();
+
+// LMArena leaderboard (studied 2026-12-03): the official leaderboard dataset huggingface.co/datasets/lmarena-ai/
+// leaderboard-dataset (CC BY 4.0), one config per arena (text, webdev, vision, text_to_image, search, agent…), split
+// "latest" (current board, every category) and "full" (every published board since 2023). Read through the Hugging
+// Face dataset viewer API (datasets-server.huggingface.co /filter with "column"='value' conditions, 100 rows a page,
+// /statistics for category counts). The viewer is sometimes busy, so calls are retried once.
+export const lmArena:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const DS='https://datasets-server.huggingface.co/';const Q='dataset=lmarena-ai%2Fleaderboard-dataset';
+const get=async(http:any,url:string,cacheMs:number)=>{let last:any;for(let i=0;i<2;i++){try{const r=await http.json(url,{cacheMs,timeoutMs:60_000});if(r&&!r.error)return r;last=Error(String(r?.error||'empty response'));}catch(e){last=e;}}throw last;};
+const esc=(s:string)=>s.replace(/'/g,"''");
+const filter=async(http:any,config:string,split:string,where:string,orderby:string,max:number)=>{const out:any[]=[];for(let off=0;off<max;off+=100){const r=await get(http,DS+'filter?'+Q+'&config='+encodeURIComponent(config)+'&split='+split+'&where='+encodeURIComponent(where)+'&orderby='+encodeURIComponent(orderby)+'&offset='+off+'&length='+Math.min(100,max-off),6*3600_000);out.push(...(r.rows||[]).map((x:any)=>x.row));if(off+100>=(r.num_rows_total||0))break;}return out;};
+const r1=(v:any)=>v==null?null:Math.round(Number(v)*10)/10;
+return {id:'lmarena',name:'LMArena leaderboard',description:'LMArena (formerly Chatbot Arena), the crowd-sourced leaderboard where millions of people vote between anonymous AI model answers: ratings with confidence intervals, rank and vote count for each model in the text arena and its categories (coding, math, creative writing, hard prompts, languages, industries), and in the webdev, vision, search, document, agent, text-to-image, image-edit and video arenas, with every published board since 2023.',tools:[
+ aiTool('leaderboard','The current leaderboard of one arena and category, by rank.',{arena:opt(str('Arena (default text; also webdev, vision, search, document, agent, text_to_image, image_edit, text_to_video, image_to_video, video_edit, text_style_control, vision_style_control, search_style_control, document_style_control).',40)),category:opt(str('Category (default overall; text categories include coding, math, creative_writing, hard_prompts, instruction_following, multi_turn, longer_query, english, chinese, german, japanese, expert, industry_software_and_it_services).',70)),organization:opt(str('Only this organisation (e.g. google, openai, anthropic, deepseek).',40)),openOnly:opt(A.bool('Only models with an open licence (not Proprietary).')),count:opt(int('How many (default 50, up to 500).',1,500))},
+  async(a,{http})=>{const arena=a.arena||'text';let where='"category"=\''+esc(a.category||'overall')+'\'';if(a.organization)where+=' AND "organization"=\''+esc(a.organization.toLowerCase())+'\'';if(a.openOnly)where+=' AND "license"!=\'Proprietary\'';
+   const r=await filter(http,arena,'latest',where,'"rank"',a.count||50);if(!r.length)throw Error('No rows for arena '+arena+', category '+(a.category||'overall')+' (see the categories tool).');
+   return {source:'LMArena leaderboard ('+arena+', '+(a.category||'overall')+'), published '+r[0].leaderboard_publish_date+', CC BY 4.0',rows:r.map((x:any)=>({rank:x.rank,model:x.model_name,organization:x.organization,license:x.license,rating:r1(x.rating),ratingLower:r1(x.rating_lower),ratingUpper:r1(x.rating_upper),votes:x.vote_count,published:x.leaderboard_publish_date}))};}),
+ aiTool('categories','The categories of one arena with the number of models ranked in each.',{arena:opt(str('Arena (default text).',40))},
+  async(a,{http})=>{const s=await get(http,DS+'statistics?'+Q+'&config='+encodeURIComponent(a.arena||'text')+'&split=latest',24*3600_000);const c=(s.statistics||[]).find((x:any)=>x.column_name==='category');const f=c?.column_statistics?.frequencies||{};
+   return {source:'LMArena leaderboard ('+(a.arena||'text')+')',rows:Object.entries<number>(f).sort((x,z)=>z[1]-x[1]).map(([k,n])=>({category:k,models:n}))};}),
+ aiTool('history','One model\'s rating and rank on every published leaderboard.',{model:str('Model name exactly as on the board (e.g. gpt-4o-2024-05-13, Gemini 4 Neon (High)).',100),arena:opt(str('Arena (default text).',40)),category:opt(str('Category (default overall).',70))},
+  async(a,{http})=>{const r=await filter(http,a.arena||'text','full','"model_name"=\''+esc(a.model)+'\' AND "category"=\''+esc(a.category||'overall')+'\'','"leaderboard_publish_date"',500);if(!r.length)throw Error('No published boards list '+a.model+' (names must match exactly; see leaderboard).');
+   return {source:'LMArena leaderboard history ('+(a.arena||'text')+', '+(a.category||'overall')+')',rows:r.map((x:any)=>({published:x.leaderboard_publish_date,model:x.model_name,rank:x.rank,rating:r1(x.rating),votes:x.vote_count}))};}),
+]};
+})();
