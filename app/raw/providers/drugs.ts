@@ -88,3 +88,38 @@ return {id:'fda_orange_book',name:'FDA Orange Book (approved drug products, pate
    return {source:'FDA Orange Book (marketed products, each strength counted)',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n).slice(0,a.count||50).map(([c,o],i)=>({rank:i+1,company:c,products:o.n,brandProducts:o.nda,genericProducts:o.anda,ingredients:o.ingr.size}))};}),
 ]};
 })();
+
+// European Medicines Agency (studied 2026-12-03): "Download medicine data" JSON report
+// www.ema.europa.eu/en/documents/report/medicines-output-medicines_json-report_en.json (about 7 MB, every centrally
+// authorised, refused or withdrawn human and veterinary medicine; robots.txt allows /*/documents/report/*.json).
+// The site rate-limits (429), so the file is read at most daily.
+export const emaMedicines:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const URL='https://www.ema.europa.eu/en/documents/report/medicines-output-medicines_json-report_en.json';
+const dmy=(s?:string)=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})/.exec(s||'');return m?m[3]+'-'+m[2]+'-'+m[1]:null;};
+const yes=(v:any)=>v==='Yes';
+const load=async(http:any)=>{const j=await http.json(URL,{cacheMs:24*3600_000,timeoutMs:120_000});const d=j?.data||[];if(d.length<2000)throw Error('EMA medicines report has only '+d.length+' records.');
+ return d.map((x:any)=>({medicine:x.name_of_medicine,category:x.category,status:x.medicine_status,inn:x.international_non_proprietary_name_common_name||null,substance:x.active_substance||null,area:x.therapeutic_area_mesh||null,atc:x.atc_code_human||x.atcvet_code_veterinary||null,group:x.pharmacotherapeutic_group_human||x.pharmacotherapeutic_group_veterinary||null,species:x.species_veterinary||null,holder:x.marketing_authorisation_developer_applicant_holder||null,
+  authorised:dmy(x.marketing_authorisation_date),opinion:dmy(x.opinion_adopted_date),refused:dmy(x.refusal_of_marketing_authorisation_date),ended:dmy(x.withdrawal_expiry_revocation_lapse_of_marketing_authorisation_date),
+  orphan:yes(x.orphan_medicine),biosimilar:yes(x.biosimilar),generic:yes(x.generic),advancedTherapy:yes(x.advanced_therapy),conditional:yes(x.conditional_approval),prime:yes(x.prime_priority_medicine),accelerated:yes(x.accelerated_assessment),exceptional:yes(x.exceptional_circumstances),additionalMonitoring:yes(x.additional_monitoring),indication:x.therapeutic_indication||null,url:x.medicine_url||null}));};
+const FLAGS=['orphan','biosimilar','generic','advancedTherapy','conditional','prime','accelerated','exceptional','additionalMonitoring'];
+const yn=(b:boolean)=>b?'yes':'no';
+return {id:'ema_medicines',name:'European Medicines Agency medicines (EPAR)',description:'Every medicine evaluated by the European Medicines Agency for EU-wide authorisation (about 2,400 human and 400 veterinary): status (authorised, withdrawn, refused…), active substance, therapeutic area, ATC group, marketing authorisation holder, authorisation date, and whether it is an orphan medicine, biosimilar, generic, advanced therapy, conditionally approved or a PRIME priority medicine.',tools:[
+ dgTool('medicines','Medicines, newest authorisation first, filtered by status, area, text, holder or flag.',{query:opt(str('Text in medicine name, active substance or INN (e.g. semaglutide, adalimumab).',60)),area:opt(str('Text in the therapeutic area or pharmacotherapeutic group (e.g. Diabetes, Breast Neoplasms, Vaccines).',60)),holder:opt(str('Text in the marketing authorisation holder.',60)),category:opt(oneOf(['Human','Veterinary'],'Human (default) or veterinary.')),status:opt(oneOf(['Authorised','Withdrawn','Refused','Application withdrawn','Lapsed','Expired','Revoked','Suspended','Opinion','any'],'Status (default Authorised).')),flag:opt(oneOf(FLAGS,'Only medicines with this flag.')),since:opt(int('Authorised in or after this year.',1995,2100)),count:opt(int('How many (default 50, up to 3000).',1,3000))},
+  async(a,{http})=>{let r=(await load(http)).filter((x:any)=>x.category===(a.category||'Human')&&(a.status==='any'||x.status===(a.status||'Authorised')));
+   const has=(v:any,t:string)=>String(v||'').toLowerCase().includes(t.toLowerCase());
+   if(a.query)r=r.filter((x:any)=>has(x.medicine,a.query)||has(x.substance,a.query)||has(x.inn,a.query));if(a.area)r=r.filter((x:any)=>has(x.area,a.area)||has(x.group,a.area));if(a.holder)r=r.filter((x:any)=>has(x.holder,a.holder));if(a.flag)r=r.filter((x:any)=>x[a.flag]);if(a.since)r=r.filter((x:any)=>x.authorised&&Number(x.authorised.slice(0,4))>=a.since);
+   r=[...r].sort((x:any,z:any)=>String(z.authorised||z.refused||z.opinion||'').localeCompare(String(x.authorised||x.refused||x.opinion||'')));
+   return {source:'European Medicines Agency, medicine data',rows:r.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,medicine:x.medicine,activeSubstance:x.substance,inn:x.inn,status:x.status,therapeuticArea:x.area,atc:x.atc,group:x.group,species:x.species,holder:x.holder,authorised:x.authorised,refused:x.refused,ended:x.ended,orphan:yn(x.orphan),biosimilar:yn(x.biosimilar),generic:yn(x.generic),advancedTherapy:yn(x.advancedTherapy),conditional:yn(x.conditional),prime:yn(x.prime),indication:x.indication?String(x.indication).slice(0,400):null,url:x.url}))};}),
+ dgTool('by_year','Human medicines authorised per year, with orphans, biosimilars, generics and advanced therapies, and refusals.',{since:opt(int('From this year (default 1995).',1995,2100))},
+  async(a,{http})=>{const m=new Map<string,any>();const row=(y:string)=>{if(!m.has(y))m.set(y,{year:Number(y),authorised:0,orphan:0,biosimilar:0,generic:0,advancedTherapy:0,conditional:0,refused:0});return m.get(y);};
+   for(const x of await load(http)){if(x.category!=='Human')continue;if(x.authorised){const o=row(x.authorised.slice(0,4));o.authorised++;for(const f of ['orphan','biosimilar','generic','advancedTherapy','conditional'])if(x[f])o[f]++;}if(x.refused)row(x.refused.slice(0,4)).refused++;}
+   return {source:'European Medicines Agency, medicine data (human; every authorisation ever granted, including medicines later withdrawn)',rows:[...m.values()].filter(o=>o.year>=(a.since||1995)).sort((x,z)=>x.year-z.year)};}),
+ dgTool('holders','Marketing authorisation holders ranked by currently authorised human medicines.',{count:opt(int('How many (default 50).',1,1000))},
+  async(a,{http})=>{const m=new Map<string,{n:number;orphan:number;bio:number;gen:number}>();for(const x of await load(http)){if(x.category!=='Human'||x.status!=='Authorised'||!x.holder)continue;const o=m.get(x.holder)||{n:0,orphan:0,bio:0,gen:0};o.n++;if(x.orphan)o.orphan++;if(x.biosimilar)o.bio++;if(x.generic)o.gen++;m.set(x.holder,o);}
+   return {source:'European Medicines Agency, authorised human medicines',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n).slice(0,a.count||50).map(([h,o],i)=>({rank:i+1,holder:h,authorisedMedicines:o.n,orphan:o.orphan,biosimilar:o.bio,generic:o.gen}))};}),
+ dgTool('areas','Therapeutic areas ranked by currently authorised human medicines.',{count:opt(int('How many (default 50).',1,1000))},
+  async(a,{http})=>{const m=new Map<string,{n:number;orphan:number}>();for(const x of await load(http)){if(x.category!=='Human'||x.status!=='Authorised'||!x.area)continue;for(const t of String(x.area).split(/\s*;\s*/).filter(Boolean)){const o=m.get(t)||{n:0,orphan:0};o.n++;if(x.orphan)o.orphan++;m.set(t,o);}}
+   return {source:'European Medicines Agency, authorised human medicines (a medicine counts in each of its areas)',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n).slice(0,a.count||50).map(([t,o],i)=>({rank:i+1,therapeuticArea:t,authorisedMedicines:o.n,orphan:o.orphan}))};}),
+]};
+})();
