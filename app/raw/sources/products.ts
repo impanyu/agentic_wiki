@@ -65,3 +65,15 @@ export const rdwSpec:SourceSpec={
  },
  check:{operation:'ranking',args:{groupBy:'make',count:20},expect:{minRows:20,fields:['make','vehicles']}},
 };
+export const kbaNewCarsSpec:SourceSpec={
+ id:'kba_new_cars',name:'KBA FZ 10: new car registrations by model (Germany)',publisher:'Kraftfahrt-Bundesamt (German Federal Motor Transport Authority)',firstHand:true,homepage:'https://www.kba.de/DE/Statistik/Fahrzeuge/Neuzulassungen/neuzulassungen_node.html',docs:'https://www.kba.de/DE/Statistik/Produktkatalog/produkte/Fahrzeuge/fz10/fz10_gentab.html',
+ terms:{licence:'Free reuse with source attribution (KBA terms; Datenlizenz Deutschland style)',use:'Facts with attribution.',attribution:'Kraftfahrt-Bundesamt, Flensburg'},access:{auth:'none',notes:'One Excel file per month (sheet FZ 10.1), linked from the product page; only the recent months stay listed.'},
+ updates:'Monthly, early in the following month.',coverage:'Every new passenger car registered in Germany (~2.8M a year) by make and model series, with drive types.',
+ operations:{
+  ranking:{means:'Makes or models ranked by new registrations.',params:{groupBy:{type:'string',means:'Models or makes.',values:['model','make']},month:{type:'string',means:'Month (YYYY-MM).'},period:{type:'string',means:'Month or year to date.',values:['month','ytd']},drive:{type:'string',means:'Kind of car.',values:['total','diesel','hybrid','phev','bev','awd','convertible']},make:{type:'string',means:'Make.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'make',means:'Make (KBA spelling, e.g. VW, MERCEDES)',type:'string'},{name:'model',means:'Model series',type:'string'},{name:'registrations',means:'New registrations of the chosen kind',type:'number'},{name:'share',means:'Share of all registrations of that kind',type:'number',unit:'%'},{name:'total',means:'All new registrations of the model or make',type:'number'},{name:'dieselShare',means:'Diesel share',type:'number',unit:'%'},{name:'bevShare',means:'Battery-electric share',type:'number',unit:'%'},{name:'phevShare',means:'Plug-in hybrid share',type:'number',unit:'%'}]},
+   examples:[{args:{},finds:'VW Golf (73,500 in Jan-Oct 2026) then VW T-Roc.'},{args:{drive:'bev'},finds:'Škoda Elroq then Tesla Model Y.'}],pitfalls:['Registrations include dealer and manufacturer self-registrations.','"SONSTIGE" (other) rows are left out of model rankings.']},
+  months:{means:'Published months.',params:{},returns:{shape:'records',fields:[{name:'month',means:'Month',type:'string'}]},examples:[{args:{},finds:'The last months available.'}]},
+ },
+ check:{operation:'ranking',args:{count:20},expect:{minRows:20,fields:['model','registrations']}},
+};

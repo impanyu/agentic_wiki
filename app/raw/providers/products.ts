@@ -127,3 +127,31 @@ return {id:'rdw',name:'RDW open vehicle register (Netherlands)',description:'The
    return {source:'RDW Open Data',rows:[{plate:k,type:v.voertuigsoort,make:v.merk,model:v.handelsbenaming,body:v.inrichting||null,color:COLOR[v.eerste_kleur]||v.eerste_kleur?.toLowerCase()||null,firstRegistered:d(v.datum_eerste_toelating),firstRegisteredNl:d(v.datum_eerste_tenaamstelling_in_nederland),listPriceEur:r0(v.catalogusprijs),emptyMassKg:r0(v.massa_ledig_voertuig),seats:r0(v.aantal_zitplaatsen),cylinders:r0(v.aantal_cilinders),engineCc:r0(v.cilinderinhoud),lengthCm:r0(v.lengte),widthCm:r0(v.breedte),maxSpeedKmh:r0(v.maximale_constructiesnelheid),fuel:fuel.map((f:any)=>f.brandstof_omschrijving).join(', ')||null,hybridClass:fuel[0]?.klasse_hybride_elektrisch_voertuig||null,powerKw:fuel.map((f:any)=>Number(f.nettomaximumvermogen)||0).reduce((s:number,x:number)=>Math.max(s,x),0)||null,co2GPerKm:r0(fuel.map((f:any)=>f.emissie_co2_gecombineerd_wltp??f.co2_uitstoot_gecombineerd).find((x:any)=>x!=null)),fuelUseL100km:fuel.map((f:any)=>f.brandstof_verbruik_gecombineerd_wltp??f.brandstofverbruik_gecombineerd).map(Number).find((x:any)=>!isNaN(x))??null,inspectionDue:d(v.vervaldatum_apk),openRecall:v.openstaande_terugroepactie_indicator==='Ja'}]};}),
 ]};
 })();
+
+export const kbaNewCars:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const BASE='https://www.kba.de';const PAGE=BASE+'/DE/Statistik/Produktkatalog/produkte/Fahrzeuge/fz10/fz10_gentab.html';
+// Column groups of FZ 10.1 (each: month, year to date, share): index of the month column.
+const COLS={total:3,diesel:6,hybrid:9,phev:27,bev:36,awd:39,convertible:42} as const;
+const files=async(http:any)=>{const h=await http.text(PAGE,{cacheMs:12*3600_000}) as string;
+ return [...h.matchAll(/href="(\/SharedDocs\/Downloads\/DE\/Statistik\/Fahrzeuge\/FZ10\/fz10_(\d{4})_(\d\d)\.xlsx[^"]*)"/g)].map(m=>({url:BASE+m[1].replace(/&amp;/g,'&'),month:m[2]+'-'+m[3]})).sort((p,q)=>q.month.localeCompare(p.month));};
+const cache=new Map<string,{at:number;rows:any[]}>();
+const load=async(http:any,month?:string)=>{const fs=await files(http);if(!fs.length)throw Error('KBA FZ10 page lists no files.');const f=month?fs.find(x=>x.month===month):fs[0];
+ if(!f)throw Error('KBA lists FZ10 for '+fs.map(x=>x.month).join(', ')+' only.');const c=cache.get(f.month);if(c&&Date.now()-c.at<24*3600_000)return {month:f.month,rows:c.rows};
+ const d=await import('@/app/raw/dump');const path=await d.dumpFile(f.url,{maxAgeHours:30*24,maxMB:20,key:'kba-fz10-'+f.month+'.xlsx'});
+ const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);const ws=wb.worksheets.find(w=>/FZ 10/.test(w.name));if(!ws)throw Error('FZ10 workbook has no FZ 10 sheet.');
+ const rows:any[]=[];ws.eachRow({includeEmpty:false},r=>{const v=(r.values as any[]).slice(1).map(x=>x&&typeof x==='object'?(x.result??x.richText?.map((t:any)=>t.text).join('')??null):x);const make=String(v[1]??'').trim(),model=String(v[2]??'').trim();
+  if(!make||typeof v[3]!=='number'&&v[3]!=='-')return;if(/^(Marke|NEUZULASSUNGEN INSGESAMT)/.test(make))return;const n=(i:number)=>typeof v[i]==='number'?v[i]:0;
+  const total=/ ZUSAMMEN$/.test(make);rows.push({make:total?make.replace(/ ZUSAMMEN$/,''):make,model:total?null:model,makeTotal:total,...Object.fromEntries(Object.entries(COLS).flatMap(([k,i])=>[[k+'Month',n(i)],[k+'Ytd',n(i+1)]]))});});
+ cache.set(f.month,{at:Date.now(),rows});return {month:f.month,rows};};
+return {id:'kba_new_cars',name:'KBA new car registrations by model (Germany)',description:'Germany\'s Federal Motor Transport Authority (Kraftfahrt-Bundesamt) monthly table FZ 10: new passenger car registrations by make and model series for the month and the year to date, with diesel, hybrid, plug-in hybrid, battery-electric, four-wheel-drive and convertible counts — Germany\'s official best-selling-car figures.',tools:[
+ tool('ranking','Makes or models ranked by new registrations in a month or the year to date, optionally only one drive type.',{groupBy:opt(oneOf(['model','make'],'Rank models (default) or makes.')),month:opt(str('Month (YYYY-MM; default the latest published).',7,/^\d{4}-\d\d$/)),period:opt(oneOf(['month','ytd'],'The month alone or January to that month (default ytd).')),drive:opt(oneOf(Object.keys(COLS),'Only cars of this kind: total (default), diesel, hybrid (incl. plug-in), phev, bev (battery electric), awd, convertible.')),make:opt(str('Only this make.',40)),count:opt(int('How many (default 100).',1,1000))},
+  async(a,{http})=>{const {month,rows}=await load(http,a.month);const k=(a.drive||'total')+(a.period==='month'?'Month':'Ytd');const tk='total'+(a.period==='month'?'Month':'Ytd');
+   const sel=rows.filter(r=>(a.groupBy==='make'?r.makeTotal:!r.makeTotal&&r.model!=='SONSTIGE')&&(!a.make||r.make.toLowerCase()===a.make.toLowerCase())&&r[k]>0);const sum=rows.filter(r=>r.makeTotal).reduce((s,r)=>s+r[k],0);
+   const out=sel.sort((p,q)=>q[k]-p[k]).slice(0,a.count||100).map((r,i)=>({rank:i+1,make:r.make,...(a.groupBy==='make'?{}:{model:r.model}),registrations:r[k],share:sum?Math.round(r[k]/sum*10000)/100:null,
+    total:r[tk],dieselShare:r[tk]?Math.round(r['diesel'+(a.period==='month'?'Month':'Ytd')]/r[tk]*1000)/10:null,bevShare:r[tk]?Math.round(r['bev'+(a.period==='month'?'Month':'Ytd')]/r[tk]*1000)/10:null,phevShare:r[tk]?Math.round(r['phev'+(a.period==='month'?'Month':'Ytd')]/r[tk]*1000)/10:null}));
+   return {source:'Kraftfahrt-Bundesamt FZ 10, '+(a.period==='month'?month:month.slice(0,4)+' January to '+month),rows:out};}),
+ tool('months','Months published on the KBA page, newest first.',{},async(_a,{http})=>({source:'Kraftfahrt-Bundesamt FZ 10',rows:(await files(http)).map(f=>({month:f.month}))})),
+]};
+})();
