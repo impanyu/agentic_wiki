@@ -89,3 +89,22 @@ return {id:'sipri',name:'SIPRI Military Expenditure Database',description:'The S
    return {source:t.title,unit:t.unit,rows:rows.map(r=>({country:r.country,year:r.year,value:r.value,unit:t.unit}))};}),
 ]};
 })();
+
+export const bankOfCanada:ProviderDef=(()=>{
+const {str,opt,int}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://www.bankofcanada.ca/valet/';
+const match=(q:string|undefined,...t:string[])=>{const w=(q||'').toLowerCase().split(/\s+/).filter(Boolean);const s=t.join(' ').toLowerCase();return w.every(x=>s.includes(x));};
+const obs=(r:any)=>{const det=r.seriesDetail||{};const rows:any[]=[];for(const o of r.observations||[]){const d=o.d;for(const [k,v] of Object.entries(o)){if(k==='d')continue;const x=Number((v as any)?.v);rows.push({series:k,label:det[k]?.label||k,date:d,value:Number.isFinite(x)?x:null,unit:det[k]?.metadata?.unit||null});}}return rows;};
+return {id:'bank_of_canada',name:'Bank of Canada Valet',description:'The Bank of Canada\'s open data API: 16,000+ series — exchange rates, policy and market interest rates, bond yields, commodity price index, money and credit, banking and survey data.',tools:[
+ tool('series','Series whose label or description contains the words.',{query:str('Words, e.g. "exchange rate euro", "5 year bond yield", "commodity price index".',120),count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async(a,{http})=>{const r=await http.json(API+'lists/series/json',{cacheMs:24*3600_000,timeoutMs:90_000}) as any;const rows=Object.entries(r.series||{}).filter(([k,v]:any)=>match(a.query,k,v.label,v.description)).map(([k,v]:any)=>({series:k,label:v.label,description:v.description}));
+   return {source:'Bank of Canada Valet',total:rows.length,rows:rows.slice(0,a.count||100)};}),
+ tool('groups','Series groups (tables) whose label contains the words.',{query:opt(str('Words.',120))},
+  async(a,{http})=>{const r=await http.json(API+'lists/groups/json',{cacheMs:24*3600_000}) as any;return {source:'Bank of Canada Valet',rows:Object.entries(r.groups||{}).filter(([k,v]:any)=>match(a.query,k,v.label,v.description)).map(([k,v]:any)=>({group:k,label:v.label,description:v.description}))};}),
+ tool('observations','Observations of named series, or of every series in a group, between dates.',{series:opt(A.list('Series ids (e.g. "FXUSDCAD", "V39079").',30,40)),group:opt(str('Group id instead of series (e.g. "FX_RATES_DAILY").',60,/^[A-Za-z0-9_.]+$/)),from:opt(str('Start date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/)),to:opt(str('End date YYYY-MM-DD.',10,/^\d{4}-\d{2}-\d{2}$/)),recent:opt(int('Only the latest n observations instead of dates.',1,10000))},
+  async(a,{http})=>{if(!a.series?.length&&!a.group)throw Error('Give series or a group.');const p=new URLSearchParams();if(a.recent)p.set('recent',String(a.recent));else{if(a.from)p.set('start_date',a.from);if(a.to)p.set('end_date',a.to);}
+   const path=a.group?'observations/group/'+encodeURIComponent(a.group)+'/json':'observations/'+a.series.map(encodeURIComponent).join(',')+'/json';
+   const r=await http.json(API+path+'?'+p,{cacheMs:6*3600_000,timeoutMs:90_000}) as any;return {source:'Bank of Canada Valet',rows:obs(r)};}),
+]};
+})();

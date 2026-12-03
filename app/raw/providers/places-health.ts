@@ -81,3 +81,29 @@ return {id:'nps_visits',name:'US National Park Service visitor use statistics',d
    return {source:'NPS Visitor Use Statistics',rows:(r||[]).map(x=>({unit:x.UnitName,code:x.UnitCode,year:x.Year,month:x.Month,recreationVisits:x.RecreationVisitors,nonRecreationVisits:x.NonRecreationVisitors}))};}),
 ]};
 })();
+
+export const blsQcew:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://data.bls.gov/cew/data/api/';const DOC='https://data.bls.gov/cew/doc/titles/';
+const OWN:Record<string,string>={total:'0',federal:'1',state:'2',local:'3',private:'5'};
+const OWNN:Record<string,string>={'0':'Total covered','1':'Federal government','2':'State government','3':'Local government','5':'Private'};
+const titles=async(http:any,kind:'area'|'industry')=>{const f=await import('@/app/raw/formats');const t=await http.text!(DOC+kind+'/'+kind+'_titles.csv',{cacheMs:30*24*3600_000});return new Map(f.csvRows(t).map((r:any)=>[r[kind+'_fips']??r[kind+'_code'],r[kind+'_title']]));};
+const slice=async(http:any,year:number,kind:'area'|'industry',code:string)=>{const f=await import('@/app/raw/formats');let t:string;try{t=await http.text!(API+year+'/a/'+kind+'/'+code.replace(/-/g,'_')+'.csv',{cacheMs:7*24*3600_000,timeoutMs:120_000});}
+ catch(e){throw Error('QCEW has no '+year+' annual file for '+kind+' '+code+' (not published yet, or the code does not exist that year: NAICS 2022 codes apply from 2022, e.g. software publishers 5112 became 513210). '+String((e as Error).message).slice(0,80));}return f.csvRows(t);};
+const level=(fips:string)=>fips==='US000'?'nation':/^C\d{4}$/.test(fips)?'metro':/^CS\d{3}$/.test(fips)?'csa':/^\d\d000$/.test(fips)?'state':/^\d{5}$/.test(fips)&&!/999$/.test(fips)?'county':'other';
+const n=(v:any)=>v==null||v===''?null:Number(v);
+const row=(r:any,at:Map<string,string>,it:Map<string,string>)=>({area:String(at.get(r.area_fips)||r.area_fips).replace(/ -- Statewide$/,''),areaFips:r.area_fips,ownership:OWNN[r.own_code]||r.own_code,industry:String(it.get(r.industry_code)||r.industry_code).replace(/^(NAICS\s+)?[\d-]+\s+/,''),industryCode:r.industry_code,establishments:n(r.annual_avg_estabs),employment:n(r.annual_avg_emplvl),totalWages:n(r.total_annual_wages),avgWeeklyWage:n(r.annual_avg_wkly_wage),avgAnnualPay:n(r.avg_annual_pay),locationQuotient:n(r.lq_annual_avg_emplvl),employmentChangePct:n(r.oty_annual_avg_emplvl_pct_chg),suppressed:r.disclosure_code==='N',year:n(r.year)});
+const BY:Record<string,string>={employment:'employment',wages:'totalWages',pay:'avgAnnualPay',establishments:'establishments',growth:'employmentChangePct',concentration:'locationQuotient'};
+return {id:'bls_qcew',name:'BLS QCEW (employment and wages by county and industry)',description:'The Bureau of Labor Statistics\' Quarterly Census of Employment and Wages: establishments, jobs and wages of 95% of US jobs, from unemployment-insurance records, for the nation, states, metro areas and every county, by industry (NAICS) and ownership.',tools:[
+ tool('areas','States, metro areas or counties ranked by jobs, total wages, average pay, establishments, job growth or concentration (location quotient) in one industry.',{year:int('Year (annual averages; published about 9 months after the year).',2001,2100),industry:opt(str('NAICS code as QCEW writes it (default 10 = all industries; e.g. "31-33" manufacturing, "5112" software publishers, "622" hospitals).',8,/^[0-9-]+$/)),level:oneOf(['state','metro','county'],'Areas.'),ownership:opt(oneOf(Object.keys(OWN),'Ownership (default total for all industries, private otherwise).')),state:opt(str('Only counties of this state (two-digit FIPS, e.g. "31" Nebraska).',2,/^\d\d$/)),by:oneOf(Object.keys(BY),'Rank by.'),count:opt(int('How many (default 100, up to 4000).',1,4000))},
+  async(a,{http})=>{const ind=a.industry||'10';const own=OWN[a.ownership||(ind==='10'?'total':'private')];const [rows,at,it]=await Promise.all([slice(http,a.year,'industry',ind),titles(http,'area'),titles(http,'industry')]);
+   const k=BY[a.by];const out=rows.filter((r:any)=>r.own_code===own&&level(r.area_fips)===a.level&&(!a.state||r.area_fips.startsWith(a.state))).map((r:any)=>row(r,at,it)).filter((r:any)=>!r.suppressed&&r[k]!=null&&(a.by!=='concentration'||r.employment>0)).sort((p:any,q:any)=>q[k]-p[k]);
+   return {source:'BLS QCEW '+a.year+' annual averages',rows:out.slice(0,a.count||100).map((r:any,i:number)=>({rank:i+1,...r}))};}),
+ tool('industries','Industries of one area (the nation, a state, metro or county) ranked by jobs, wages, pay, establishments, growth or concentration.',{year:int('Year.',2001,2100),area:str('QCEW area code: "US000" nation, state FIPS + "000" (e.g. "31000"), county FIPS (e.g. "31109"), metro "C" + first four CBSA digits (e.g. "C3070" Lincoln NE).',6,/^[A-Z0-9]{5,6}$/),digits:opt(oneOf(['sector','3','4','5','6'],'NAICS level (default sector).')),ownership:opt(oneOf(Object.keys(OWN),'Ownership (default private).')),by:oneOf(Object.keys(BY),'Rank by.'),count:opt(int('How many (default 100).',1,2000))},
+  async(a,{http})=>{const own=OWN[a.ownership||'private'];const [rows,at,it]=await Promise.all([slice(http,a.year,'area',a.area),titles(http,'area'),titles(http,'industry')]);
+   const lv=a.digits||'sector';const ok=(c:string)=>lv==='sector'?/^\d\d(-\d\d)?$/.test(c)&&c!=='10':c.length===Number(lv)&&/^\d+$/.test(c)&&!c.startsWith('10');
+   const k=BY[a.by];const out=rows.filter((r:any)=>r.own_code===own&&ok(r.industry_code)).map((r:any)=>row(r,at,it)).filter((r:any)=>!r.suppressed&&r[k]!=null).sort((p:any,q:any)=>q[k]-p[k]);
+   return {source:'BLS QCEW '+a.year+', '+(at.get(a.area)||a.area),rows:out.slice(0,a.count||100).map((r:any,i:number)=>({rank:i+1,...r}))};}),
+]};
+})();

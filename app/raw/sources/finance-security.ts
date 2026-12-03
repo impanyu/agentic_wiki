@@ -61,3 +61,16 @@ export const sipriSpec:SourceSpec={
  },
  check:{operation:'ranking',args:{measure:'share_gdp',year:2024},expect:{minRows:50,fields:['country','value']}},
 };
+export const bankOfCanadaSpec:SourceSpec={
+ id:'bank_of_canada',name:'Bank of Canada Valet',publisher:'Bank of Canada',firstHand:true,homepage:'https://www.bankofcanada.ca/rates/',docs:'https://www.bankofcanada.ca/valet/docs',
+ terms:{licence:'Bank of Canada terms of use (free reuse with attribution)',use:'Reuse with attribution.',attribution:'Bank of Canada'},access:{auth:'none'},
+ updates:'Daily (exchange rates around 16:30 ET) to monthly.',coverage:'16,000+ series: daily exchange rates of ~25 currencies against CAD, policy rate, money-market and bond yields, BCPI commodity prices, monetary aggregates, banking statistics, surveys.',
+ operations:{
+  series:{means:'Series matching words.',params:{query:{type:'string',means:'Words.',required:true,example:'exchange rate euro'},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'series',means:'Series id',type:'id'},{name:'label',means:'Label',type:'string'},{name:'description',means:'Description',type:'string'}]},examples:[{args:{query:'USD/CAD'},finds:'FXUSDCAD.'}]},
+  groups:{means:'Series groups matching words.',params:{query:{type:'string',means:'Words.'}},returns:{shape:'records',fields:[{name:'group',means:'Group id',type:'id'},{name:'label',means:'Label',type:'string'}]},examples:[{args:{query:'exchange rates'},finds:'FX_RATES_DAILY and others.'}]},
+  observations:{means:'Observations of series or a group.',params:{series:{type:'list',means:'Series ids.'},group:{type:'string',means:'Group id.'},from:{type:'string',means:'Start date.'},to:{type:'string',means:'End date.'},recent:{type:'integer',means:'Latest n observations.'}},
+   returns:{shape:'records',fields:[{name:'series',means:'Series id',type:'id'},{name:'label',means:'Label',type:'string'},{name:'date',means:'Date or period',type:'string'},{name:'value',means:'Value',type:'number'},{name:'unit',means:'Unit',type:'string'}]},
+   examples:[{args:{series:['FXUSDCAD'],recent:5},finds:'The last five USD/CAD daily rates.'}],pitfalls:['Exchange rates are the Bank\'s single daily average rate (since 2017), not market closing quotes.']},
+ },
+ check:{operation:'observations',args:{series:['FXUSDCAD'],recent:20},expect:{minRows:10,fields:['date','value']}},
+};
