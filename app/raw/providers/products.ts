@@ -99,3 +99,31 @@ return {id:'uk_vehicles',name:'UK vehicle licensing statistics (DfT)',descriptio
   async(a,{http})=>{const t=await load(http,a.kind);return {source:'DfT vehicle licensing statistics',rows:t.cols.map(c=>({period:c}))};}),
 ]};
 })();
+
+export const rdw:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const R='https://opendata.rdw.nl/resource/m9d7-ebf2.json';
+const TYPES:Record<string,string>={car:'Personenauto',van:'Bedrijfsauto',moped:'Bromfiets',motorcycle:'Motorfiets',bus:'Bus',trailer:'Aanhangwagen',semitrailer:'Oplegger',tractor:'Land- of bosbouwtrekker',microcar:'Motorrijtuig met beperkte snelheid',threewheeler:'Driewielig motorrijtuig'};
+const COL:Record<string,string>={make:'merk',model:'merk,handelsbenaming',color:'eerste_kleur',body:'inrichting',year:'date_extract_y(datum_eerste_toelating_dt)'};
+const q=(s:string)=>"'"+s.replace(/'/g,"''")+"'";
+const COLOR:Record<string,string>={GRIJS:'grey',ZWART:'black',WIT:'white',BLAUW:'blue',ROOD:'red',GROEN:'green',GEEL:'yellow',BRUIN:'brown',ORANJE:'orange',BEIGE:'beige',PAARS:'purple',ROZE:'pink',CREME:'cream',DIVERSEN:'multicolour'};
+const r0=(x:any)=>x==null?null:Math.round(Number(x));
+return {id:'rdw',name:'RDW open vehicle register (Netherlands)',description:'The Dutch vehicle authority RDW\'s open register of every vehicle with a Dutch licence plate (~17M): make, model, first registration date, list price, mass, dimensions, colour and body — aggregated here into the most common makes, models and colours and the average list price, for all vehicles on the register or those first registered in given years.',tools:[
+ tool('ranking','Makes, models, colours, body styles or first-registration years ranked by number of vehicles, with average list price and mass.',{groupBy:oneOf(Object.keys(COL),'Group by make, model, colour, body style or year of first registration.'),vehicleType:opt(oneOf(Object.keys(TYPES),'Vehicle type (default car).')),fromYear:opt(int('Only vehicles first registered (anywhere) in or after this year.',1900,2100)),toYear:opt(int('Only vehicles first registered in or before this year.',1900,2100)),make:opt(str('Only this make (e.g. TESLA).',60)),count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async(a,{http})=>{const where=["voertuigsoort="+q(TYPES[a.vehicleType||'car'])];if(a.fromYear)where.push("datum_eerste_toelating_dt>='"+a.fromYear+"-01-01'");if(a.toYear)where.push("datum_eerste_toelating_dt<'"+(a.toYear+1)+"-01-01'");if(a.make)where.push('upper(merk)='+q(a.make.toUpperCase()));
+   const g=a.groupBy==='year'?'y':COL[a.groupBy];const sel=(a.groupBy==='year'?COL.year+' as y':g)+',count(*) as n,avg(catalogusprijs) as price,avg(massa_ledig_voertuig) as mass';
+   const p=new URLSearchParams({$select:sel,$where:where.join(' AND '),$group:g,$order:a.groupBy==='year'?'y DESC':'n DESC',$limit:String(a.groupBy==='year'?300:a.groupBy==='model'?Math.min(5000,(a.count||100)*3):a.count||100)});
+   const rows=await http.json(R+'?'+p,{cacheMs:24*3600_000,timeoutMs:180_000}) as any[];
+   const m=new Map<string,any>();for(const r of rows){const make=r.merk||null;let k:string,label:any;
+    if(a.groupBy==='model'){let mod=String(r.handelsbenaming||'').toUpperCase().trim();if(make&&mod.startsWith(make+' '))mod=mod.slice(make.length+1);k=make+'|'+mod;label={make,model:mod||null};}
+    else if(a.groupBy==='year'){k=String(r.y);label={year:r.y?Number(r.y):null};}else{k=String(r[g]);label={[a.groupBy]:a.groupBy==='color'?COLOR[r[g]]||r[g]?.toLowerCase()||null:r[g]??null};}
+    const x=m.get(k)||{...label,vehicles:0,ps:0,pn:0,ms:0};const n=Number(r.n);x.vehicles+=n;if(r.price!=null){x.ps+=Number(r.price)*n;x.pn+=n;}if(r.mass!=null)x.ms+=Number(r.mass)*n;m.set(k,x);}
+   const out=[...m.values()].sort((p,q)=>a.groupBy==='year'?(q.year??0)-(p.year??0):q.vehicles-p.vehicles).slice(0,a.count||100).map((x,i)=>{const {ps,pn,ms,...rest}=x;return {rank:i+1,...rest,avgListPriceEur:pn?r0(ps/pn):null,avgEmptyMassKg:x.vehicles?r0(ms/x.vehicles):null};});
+   return {source:'RDW Open Data, registered vehicles (m9d7-ebf2)',rows:out};}),
+ tool('vehicle','Public technical details of one vehicle by its Dutch licence plate.',{plate:str('Licence plate without dashes (e.g. R390RR).',8,/^[A-Za-z0-9-]{4,8}$/)},
+  async(a,{http})=>{const k=a.plate.replace(/-/g,'').toUpperCase();const [v]=await http.json(R+'?kenteken='+encodeURIComponent(k),{cacheMs:24*3600_000}) as any[];if(!v)return {source:'RDW Open Data',rows:[]};
+   const fuel=await http.json('https://opendata.rdw.nl/resource/8ys7-d773.json?kenteken='+encodeURIComponent(k),{cacheMs:24*3600_000}) as any[];const d=(s?:string)=>s&&s.length===8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6):null;
+   return {source:'RDW Open Data',rows:[{plate:k,type:v.voertuigsoort,make:v.merk,model:v.handelsbenaming,body:v.inrichting||null,color:COLOR[v.eerste_kleur]||v.eerste_kleur?.toLowerCase()||null,firstRegistered:d(v.datum_eerste_toelating),firstRegisteredNl:d(v.datum_eerste_tenaamstelling_in_nederland),listPriceEur:r0(v.catalogusprijs),emptyMassKg:r0(v.massa_ledig_voertuig),seats:r0(v.aantal_zitplaatsen),cylinders:r0(v.aantal_cilinders),engineCc:r0(v.cilinderinhoud),lengthCm:r0(v.lengte),widthCm:r0(v.breedte),maxSpeedKmh:r0(v.maximale_constructiesnelheid),fuel:fuel.map((f:any)=>f.brandstof_omschrijving).join(', ')||null,hybridClass:fuel[0]?.klasse_hybride_elektrisch_voertuig||null,powerKw:fuel.map((f:any)=>Number(f.nettomaximumvermogen)||0).reduce((s:number,x:number)=>Math.max(s,x),0)||null,co2GPerKm:r0(fuel.map((f:any)=>f.emissie_co2_gecombineerd_wltp??f.co2_uitstoot_gecombineerd).find((x:any)=>x!=null)),fuelUseL100km:fuel.map((f:any)=>f.brandstof_verbruik_gecombineerd_wltp??f.brandstofverbruik_gecombineerd).map(Number).find((x:any)=>!isNaN(x))??null,inspectionDue:d(v.vervaldatum_apk),openRecall:v.openstaande_terugroepactie_indicator==='Ja'}]};}),
+]};
+})();
