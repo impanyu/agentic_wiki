@@ -50,3 +50,29 @@ export const lmArenaSpec:SourceSpec={
  },
  check:{operation:'leaderboard',args:{count:50},expect:{minRows:50,fields:['model','rating']}},
 };
+
+export const sweBenchSpec:SourceSpec={
+ id:'swebench',name:'SWE-bench leaderboards',publisher:'SWE-bench team (Princeton University and Stanford University)',firstHand:true,homepage:'https://www.swebench.com',docs:'https://github.com/SWE-bench/swe-bench.github.io',
+ terms:{licence:'CC BY-NC 4.0 (leaderboard repository)',use:'Non-commercial use with attribution; results are facts reported by the benchmark.',attribution:'SWE-bench (swebench.com)'},access:{auth:'none',notes:'raw.githubusercontent.com/SWE-bench/swe-bench.github.io/master/data/leaderboards.json (about 4 MB), read at most daily.'},
+ updates:'When submissions are accepted (few after early 2026).',coverage:'Submissions on five boards (Verified 500 human-checked tasks, Lite, full Test, Multilingual, Multimodal): system, model and its maker, agent and its organisation, share of tasks resolved, submission date, model release date, cost per task, open-weight model and open-source system flags, checked by the SWE-bench team.',
+ operations:{
+  leaderboard:{means:'Submissions on one board by share resolved.',params:{board:{type:'string',means:'Board.',values:['Verified','Lite','Test','Multilingual','Multimodal']},query:{type:'string',means:'Text.'},openWeights:{type:'boolean',means:'Only open-weight models.'},since:{type:'string',means:'From date YYYY-MM-DD.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'system',means:'Submission',type:'string'},{name:'model',means:'Model',type:'string'},{name:'modelOrg',means:'Model maker',type:'string'},{name:'agent',means:'Agent scaffold',type:'string'},{name:'agentOrg',means:'Agent organisation',type:'string'},{name:'resolvedPercent',means:'Tasks resolved (%)',type:'number'},{name:'date',means:'Submission date',type:'date'},{name:'modelReleased',means:'Model release date',type:'date'},{name:'costPerTask',means:'US dollars per task',type:'number'},{name:'openWeightModel',means:'Open-weight model',type:'string'},{name:'openSourceSystem',means:'Open-source system',type:'string'},{name:'verifiedBySweBench',means:'Checked by the SWE-bench team',type:'string'},{name:'site',means:'Website',type:'url'}]},
+   examples:[{args:{},finds:'Claude 4.5 Opus systems resolve about 79% of Verified tasks.'},{args:{openWeights:true},finds:'MiniMax M2.5 about 76% (February 2026).'}],pitfalls:['Submissions are self-reported unless checked; the boards received few submissions after February 2026, so the newest models are missing.']},
+  models:{means:'Models by best result.',params:{board:{type:'string',means:'Board.',values:['Verified','Lite','Test','Multilingual','Multimodal']},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'model',means:'Model',type:'string'},{name:'modelOrg',means:'Maker',type:'string'},{name:'bestResolvedPercent',means:'Best share resolved',type:'number'},{name:'bestSystem',means:'Best submission',type:'string'},{name:'date',means:'Its date',type:'date'},{name:'submissions',means:'Submissions with this model',type:'number'},{name:'openWeightModel',means:'Open weights',type:'string'}]},
+   examples:[{args:{},finds:'Claude 4.5 Opus then ByteDance Doubao-Seed-Code.'}],pitfalls:['Scaffolds differ, so the best result mixes model and agent quality.']},
+ },
+ check:{operation:'leaderboard',args:{count:50},expect:{minRows:50,fields:['system','resolvedPercent']}},
+};
+
+export const aiderBenchSpec:SourceSpec={
+ id:'aider_bench',name:'Aider LLM coding leaderboards',publisher:'Aider (Paul Gauthier)',firstHand:true,homepage:'https://aider.chat/docs/leaderboards/',docs:'https://github.com/Aider-AI/aider/tree/main/aider/website/_data',
+ terms:{licence:'Apache 2.0',use:'Free to use with attribution.',attribution:'Aider LLM leaderboards (aider.chat)'},access:{auth:'none',notes:'raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_data/polyglot_leaderboard.yml and edit_leaderboard.yml (flat YAML lists).'},
+ updates:'Irregular; the last results are from late 2025.',coverage:'About 100 model runs on the polyglot benchmark (225 Exercism exercises in six languages) and about 130 on the earlier Python editing benchmark: pass rate after one and two tries, well-formed edit share, edit format, total cost, seconds per case, date and command.',
+ operations:{
+  leaderboard:{means:'Models by pass rate after two tries.',params:{benchmark:{type:'string',means:'Benchmark.',values:['polyglot','edit']},query:{type:'string',means:'Model text.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'model',means:'Model and setting',type:'string'},{name:'passRate2',means:'Pass rate after two tries (%)',type:'number'},{name:'passRate1',means:'Pass rate first try (%)',type:'number'},{name:'wellFormedPercent',means:'Responses with well-formed edits (%)',type:'number'},{name:'editFormat',means:'Edit format',type:'string'},{name:'totalCostUsd',means:'Cost of the whole run (US dollars)',type:'number'},{name:'secondsPerCase',means:'Seconds per exercise',type:'number'},{name:'testCases',means:'Exercises run',type:'number'},{name:'date',means:'Run date',type:'date'},{name:'command',means:'Aider command',type:'string'}]},
+   examples:[{args:{},finds:'GPT-5 (high) 88% on polyglot (August 2025).'}],pitfalls:['No runs after late 2025, so the newest models are missing.','A cost of 0 means it was not recorded.']},
+ },
+ check:{operation:'leaderboard',args:{count:30},expect:{minRows:30,fields:['model','passRate2']}},
+};

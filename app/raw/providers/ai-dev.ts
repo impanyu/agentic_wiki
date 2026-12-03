@@ -88,3 +88,45 @@ return {id:'lmarena',name:'LMArena leaderboard',description:'LMArena (formerly C
    return {source:'LMArena leaderboard history ('+(a.arena||'text')+', '+(a.category||'overall')+')',rows:r.map((x:any)=>({published:x.leaderboard_publish_date,model:x.model_name,rank:x.rank,rating:r1(x.rating),votes:x.vote_count}))};}),
 ]};
 })();
+
+// SWE-bench leaderboards (studied 2026-12-03): github.com/SWE-bench/swe-bench.github.io data/leaderboards.json (about
+// 4 MB; boards Verified, Lite, Test, Multilingual, Multimodal; repository licence CC BY-NC 4.0).
+export const sweBench:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const URL='https://raw.githubusercontent.com/SWE-bench/swe-bench.github.io/master/data/leaderboards.json';
+const BOARDS=['Verified','Lite','Test','Multilingual','Multimodal'];
+const tf=(v:any)=>{const t=String(v).toLowerCase();return t==='true'?'yes':t==='false'?'no':null;};
+const nz=(v:any)=>v==null||v==='None'||v===''||v===false?null:v;
+const n=(v:any)=>{const x=Number(nz(v));return nz(v)==null||!Number.isFinite(x)?null:x;};
+const d8=(v:any)=>{const s=String(nz(v)||'');return /^\d{8}$/.test(s)?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6):s||null;};
+const load=async(http:any)=>{const j=await http.json(URL,{cacheMs:24*3600_000,timeoutMs:120_000});const L=j?.leaderboards||[];if(!L.length)throw Error('SWE-bench leaderboards file not as expected.');return L;};
+const row=(r:any)=>({system:r.name,model:nz(r.model_display),modelOrg:nz(r.model_org),agent:nz(r.agent),agentOrg:nz(r.agent_org),resolvedPercent:n(r.resolved),date:nz(r.date),modelReleased:d8(r.model_release_date),costPerTask:n(r.instance_cost)!=null?Math.round(n(r.instance_cost)!*1000)/1000:null,openWeightModel:tf(r.os_model),openSourceSystem:tf(r.os_system),verifiedBySweBench:tf(r.checked),site:nz(r.site)});
+return {id:'swebench',name:'SWE-bench leaderboards',description:'SWE-bench, the benchmark of AI systems fixing real GitHub issues in Python (and other languages) repositories: share of tasks resolved by each submitted agent and model on the Verified, Lite, full Test, Multilingual and Multimodal boards, with date, model maker, cost per task and whether model and system are open.',tools:[
+ aiTool('leaderboard','Submissions on one SWE-bench board ranked by share of tasks resolved.',{board:opt(oneOf(BOARDS,'Board (default Verified, 500 human-checked tasks).')),query:opt(str('Text in system, model or organisation.',60)),openWeights:opt(A.bool('Only submissions using open-weight models.')),since:opt(str('Submitted on or after YYYY-MM-DD.',10)),count:opt(int('How many (default 50, up to 500).',1,500))},
+  async(a,{http})=>{const b=(await load(http)).find((x:any)=>x.name===(a.board||'Verified'));if(!b)throw Error('No board '+a.board);let r=(b.results||[]).map(row);
+   if(a.query){const t=a.query.toLowerCase();r=r.filter((x:any)=>[x.system,x.model,x.modelOrg,x.agent,x.agentOrg].join(' ').toLowerCase().includes(t));}if(a.openWeights)r=r.filter((x:any)=>x.openWeightModel==='yes');if(a.since)r=r.filter((x:any)=>String(x.date||'')>=a.since!);
+   r=[...r].sort((x:any,z:any)=>(z.resolvedPercent??-1)-(x.resolvedPercent??-1));
+   return {source:'SWE-bench '+b.name+' leaderboard (swebench.com, CC BY-NC 4.0)',rows:r.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,...x}))};}),
+ aiTool('models','Models ranked by their best result on one board (any agent).',{board:opt(oneOf(BOARDS,'Board (default Verified).')),count:opt(int('How many (default 50).',1,500))},
+  async(a,{http})=>{const b=(await load(http)).find((x:any)=>x.name===(a.board||'Verified'));if(!b)throw Error('No board '+a.board);const m=new Map<string,any>();
+   for(const x of (b.results||[]).map(row)){if(!x.model||x.resolvedPercent==null)continue;const o=m.get(x.model);if(!o||x.resolvedPercent>o.resolvedPercent)m.set(x.model,{...x,submissions:(o?.submissions||0)+1});else o.submissions++;}
+   return {source:'SWE-bench '+b.name+' leaderboard, best submission per model (CC BY-NC 4.0)',rows:[...m.values()].sort((x,z)=>z.resolvedPercent-x.resolvedPercent).slice(0,a.count||50).map((x,i)=>({rank:i+1,model:x.model,modelOrg:x.modelOrg,bestResolvedPercent:x.resolvedPercent,bestSystem:x.system,date:x.date,submissions:x.submissions,openWeightModel:x.openWeightModel}))};}),
+]};
+})();
+
+// Aider LLM leaderboards (studied 2026-12-03): YAML result files in github.com/Aider-AI/aider (Apache 2.0)
+// aider/website/_data/polyglot_leaderboard.yml (225 Exercism exercises in six languages) and edit_leaderboard.yml.
+export const aiderBench:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_data/';
+// The files are a flat YAML list of "key: value" maps; parsed here without a YAML library.
+const parse=(t:string)=>{const out:Record<string,string>[]=[];let cur:Record<string,string>|null=null;for(const line of t.split('\n')){const m=/^(- |  )([A-Za-z_0-9]+):\s*(.*)$/.exec(line);if(!m)continue;if(m[1]==='- '){cur={};out.push(cur);}if(cur)cur[m[2]]=m[3].replace(/^['"]|['"]$/g,'');}return out;};
+const num=(v?:string)=>{const x=Number(v);return v==null||v===''||!Number.isFinite(x)?null:x;};
+return {id:'aider_bench',name:'Aider LLM coding leaderboards',description:'Aider\'s benchmarks of how well language models edit code: the polyglot benchmark (225 hard Exercism exercises in C++, Go, Java, JavaScript, Python and Rust) and the older Python editing benchmark, with pass rate after one and two tries, share of well-formed edits, edit format, cost and time per case.',tools:[
+ aiTool('leaderboard','Models ranked by pass rate (after two tries) on an Aider benchmark.',{benchmark:opt(oneOf(['polyglot','edit'],'Benchmark (default polyglot).')),query:opt(str('Text in the model name.',60)),count:opt(int('How many (default 50, up to 500).',1,500))},
+  async(a,{http})=>{const f=(a.benchmark||'polyglot')==='edit'?'edit_leaderboard.yml':'polyglot_leaderboard.yml';const rows=parse(String(await (http as any).text(B+f,{cacheMs:24*3600_000,timeoutMs:60_000})));if(rows.length<20)throw Error('Aider leaderboard parsed to only '+rows.length+' rows.');
+   let r=rows.map(x=>({model:x.model,passRate2:num(x.pass_rate_2),passRate1:num(x.pass_rate_1),wellFormedPercent:num(x.percent_cases_well_formed),editFormat:x.edit_format||null,totalCostUsd:num(x.total_cost),secondsPerCase:num(x.seconds_per_case),testCases:num(x.test_cases),date:x.date||null,command:x.command||null}));
+   if(a.query){const t=a.query.toLowerCase();r=r.filter(x=>String(x.model).toLowerCase().includes(t));}r.sort((x,z)=>(z.passRate2??-1)-(x.passRate2??-1));
+   return {source:'Aider '+(a.benchmark||'polyglot')+' leaderboard (aider.chat)',rows:r.slice(0,a.count||50).map((x,i)=>({rank:i+1,...x}))};}),
+]};
+})();
