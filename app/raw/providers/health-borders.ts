@@ -74,3 +74,35 @@ return {id:'bts_border',name:'BTS Border Crossing Entry Data',description:'Inbou
    return {source:'BTS Border Crossing Entry Data, '+m,rows:r.map(x=>({year:Number(x.y),crossings:hbNum(x.v),monthsReported:hbNum(x.n)}))};}),
 ]};
 })();
+export const cdcBrfss:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const ID='dttw-5yxu';
+const q=(http:any,o:Record<string,string>)=>hbSoql(http,'https://data.cdc.gov/resource/',ID,o);
+const IND:Record<string,[string,string,string]>={
+ obesity:['_BMI5CAT','Obese (BMI 30.0 - 99.8)','Adults with obesity (BMI 30 or more)'],smoking:['_RFSMOK3','Yes','Current cigarette smokers'],vaping:['_CURECI3','Current E-cigarette user','Current e-cigarette users'],
+ diabetes:['DIABETE4','Yes','Ever told they have diabetes'],depression:['ADDEPEV3','Yes','Ever told they have a depressive disorder'],heartDisease:['_MICHD','Reported having MI or CHD','Ever had a heart attack or coronary heart disease'],
+ stroke:['CVDSTRK3','Yes','Ever had a stroke'],asthma:['_CASTHM1','Yes','Currently have asthma'],copd:['CHCCOPD3','Yes','Ever told they have COPD'],arthritis:['_DRDXAR2','Yes','Ever told they have arthritis'],
+ kidneyDisease:['CHCKDNY2','Yes','Ever told they have kidney disease'],skinCancer:['CHCSCNC1','Yes','Ever told they had skin cancer'],anyDrinking:['DRNKANY6','Yes','Had alcohol in the past 30 days'],bingeDrinking:['_RFBING6','Yes','Binge drinkers'],
+ heavyDrinking:['_RFDRHV9','Meet criteria for heavy drinking','Heavy drinkers'],noExercise:['_TOTINDA','No','No leisure-time physical activity in the past month'],uninsured:['_HLTHPL2','Do not have some form of health insurance','No health insurance'],
+ fairPoorHealth:['_RFHLTH','Fair or Poor Health','Fair or poor general health'],mentalDistress:['_MENT14D','14+ days when mental health not good','14 or more days of poor mental health in the past month'],
+ physicalDistress:['_PHYS14D','14+ days when physical health not good','14 or more days of poor physical health in the past month'],costBarrier:['MEDCOST1','Yes','Could not see a doctor because of cost'],
+ noPersonalDoctor:['PERSDOC3','No','No personal doctor'],checkupLastYear:['CHECKUP1','Within the past year','Routine checkup in the past year'],fluShot65:['_FLSHOT7','Yes','Adults 65+ with a flu shot in the past year'],
+ allTeethLost65:['_ALTETH3','Yes','Adults 65+ with all natural teeth lost'],walkingDifficulty:['DIFFWALK','Yes','Serious difficulty walking or climbing stairs'],hivTested:['HIVTST7','Yes','Ever tested for HIV'],veterans:['VETERAN3','Yes','Veterans']};
+const pick=(a:any)=>{if(a.questionId)return {qid:a.questionId,resp:a.response||'Yes',label:a.questionId+' = '+(a.response||'Yes')};const k=a.indicator||'obesity';const p=IND[k];if(!p)throw Error('Unknown indicator '+k);return {qid:p[0],resp:p[1],label:p[2]};};
+const latestYear=async(http:any,qid:string)=>Number((await q(http,{select:'max(year) as y',where:"questionid='"+hbQ(qid)+"'"}))[0].y);
+return {id:'cdc_brfss',name:'CDC Behavioral Risk Factor Surveillance System (BRFSS) state prevalence',description:'CDC\'s BRFSS, the largest continuous health survey in the world (about 400,000 US adults a year by telephone): state-level share of adults with obesity, diabetes, depression and heart disease, who smoke, vape, binge drink, exercise, lack insurance or skip care for cost, and more, yearly since 2011, overall and by age, sex, race, income and education.',tools:[
+ hbTool('indicators','Ready-made indicators, and every survey question with its answers for a year.',{year:opt(int('Year (default latest).',2011,2100)),all:opt(A.bool('List every question id and answer instead of the ready-made indicators.'))},
+  async(a,{http})=>{if(!a.all)return {source:'CDC BRFSS ready-made indicators',rows:Object.entries(IND).map(([k,v])=>({indicator:k,means:v[2],questionId:v[0],response:v[1]}))};
+   const y=a.year||await latestYear(http,'_RFSMOK3');const r=await q(http,{select:'topic,questionid,question,response',where:"year='"+y+"' and locationabbr='US' and break_out='Overall'",group:'topic,questionid,question,response',order:'questionid,response',limit:'2000'});
+   return {source:'CDC BRFSS questions '+y,rows:r.map(x=>({topic:x.topic,questionId:x.questionid,question:x.question,response:x.response}))};}),
+ hbTool('states','States ranked by the share of adults with an indicator (crude prevalence).',{indicator:opt(oneOf(Object.keys(IND),'Indicator (default obesity).')),questionId:opt(str('Instead of an indicator: a question id from indicators all:true.',20)),response:opt(str('Answer to count with questionId (default Yes).',120)),year:opt(int('Year (default latest).',2011,2100)),breakOut:opt(str('Only one group, e.g. 65+, Female, College graduate, Hispanic (default Overall).',80)),order:opt(oneOf(['highest','lowest'],'Highest first (default) or lowest first.'))},
+  async(a,{http})=>{const p=pick(a);const y=a.year||await latestYear(http,p.qid);const bo=a.breakOut||'Overall';
+   const r=await q(http,{select:'locationabbr,locationdesc,data_value,confidence_limit_low,confidence_limit_high,sample_size',where:"year='"+y+"' and questionid='"+hbQ(p.qid)+"' and response='"+hbQ(p.resp)+"' and break_out='"+hbQ(bo)+"'",limit:'100'});
+   const us=r.find(x=>x.locationabbr==='US'),med=r.find(x=>x.locationabbr==='UW');const s=r.filter(x=>!['US','UW'].includes(x.locationabbr)&&x.data_value!=null).sort((x,z)=>a.order==='lowest'?Number(x.data_value)-Number(z.data_value):Number(z.data_value)-Number(x.data_value));
+   return {source:'CDC BRFSS '+y+', '+p.label+(bo!=='Overall'?' ('+bo+')':'')+(us?'; US '+us.data_value+'%':'')+(med?', state median '+med.data_value+'%':''),rows:s.map((x,i)=>({rank:i+1,state:x.locationdesc,stateCode:x.locationabbr,percent:hbNum(x.data_value),low95:hbNum(x.confidence_limit_low),high95:hbNum(x.confidence_limit_high),sampleSize:hbNum(x.sample_size)}))};}),
+ hbTool('history','Yearly share of adults with an indicator, for the US (median of states) or one state.',{indicator:opt(oneOf(Object.keys(IND),'Indicator (default obesity).')),questionId:opt(str('Question id.',20)),response:opt(str('Answer (default Yes).',120)),state:opt(str('Two-letter state code (default all-states median).',2))},
+  async(a,{http})=>{const p=pick(a);const st=(a.state||'UW').toUpperCase();
+   const r=await q(http,{select:'year,data_value,sample_size',where:"locationabbr='"+hbQ(st)+"' and questionid='"+hbQ(p.qid)+"' and response='"+hbQ(p.resp)+"' and break_out='Overall'",order:'year',limit:'100'});
+   return {source:'CDC BRFSS, '+p.label+', '+(st==='UW'?'median of states and DC':st),rows:r.map(x=>({year:Number(x.year),percent:hbNum(x.data_value),sampleSize:hbNum(x.sample_size)}))};}),
+]};
+})();

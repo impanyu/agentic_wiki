@@ -42,3 +42,22 @@ export const btsBorderSpec:SourceSpec={
  },
  check:{operation:'ports',args:{count:20},expect:{minRows:20,fields:['port','crossings']}},
 };
+
+const BRFSS=['obesity','smoking','vaping','diabetes','depression','heartDisease','stroke','asthma','copd','arthritis','kidneyDisease','skinCancer','anyDrinking','bingeDrinking','heavyDrinking','noExercise','uninsured','fairPoorHealth','mentalDistress','physicalDistress','costBarrier','noPersonalDoctor','checkupLastYear','fluShot65','allTeethLost65','walkingDifficulty','hivTested','veterans'];
+export const cdcBrfssSpec:SourceSpec={
+ id:'cdc_brfss',name:'CDC Behavioral Risk Factor Surveillance System (BRFSS) state prevalence',publisher:'US Centers for Disease Control and Prevention',firstHand:true,homepage:'https://www.cdc.gov/brfss/',docs:'https://data.cdc.gov/Behavioral-Risk-Factors/Behavioral-Risk-Factor-Surveillance-System-BRFSS-P/dttw-5yxu',
+ terms:{licence:'US government work (public domain)',use:'Free to reuse.',attribution:'CDC Behavioral Risk Factor Surveillance System'},access:{auth:'none',notes:'Socrata dataset dttw-5yxu on data.cdc.gov (one row per year, location, question, answer and breakout group).'},
+ updates:'Yearly, about nine months after the survey year.',coverage:'50 states, DC, Puerto Rico, Guam and the Virgin Islands, 2011 onward: crude prevalence among adults for about 60 questions (chronic disease, risk behaviours, health care access, screening, demographics), overall and by age, sex, race, income and education, with 95% confidence intervals.',
+ operations:{
+  indicators:{means:'Ready-made indicators, or every question and answer for a year.',params:{year:{type:'integer',means:'Year.'},all:{type:'boolean',means:'Every question.'}},
+   returns:{shape:'records',fields:[{name:'indicator',means:'Indicator key',type:'id'},{name:'means',means:'What it measures',type:'string'},{name:'topic',means:'Topic (all)',type:'string'},{name:'questionId',means:'Question id',type:'id'},{name:'question',means:'Question text (all)',type:'string'},{name:'response',means:'Answer counted',type:'string'}]},
+   examples:[{args:{},finds:'obesity, smoking, diabetes, uninsured and 24 more.'}],pitfalls:[]},
+  states:{means:'States ranked by share of adults with an indicator.',params:{indicator:{type:'string',means:'Indicator.',values:BRFSS},questionId:{type:'string',means:'Question id instead.'},response:{type:'string',means:'Answer with questionId.'},year:{type:'integer',means:'Year.'},breakOut:{type:'string',means:'Group such as 65+, Female, Hispanic, College graduate.'},order:{type:'string',means:'Order.',values:['highest','lowest']}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'state',means:'State or territory',type:'string'},{name:'stateCode',means:'Code',type:'id'},{name:'percent',means:'Crude prevalence among adults',unit:'%',type:'number'},{name:'low95',means:'95% interval low',unit:'%',type:'number'},{name:'high95',means:'95% interval high',unit:'%',type:'number'},{name:'sampleSize',means:'Respondents giving that answer',type:'number'}]},
+   examples:[{args:{},finds:'Alabama, West Virginia and Mississippi near 40% obesity.'}],pitfalls:['Self-reported telephone survey; obesity from self-reported height and weight runs low.','Territories are ranked with states; small samples give wide intervals.','Question wording changed in 2011 and some later years, breaking comparisons.']},
+  history:{means:'Yearly share for the median state or one state.',params:{indicator:{type:'string',means:'Indicator.',values:BRFSS},questionId:{type:'string',means:'Question id.'},response:{type:'string',means:'Answer.'},state:{type:'string',means:'Two-letter code (default median of states).'}},
+   returns:{shape:'series',fields:[{name:'year',means:'Year',type:'number'},{name:'percent',means:'Crude prevalence',unit:'%',type:'number'},{name:'sampleSize',means:'Respondents (for the median: states)',type:'number'}]},
+   examples:[{args:{indicator:'smoking'},finds:'From about 21% in 2011 to about 11% by 2025.'}],pitfalls:['Some questions are asked only every other year.']},
+ },
+ check:{operation:'states',args:{},expect:{minRows:50,fields:['state','percent']}},
+};
