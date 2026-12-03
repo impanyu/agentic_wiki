@@ -1,0 +1,41 @@
+import type {SourceSpec} from '../spec';
+// Studied 2026-12-02 (live calls). Implementation: app/raw/providers/air-meteorites.ts.
+
+export const dotAviationSpec:SourceSpec={
+ id:'dot_aviation',name:'US DOT aviation statistics (T-100 international, Consumer Airfare Report)',publisher:'US Department of Transportation (Bureau of Transportation Statistics; Office of Aviation Analysis)',firstHand:true,homepage:'https://www.transtats.bts.gov',docs:'https://data.transportation.gov/Aviation/International_Report_Passengers/xgub-n9bw',
+ terms:{licence:'US government work (public domain)',use:'Free to reuse.',attribution:'US Department of Transportation'},access:{auth:'none',notes:'Socrata datasets xgub-n9bw (international segments) and yj5y-b2ir (airfare Table 6); sums are computed on the server.'},
+ updates:'International segments monthly (about four months behind); airfares quarterly (about six months behind).',coverage:'All nonstop scheduled and charter passenger segments between US and foreign airports since 1990, by airport pair and carrier; average fares, passengers and market shares for every contiguous-US city-pair market with at least 10 passengers a day since 1996.',
+ operations:{
+  intl_airports:{means:'US airports by international passengers.',params:{year:{type:'integer',means:'Calendar year (default latest 12 months).'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'airport',means:'US airport (IATA)',type:'id'},{name:'internationalPassengers',means:'Passengers on nonstop international flights, both directions',type:'number'},{name:'foreignAirports',means:'Foreign airports served',type:'number'},{name:'carriers',means:'Airlines',type:'number'}]},
+   examples:[{args:{},finds:'JFK (32.6 million) ahead of Miami and Los Angeles.'}],pitfalls:['Counts passengers on each nonstop segment; a connecting trip is counted at the gateway airport only.']},
+  intl_routes:{means:'Busiest US-foreign airport pairs, or foreign airports.',params:{airport:{type:'string',means:'US airport (IATA).'},foreignAirport:{type:'string',means:'Foreign airport (IATA).'},by:{type:'string',means:'Rows.',values:['route','foreign']},year:{type:'integer',means:'Calendar year.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'usAirport',means:'US airport (route rows)',type:'id'},{name:'foreignAirport',means:'Foreign airport',type:'id'},{name:'passengers',means:'Passengers, both directions',type:'number'},{name:'carriers',means:'Airlines',type:'number'}]},
+   examples:[{args:{},finds:'JFK-London Heathrow (3.0 million) busiest.'},{args:{by:'foreign'},finds:'London Heathrow then Cancún.'}],pitfalls:[]},
+  intl_carriers:{means:'Airlines by passengers on US international flights.',params:{airport:{type:'string',means:'US airport (IATA).'},year:{type:'integer',means:'Calendar year.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'carrier',means:'Airline (IATA code)',type:'id'},{name:'passengers',means:'Passengers',type:'number'},{name:'foreignAirports',means:'Foreign airports served',type:'number'}]},
+   examples:[{args:{airport:'JFK'},finds:'Delta then JetBlue at JFK.'}],pitfalls:['Carriers are two-letter codes.']},
+  fares:{means:'Domestic city-pair markets by passengers, fare or fare per mile for one quarter.',params:{city:{type:'string',means:'City text.'},year:{type:'integer',means:'Year.'},quarter:{type:'integer',means:'Quarter 1-4.'},by:{type:'string',means:'Order.',values:['passengers','fare','cheapest','farePerMile']},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'city1',means:'City or metro area',type:'string'},{name:'city2',means:'Other city or metro area',type:'string'},{name:'miles',means:'Nonstop distance',unit:'miles',type:'number'},{name:'passengersPerDay',means:'Average passengers a day (one way)',type:'number'},{name:'averageFare',means:'Average one-way fare',unit:'USD',type:'number'},{name:'farePerMile',means:'Average fare per mile',unit:'USD/mile',type:'number'},{name:'largestCarrier',means:'Carrier with the largest share',type:'id'},{name:'largestCarrierShare',means:'Its market share (0-1)',type:'number'},{name:'largestCarrierFare',means:'Its average fare',unit:'USD',type:'number'},{name:'lowestFareCarrier',means:'Carrier with the lowest fare',type:'id'},{name:'lowestFareCarrierShare',means:'Its market share (0-1)',type:'number'},{name:'lowestCarrierFare',means:'Its average fare',unit:'USD',type:'number'}]},
+   examples:[{args:{},finds:'Miami-New York (18,700 passengers a day) the busiest market.'},{args:{by:'farePerMile'},finds:'Short island and mountain hops (Block Island, Aspen) cost most per mile.'}],pitfalls:['Fares come from a 10% ticket sample and include taxes but not bag fees.','Metro areas group several airports.']},
+ },
+ check:{operation:'intl_airports',args:{count:20},expect:{minRows:20,fields:['airport','internationalPassengers']}},
+};
+
+export const meteoritesSpec:SourceSpec={
+ id:'meteorites',name:'Meteorite Landings',publisher:'NASA Open Data Portal',firstHand:false,copyOf:'The Meteoritical Society\'s Meteoritical Bulletin Database (as of 2013).',homepage:'https://data.nasa.gov/dataset/meteorite-landings',docs:'https://www.lpi.usra.edu/meteor/',
+ terms:{licence:'US government open data (public domain)',use:'Free to reuse; credit the Meteoritical Society.',attribution:'The Meteoritical Society'},access:{auth:'none',notes:'One CSV (4 MB).'},
+ updates:'Static snapshot (the list stops in 2013).',coverage:'About 45,700 meteorites recognised by the Meteoritical Society: about 1,100 observed falls and 44,600 finds, with classification, mass, year and location.',
+ operations:{
+  largest:{means:'Heaviest meteorites.',params:{fall:{type:'string',means:'Fell or found.',values:['fell','found']},class:{type:'string',means:'Classification text.'},since:{type:'integer',means:'From year.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'meteorite',means:'Name',type:'string'},{name:'massKg',means:'Total known mass',unit:'kg',type:'number'},{name:'class',means:'Classification',type:'string'},{name:'group',means:'Broad group (chondrite, achondrite, iron, stony-iron, lunar, martian)',type:'string'},{name:'fell',means:'Seen falling, true or false',type:'string'},{name:'year',means:'Year fell or found',type:'number'},{name:'lat',means:'Latitude',type:'number'},{name:'lon',means:'Longitude',type:'number'},{name:'id',means:'Meteoritical Society id',type:'id'}]},
+   examples:[{args:{},finds:'Hoba (Namibia, 60 t) and Cape York (58 t).'},{args:{fall:'fell'},finds:'Sikhote-Alin (1947, 23 t) heaviest observed fall.'}],pitfalls:['Not updated since 2013: Chelyabinsk and later meteorites are missing.','Antarctic finds have many small pieces with separate names.']},
+  classes:{means:'Classes by count or total mass.',params:{by:{type:'string',means:'Order.',values:['count','mass']},fall:{type:'string',means:'Fell or found.',values:['fell','found']}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'class',means:'Classification',type:'string'},{name:'group',means:'Broad group',type:'string'},{name:'meteorites',means:'Meteorites',type:'number'},{name:'observedFalls',means:'Observed falls',type:'number'},{name:'totalMassKg',means:'Total mass',unit:'kg',type:'number'}]},
+   examples:[{args:{},finds:'L6 and H5 ordinary chondrites most numerous.'}],pitfalls:[]},
+  falls:{means:'Observed falls per year or decade.',params:{per:{type:'string',means:'Year or decade.',values:['year','decade']},since:{type:'integer',means:'From year.'}},
+   returns:{shape:'series',fields:[{name:'decade',means:'Decade (or year)',type:'number'},{name:'falls',means:'Observed falls',type:'number'},{name:'totalMassKg',means:'Mass recovered',unit:'kg',type:'number'}]},
+   examples:[{args:{},finds:'Roughly 50-70 recovered falls per decade in the 20th century.'}],pitfalls:[]},
+ },
+ check:{operation:'largest',args:{count:20},expect:{minRows:20,fields:['meteorite','massKg']}},
+};
