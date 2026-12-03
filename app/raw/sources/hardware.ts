@@ -19,3 +19,21 @@ export const specCpuSpec:SourceSpec={
  },
  check:{operation:'processors',args:{count:30},expect:{minRows:30,fields:['processor','bestBase']}},
 };
+
+export const steamHwsurveySpec:SourceSpec={
+ id:'steam_hwsurvey',name:'Steam Hardware & Software Survey',publisher:'Valve Corporation',firstHand:true,homepage:'https://store.steampowered.com/hwsurvey/',docs:'https://store.steampowered.com/hwsurvey/',
+ terms:{licence:'Public web page; no explicit licence',use:'Facts (shares) are widely quoted with credit; do not resell the pages themselves.',attribution:'Steam Hardware & Software Survey (Valve)'},access:{auth:'none',notes:'HTML pages /hwsurvey/ (categories and 18-month charts; ?platform=pc|mac|linux|combined) and /hwsurvey/videocard/ (every GPU, five months); fetched at most every 12 hours. robots.txt allows these paths.'},
+ updates:'Monthly, early in the following month.',coverage:'Opt-in sample of Steam users worldwide each month: about 100 GPU models with shares over five months; operating systems, RAM, CPU count and speed, VRAM, display resolutions, languages and disk space; 18-month charts for VR headsets, GPU and CPU makers.',
+ operations:{
+  gpus:{means:'Graphics cards ranked by share.',params:{section:{type:'string',means:'List.',values:['all','directx12','directx11']},query:{type:'string',means:'Card name text.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'gpu',means:'Graphics card',type:'string'},{name:'vendor',means:'nvidia, amd or intel',type:'string'},{name:'share',means:'Share of surveyed computers, latest month',unit:'%',type:'number'},{name:'change',means:'Change from the previous month',unit:'points',type:'number'},{name:'shareMonthsAgo4',means:'Share four months earlier',unit:'%',type:'number'},{name:'latestMonth',means:'Latest month',type:'string'}]},
+   examples:[{args:{},finds:'GeForce RTX 5070 (3.9%) and RTX 3060 at the top in November 2026.'}],pitfalls:['Opt-in sample; month-to-month jumps (e.g. Chinese-language surges) are sampling effects.','Integrated graphics appear as generic names (AMD Radeon Graphics).']},
+  category:{means:'All answers in one category, or the list of categories.',params:{category:{type:'string',means:'Category name text.'},platform:{type:'string',means:'Platform.',values:['combined','pc','mac','linux']}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'item',means:'Answer',type:'string'},{name:'share',means:'Share',unit:'%',type:'number'},{name:'change',means:'Change from previous month',unit:'points',type:'number'},{name:'category',means:'Category (list mode)',type:'string'},{name:'answers',means:'Answers (list mode)',type:'number'}]},
+   examples:[{args:{category:'OS Version'},finds:'Windows 11 64 bit 73%, Windows 10 20%.'},{args:{category:'resolution',platform:'linux'},finds:'2560x1440 then 800x1280 (Steam Deck).'}],pitfalls:['Some categories mix sub-groups (e.g. Physical CPUs lists counts and per-vendor speeds).']},
+  trends:{means:'18 months of one chart (VR headsets, makers, CPU count, DirectX, Mac models).',params:{chart:{type:'string',means:'Chart.',values:['PC Video card usage by mfg','DX10/11/12 Systems','PC Processor usage by manufacturer','PC Number of CPUs per computer','Mac Hardware ownership','VR Headsets']}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'item',means:'Item',type:'string'},{name:'share',means:'Latest share',unit:'%',type:'number'},{name:'previousMonth',means:'Previous month',unit:'%',type:'number'},{name:'yearAgo',means:'12 months earlier',unit:'%',type:'number'},{name:'peak',means:'Highest in the 18 months',unit:'%',type:'number'},{name:'months',means:'Months available',type:'number'}]},
+   examples:[{args:{},finds:'Meta Quest 3 (26%) ahead of Quest 2 among VR headsets.'},{args:{chart:'PC Processor usage by manufacturer'},finds:'Intel 52%, AMD 48% and rising.'}],pitfalls:['VR shares are of headset owners, not all users.']},
+ },
+ check:{operation:'gpus',args:{count:30},expect:{minRows:30,fields:['gpu','share']}},
+};
