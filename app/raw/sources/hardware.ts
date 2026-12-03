@@ -37,3 +37,21 @@ export const steamHwsurveySpec:SourceSpec={
  },
  check:{operation:'gpus',args:{count:30},expect:{minRows:30,fields:['gpu','share']}},
 };
+
+export const top500Spec:SourceSpec={
+ id:'top500',name:'TOP500 and Green500 supercomputer lists',publisher:'TOP500.org (Prometeus GmbH with Lawrence Berkeley National Laboratory and University of Tennessee)',firstHand:true,homepage:'https://top500.org',docs:'https://top500.org/lists/top500/',
+ terms:{licence:'Public web lists; no explicit licence',use:'Rankings are facts widely quoted with credit to TOP500.org; do not resell the pages.',attribution:'TOP500.org'},access:{auth:'none',notes:'HTML list pages /lists/{top500|green500}/list/YYYY/MM/?page=1..5 (100 rows each); older editions give Rmax in TFlop/s or GFlop/s, converted here to PFlop/s; pages cached a week.'},
+ updates:'Twice a year: June (ISC) and November (SC).',coverage:'The 500 fastest computers on the High-Performance LINPACK benchmark on every edition since June 1993; Green500 energy efficiency since 2013.',
+ operations:{
+  systems:{means:'Systems on one edition.',params:{list:{type:'string',means:'List.',values:['top500','green500']},edition:{type:'string',means:'YYYY/06 or YYYY/11.'},country:{type:'string',means:'Country.'},query:{type:'string',means:'Text in system, maker, site or description.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank on the list',type:'number'},{name:'top500Rank',means:'TOP500 rank (Green500)',type:'number'},{name:'system',means:'System name',type:'string'},{name:'description',means:'Model, processor, accelerator, interconnect, OS',type:'string'},{name:'vendor',means:'Maker',type:'string'},{name:'site',means:'Site',type:'string'},{name:'country',means:'Country',type:'string'},{name:'cores',means:'Cores',type:'number'},{name:'rmaxPflops',means:'Measured LINPACK performance',unit:'PFlop/s',type:'number'},{name:'rpeakPflops',means:'Theoretical peak',unit:'PFlop/s',type:'number'},{name:'gflopsPerWatt',means:'Energy efficiency (Green500)',unit:'GFlops/W',type:'number'},{name:'powerKw',means:'Power',unit:'kW',type:'number'},{name:'url',means:'System page',type:'url'}]},
+   examples:[{args:{count:3},finds:'November 2026: LineShine (China, 2,198 PFlop/s) ahead of El Capitan.'},{args:{list:'green500',count:3},finds:'GH200 systems such as KAIROS (73 GFlops/W).'}],pitfalls:['Only systems whose owners submit results; some large private AI clusters are absent.','Power is missing for some systems.']},
+  countries:{means:'Countries or vendors by systems and performance.',params:{by:{type:'string',means:'Grouping.',values:['country','vendor']},edition:{type:'string',means:'Edition.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'country',means:'Country (or vendor)',type:'string'},{name:'systems',means:'Systems on the list',type:'number'},{name:'totalRmaxPflops',means:'Sum of Rmax',unit:'PFlop/s',type:'number'},{name:'performanceShare',means:'Share of list performance',unit:'%',type:'number'},{name:'bestRank',means:'Best system rank',type:'number'}]},
+   examples:[{args:{},finds:'United States (163 systems, 38% of performance) then Germany.'},{args:{by:'vendor'},finds:'HPE (44% of performance) and Lenovo (most small systems).'}],pitfalls:['Vendor names vary slightly between editions.']},
+  history:{means:'Number 1 and number 100 systems of each edition.',params:{from:{type:'integer',means:'From year.'}},
+   returns:{shape:'series',fields:[{name:'edition',means:'Edition',type:'string'},{name:'number1',means:'Fastest system',type:'string'},{name:'number1Description',means:'Its description',type:'string'},{name:'number1Country',means:'Its country',type:'string'},{name:'number1RmaxPflops',means:'Its Rmax',unit:'PFlop/s',type:'number'},{name:'number100RmaxPflops',means:'Rmax of number 100',unit:'PFlop/s',type:'number'}]},
+   examples:[{args:{},finds:'From CM-5 (60 GFlop/s, 1993) to over 2 exaflops.'}],pitfalls:[]},
+ },
+ check:{operation:'systems',args:{count:100},expect:{minRows:100,fields:['system','rmaxPflops']}},
+};

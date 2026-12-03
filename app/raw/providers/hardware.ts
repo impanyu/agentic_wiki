@@ -87,3 +87,35 @@ return {id:'steam_hwsurvey',name:'Steam Hardware & Software Survey',description:
    return {source:'Steam Hardware & Software Survey, '+name+' ('+c.range+')',rows:rows.map((x,i)=>({rank:i+1,...x}))};}),
 ]};
 })();
+
+// TOP500 and Green500 (studied 2026-12-03): HTML list pages top500.org/lists/{top500|green500}/list/YYYY/MM/?page=N,
+// 100 systems a page, editions every June (06) and November (11) since 1993 (Green500 since 2013).
+export const top500:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const ent=(s:string)=>s.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
+const num=(s?:string)=>{if(s==null)return null;const v=Number(ent(s).replace(/,/g,''));return Number.isFinite(v)&&ent(s)!==''?v:null;};
+type Sys={rank:number;top500Rank:number|null;name:string;description:string;vendor:string;site:string;country:string;cores:number|null;rmaxPflops:number|null;rpeakPflops:number|null;powerKw:number|null;gflopsPerWatt:number|null;systemId:string|null};
+const parse=(html:string,green:boolean):Sys[]=>{const out:Sys[]=[];const head=html.slice(html.indexOf('<thead'),html.indexOf('</thead>'));const u=(/Rmax \(([GTPE])Flop\/s\)/.exec(head)||[])[1]||'P';const f=({G:1e-6,T:1e-3,P:1,E:1e3} as Record<string,number>)[u];const pf=(v:number|null)=>v==null?null:Number((v*f).toPrecision(6));const body=html.slice(html.indexOf('</thead>'));
+ for(const m of body.matchAll(/<tr\s*>([\s\S]*?)<\/tr>/g)){const td=[...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x=>x[1]);if(td.length<6)continue;const k=green?2:1;const c=td[k];
+  const a=/<a href="\/system\/(\d+)">([\s\S]*?)<\/a>([\s\S]*?)<br\s*\/?>\s*<a href="\/site\/\d+">([\s\S]*?)<\/a>\s*<br\s*\/?>([\s\S]*)$/.exec(c);if(!a)continue;
+  const full=ent(a[2]).replace(/,\s*$/,'');const nm=/^(.*?) - (.*)$/.exec(full);
+  out.push({rank:num(td[0])!,top500Rank:green?num(td[1]):num(td[0]),name:nm?nm[1]:full,description:nm?nm[2]:full,vendor:ent(a[3]),site:ent(a[4]),country:ent(a[5]),cores:num(td[k+1]),rmaxPflops:pf(num(td[k+2])),rpeakPflops:green?null:pf(num(td[k+3])),powerKw:num(green?td[k+3]:td[k+4]),gflopsPerWatt:green?num(td[k+4]):null,systemId:a[1]});}
+ return out;};
+const list=async(http:any,kind:string,ed:string,pages:number)=>{const all:Sys[]=[];for(let p=1;p<=pages;p++){const h=String(await http.text('https://top500.org/lists/'+kind+'/list/'+ed+'/?page='+p,{cacheMs:7*24*3600_000,timeoutMs:60_000}));const r=parse(h,kind==='green500');all.push(...r);if(r.length<100)break;}return all;};
+const latest=async(http:any,kind:string)=>{const y=new Date().getUTCFullYear();for(const ed of [y+'/11',y+'/06',(y-1)+'/11',(y-1)+'/06']){try{const h=String(await http.text('https://top500.org/lists/'+kind+'/list/'+ed+'/',{cacheMs:24*3600_000,timeoutMs:60_000}));if(parse(h,kind==='green500').length)return ed;}catch{}}throw Error('No recent '+kind+' list found.');};
+const edition=async(http:any,kind:string,e?:string)=>{if(!e)return latest(http,kind);const m=/^(\d{4})[-/](0?6|11)$/.exec(e.trim());if(!m)throw Error('Edition must look like 2025/11 or 2025/06.');return m[1]+'/'+(m[2]==='11'?'11':'06');};
+return {id:'top500',name:'TOP500 and Green500 supercomputer lists',description:'The TOP500 list of the world\'s fastest supercomputers by LINPACK performance, published every June and November since 1993, and the Green500 ranking of the same systems by energy efficiency: system, maker, site, country, cores, measured and peak petaflops, and power.',tools:[
+ hwTool('systems','Systems on one edition of the TOP500 (by performance) or Green500 (by energy efficiency).',{list:opt(oneOf(['top500','green500'],'List (default top500).')),edition:opt(str('Edition YYYY/06 or YYYY/11 (default latest).',7)),country:opt(str('Only this country (e.g. United States, China, Germany).',40)),query:opt(str('Text in system, maker, site or description (e.g. NVIDIA GH200, HPE, Instinct).',60)),count:opt(int('How many (default 100, up to 500).',1,500))},
+  async(a,{http})=>{const kind=a.list||'top500';const ed=await edition(http,kind,a.edition);const filt=!!(a.country||a.query);let r=await list(http,kind,ed,filt?5:Math.ceil((a.count||100)/100));
+   if(a.country){const c=a.country.toLowerCase();r=r.filter(x=>x.country.toLowerCase()===c);}if(a.query){const t=a.query.toLowerCase();r=r.filter(x=>(x.name+' '+x.description+' '+x.vendor+' '+x.site).toLowerCase().includes(t));}
+   return {source:(kind==='green500'?'Green500':'TOP500')+' list, '+ed,rows:r.slice(0,a.count||100).map(x=>({rank:x.rank,...(kind==='green500'?{top500Rank:x.top500Rank}:{}),system:x.name,description:x.description,vendor:x.vendor,site:x.site,country:x.country,cores:x.cores,rmaxPflops:x.rmaxPflops,...(kind==='green500'?{gflopsPerWatt:x.gflopsPerWatt}:{rpeakPflops:x.rpeakPflops}),powerKw:x.powerKw,url:x.systemId?'https://top500.org/system/'+x.systemId:null}))};}),
+ hwTool('countries','Countries (or vendors) ranked by systems and total performance on one TOP500 edition.',{by:opt(oneOf(['country','vendor'],'Group by country (default) or vendor.')),edition:opt(str('Edition YYYY/06 or YYYY/11 (default latest).',7))},
+  async(a,{http})=>{const ed=await edition(http,'top500',a.edition);const r=await list(http,'top500',ed,5);const k=a.by==='vendor'?'vendor':'country';const m=new Map<string,{n:number;rmax:number;best:number}>();const tot=r.reduce((s,x)=>s+(x.rmaxPflops||0),0);
+   for(const x of r){const o=m.get(x[k])||{n:0,rmax:0,best:999};o.n++;o.rmax+=x.rmaxPflops||0;o.best=Math.min(o.best,x.rank);m.set(x[k],o);}
+   return {source:'TOP500 list, '+ed+' ('+r.length+' systems)',rows:[...m.entries()].sort((x,z)=>z[1].n-x[1].n||z[1].rmax-x[1].rmax).map(([key,o],i)=>({rank:i+1,[k]:key,systems:o.n,totalRmaxPflops:Math.round(o.rmax*10)/10,performanceShare:tot?Math.round(1000*o.rmax/tot)/10:null,bestRank:o.best}))};}),
+ hwTool('history','The number 1 system and the total performance of each TOP500 edition.',{from:opt(int('From year (default 1993).',1993,2100))},
+  async(a,{http})=>{const now=new Date().getUTCFullYear();const eds:string[]=[];for(let y=a.from||1993;y<=now;y++)for(const m of ['06','11'])eds.push(y+'/'+m);
+   const rows:any[]=[];for(const ed of eds){try{const r=await list(http,'top500',ed,1);if(!r.length)continue;rows.push({edition:ed,number1:r[0].name,number1Description:r[0].description,number1Country:r[0].country,number1RmaxPflops:r[0].rmaxPflops,number100RmaxPflops:r[99]?.rmaxPflops??null});}catch{}}
+   return {source:'TOP500 lists',rows};}),
+]};
+})();
