@@ -77,3 +77,16 @@ export const kbaNewCarsSpec:SourceSpec={
  },
  check:{operation:'ranking',args:{count:20},expect:{minRows:20,fields:['model','registrations']}},
 };
+export const dgtSpainSpec:SourceSpec={
+ id:'dgt_spain',name:'DGT microdatos de matriculaciones (Spain)',publisher:'Dirección General de Tráfico (Spain\'s Directorate-General for Traffic)',firstHand:true,homepage:'https://www.dgt.es/menusecundario/dgt-en-cifras/',docs:'https://www.dgt.es/export/sites/web-DGT/.galleries/downloads/dgt-en-cifras/matraba/MATRICULACIONES_MATRABA.pdf',
+ terms:{licence:'Spanish public sector open data (reuse allowed with attribution, Law 37/2007)',use:'Free to reuse with attribution.',attribution:'Dirección General de Tráfico'},access:{auth:'none',notes:'One zipped fixed-width text file per month (69 fields, 714 characters, Latin-1), listed on the DGT page; aggregated per month in memory.'},
+ updates:'Monthly, mid-month for the month before.',coverage:'Every vehicle registered in Spain since December 2014 (~1.5M a year, ~100k new cars a month): make, model, type, fuel, electric category, power, CO2, province, new or used import, renting.',
+ operations:{
+  ranking:{means:'Makes, models, fuels or provinces ranked by registrations.',params:{groupBy:{type:'string',means:'Group.',values:['make','model','fuel','province']},period:{type:'string',means:'Month or year.'},vehicleType:{type:'string',means:'Vehicle type.',values:['car','van','truck','bus','motorcycle','moped','all']},condition:{type:'string',means:'New, used imports or all.',values:['new','used','all']},fuel:{type:'string',means:'Fuel or electric category.'},make:{type:'string',means:'Make.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'make',means:'Make',type:'string'},{name:'model',means:'Model (make prefix removed)',type:'string'},{name:'fuel',means:'Fuel or electric category (BEV, PHEV, HEV…)',type:'string'},{name:'province',means:'DGT province code of registration (e.g. M Madrid, B Barcelona)',type:'string'},{name:'registrations',means:'Registrations',type:'number'},{name:'share',means:'Share of the selection',type:'number',unit:'%'},{name:'avgPowerKw',means:'Average maximum net power',type:'number',unit:'kW'},{name:'avgCo2GPerKm',means:'Average CO2 (where given)',type:'number',unit:'g/km'},{name:'bevShare',means:'Battery-electric share',type:'number',unit:'%'},{name:'phevShare',means:'Plug-in hybrid share',type:'number',unit:'%'}]},
+   examples:[{args:{},finds:'Dacia Sandero then Toyota Corolla (October 2026).'},{args:{groupBy:'fuel'},finds:'Hybrids (HEV) 43% of new cars.'},{args:{fuel:'BEV'},finds:'Tesla Model 3 then Kia EV3.'}],
+   pitfalls:['A year reads up to 12 monthly files (~17 MB each): the first call is slow.','Power for some electric cars is the 30-minute rating, lower than the advertised peak.','Model names are as homologated and can split one model into variants.']},
+  months:{means:'Published months.',params:{},returns:{shape:'records',fields:[{name:'month',means:'Month',type:'string'}]},examples:[{args:{},finds:'2026-10 back to 2014-12.'}]},
+ },
+ check:{operation:'ranking',args:{count:20},expect:{minRows:20,fields:['model','registrations']}},
+};

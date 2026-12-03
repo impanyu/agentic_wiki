@@ -155,3 +155,34 @@ return {id:'kba_new_cars',name:'KBA new car registrations by model (Germany)',de
  tool('months','Months published on the KBA page, newest first.',{},async(_a,{http})=>({source:'Kraftfahrt-Bundesamt FZ 10',rows:(await files(http)).map(f=>({month:f.month}))})),
 ]};
 })();
+
+export const dgtSpain:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const PAGE='https://www.dgt.es/menusecundario/dgt-en-cifras/matraba-listados/matriculaciones-automoviles-mensual.html';
+// Fixed-width record layout of the MATRABA monthly export (DGT "Interfaz de envío de datos", 69 fields, 714 characters).
+const W=[8,1,8,30,22,1,21,2,1,5,6,6,6,3,2,2,2,2,24,2,2,1,8,5,8,1,1,9,3,5,30,7,3,5,1,1,1,1,1,1,11,25,25,35,70,6,6,4,4,3,8,4,4,4,6,30,50,35,25,35,4,4,4,1,25,1,4,25,8];
+const OFF=W.reduce((a,w,i)=>(a.push(a[i]+w),a),[0]);const F=(l:string,i:number)=>l.slice(OFF[i-1],OFF[i]).trim();// i = field number (1-based) in the layout
+const FUEL:Record<string,string>={'0':'petrol','1':'diesel','2':'electric','3':'other','4':'butane','5':'solar','6':'LPG','7':'CNG','8':'LNG','9':'hydrogen','A':'biomethane','B':'ethanol','C':'biodiesel'};
+const TYPES:Record<string,(t:string)=>boolean>={car:t=>t==='40'||t==='25',van:t=>t==='20'||t==='21'||t==='24',truck:t=>/^[01]/.test(t),bus:t=>/^3/.test(t),motorcycle:t=>/^5[0-3]$/.test(t),moped:t=>/^9/.test(t),all:()=>true};
+const files=async(http:any)=>{const h=await http.text(PAGE,{cacheMs:12*3600_000}) as string;return [...h.matchAll(/https:\/\/www\.dgt\.es\/microdatos\/salida\/(\d{4})\/(\d{1,2})\/vehiculos\/matriculaciones\/export_mensual_mat_\d{6}\.zip/g)].map(m=>({url:m[0],month:m[1]+'-'+m[2].padStart(2,'0')})).sort((p,q)=>q.month.localeCompare(p.month));};
+type Agg=Map<string,{n:number;kw:number;co2:number;co2n:number}>;const cache=new Map<string,Agg>();
+const month=async(f:{url:string;month:string})=>{const c=cache.get(f.month);if(c)return c;const d=await import('@/app/raw/dump');const path=await d.dumpFile(f.url,{maxAgeHours:90*24,maxMB:80,key:'dgt-mat-'+f.month+'.zip'});
+ const s=await d.zipEntryStream(path,'export_mensual_mat_*');(s as any).setEncoding?.('latin1');const rl=(await import('readline')).createInterface({input:s as any,crlfDelay:Infinity});const m:Agg=new Map();
+ for await(const l of rl){if(l.length<300)continue;const tipo=F(l,8);const k=[F(l,4),F(l,5),tipo,F(l,9),F(l,54),F(l,26),F(l,21),F(l,35)].join('|');const x=m.get(k)||{n:0,kw:0,co2:0,co2n:0};x.n++;x.kw+=Number(F(l,32))||0;const co2=Number(F(l,34));if(co2>0){x.co2+=co2;x.co2n++;}m.set(k,x);}
+ if(cache.size>30)cache.clear();cache.set(f.month,m);return m;};
+const GROUP=['make','model','fuel','province'];
+return {id:'dgt_spain',name:'DGT vehicle registrations (Spain)',description:'Spain\'s Directorate-General for Traffic (DGT) monthly microdata of every vehicle registered in Spain — make, model, vehicle type, fuel and electric category, power, CO2, province, new or used import, renting — aggregated here into the best-selling makes and models and the electric share for a month or a year.',tools:[
+ tool('ranking','Makes, models, fuels or provinces ranked by registrations in a month or a calendar year.',{groupBy:opt(oneOf(GROUP,'Rank makes, models (default), fuels or provinces (DGT province codes).')),period:opt(str('Month "YYYY-MM" or year "YYYY" (default the latest month).',7,/^\d{4}(-\d\d)?$/)),vehicleType:opt(oneOf(Object.keys(TYPES),'Vehicle type (default car: passenger cars and 4x4).')),condition:opt(oneOf(['new','used','all'],'New vehicles (default), used imports registered for the first time in Spain, or both.')),fuel:opt(oneOf([...Object.values(FUEL),'BEV','PHEV','HEV'],'Only this fuel or electric category.')),make:opt(str('Only this make.',40)),count:opt(int('How many (default 100).',1,2000))},
+  async(a,{http})=>{const fs=await files(http);if(!fs.length)throw Error('DGT page lists no monthly files.');const sel=!a.period?[fs[0]]:a.period.length===7?fs.filter(f=>f.month===a.period):fs.filter(f=>f.month.startsWith(a.period+'-'));
+   if(!sel.length)throw Error('No DGT file for '+a.period+'; latest is '+fs[0].month+'.');const by=a.groupBy||'model';const isType=TYPES[a.vehicleType||'car'];const cond=a.condition||'new';const g=new Map<string,any>();let total=0;
+   for(const f of sel){const m=await month(f);for(const [k,x] of m){const [make,model0,tipo,fuel,ecat,nu,prov]=k.split('|');const model=model0.toUpperCase().startsWith(make.toUpperCase()+' ')?model0.slice(make.length+1).trim():model0;if(!isType(tipo))continue;if(cond==='new'&&nu!=='N'||cond==='used'&&nu!=='U')continue;
+    const fu=FUEL[fuel]||fuel;if(a.fuel&&!(a.fuel===fu||a.fuel===ecat))continue;if(a.make&&make.toLowerCase()!==a.make.toLowerCase())continue;total+=x.n;
+    const key=by==='make'?make:by==='fuel'?(ecat||fu):by==='province'?prov:make+'|'+model;const y=g.get(key)||{...(by==='model'?{make,model}:by==='make'?{make}:by==='fuel'?{fuel:ecat||fu}:{province:prov}),registrations:0,kw:0,co2:0,co2n:0,bev:0,phev:0};
+    y.registrations+=x.n;y.kw+=x.kw;y.co2+=x.co2;y.co2n+=x.co2n;if(ecat==='BEV')y.bev+=x.n;if(ecat==='PHEV')y.phev+=x.n;g.set(key,y);}}
+   const rows=[...g.values()].filter(y=>!(by==='model'&&!y.model)).sort((p,q)=>q.registrations-p.registrations).slice(0,a.count||100).map((y,i)=>{const {kw,co2,co2n,bev,phev,...r}=y;
+    return {rank:i+1,...r,share:total?Math.round(y.registrations/total*10000)/100:null,avgPowerKw:y.registrations?Math.round(kw/y.registrations):null,avgCo2GPerKm:co2n?Math.round(co2/co2n):null,bevShare:Math.round(bev/y.registrations*1000)/10,phevShare:Math.round(phev/y.registrations*1000)/10};});
+   return {source:'DGT microdatos de matriculaciones, '+(sel.length>1?a.period+' ('+sel.length+' months)':sel[0].month),rows};}),
+ tool('months','Months published by DGT, newest first.',{},async(_a,{http})=>({source:'DGT microdatos de matriculaciones',rows:(await files(http)).map(f=>({month:f.month}))})),
+]};
+})();

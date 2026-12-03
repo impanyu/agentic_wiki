@@ -9,6 +9,7 @@ export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'medicaid_drugs',re:/state drug utilization|\bsdud\b|medicaid drug/i},
  {id:'cms_data',re:/data\.cms\.gov/i},
  {id:'medicare_drugs',re:/(part [bd]|medicare).*spending by drug|medicare drug spending/i},
+ {id:'dgt_spain',re:/\bdgt\b|direcci[oó]n general de tr[aá]fico|matraba/i},
  {id:'kba_new_cars',re:/kraftfahrt-?bundesamt|\bkba\b/i},
  {id:'rdw',re:/\brdw\b|opendata\.rdw\.nl/i},
  {id:'uk_vehicles',re:/vehicle licensing statistics|\bVEH0(120|160)\b|\bdvla\b/i},
