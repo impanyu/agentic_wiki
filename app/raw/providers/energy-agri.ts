@@ -89,3 +89,27 @@ return {id:'epa_ghgrp',name:'EPA Greenhouse Gas Reporting Program',description:'
    return {source:'EPA GHGRP '+a.year,rows:rows.slice(0,a.count||200)};}),
 ]};
 })();
+
+export const noaaFisheries:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://apps-st.fisheries.noaa.gov/ods/foss/landings/';
+const fetchAll=async(http:any,q:any)=>{const rows:any[]=[];for(let off=0;off<200000;off+=10000){const r=await http.json(API+'?q='+encodeURIComponent(JSON.stringify(q))+'&limit=10000&offset='+off,{cacheMs:7*24*3600_000,timeoutMs:180_000}) as any;rows.push(...(r.items||[]));if(!r.hasMore)break;}return rows;};
+const name=(s:string)=>String(s||'').replace(/\s*\*+$/,'').trim();
+const BY=oneOf(['dollars','pounds'],'Rank by landed value (default) or weight.');
+return {id:'noaa_fisheries',name:'NOAA Fisheries commercial landings (FOSS)',description:'NOAA Fisheries\' Fisheries One Stop Shop: US commercial fish and shellfish landings by species, state and year since 1950 — pounds landed and dockside value — the official ranking of the most valuable US catches and fishing states.',tools:[
+ tool('species','Species ranked by landed value or weight in a year, nationally or in one state.',{year:int('Year (1950 on; about a year behind).',1950,2100),state:opt(str('Only this state (full name, e.g. ALASKA).',40)),by:opt(BY),count:opt(int('How many (default 100).',1,2000))},
+  async(a,{http})=>{const rows=await fetchAll(http,{year:a.year,collection:'Commercial'});if(!rows.length)throw Error('No landings yet for '+a.year+'.');const m=new Map<string,any>();
+   for(const r of rows){if(a.state&&r.state_name!==a.state.toUpperCase())continue;if(r.dollars==null&&r.pounds==null)continue;const k=name(r.ts_afs_name);const x=m.get(k)||{species:k,scientificName:r.ts_scientific_name||null,dollars:0,pounds:0,states:new Set()};x.dollars+=r.dollars||0;x.pounds+=r.pounds||0;x.states.add(r.state_name);m.set(k,x);}
+   const by=a.by||'dollars';const out=[...m.values()].sort((p,q)=>q[by]-p[by]).slice(0,a.count||100).map((x,i)=>({rank:i+1,species:x.species,scientificName:x.scientificName,dollars:Math.round(x.dollars),pounds:Math.round(x.pounds),dollarsPerPound:x.pounds?Math.round(x.dollars/x.pounds*100)/100:null,states:x.states.size}));
+   return {source:'NOAA Fisheries FOSS commercial landings '+a.year+(a.state?', '+a.state.toUpperCase():''),rows:out};}),
+ tool('states','States ranked by commercial landings in a year, optionally of species whose name contains a word.',{year:int('Year.',1950,2100),species:opt(str('Only species whose name contains this (e.g. SALMON, CRAB).',40)),by:opt(BY)},
+  async(a,{http})=>{const rows=await fetchAll(http,{year:a.year,collection:'Commercial'});const m=new Map<string,any>();
+   for(const r of rows){if(a.species&&!String(r.ts_afs_name).includes(a.species.toUpperCase()))continue;const x=m.get(r.state_name)||{state:r.state_name,region:r.region_name,dollars:0,pounds:0,confidentialRows:0};if(r.dollars==null&&r.pounds==null)x.confidentialRows++;x.dollars+=r.dollars||0;x.pounds+=r.pounds||0;m.set(r.state_name,x);}
+   const by=a.by||'dollars';return {source:'NOAA Fisheries FOSS commercial landings '+a.year,rows:[...m.values()].filter(x=>x.dollars||x.pounds).sort((p,q)=>q[by]-p[by]).map((x,i)=>({rank:i+1,...x,dollars:Math.round(x.dollars),pounds:Math.round(x.pounds)}))};}),
+ tool('history','Yearly US commercial landings of species whose name contains a word.',{species:str('Word in the species name (e.g. LOBSTER, SALMON, CRAB, SHRIMP).',40),from:opt(int('From year (default 1950).',1950,2100))},
+  async(a,{http})=>{const rows=(await fetchAll(http,{collection:'Commercial',ts_afs_name:{$instr:a.species.toUpperCase()}})).filter(r=>r.year>=(a.from||1950));/* range operators are refused by the host firewall */const m=new Map<number,any>();
+   for(const r of rows){const x=m.get(r.year)||{year:r.year,dollars:0,pounds:0};x.dollars+=r.dollars||0;x.pounds+=r.pounds||0;m.set(r.year,x);}
+   return {source:'NOAA Fisheries FOSS commercial landings, species containing '+a.species.toUpperCase(),rows:[...m.values()].sort((p,q)=>p.year-q.year).map(x=>({...x,dollars:Math.round(x.dollars),pounds:Math.round(x.pounds)}))};}),
+]};
+})();

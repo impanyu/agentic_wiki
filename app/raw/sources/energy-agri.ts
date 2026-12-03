@@ -58,3 +58,18 @@ export const epaGhgrpSpec:SourceSpec={
  },
  check:{operation:'facilities',args:{year:2022,count:5},expect:{minRows:5,fields:['name','co2eTonnes']}},
 };
+export const noaaFisheriesSpec:SourceSpec={
+ id:'noaa_fisheries',name:'NOAA Fisheries One Stop Shop (commercial landings)',publisher:'NOAA Fisheries (National Marine Fisheries Service), Office of Science and Technology',firstHand:true,homepage:'https://www.fisheries.noaa.gov/foss',docs:'https://www.fisheries.noaa.gov/national/sustainable-fisheries/commercial-fisheries-landings',
+ terms:{licence:'US federal government data (public domain)',use:'Free to reuse.',attribution:'NOAA Fisheries, Fisheries One Stop Shop'},access:{auth:'none',notes:'Oracle REST (ORDS) endpoint with a JSON q filter; range operators like $gte are refused by the host firewall, so years are filtered locally.'},
+ updates:'Yearly, about a year after the year.',coverage:'Commercial landings of ~1,000 species groups in every coastal state and the Great Lakes since 1950: pounds and dockside value; rows that would reveal a single business are confidential (blank).',
+ operations:{
+  species:{means:'Species ranked.',params:{year:{type:'integer',means:'Year.',required:true},state:{type:'string',means:'State (upper case).'},by:{type:'string',means:'Value or weight.',values:['dollars','pounds']},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'species',means:'Species (NOAA name, e.g. LOBSTER, AMERICAN)',type:'string'},{name:'scientificName',means:'Scientific name',type:'string'},{name:'dollars',means:'Dockside value',type:'number',unit:'USD'},{name:'pounds',means:'Landed weight',type:'number',unit:'lb'},{name:'dollarsPerPound',means:'Value per pound',type:'number',unit:'USD/lb'},{name:'states',means:'States reporting',type:'number'}]},
+   examples:[{args:{year:2023},finds:'American lobster ($635M) then walleye pollock.'}],pitfalls:['Confidential rows are left out, so state and species totals can be low.','Weights are round weight for fish, meat weight for some shellfish (per NOAA conventions).']},
+  states:{means:'States ranked.',params:{year:{type:'integer',means:'Year.',required:true},species:{type:'string',means:'Species word.'},by:{type:'string',means:'Value or weight.'}},
+   returns:{shape:'records',fields:[{name:'state',means:'State',type:'string'},{name:'region',means:'Region',type:'string'},{name:'dollars',means:'Value',type:'number',unit:'USD'},{name:'pounds',means:'Weight',type:'number',unit:'lb'},{name:'confidentialRows',means:'Confidential rows left out',type:'number'}]},examples:[{args:{year:2023},finds:'Alaska ($1.6B) then Maine.'}]},
+  history:{means:'Yearly landings of a species group.',params:{species:{type:'string',means:'Species word.',required:true},from:{type:'integer',means:'From year.'}},
+   returns:{shape:'series',fields:[{name:'year',means:'Year',type:'number'},{name:'dollars',means:'Value',type:'number',unit:'USD'},{name:'pounds',means:'Weight',type:'number',unit:'lb'}]},examples:[{args:{species:'LOBSTER',from:2020},finds:'The 2021 record (~$985M).'}]},
+ },
+ check:{operation:'species',args:{year:2023,count:20},expect:{minRows:20,fields:['species','dollars']}},
+};
