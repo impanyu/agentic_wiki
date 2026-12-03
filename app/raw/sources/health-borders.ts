@@ -61,3 +61,25 @@ export const cdcBrfssSpec:SourceSpec={
  },
  check:{operation:'states',args:{},expect:{minRows:50,fields:['state','percent']}},
 };
+
+const PMS=['containers','containerImports','containerExports','emptyContainers','tons','foreignTons','domesticTons','importTons','exportTons','dryBulkTons','containerShipCalls','dryBulkShipCalls'];
+export const btsDataSpec:SourceSpec={
+ id:'bts_data',name:'BTS transportation statistics (ports, motor fuel taxes, bikeshare trips)',publisher:'US Bureau of Transportation Statistics',firstHand:true,homepage:'https://www.bts.gov',docs:'https://data.bts.gov',
+ terms:{licence:'US government work (public domain)',use:'Free to reuse.',attribution:'Bureau of Transportation Statistics'},access:{auth:'none',notes:'Socrata datasets on data.bts.gov: 5rpz-kgm9 (Port Performance Freight Statistics), e5cn-ri8q (motor fuel tax rates by state), g3h6-334u (docked bikeshare ridership by day).'},
+ updates:'Ports yearly (about two years behind); fuel taxes yearly (rates as of July 1); bikeshare monthly.',coverage:'About 50 top US water ports 2016-2023 (container TEUs, tonnage by trade, vessel calls from 2020, top five commodities); gasoline and diesel tax per gallon for every state, DC and the federal government 2015 onward; daily trips and minutes on about 10 large docked bikeshare systems since 2019.',
+ operations:{
+  ports:{means:'Water ports ranked by containers, tonnage or vessel calls.',params:{measure:{type:'string',means:'What is ranked.',values:PMS},year:{type:'integer',means:'Year.'},region:{type:'string',means:'Region text.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'port',means:'Port',type:'string'},{name:'portId',means:'Port id',type:'id'},{name:'state',means:'State',type:'string'},{name:'region',means:'Coast or region',type:'string'},{name:'value',means:'Amount',type:'number'},{name:'units',means:'Container TEUs, short tons or vessel calls',type:'string'},{name:'changePercent',means:'Change from the year before',unit:'%',type:'number'}]},
+   examples:[{args:{},finds:'Los Angeles (5.7 million TEUs) then New York-New Jersey in 2023.'},{args:{measure:'tons',region:'Gulf'},finds:'Houston then South Louisiana.'}],pitfalls:['Only ports in the yearly top lists are covered.','Long Beach and Los Angeles are separate ports.']},
+  port_commodities:{means:'A port\'s top commodities by tonnage.',params:{port:{type:'string',means:'Port name text.',required:true},year:{type:'integer',means:'Year.'},food:{type:'boolean',means:'Food and farm commodities only.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'port',means:'Port',type:'string'},{name:'commodity',means:'Commodity',type:'string'},{name:'shortTons',means:'Tonnage',unit:'short tons',type:'number'}]},
+   examples:[{args:{port:'Houston'},finds:'Crude petroleum then distillate fuel oil.'}],pitfalls:['Only the top five are published.']},
+  fuel_taxes:{means:'States ranked by gasoline or diesel tax per gallon.',params:{fuel:{type:'string',means:'Fuel.',values:['gasoline','diesel']},year:{type:'integer',means:'Year.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'state',means:'State',type:'string'},{name:'stateCode',means:'Code',type:'id'},{name:'centsPerGallon',means:'State tax rate',unit:'cents/gal',type:'number'},{name:'effective',means:'Effective date',type:'date'},{name:'note',means:'Note',type:'string'}]},
+   examples:[{args:{},finds:'California and Illinois above 70 cents in 2026; federal 18.4 cents on top.'}],pitfalls:['Rates include state excise and some other per-gallon fees but not local taxes; the federal tax is extra.']},
+  bikeshare:{means:'Large docked bikeshare systems by yearly trips, or one system monthly.',params:{year:{type:'integer',means:'Year.'},system:{type:'string',means:'System or city text for monthly trips.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'system',means:'System',type:'string'},{name:'month',means:'Month YYYY-MM (one system)',type:'string'},{name:'trips',means:'Trips',type:'number'},{name:'averageMinutes',means:'Average trip length',unit:'min',type:'number'}]},
+   examples:[{args:{},finds:'Citi Bike (45 million trips in 2025) far ahead of Boston and Washington.'}],pitfalls:['Only about 10 docked systems; dockless and scooter trips are not included.']},
+ },
+ check:{operation:'fuel_taxes',args:{},expect:{minRows:50,fields:['state','centsPerGallon']}},
+};

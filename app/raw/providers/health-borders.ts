@@ -106,3 +106,34 @@ return {id:'cdc_brfss',name:'CDC Behavioral Risk Factor Surveillance System (BRF
    return {source:'CDC BRFSS, '+p.label+', '+(st==='UW'?'median of states and DC':st),rows:r.map(x=>({year:Number(x.year),percent:hbNum(x.data_value),sampleSize:hbNum(x.sample_size)}))};}),
 ]};
 })();
+
+export const btsData:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://data.bts.gov/resource/';
+const q=(http:any,id:string,o:Record<string,string>)=>hbSoql(http,B,id,o);
+const PORT='5rpz-kgm9',TAX='e5cn-ri8q',BIKE='g3h6-334u';
+const PM:Record<string,[string,string]>={containers:['CONTAINER','TOTAL'],containerImports:['CONTAINER','IMPORTS'],containerExports:['CONTAINER','EXPORTS'],emptyContainers:['CONTAINER','EMPTY'],tons:['TOTAL TONNAGE','TOTAL'],foreignTons:['TOTAL TONNAGE','FOREIGN'],domesticTons:['TOTAL TONNAGE','DOMESTIC'],importTons:['TOTAL TONNAGE','IMPORTS'],exportTons:['TOTAL TONNAGE','EXPORTS'],dryBulkTons:['DRY BULK','TOTAL'],containerShipCalls:['VESSEL CALLS','Container'],dryBulkShipCalls:['VESSEL CALLS','Dry Bulk']};
+const maxY=async(http:any,id:string,col:string,where?:string)=>Number((await q(http,id,{select:'max('+col+') as y',...(where?{where}:{})}))[0].y);
+return {id:'bts_data',name:'BTS transportation statistics (ports, motor fuel taxes, bikeshare trips)',description:'Bureau of Transportation Statistics datasets: US water ports ranked by container TEUs, tonnage and vessel calls with each port\'s top commodities (Port Performance Freight Statistics, 2016 onward); state and federal gasoline and diesel tax rates (2015 onward); daily trips on the largest docked bikeshare systems (2019 onward).',tools:[
+ hbTool('ports','US water ports ranked by containers, tonnage or vessel calls for a year.',{measure:opt(oneOf(Object.keys(PM),'What is ranked (default containers, in TEUs).')),year:opt(int('Year (default latest).',2016,2100)),region:opt(str('Only this coast or region text (e.g. Gulf, Pacific, Great Lakes).',40)),count:opt(int('How many (default 50).',1,300))},
+  async(a,{http})=>{const [ct,tt]=PM[a.measure||'containers'];const base="cargo_type='"+ct+"' and trade_type='"+tt+"'";const y=a.year||await maxY(http,PORT,'reporting_year',base+' and volume IS NOT NULL');const w=[base,"reporting_year='"+y+"'",'volume IS NOT NULL'];if(a.region)w.push("upper(region) like '%"+hbQ(a.region.toUpperCase())+"%'");
+   const r=await q(http,PORT,{select:'port_name,port_id,state,region,units,volume,percent_change',where:w.join(' and '),order:'volume DESC',limit:String(a.count||50)});
+   return {source:'BTS Port Performance Freight Statistics '+y+', '+ct.toLowerCase()+' '+tt.toLowerCase(),rows:r.map((x,i)=>({rank:i+1,port:x.port_name,portId:x.port_id,state:x.state,region:x.region,value:hbNum(x.volume),units:x.units,changePercent:x.percent_change!=null?Math.round(Number(x.percent_change)*10)/10:null}))};}),
+ hbTool('port_commodities','One port\'s top commodities by tonnage.',{port:str('Port name text (e.g. Houston, Long Beach).',80),year:opt(int('Year (default latest).',2020,2100)),food:opt(A.bool('Food and farm commodities only.'))},
+  async(a,{http})=>{const ct=a.food?'TOP 5 FOOD/FARM COMMODITIES':'TOP 5 COMMODITIES';const pw="upper(port_name) like '%"+hbQ(a.port.toUpperCase())+"%'";const y=a.year||await maxY(http,PORT,'reporting_year',"cargo_type='"+ct+"' and "+pw);
+   const r=await q(http,PORT,{select:'port_name,trade_type,volume',where:"cargo_type='"+ct+"' and trade_type!='TOTAL' and reporting_year='"+y+"' and "+pw,order:'volume DESC',limit:'50'});
+   return {source:'BTS Port Performance Freight Statistics '+y+', '+ct.toLowerCase(),rows:r.map((x,i)=>({rank:i+1,port:x.port_name,commodity:x.trade_type,shortTons:hbNum(x.volume)}))};}),
+ hbTool('fuel_taxes','States ranked by motor fuel tax rate (cents per gallon) for a year.',{fuel:opt(oneOf(['gasoline','diesel'],'Fuel (default gasoline).')),year:opt(int('Year (default latest).',2015,2100))},
+  async(a,{http})=>{const f=a.fuel==='diesel'?'Diesel':'Gasoline';const y=a.year||await maxY(http,TAX,'year');
+   const r=await q(http,TAX,{select:'state,abbrev,rate,note,effective_date',where:"fuel_type='"+f+"' and year='"+y+"'",order:'rate DESC',limit:'100'});
+   const fed=r.find(x=>x.abbrev==='US');const s=r.filter(x=>x.abbrev!=='US');
+   return {source:'BTS / FHWA state motor fuel tax rates '+y+', '+f.toLowerCase()+(fed?' (federal '+fed.rate+' cents)':''),rows:s.map((x,i)=>({rank:i+1,state:x.state,stateCode:x.abbrev,centsPerGallon:hbNum(x.rate),effective:x.effective_date?String(x.effective_date).slice(0,10):null,note:x.note||null}))};}),
+ hbTool('bikeshare','Large docked bikeshare systems ranked by trips in a year, or one system\'s monthly trips.',{year:opt(int('Year (default latest full year).',2019,2100)),system:opt(str('System or city text for a monthly series (e.g. Citi Bike, Chicago).',60))},
+  async(a,{http})=>{if(a.system){const t=a.system.toUpperCase().replace(/\s+/g,'');const sy=(await q(http,BIKE,{select:'sysname',group:'sysname',limit:'100'})).map(x=>x.sysname).find((n:string)=>n.toUpperCase().replace(/\s+/g,'').includes(t));if(!sy)throw Error('No system matches '+a.system);
+    const r=await q(http,BIKE,{select:'date_trunc_ym(yr_mo_d) as m,sum(num_trip) as t,sum(sum_min) as mins',where:"sysname='"+hbQ(sy)+"'",group:'m',order:'m',limit:'500'});
+    return {source:'BTS Docked Bikeshare Ridership, '+sy,rows:r.map(x=>({month:String(x.m).slice(0,7),trips:hbNum(x.t),averageMinutes:Number(x.t)>0?Math.round(10*Number(x.mins)/Number(x.t))/10:null}))};}
+   const l=String((await q(http,BIKE,{select:'max(yr_mo_d) as d'}))[0].d);const y=a.year||Number(l.slice(0,4))-(l.slice(5,10)==='12-31'?0:1);
+   const r=await q(http,BIKE,{select:'sysname,sum(num_trip) as t,sum(sum_min) as mins',where:"year='"+y+".0'",group:'sysname',order:'t DESC',limit:'50'});
+   return {source:'BTS Docked Bikeshare Ridership '+y,rows:r.filter(x=>Number(x.t)>0).map((x,i)=>({rank:i+1,system:x.sysname,trips:hbNum(x.t),averageMinutes:Number(x.t)>0?Math.round(10*Number(x.mins)/Number(x.t))/10:null}))};}),
+]};
+})();
