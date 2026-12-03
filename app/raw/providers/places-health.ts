@@ -177,3 +177,63 @@ return {id:'dsld',name:'NIH Dietary Supplement Label Database',description:'The 
    return {source:'NIH Dietary Supplement Label Database',rows};}),
 ]};
 })();
+
+export const censusPopest:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const B='https://www2.census.gov/programs-surveys/popest/datasets/';
+let vint:{at:number;v:string;last:number}|null=null;
+const vintage=async(http:any)=>{if(vint&&Date.now()-vint.at<24*3600_000)return vint;const h=await http.text(B,{cacheMs:24*3600_000}) as string;
+ const l=[...h.matchAll(/href="2020-(20\d\d)\/"/g)].map(m=>Number(m[1])).sort((p,q)=>q-p);if(!l.length)throw Error('Census population estimates: no 2020-YYYY vintage folder found.');vint={at:Date.now(),v:'2020-'+l[0],last:l[0]};return vint;};
+const FILES:Record<string,(y:number)=>string>={state:y=>'state/totals/NST-EST'+y+'-ALLDATA.csv',county:y=>'counties/totals/co-est'+y+'-alldata.csv',metro:y=>'metro/totals/cbsa-est'+y+'-alldata.csv',city:y=>'cities/totals/sub-est'+y+'.csv'};
+const cache=new Map<string,{at:number;rows:any[]}>();
+const load=async(http:any,kind:string)=>{const v=await vintage(http);const k=kind+v.last;const c=cache.get(k);if(c&&Date.now()-c.at<12*3600_000)return {rows:c.rows,last:v.last};const d=await import('@/app/raw/dump');
+ const path=await d.dumpFile(B+v.v+'/'+FILES[kind](v.last),{maxAgeHours:30*24,maxMB:60,key:'popest-'+k+'.csv'});const rows:any[]=[];
+ for await(const r of d.records(path)){const pop:Record<number,number>={};for(let y=2020;y<=v.last;y++)pop[y]=Number(r['POPESTIMATE'+y])||0;const L=(x:string)=>d.num(r[x+v.last]!)??null;
+  let name:string,state:string|null=null,code:string,level:string;
+  if(kind==='state'){if(r.SUMLEV!=='040')continue;name=r.NAME!;code=r.STATE!;level='state';}
+  else if(kind==='county'){if(r.SUMLEV!=='050')continue;name=r.CTYNAME!;state=r.STNAME!;code=r.STATE!+r.COUNTY!;level='county';}
+  else if(kind==='metro'){if(r.LSAD!=='Metropolitan Statistical Area'&&r.LSAD!=='Micropolitan Statistical Area')continue;name=r.NAME!;code=r.CBSA!;level=r.LSAD!.startsWith('Metro')?'metropolitan':'micropolitan';}
+  else{if(r.SUMLEV!=='162'&&r.SUMLEV!=='170')continue;if(r.SUMLEV==='170'&&r.FUNCSTAT!=='A')continue;name=r.NAME!;state=r.STNAME!;code=r.STATE!+r.PLACE!;level=r.SUMLEV==='170'?'consolidated city':'incorporated place';}
+  rows.push({name,state,code,level,pop,births:L('BIRTHS'),deaths:L('DEATHS'),internationalMigration:L('INTERNATIONALMIG'),domesticMigration:L('DOMESTICMIG')});}
+ cache.set(k,{at:Date.now(),rows});return {rows,last:v.last};};
+const BY=['population','change','growthPct','births','deaths','internationalMigration','domesticMigration'];
+const F={by:opt(oneOf(BY,'Rank by: population (default), change or growth % between from and year, or the latest year\'s births, deaths, international or domestic migration.')),year:opt(int('Estimate year (default the latest).',2020,2100)),from:opt(int('Start year for change and growth (default 2020).',2020,2100)),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),minPopulation:opt(int('Only places with at least this population (default 0; 10,000 for growth among cities).',0,1e9)),count:opt(int('How many (default 100, up to 20000).',1,20000))};
+const rank=(rows:any[],a:any,last:number)=>{const y=Math.min(a.year||last,last),f=a.from||2020;const by=a.by||'population';
+ const out=rows.map(r=>({...r,population:r.pop[y]??null,populationFrom:r.pop[f]??null})).map(r=>({name:r.name,state:r.state,code:r.code,level:r.level,year:y,population:r.population,from:f,populationFrom:r.populationFrom,change:r.population!=null&&r.populationFrom!=null?r.population-r.populationFrom:null,growthPct:r.populationFrom?Math.round((r.population/r.populationFrom-1)*10000)/100:null,births:r.births,deaths:r.deaths,internationalMigration:r.internationalMigration,domesticMigration:r.domesticMigration}))
+  .filter(r=>(r as any)[by]!=null&&(r.population??0)>=(a.minPopulation??(by==='growthPct'&&r.level!=='state'?10000:0)));
+ return out.sort((p:any,q:any)=>a.order==='low'?p[by]-q[by]:q[by]-p[by]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}));};
+const run=(kind:string,label:string)=>async(a:any,{http}:any)=>{const {rows,last}=await load(http,kind);return {source:'US Census Bureau population estimates (vintage '+last+'), '+label,rows:rank(rows.filter(r=>!a.state||(r.state||'').toLowerCase()===a.state.toLowerCase()||(kind==='metro'&&r.name.endsWith(', '+a.state))),a,last)};};
+return {id:'census_popest',name:'US Census population estimates',description:'The Census Bureau\'s official yearly population estimates since the 2020 census for every state, county, metro area and city or town, with births, deaths and international and domestic migration — the numbers used for federal funding and the standard city-size rankings.',tools:[
+ tool('states','States ranked by population, growth or its components.',F,run('state','states')),
+ tool('counties','Counties ranked by population, growth or its components.',{...F,state:opt(str('Only this state (full name).',40))},run('county','counties')),
+ tool('metros','Metro and micro areas ranked by population, growth or its components.',{...F,state:opt(str('Only areas whose name ends with this state code (e.g. TX).',2))},run('metro','metro and micropolitan areas')),
+ tool('cities','Cities and towns (incorporated places) ranked by population or growth.',{...F,state:opt(str('Only this state (full name).',40))},run('city','incorporated places')),
+]};
+})();
+
+export const climateAtAGlance:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const C='https://www.ncei.noaa.gov/access/monitoring/climate-at-a-glance/';
+const PARAMS=['tavg','tmax','tmin','pcp'];const MEANS:Record<string,string>={tavg:'average temperature (°F)',tmax:'average daily high (°F)',tmin:'average daily low (°F)',pcp:'precipitation (inches)',cdd:'cooling degree days',hdd:'heating degree days',pdsi:'Palmer drought severity index'};
+const STATES=['AL','AZ','AR','CA','CO','CT','DE','FL','GA','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
+const last=()=>{const d=new Date(Date.now()-40*86400_000);return {y:d.getUTCFullYear(),m:d.getUTCMonth()+1};};
+const P={param:oneOf(PARAMS,'Measure: tavg average temperature, tmax daily highs, tmin daily lows, pcp precipitation.'),year:opt(int('Year the period ends in (default the latest).',1895,2100)),month:opt(int('Month the period ends in (default December, or the latest month this year).',1,12)),months:opt(int('Period length in months (1-12, 18, 24, 36, 48, 60; default 12).',1,60))};
+const map=async(http:any,level:string,a:any)=>{const l=last();let y=a.year||l.y,m=a.month||(y===l.y?l.m:12);if(y===l.y&&m>l.m)m=l.m;const n=a.months||12;
+ const r=await http.json(C+level+'/mapping/110-'+a.param+'-'+y+String(m).padStart(2,'0')+'-'+n+'.json',{cacheMs:24*3600_000,timeoutMs:60_000}) as any;
+ return {title:r.description?.title,years:Number(String(r.description?.['period of record']||'').split(' ')[0])||null,data:Object.entries(r.data||{}) as [string,any][]};};
+const order=(rows:any[],a:any)=>rows.sort((p,q)=>a.by==='anomaly'?(a.order==='low'?p.anomaly-q.anomaly:q.anomaly-p.anomaly):(a.order==='low'?p.value-q.value:q.value-p.value)).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}));
+const R={by:opt(oneOf(['value','anomaly'],'Rank by the value or its departure from the 1901-2000 average (default value).')),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),count:opt(int('How many (default 100, up to 3200).',1,3200))};
+return {id:'climate_at_a_glance',name:'NOAA Climate at a Glance',description:'NOAA NCEI\'s Climate at a Glance: temperature and precipitation for every contiguous US state and county for any month or multi-month period since 1895, with the departure from the 20th-century average and the period\'s rank in the record.',tools:[
+ tool('states','Contiguous US states ranked by temperature or precipitation for a period.',{...P,...R},
+  async(a,{http})=>{const r=await map(http,'statewide',a);return {source:'NOAA NCEI Climate at a Glance: '+r.title,rows:order(r.data.map(([,v])=>({state:v.state,stateCode:v.stateAbbr,value:v.value,anomaly:v.anomaly,normal:v.mean,recordRank:v.rank,yearsOfRecord:r.years,percentOfNormal:v.pctavg??null})),a)};}),
+ tool('counties','Contiguous US counties ranked by temperature or precipitation for a period.',{...P,...R,state:opt(str('Only this state (two letters).',2,/^[A-Z]{2}$/))},
+  async(a,{http})=>{const r=await map(http,'county',a);return {source:'NOAA NCEI Climate at a Glance: '+r.title,rows:order(r.data.filter(([,v])=>!a.state||v.stateAbbr===a.state).map(([k,v])=>({county:v.name,state:v.stateAbbr,code:k,value:v.value,anomaly:v.anomaly,normal:v.mean,recordRank:v.rank,yearsOfRecord:r.years})),a)};}),
+ tool('history','One state\'s (or the contiguous US\'s) yearly or monthly series since 1895.',{state:str('State (two letters) or US.',2,/^[A-Z]{2}$/),param:oneOf(Object.keys(MEANS),'Measure: tavg, tmax, tmin, pcp, cdd, hdd, pdsi.'),month:opt(int('Month the period ends in (default 12).',1,12)),months:opt(int('Period length in months (default 12 = calendar year).',1,60)),from:opt(int('From year (default 1895).',1895,2100))},
+  async(a,{http})=>{const i=STATES.indexOf(a.state);const code=a.state==='US'?null:i<0?null:i+1;if(a.state!=='US'&&!code)throw Error('Climate at a Glance covers the 48 contiguous states (not AK, HI) and US.');
+   const l=last();const url=a.state==='US'?C+'national/time-series/110/'+a.param+'/'+(a.months||12)+'/'+(a.month||12)+'/'+(a.from||1895)+'-'+l.y+'.json':C+'statewide/time-series/'+code+'/'+a.param+'/'+(a.months||12)+'/'+(a.month||12)+'/'+(a.from||1895)+'-'+l.y+'.json';
+   const r=await http.json(url,{cacheMs:24*3600_000,timeoutMs:60_000}) as any;const rows=Object.entries(r.data||{}).map(([k,v]:any)=>({year:Number(k.slice(0,4)),month:Number(k.slice(4)),value:v.value,anomaly:v.anomaly??null}));
+   return {source:'NOAA NCEI Climate at a Glance: '+(r.description?.title||''),units:r.description?.units||MEANS[a.param],rows};}),
+]};
+})();
