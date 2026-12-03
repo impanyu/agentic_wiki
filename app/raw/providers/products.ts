@@ -67,3 +67,35 @@ return {id:'cpsc',name:'CPSC product recalls',description:'US Consumer Product S
 ]};
 })();
 
+
+export const ukVehicles:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const PAGE='https://www.gov.uk/government/statistical-data-sets/vehicle-licensing-statistics-data-files';
+const TABLE={licensed:'VEH0120_UK',new:'VEH0160_UK'} as const;
+const BODY=['Cars','Motorcycles','Light goods vehicles','Heavy goods vehicles','Buses and coaches','Other vehicles'];
+const cache=new Map<string,{at:number;cols:string[];rows:{body:string;make:string;genModel:string;model:string;fuel:string;status:string;v:number[]}[]}>();
+const load=async(http:any,kind:'licensed'|'new')=>{const c=cache.get(kind);if(c&&Date.now()-c.at<12*3600_000)return c;
+ const html=await http.text(PAGE,{cacheMs:24*3600_000}) as string;const url=html.match(new RegExp('https://assets\\.publishing\\.service\\.gov\\.uk/[^"]*df_'+TABLE[kind]+'\\.csv'))?.[0];
+ if(!url)throw Error('DfT vehicle licensing page no longer links table '+TABLE[kind]+'.');const d=await import('@/app/raw/dump');
+ const path=await d.dumpFile(url,{maxAgeHours:30*24,maxMB:120,key:'dft-'+url.split('/').slice(-2).join('-')});let cols:string[]=[];const rows:any[]=[];
+ for await(const r of d.records(path)){if(!cols.length)cols=Object.keys(r).filter(k=>/^\d{4}( Q\d)?$/.test(k));
+  rows.push({body:r.BodyType,make:r.Make,genModel:r.GenModel,model:r.Model,fuel:r.Fuel,status:r.LicenceStatus||'',v:cols.map(k=>Number(r[k])||0)});}
+ const e={at:Date.now(),cols,rows};cache.set(kind,e);return e;};
+const GROUP=['make','genModel','model','fuel'];
+return {id:'uk_vehicles',name:'UK vehicle licensing statistics (DfT)',description:'The UK Department for Transport\'s vehicle licensing statistics from the DVLA register: every licensed vehicle and every new registration in the UK by body type, make, model and fuel, quarterly since the mid-1990s — the most-owned and best-selling cars, motorbikes, vans and their electric shares.',tools:[
+ tool('ranking','Makes, models or fuels ranked by vehicles on the road (licensed) or new registrations in a quarter or year.',{kind:oneOf(['licensed','new'],'licensed = vehicles on the road at the end of a quarter; new = first registrations during a quarter or year.'),bodyType:opt(oneOf(BODY,'Body type (default Cars).')),groupBy:opt(oneOf(GROUP,'Rank makes, model ranges (genModel, e.g. FORD FIESTA), exact models or fuels (default genModel).')),period:opt(str('Quarter ("2025 Q4") or, for new registrations, a year ("2025"); default the latest quarter (licensed) or latest full year (new).',7,/^\d{4}( Q[1-4])?$/)),make:opt(str('Only this make.',60)),fuel:opt(str('Only this fuel (Petrol, Diesel, Battery electric, Hybrid electric (petrol), Plug-in hybrid electric (petrol)…).',60)),includeSorn:opt(oneOf(['yes','no'],'Licensed only: also count vehicles declared off the road (SORN); default no.')),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async(a,{http})=>{const t=await load(http,a.kind);const body=a.bodyType||'Cars';let idx:number[];let label:string;
+   if(a.period&&!a.period.includes('Q')){if(a.kind==='licensed')throw Error('Licensed counts are quarter-end snapshots: give a quarter like "2025 Q4".');idx=t.cols.map((c,i)=>c.startsWith(a.period+' Q')?i:-1).filter(i=>i>=0);label=a.period;if(!idx.length)throw Error('No quarters for '+a.period);}
+   else if(a.period){const i=t.cols.indexOf(a.period);if(i<0)throw Error('No column '+a.period+'; latest is '+t.cols[0]);idx=[i];label=a.period;}
+   else if(a.kind==='new'){const y=t.cols.find(c=>c.endsWith('Q4'))!.slice(0,4);idx=t.cols.map((c,i)=>c.startsWith(y+' Q')?i:-1).filter(i=>i>=0);label=y;}else{idx=[0];label=t.cols[0];}
+   const prev=a.kind==='licensed'?idx.map(i=>i+4):idx.map(i=>i+4);const by=(a.groupBy||'genModel') as 'make'|'genModel'|'model'|'fuel';const g=new Map<string,any>();let total=0;
+   for(const r of t.rows){if(r.body!==body)continue;if(a.kind==='licensed'&&r.status!=='Licensed'&&!(a.includeSorn==='yes'&&r.status==='SORN'))continue;if(a.make&&r.make.toLowerCase()!==a.make.toLowerCase())continue;if(a.fuel&&r.fuel.toLowerCase()!==a.fuel.toLowerCase())continue;
+    const n=idx.reduce((s,i)=>s+(r.v[i]||0),0),p=prev.reduce((s,i)=>s+(r.v[i]||0),0);total+=n;const k=r[by];const x=g.get(k)||{[by]:k,...(by==='make'||by==='fuel'?{}:{make:r.make}),vehicles:0,yearBefore:0,electric:0};x.vehicles+=n;x.yearBefore+=p;if(r.fuel==='Battery electric')x.electric+=n;g.set(k,x);}
+   const rows=[...g.values()].filter(x=>x.vehicles>0&&!/(^(UNKNOWN|OTHER)|MISSING)/i.test(String(x[by]))).sort((p,q)=>q.vehicles-p.vehicles).slice(0,a.count||100)
+    .map((x,i)=>({rank:i+1,...x,share:total?Math.round(x.vehicles/total*10000)/100:null,changePct:x.yearBefore?Math.round((x.vehicles/x.yearBefore-1)*1000)/10:null,electricShare:x.vehicles?Math.round(x.electric/x.vehicles*1000)/10:null}));
+   return {source:'DfT/DVLA '+(a.kind==='licensed'?'licensed vehicles (VEH0120)':'new registrations (VEH0160)')+', '+body+', '+label,rows};}),
+ tool('periods','The quarters available in each table, newest first.',{kind:oneOf(['licensed','new'],'Table.')},
+  async(a,{http})=>{const t=await load(http,a.kind);return {source:'DfT vehicle licensing statistics',rows:t.cols.map(c=>({period:c}))};}),
+]};
+})();
