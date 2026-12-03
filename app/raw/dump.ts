@@ -41,29 +41,30 @@ export async function dumpFile(url:string,{maxAgeHours=24,maxMB=1500,headers={},
 }
 
 // One delimited line into fields: quotes ("a, b", "say ""hi""") are honoured; a tab-separated file uses no quoting.
-export function splitLine(line:string,sep:string):string[]{
+// Some publishers quote with ' (FHWA's bridge inventory): pass quote.
+export function splitLine(line:string,sep:string,quote='"'):string[]{
  if(sep==='\t')return line.split('\t');
  const out:string[]=[];let cur='',q=false;
  for(let i=0;i<line.length;i++){const c=line[i];
-  if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}
-  else if(c==='"')q=true;else if(c===sep){out.push(cur);cur='';}else cur+=c;}
+  if(q){if(c===quote){if(line[i+1]===quote){cur+=quote;i++;}else q=false;}else cur+=c;}
+  else if(c===quote&&!cur)q=true;else if(c===sep){out.push(cur);cur='';}else cur+=c;}
  out.push(cur);return out;
 }
-const openQuote=(s:string)=>{let n=0;for(const c of s)if(c==='"')n++;return n%2===1;};
+const openQuote=(s:string,quote:string)=>{let n=0;for(const c of s)if(c===quote)n++;return n%2===1;};
 
 // Every record of a delimited file as an object keyed by its header (or by the given columns). A field that spans
-// lines (inside quotes) is joined. null marks "\N" (IMDb) and empty fields.
-export async function* records(path:string,{sep=',',gzip=false,columns,skip=0,zipEntry}:{sep?:string;gzip?:boolean;columns?:string[];skip?:number;zipEntry?:string}={}):AsyncGenerator<Record<string,string|null>>{
+// lines (inside quotes) is joined, up to 64 KB (a stray quote then no longer swallows the rest of the file). null marks "\N" (IMDb) and empty fields.
+export async function* records(path:string,{sep=',',gzip=false,columns,skip=0,zipEntry,quote='"'}:{sep?:string;gzip?:boolean;columns?:string[];skip?:number;zipEntry?:string;quote?:string}={}):AsyncGenerator<Record<string,string|null>>{
  const input=zipEntry?await zipEntryStream(path,zipEntry):gzip?createReadStream(path).pipe(createGunzip()):createReadStream(path);
  const lines=createInterface({input,crlfDelay:Infinity});
  let head=columns||null,pending='',n=0;
  for await(const line of lines){
   if(n++<skip)continue;
   const text=pending?pending+'\n'+line:line;
-  if(sep!=='\t'&&openQuote(text)){pending=text;continue;}
+  if(sep!=='\t'&&text.length<65536&&openQuote(text,quote)){pending=text;continue;}
   pending='';
   if(!text)continue;
-  const f=splitLine(text,sep);
+  const f=splitLine(text,sep,quote);
   if(!head){head=f.map(h=>h.trim().replace(/^\uFEFF/,''));continue;}
   const r:Record<string,string|null>={};
   for(let i=0;i<head.length;i++){const v=f[i];r[head[i]]=v===undefined||v===''||v==='\\N'?null:v;}
@@ -71,11 +72,11 @@ export async function* records(path:string,{sep=',',gzip=false,columns,skip=0,zi
  }
 }
 // One file inside a downloaded .zip, streamed (never unpacked to disk): publishers like FAOSTAT and USDA ship one
-// large CSV per zip. An entry ending in * matches by name prefix (dated names).
+// large CSV per zip. An entry ending in * matches by name prefix (dated names); names match ignoring case.
 export async function zipEntryStream(path:string,entry:string):Promise<NodeJS.ReadableStream>{
  const yauzl=(await import('yauzl')).default as any;
  return new Promise((ok,fail)=>yauzl.open(path,{lazyEntries:true},(e:Error|null,z:any)=>{if(e)return fail(e);
-  const hit=(n:string)=>entry.endsWith('*')?n.replace(/^.*\//,'').startsWith(entry.slice(0,-1)):n===entry||n.endsWith('/'+entry);
+  const e0=entry.toLowerCase();const hit=(n0:string)=>{const n=n0.toLowerCase();return e0.endsWith('*')?n.replace(/^.*\//,'').startsWith(e0.slice(0,-1)):n===e0||n.endsWith('/'+e0);};
   z.on('entry',(x:any)=>{if(hit(x.fileName))z.openReadStream(x,(e2:Error|null,s:NodeJS.ReadableStream)=>e2?fail(e2):ok(s));else z.readEntry();});
   z.on('end',()=>fail(Error('No '+entry+' in the zip.')));z.on('error',fail);z.readEntry();}));
 }

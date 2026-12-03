@@ -96,3 +96,52 @@ return {id:'epa_tri',name:'EPA Toxics Release Inventory',description:'What ~21,0
    return {source:'EPA TRI Basic Data Files, '+a.year,rows:rows.slice(0,a.count||100).map(x=>({...x,facilities:fac.get(String(x[a.by]))?.size||0}))};}),
 ]};
 })();
+
+export const fars:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const file=async(year:number)=>{const d=await import('@/app/raw/dump');return {d,path:await d.dumpFile('https://static.nhtsa.gov/nhtsa/downloads/FARS/'+year+'/National/FARS'+year+'NationalCSV.zip',{maxAgeHours:30*24,maxMB:200,key:'fars-'+year+'.zip'})};};
+const CRASH:Record<string,(r:any)=>string>={state:r=>r.STATENAME,county:r=>(r.COUNTYNAME||'county '+r.COUNTY)+', '+r.STATENAME,city:r=>(r.CITYNAME||'city '+r.CITY)+', '+r.STATENAME,month:r=>r.MONTHNAME,weekday:r=>r.DAY_WEEKNAME,hour:r=>r.HOURNAME,weather:r=>r.WEATHERNAME,light:r=>r.LGT_CONDNAME,area:r=>r.RUR_URBNAME,road:r=>r.FUNC_SYSNAME,firstEvent:r=>r.HARM_EVNAME,collision:r=>r.MAN_COLLNAME,workZone:r=>r.WRK_ZONENAME};
+const VICTIM:Record<string,(r:any)=>string>={personType:r=>r.PER_TYPNAME,ageGroup:r=>{const a=Number(r.AGE);return a>=998||!Number.isFinite(a)?'Unknown':a<15?'0–14':a<21?'15–20':a<25?'21–24':a<35?'25–34':a<45?'35–44':a<55?'45–54':a<65?'55–64':a<75?'65–74':'75+';},sex:r=>r.SEXNAME,restraint:r=>r.REST_USENAME,helmet:r=>r.HELM_USENAME,ejection:r=>r.EJECTIONNAME,seat:r=>r.SEAT_POSNAME,state:r=>r.STATENAME,vehicleMake:r=>r.MAKENAME||r.VPICMAKENAME};
+return {id:'fars',name:'FARS (US fatal traffic crashes)',description:'NHTSA\'s Fatality Analysis Reporting System: every motor-vehicle crash on US public roads that killed someone within 30 days, since 1975 (~37,000 crashes, ~40,000 deaths a year): when, where, road, light, weather, and who died (driver, passenger, pedestrian, cyclist; age, sex, restraint use).',tools:[
+ tool('crashes','Fatal crashes and deaths of a year summed by state, county, city, month, weekday, hour, weather, light, rural/urban, road type, first harmful event, collision type or work zone.',{year:int('Year (2010 or later; final files about 18 months after the year).',2010,2100),by:oneOf(Object.keys(CRASH),'Group by.'),state:opt(str('State name (e.g. "Nebraska").',40)),count:opt(int('How many groups (default all).',1,5000))},
+  async a=>{const {d,path}=await file(a.year);const g=new Map<string,{crashes:number;fatalities:number}>();
+   for await(const r of d.records(path,{zipEntry:'accident.csv'})){if(a.state&&String(r.STATENAME).toLowerCase()!==a.state.toLowerCase())continue;const k=CRASH[a.by](r)||'Unknown';const x=g.get(k)||{crashes:0,fatalities:0};x.crashes++;x.fatalities+=Number(r.FATALS)||0;g.set(k,x);}
+   const rows=[...g].map(([k,x])=>({[a.by]:k,...x})).sort((p,q)=>q.fatalities-p.fatalities);
+   return {source:'NHTSA FARS '+a.year+' (crash file)',totalFatalities:rows.reduce((s,r)=>s+r.fatalities,0),rows:rows.slice(0,a.count||1e9).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('victims','People killed in a year counted by person type, age group, sex, restraint use, helmet use, ejection, seat, state or vehicle make.',{year:int('Year (2010 or later).',2010,2100),by:oneOf(Object.keys(VICTIM),'Group by.'),state:opt(str('State name.',40)),count:opt(int('How many groups (default all).',1,5000))},
+  async a=>{const {d,path}=await file(a.year);const g=new Map<string,number>();
+   for await(const r of d.records(path,{zipEntry:'person.csv'})){if(r.INJ_SEV!=='4')continue;if(a.state&&String(r.STATENAME).toLowerCase()!==a.state.toLowerCase())continue;const k=VICTIM[a.by](r)||'Unknown';g.set(k,(g.get(k)||0)+1);}
+   const rows=[...g].map(([k,n])=>({[a.by]:k,deaths:n})).sort((p,q)=>q.deaths-p.deaths);
+   return {source:'NHTSA FARS '+a.year+' (person file)',rows:rows.slice(0,a.count||1e9).map((r,i)=>({rank:i+1,...r}))};}),
+]};
+})();
+
+export const nbiBridges:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const FIPS:Record<string,string>={'01':'AL','02':'AK','04':'AZ','05':'AR','06':'CA','08':'CO','09':'CT','10':'DE','11':'DC','12':'FL','13':'GA','15':'HI','16':'ID','17':'IL','18':'IN','19':'IA','20':'KS','21':'KY','22':'LA','23':'ME','24':'MD','25':'MA','26':'MI','27':'MN','28':'MS','29':'MO','30':'MT','31':'NE','32':'NV','33':'NH','34':'NJ','35':'NM','36':'NY','37':'NC','38':'ND','39':'OH','40':'OK','41':'OR','42':'PA','44':'RI','45':'SC','46':'SD','47':'TN','48':'TX','49':'UT','50':'VT','51':'VA','53':'WA','54':'WV','55':'WI','56':'WY','72':'PR','78':'VI'};
+const KIND:Record<string,string>={'1':'Concrete','2':'Concrete continuous','3':'Steel','4':'Steel continuous','5':'Prestressed concrete','6':'Prestressed concrete continuous','7':'Wood or timber','8':'Masonry','9':'Aluminum, wrought or cast iron','0':'Other'};
+const OWNER:Record<string,string>={'01':'State highway agency','02':'County highway agency','03':'Town or township','04':'City or municipal','11':'State park, forest or reservation','12':'Local park, forest or reservation','21':'Other state agency','25':'Other local agency','26':'Private (not railroad)','27':'Railroad','31':'State toll authority','32':'Local toll authority','60':'Other federal','62':'Bureau of Indian Affairs','64':'US Forest Service','66':'National Park Service','68':'Bureau of Land Management','69':'Bureau of Reclamation','70':'US Army Corps of Engineers','71':'Air Force','72':'Navy/Marines','73':'Army','74':'NASA','80':'Unknown'};
+const COND:Record<string,string>={G:'Good',F:'Fair',P:'Poor'};
+const dms=(v:string|null,w:number)=>{const s=String(v||'').padStart(w,'0');if(!/^\d+$/.test(s)||/^0+$/.test(s))return null;const dl=w-6;return Math.round((Number(s.slice(0,dl))+Number(s.slice(dl,dl+2))/60+Number(s.slice(dl+2))/100/3600)*1e5)/1e5;};
+const q=(v:string|null)=>String(v||'').replace(/^'|'$/g,'').trim()||null;
+const URL='https://www.fhwa.dot.gov/bridge/nbi/';
+const scan=async function*(state?:string){const d=await import('@/app/raw/dump');const y=new Date().getUTCFullYear();let path='',year=0;
+ for(const yy of [y,y-1,y-2]){try{path=await d.dumpFile(URL+yy+'hwybronefiledel.zip',{maxAgeHours:30*24,maxMB:300,key:'nbi-'+yy+'.zip'});year=yy;break;}catch{}}
+ if(!path)throw Error('No NBI file found.');
+ for await(const r of d.records(path,{zipEntry:'*',quote:"'"})){const st=FIPS[String(r.STATE_CODE_001||'').padStart(2,'0')]||r.STATE_CODE_001;if(state&&st!==state)continue;
+  yield {year,row:{structure:q(r.STRUCTURE_NUMBER_008),state:st,county:r.COUNTY_CODE_003,carries:q(r.FACILITY_CARRIED_007),crosses:q(r.FEATURES_DESC_006A),location:q(r.LOCATION_009),owner:OWNER[String(r.OWNER_022||'').padStart(2,'0')]||'code '+r.OWNER_022,material:KIND[String(r.STRUCTURE_KIND_043A||'')]||null,yearBuilt:d.num(r.YEAR_BUILT_027),yearReconstructed:d.num(r.YEAR_RECONSTRUCTED_106)||null,dailyTraffic:d.num(r.ADT_029),truckPercent:d.num(r.PERCENT_ADT_TRUCK_109),lengthM:d.num(r.STRUCTURE_LEN_MT_049),maxSpanM:d.num(r.MAX_SPAN_LEN_MT_048),deckAreaM2:d.num(r.DECK_AREA),condition:COND[String(r.BRIDGE_CONDITION||'')]||null,lowestRating:d.num(r.LOWEST_RATING),improvementCostK:d.num(r.TOTAL_IMP_COST_096),lastInspected:(m=>m?'20'+m[2]+'-'+m[1]:null)(String(r.DATE_OF_INSPECT_090||'').padStart(4,'0').match(/^(0[1-9]|1[0-2])(\d\d)$/)),lat:dms(r.LAT_016,8),lon:(x=>x==null?null:-x)(dms(r.LONG_017,9))}};}};
+const BY:Record<string,string>={traffic:'dailyTraffic',length:'lengthM',span:'maxSpanM',age:'yearBuilt',deck:'deckAreaM2'};
+return {id:'nbi_bridges',name:'National Bridge Inventory',description:'The Federal Highway Administration\'s inventory of every US highway bridge over 20 ft (~620,000): location, owner, material, year built, daily traffic, length, and condition (good, fair, poor) from state inspections.',tools:[
+ tool('bridges','Bridges ranked by daily traffic, length, main span, deck area or age, optionally one state and condition.',{by:oneOf(Object.keys(BY),'Rank by (age = oldest first).'),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),condition:opt(oneOf(['Good','Fair','Poor'],'Only bridges in this condition.')),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async a=>{const k=BY[a.by];const want=a.count||100;let top:any[]=[];let year=0;const better=(p:any,q2:any)=>a.by==='age'?p[k]-q2[k]:q2[k]-p[k];
+   for await(const {year:y,row} of scan(a.state)){year=y;if(row[k as keyof typeof row]==null||(a.by==='age'&&(row.yearBuilt||0)<1700))continue;if(a.condition&&row.condition!==a.condition)continue;top.push(row);if(top.length>want*4){top.sort(better);top=top.slice(0,want);}}
+   top.sort(better);return {source:'FHWA National Bridge Inventory '+year,rows:top.slice(0,want).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('totals','Bridges counted by condition (good / fair / poor, by number and deck area) per state, owner, material or decade built.',{by:oneOf(['state','owner','material','decade'],'Group by.'),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/))},
+  async a=>{const g=new Map<string,any>();let year=0;
+   for await(const {year:y,row} of scan(a.state)){year=y;const k=a.by==='decade'?(row.yearBuilt&&row.yearBuilt>1700?Math.floor(row.yearBuilt/10)*10+'s':'unknown'):String((row as any)[a.by]||'unknown');
+    const x=g.get(k)||{[a.by]:k,bridges:0,good:0,fair:0,poor:0,deckAreaM2:0,poorDeckAreaM2:0,dailyCrossings:0};x.bridges++;if(row.condition==='Good')x.good++;if(row.condition==='Fair')x.fair++;if(row.condition==='Poor'){x.poor++;x.poorDeckAreaM2+=row.deckAreaM2||0;}x.deckAreaM2+=row.deckAreaM2||0;x.dailyCrossings+=row.dailyTraffic||0;g.set(k,x);}
+   return {source:'FHWA National Bridge Inventory '+year,rows:[...g.values()].map(x=>({...x,poorPercent:x.bridges?Math.round(x.poor/x.bridges*1000)/10:null,poorDeckPercent:x.deckAreaM2?Math.round(x.poorDeckAreaM2/x.deckAreaM2*1000)/10:null,deckAreaM2:Math.round(x.deckAreaM2),poorDeckAreaM2:Math.round(x.poorDeckAreaM2)})).sort((p,q2)=>q2.bridges-p.bridges)};}),
+]};
+})();
