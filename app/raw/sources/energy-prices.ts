@@ -15,3 +15,21 @@ export const euOilBulletinSpec:SourceSpec={
  },
  check:{operation:'prices',args:{},expect:{minRows:25,fields:['country','pricePerLitre']}},
 };
+
+export const energyChartsSpec:SourceSpec={
+ id:'energy_charts',name:'Energy-Charts (European electricity prices and generation)',publisher:'Fraunhofer Institute for Solar Energy Systems ISE',firstHand:false,copyOf:'ENTSO-E Transparency Platform, Bundesnetzagentur SMARD and power exchanges',homepage:'https://www.energy-charts.info',docs:'https://api.energy-charts.info/',
+ terms:{licence:'Per response: mostly CC BY 4.0; some zones\' prices private and internal use only',use:'Each response names its licence; the prices tool marks each zone.',attribution:'Energy-Charts (Fraunhofer ISE) and the data originators named in each response'},access:{auth:'none',notes:'api.energy-charts.info /price?bzn=&start=&end=, /public_power?country=&start=&end=, /ren_share_daily_avg?country=&year=. Answers 429 to bursts: host interval 2.5 s, past periods cached 30 days.'},
+ updates:'Live (15-minute data, prices for the next day after the auction).',coverage:'Day-ahead prices for about 40 European bidding zones since 2015; net public electricity generation by source and load for European countries; daily renewable share of load.',
+ operations:{
+  prices:{means:'Bidding zones by average day-ahead price over a period.',params:{from:{type:'string',means:'Start date.'},to:{type:'string',means:'End date.'},zones:{type:'list',means:'Zones.'},order:{type:'string',means:'highest or lowest.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'zone',means:'Bidding zone',type:'id'},{name:'averagePrice',means:'Average price EUR/MWh',type:'number'},{name:'minPrice',means:'Lowest price',type:'number'},{name:'maxPrice',means:'Highest price',type:'number'},{name:'negativeSharePercent',means:'Share of intervals with negative prices',type:'number'},{name:'intervals',means:'Price intervals',type:'number'},{name:'licence',means:'Licence of this zone\'s prices',type:'string'}]},
+   examples:[{args:{zones:['DE-LU','FR','PL','ES'],from:'2026-11-01',to:'2026-11-30'},finds:'Germany-Luxembourg and Poland about 237 EUR/MWh in November 2026.'}],pitfalls:['A simple average of intervals, not weighted by volume.','All zones take one request each, so a full ranking takes about two minutes the first time.']},
+  price_history:{means:'Daily average price of one zone.',params:{zone:{type:'string',means:'Zone.',required:true},from:{type:'string',means:'Start.'},to:{type:'string',means:'End.'}},returns:{shape:'series',fields:[{name:'date',means:'Day (Central European time)',type:'date'},{name:'averagePrice',means:'Average EUR/MWh',type:'number'},{name:'minPrice',means:'Lowest',type:'number'},{name:'maxPrice',means:'Highest',type:'number'}]},
+   examples:[{args:{zone:'DE-LU'},finds:'Daily German prices.'}],pitfalls:[]},
+  generation_mix:{means:'Generation by source for a country and period.',params:{country:{type:'string',means:'Country code.',required:true},from:{type:'string',means:'Start.'},to:{type:'string',means:'End.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'source',means:'Source',type:'string'},{name:'gwh',means:'Energy GWh',type:'number'},{name:'sharePercent',means:'Share of generation',type:'number'}]},
+   examples:[{args:{country:'fr',from:'2026-11-01',to:'2026-11-07'},finds:'Nuclear about two thirds of French generation.'}],pitfalls:['Public net generation only (excludes industrial self-generation).']},
+  renewable_share:{means:'Daily renewable share of load for a year.',params:{country:{type:'string',means:'Country code.',required:true},year:{type:'integer',means:'Year.'}},returns:{shape:'series',fields:[{name:'date',means:'Day',type:'date'},{name:'renewableSharePercent',means:'Renewable generation as a share of load (can exceed 100 when exporting)',type:'number'}]},
+   examples:[{args:{country:'de'},finds:'German daily renewable share this year.'}],pitfalls:[]},
+ },
+ check:{operation:'prices',args:{zones:['DE-LU','FR','ES']},expect:{minRows:3,fields:['zone','averagePrice']}},
+};

@@ -39,3 +39,38 @@ return {id:'eu_oil_bulletin',name:'EU Weekly Oil Bulletin (fuel prices by countr
    return {source:'EU Weekly Oil Bulletin, '+cname(c)+', '+(a.fuel||'petrol')+' (euros per litre)',rows};}),
 ]};
 })();
+
+// Energy-Charts (studied 2026-12-03): Fraunhofer ISE's public API api.energy-charts.info (OpenAPI at /openapi.json):
+// /price?bzn=&start=&end= (day-ahead prices per bidding zone, EUR/MWh, 15-minute or hourly), /public_power?country=
+// (net generation by source, MW every 15 minutes) and /ren_share_daily_avg?country=&year=. Each response names its
+// licence (mostly CC BY 4.0; some zones' prices are marked for private and internal use only). The API answers 429 to
+// bursts, so the host interval is 2.5 seconds and responses are cached.
+export const energyCharts:ProviderDef=(()=>{
+const {str,int,opt,list}=A as any;
+const B='https://api.energy-charts.info/';
+const ZONES=['DE-LU','FR','NL','BE','AT','CH','PL','CZ','SK','HU','SI','HR','RO','BG','GR','IT-North','IT-Centre-North','IT-Centre-South','IT-South','IT-Sicily','IT-Sardinia','ES','PT','DK1','DK2','NO1','NO2','NO3','NO4','NO5','SE1','SE2','SE3','SE4','FI','EE','LV','LT','RS','ME'];
+const day=(d:Date)=>d.toISOString().slice(0,10);
+const range=(from?:string,to?:string)=>{const t=to||day(new Date(Date.now()-86400_000));const f=from||day(new Date(Date.parse(t)-29*86400_000));if(!/^\d{4}-\d{2}-\d{2}$/.test(f)||!/^\d{4}-\d{2}-\d{2}$/.test(t))throw Error('Dates must be YYYY-MM-DD.');if(Date.parse(t)-Date.parse(f)>370*86400_000)throw Error('At most about a year at a time.');return {f,t};};
+const cache=(t:string)=>Date.parse(t)<Date.now()-3*86400_000?30*24*3600_000:3*3600_000;
+const prices=async(http:any,z:string,f:string,t:string)=>{const r=await http.json(B+'price?bzn='+encodeURIComponent(z)+'&start='+f+'&end='+t,{cacheMs:cache(t),timeoutMs:60_000});const ts:number[]=r?.unix_seconds||[];const p:(number|null)[]=r?.price||[];return {ts,p,licence:String(r?.license_info||'')};};
+const r1=(v:number)=>Math.round(v*10)/10;
+return {id:'energy_charts',name:'Energy-Charts (European electricity prices and generation)',description:'Fraunhofer ISE\'s Energy-Charts data on European electricity: day-ahead wholesale prices for about 40 bidding zones (Germany, France, the Nordic zones, Italy\'s zones, Iberia, central and eastern Europe), net electricity generation by source (nuclear, coal, gas, wind, solar, hydro, biomass) per country, and the daily renewable share.',tools:[
+ epTool('prices','Bidding zones ranked by average day-ahead electricity price over a period (default the last 30 days).',{from:opt(str('Start YYYY-MM-DD.',10)),to:opt(str('End YYYY-MM-DD (default yesterday).',10)),zones:opt(list(str('Zone.',20),'Only these bidding zones (e.g. DE-LU, FR, NO2, SE3, IT-North, ES).',40)),order:opt(str('highest (default) or lowest.',10))},
+  async(a,{http})=>{const {f,t}=range(a.from,a.to);const zs=(a.zones?.length?a.zones:ZONES) as string[];const rows:any[]=[];const lic=new Set<string>();
+   for(const z of zs){try{const {p,licence}=await prices(http,z,f,t);const v=p.filter((x):x is number=>x!=null);if(!v.length)continue;lic.add(licence.slice(0,80));rows.push({zone:z,averagePrice:r1(v.reduce((s,x)=>s+x,0)/v.length),minPrice:r1(Math.min(...v)),maxPrice:r1(Math.max(...v)),negativeSharePercent:r1(100*v.filter(x=>x<0).length/v.length),intervals:v.length,licence:licence.startsWith('CC BY')?'CC BY 4.0':'private and internal use only'});}catch(e){if(zs.length===1)throw e;}}
+   rows.sort((x,z)=>a.order==='lowest'?x.averagePrice-z.averagePrice:z.averagePrice-x.averagePrice);
+   return {source:'Energy-Charts (Fraunhofer ISE), day-ahead prices in EUR/MWh, '+f+' to '+t,rows:rows.map((x,i)=>({rank:i+1,...x}))};}),
+ epTool('price_history','Daily average day-ahead price of one bidding zone.',{zone:str('Bidding zone (e.g. DE-LU, FR, NO2, ES).',20),from:opt(str('Start YYYY-MM-DD (default 30 days ago).',10)),to:opt(str('End YYYY-MM-DD.',10))},
+  async(a,{http})=>{const {f,t}=range(a.from,a.to);const {ts,p,licence}=await prices(http,a.zone,f,t);const m=new Map<string,{s:number;n:number;min:number;max:number}>();
+   ts.forEach((u,i)=>{const v=p[i];if(v==null)return;const k=new Date(u*1000+3600_000).toISOString().slice(0,10);const o=m.get(k)||{s:0,n:0,min:Infinity,max:-Infinity};o.s+=v;o.n++;o.min=Math.min(o.min,v);o.max=Math.max(o.max,v);m.set(k,o);});
+   return {source:'Energy-Charts, day-ahead prices '+a.zone+' (EUR/MWh; '+licence.slice(0,60)+')',rows:[...m.entries()].map(([k,o])=>({date:k,averagePrice:r1(o.s/o.n),minPrice:r1(o.min),maxPrice:r1(o.max)}))};}),
+ epTool('generation_mix','Net electricity generation of one country by source over a period, in GWh and share.',{country:str('Country code (e.g. de, fr, es, it, pl, nl, se, no, gb).',4),from:opt(str('Start YYYY-MM-DD (default 30 days ago).',10)),to:opt(str('End YYYY-MM-DD.',10))},
+  async(a,{http})=>{const {f,t}=range(a.from,a.to);const r=await http.json(B+'public_power?country='+encodeURIComponent(a.country.toLowerCase())+'&start='+f+'&end='+t,{cacheMs:cache(t),timeoutMs:120_000});const ts:number[]=r?.unix_seconds||[];if(ts.length<2)throw Error('No generation data for '+a.country);
+   const h=(ts[1]-ts[0])/3600;const SKIP=/load|share|cross border|consumption/i;const rows=(r.production_types||[]).filter((x:any)=>!SKIP.test(x.name)).map((x:any)=>({source:x.name,gwh:Math.round((x.data||[]).reduce((s:number,v:number|null)=>s+(v??0),0)*h/100)/10})).filter((x:any)=>x.gwh>0);
+   const tot=rows.reduce((s:number,x:any)=>s+x.gwh,0);
+   return {source:'Energy-Charts (Fraunhofer ISE), net public generation, '+a.country.toUpperCase()+', '+f+' to '+t,rows:rows.sort((x:any,z:any)=>z.gwh-x.gwh).map((x:any,i:number)=>({rank:i+1,...x,sharePercent:r1(100*x.gwh/tot)}))};}),
+ epTool('renewable_share','Daily average renewable share of electricity load in one country for a year.',{country:str('Country code (e.g. de, fr, es).',4),year:opt(int('Year (default this year).',2015,2100))},
+  async(a,{http})=>{const y=a.year||new Date().getUTCFullYear();const r=await http.json(B+'ren_share_daily_avg?country='+encodeURIComponent(a.country.toLowerCase())+'&year='+y,{cacheMs:y<new Date().getUTCFullYear()?30*24*3600_000:6*3600_000,timeoutMs:60_000});const d:string[]=r?.days||[];const v:(number|null)[]=r?.data||[];
+   return {source:'Energy-Charts, renewable share of load, '+a.country.toUpperCase()+' '+y,rows:d.map((s,i)=>({date:s.split('.').reverse().join('-'),renewableSharePercent:v[i]})).filter(x=>x.renewableSharePercent!=null)};}),
+]};
+})();
