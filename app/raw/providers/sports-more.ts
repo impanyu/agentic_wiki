@@ -103,3 +103,32 @@ return {id:'cricsheet',name:'Cricsheet (ball-by-ball cricket data)',description:
    return {source:src(a,ms.length),rows:rows.map((r,i)=>({rank:i+1,...r}))};}),
 ]};
 })();
+
+export const pokeapi:ProviderDef=(()=>{
+const {str,int,opt,oneOf,bool}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const B='https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/';
+const csv=async(f:string)=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(B+f+'.csv',{maxAgeHours:7*24,maxMB:30,key:'pokeapi-'+f+'.csv'});const out:Record<string,string>[]=[];for await(const r of d.records(path))out.push(r as any);return out;};
+const STATS=['hp','attack','defense','special-attack','special-defense','speed'];
+let cache:{at:number;rows:any[]}|null=null;
+const load=async()=>{if(cache&&Date.now()-cache.at<24*3600_000)return cache.rows;
+ const [pk,ps,st,pt,ty,sp,sn]=await Promise.all(['pokemon','pokemon_stats','stats','pokemon_types','types','pokemon_species','pokemon_species_names'].map(csv));
+ const statName=new Map(st.map(r=>[r.id,r.identifier]));const typeName=new Map(ty.map(r=>[r.id,r.identifier]));const species=new Map(sp.map(r=>[r.id,r]));
+ const en=new Map(sn.filter(r=>r.local_language_id==='9').map(r=>[r.pokemon_species_id,r]));
+ const stats=new Map<string,Record<string,number>>();for(const r of ps){const m=stats.get(r.pokemon_id!)||{};m[statName.get(r.stat_id!)!]=Number(r.base_stat);stats.set(r.pokemon_id!,m);}
+ const types=new Map<string,string[]>();for(const r of pt.sort((p,q)=>Number(p.slot)-Number(q.slot))){const l=types.get(r.pokemon_id!)||[];l.push(typeName.get(r.type_id!)!);types.set(r.pokemon_id!,l);}
+ const rows=pk.map(p=>{const s=species.get(p.species_id!)||{} as any;const n=en.get(p.species_id!);const m=stats.get(p.id!)||{};const total=STATS.reduce((x,k)=>x+(m[k]||0),0);
+  return {pokemon:p.is_default==='1'?(n?.name||p.identifier):p.identifier,id:Number(p.id),speciesId:Number(p.species_id),defaultForm:p.is_default==='1',category:n?.genus||null,types:(types.get(p.id!)||[]).join('/'),generation:Number(s.generation_id)||null,
+   legendary:s.is_legendary==='1',mythical:s.is_mythical==='1',baseStatTotal:total,hp:m.hp??null,attack:m.attack??null,defense:m.defense??null,specialAttack:m['special-attack']??null,specialDefense:m['special-defense']??null,speed:m.speed??null,
+   heightM:Number(p.height)/10,weightKg:Number(p.weight)/10,captureRate:Number(s.capture_rate)||null,baseExperience:Number(p.base_experience)||null};});
+ cache={at:Date.now(),rows};return rows;};
+const BY=['baseStatTotal','hp','attack','defense','specialAttack','specialDefense','speed','weightKg','heightM'];
+return {id:'pokeapi',name:'PokéAPI (Pokémon data)',description:'PokéAPI\'s open database of every Pokémon (1,000+ species and their alternate forms): types, generation, base stats, size, capture rate and legendary or mythical status.',tools:[
+ tool('pokemon','Pokémon ranked by a base stat, size or total.',{by:oneOf(BY,'Rank by.'),type:opt(str('Only this type (fire, water, dragon…).',20)),generation:opt(int('Only this generation (1-9).',1,20)),legendary:opt(oneOf(['only','exclude'],'Only or exclude legendary and mythical Pokémon.')),forms:opt(bool('Include alternate forms (Mega, regional, Gigantamax…); default false.')),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),count:opt(int('How many (default 100, up to 2000).',1,2000))},
+  async a=>{let r=(await load()).filter(p=>(a.forms||p.defaultForm)&&(!a.type||p.types.split('/').includes(a.type.toLowerCase()))&&(!a.generation||p.generation===a.generation)&&(a.legendary!=='only'||p.legendary||p.mythical)&&(a.legendary!=='exclude'||!(p.legendary||p.mythical)));
+   r=r.filter(p=>(p as any)[a.by]!=null).sort((p:any,q:any)=>a.order==='low'?p[a.by]-q[a.by]:q[a.by]-p[a.by]).slice(0,a.count||100);return {source:'PokéAPI data files',rows:r.map((p,i)=>({rank:i+1,...p}))};}),
+ tool('types','How many Pokémon of each type, and their average base stat total.',{generation:opt(int('Only this generation.',1,20))},
+  async a=>{const g=new Map<string,{type:string;pokemon:number;totals:number}>();for(const p of await load()){if(!p.defaultForm||(a.generation&&p.generation!==a.generation))continue;for(const t of p.types.split('/')){const x=g.get(t)||{type:t,pokemon:0,totals:0};x.pokemon++;x.totals+=p.baseStatTotal;g.set(t,x);}}
+   return {source:'PokéAPI data files',rows:[...g.values()].sort((p,q)=>q.pokemon-p.pokemon).map(x=>({type:x.type,pokemon:x.pokemon,avgBaseStatTotal:Math.round(x.totals/x.pokemon)}))};}),
+]};
+})();

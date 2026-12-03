@@ -4,6 +4,9 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'voteview',re:/voteview|dw-?nominate/i},
+ {id:'congress_legislators',re:/congress-legislators|@unitedstates/i},
+ {id:'pokeapi',re:/pok[eé]api/i},
  {id:'chess_com',re:/chess\.com/i},
  {id:'speedrun',re:/speedrun\.com/i},
  {id:'cricsheet',re:/cricsheet/i},
