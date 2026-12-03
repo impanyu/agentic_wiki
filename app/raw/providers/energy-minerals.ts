@@ -100,3 +100,30 @@ return {id:'eu_ets',name:'EU Emissions Trading System (verified emissions)',desc
    return {source:'EU Union Registry verified emissions '+a.year,rows:[...m].map(([k,e])=>({[a.by]:k,year:a.year,verifiedEmissionsTco2e:e.t,installations:e.n})).sort((p:any,q:any)=>q.verifiedEmissionsTco2e-p.verifiedEmissionsTco2e)};}),
 ]};
 })();
+
+export const mshaMines:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const DS='https://arlweb.msha.gov/OpenGovernmentData/DataSets/';
+let mc:{at:number;rows:Map<string,any>}|null=null;
+const mines=async()=>{if(mc&&Date.now()-mc.at<6*3600_000)return mc.rows;const d=await import('@/app/raw/dump');const path=await d.dumpFile(DS+'Mines.zip',{maxAgeHours:7*24,maxMB:100,key:'msha-mines.zip'});const m=new Map<string,any>();
+ for await(const r of d.records(path,{sep:'|',zipEntry:'*'}))m.set(String(r.MINE_ID),{mineId:r.MINE_ID,mine:r.CURRENT_MINE_NAME,type:r.COAL_METAL_IND==='C'?'Coal':'Metal/nonmetal',setting:r.CURRENT_MINE_TYPE,status:r.CURRENT_MINE_STATUS,controller:r.CURRENT_CONTROLLER_NAME||null,operator:r.CURRENT_OPERATOR_NAME||null,state:r.STATE,county:r.FIPS_CNTY_NM||null,commodity:r.PRIMARY_SIC||null,canvass:r.PRIMARY_CANVASS||null,employees:d.num(r.NO_EMPLOYEES),nearestTown:r.NEAREST_TOWN||null,lat:d.num(r.LATITUDE),lon:d.num(r.LONGITUDE)});
+ mc={at:Date.now(),rows:m};return m;};
+const prod=async(year:number)=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(DS+'MinesProdQuarterly.zip',{maxAgeHours:7*24,maxMB:200,key:'msha-prod.zip'});const g=new Map<string,{tons:number;hours:number;emp:number;q:Set<string>}>();
+ for await(const r of d.records(path,{sep:'|',zipEntry:'*'})){if(Number(r.CAL_YR)!==year)continue;const k=String(r.MINE_ID);const x=g.get(k)||{tons:0,hours:0,emp:0,q:new Set<string>()};x.tons+=d.num(r.COAL_PRODUCTION)||0;x.hours+=d.num(r.HOURS_WORKED)||0;x.emp+=d.num(r.AVG_EMPLOYEE_CNT)||0;x.q.add(String(r.CAL_QTR));g.set(k,x);}
+ return g;};
+const F={state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),type:opt(oneOf(['Coal','Metal/nonmetal'],'Coal or metal/nonmetal mines.')),commodity:opt(str('Primary commodity contains (e.g. "Gold", "Copper", "Sand", "Limestone", "Bituminous").',60)),controller:opt(str('Controlling company contains.',100))};
+const fm=(m:any,a:any)=>(!a.state||m.state===a.state)&&(!a.type||m.type===a.type)&&(!a.commodity||String(m.commodity).toLowerCase().includes(a.commodity.toLowerCase()))&&(!a.controller||String(m.controller).toLowerCase().includes(a.controller.toLowerCase()));
+return {id:'msha_mines',name:'MSHA mine data',description:'The US Mine Safety and Health Administration\'s register of every US mine and quarry (~90,000 ever, ~13,000 active): owner, commodity, status, location and employees, with quarterly hours worked, employees and coal production since 2000.',tools:[
+ tool('mines','Mines ranked by current employees, filtered by state, coal or metal/nonmetal, commodity, controlling company or status.',{...F,status:opt(oneOf(['Active','Intermittent','Abandoned','NonProducing','Temporarily Idled','New Mine'],'Status (default Active).')),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async a=>{const st=a.status||'Active';const rows=[...(await mines()).values()].filter(m=>m.status===st&&fm(m,a)).sort((p,q)=>(q.employees||0)-(p.employees||0));
+   return {source:'MSHA Mines data set',total:rows.length,rows:rows.slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('production','Mines ranked by coal production, hours worked or average employees in a calendar year (summed over quarters and subunits), or totals by state, controller or commodity.',{...F,year:int('Calendar year.',2000,2100),by:oneOf(['coal','hours','employees'],'Measure.'),groupBy:opt(oneOf(['mine','state','controller','commodity'],'Rank mines (default) or totals per group.')),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async a=>{const [m,p]=await Promise.all([mines(),prod(a.year)]);const rows:any[]=[];
+   for(const [id,x] of p){const mi=m.get(id);if(!mi||!fm(mi,a))continue;rows.push({...mi,coalTons:Math.round(x.tons),hoursWorked:Math.round(x.hours),avgEmployees:Math.round(x.emp/Math.max(1,x.q.size)),quarters:x.q.size});}
+   const key=a.by==='coal'?'coalTons':a.by==='hours'?'hoursWorked':'avgEmployees';const grp=a.groupBy||'mine';
+   if(grp==='mine')return {source:'MSHA quarterly mine employment and production, '+a.year,rows:rows.filter(r=>r[key]>0).sort((p,q)=>q[key]-p[key]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};
+   const g=new Map<string,any>();for(const r of rows){const k=String(r[grp]||'unknown');const x=g.get(k)||{[grp]:k,mines:0,coalTons:0,hoursWorked:0,avgEmployees:0};x.mines++;x.coalTons+=r.coalTons;x.hoursWorked+=r.hoursWorked;x.avgEmployees+=r.avgEmployees;g.set(k,x);}
+   return {source:'MSHA quarterly mine employment and production, '+a.year,rows:[...g.values()].filter(x=>x[key]>0).sort((p,q)=>q[key]-p[key]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
+]};
+})();

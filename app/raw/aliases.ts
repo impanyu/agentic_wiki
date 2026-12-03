@@ -6,6 +6,8 @@ import type {Queryable} from '@/app/entity-db/client';
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
  {id:'caida_asrank',re:/as ?rank|caida/i},
  {id:'ecosystems',re:/ecosyste\.ms/i},
+ {id:'eada',re:/equity in athletics|\beada\b/i},
+ {id:'msha_mines',re:/\bmsha\b|mine safety and health/i},
  {id:'fars',re:/\bfars\b|fatality analysis reporting/i},
  {id:'nbi_bridges',re:/national bridge inventory|\bnbi\b/i},
  {id:'fema_disasters',re:/\bfema\b|disaster declaration/i},

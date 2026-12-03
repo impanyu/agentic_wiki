@@ -115,3 +115,31 @@ return {id:'gutendex',name:'Project Gutenberg (via Gutendex)',description:'Proje
    return {source:'Gutendex (Project Gutenberg catalogue)',rows:rows.slice(0,want).map((r,i)=>({rank:i+1,...r}))};}),
 ]};
 })();
+
+export const eada:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const API='https://ope.ed.gov/athletics/api/dataFiles/';
+const cache=new Map<string,{at:number;rows:any[]}>();
+const sheet=async(http:any,year:number,which:'inst'|'sport')=>{const key=year+which;const c=cache.get(key);if(c&&Date.now()-c.at<6*3600_000)return c.rows;
+ const list=await http.json(API+'fileList',{cacheMs:24*3600_000}) as any[];const f=(list||[]).find(x=>x.Year===year&&!/combined/i.test(x.FileName));if(!f)throw Error('No EADA file for academic year '+(year-1)+'-'+year+'.');
+ const d=await import('@/app/raw/dump');const path=await d.dumpFile(API+'file?fileName='+encodeURIComponent(f.FileName),{maxAgeHours:30*24,maxMB:200,key:'eada-'+year+'.zip'});
+ const JSZip=(await import('jszip')).default;const z=await JSZip.loadAsync(await (await import('fs/promises')).readFile(path));
+ const e=Object.values(z.files).find(x=>(which==='inst'?/instlevel\.xlsx$/i:/schools\.xlsx$/i).test(x.name));if(!e)throw Error('EADA '+year+' has no '+(which==='inst'?'institution':'sport')+'-level .xlsx (older years ship .xls).');
+ const rows=await d.tableFromBytes(await e.async('uint8array'),{name:e.name});cache.set(key,{at:Date.now(),rows});return rows;};
+const n=(v:any)=>v==null||v===''?null:Number(v);
+const base=(r:any)=>({institution:r.institution_name,unitid:n(r.unitid),city:r.city_txt,state:r.state_cd,classification:r.classification_name||r.ClassificationOther||null,enrollment:n(r.EFTotalCount)});
+const F={year:int('Academic year by its end (2025 = 2024-25).',2016,2100),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),classification:opt(str('Classification contains (e.g. "Division I-FBS", "Division II", "NAIA", "NJCAA").',60))};
+const filt=(rows:any[],a:any)=>rows.filter(r=>(!a.state||r.state_cd===a.state)&&(!a.classification||String(r.classification_name||r.ClassificationOther||'').toLowerCase().includes(a.classification.toLowerCase())));
+const INST:Record<string,string>={revenue:'GRND_TOTAL_REVENUE',expenses:'GRND_TOTAL_EXPENSE',studentAid:'STUDENTAID_TOTAL',recruiting:'RECRUITEXP_TOTAL',athletes:'participants',headCoachSalaryMen:'HDCOACH_SALARY_MEN',headCoachSalaryWomen:'HDCOACH_SALARY_WOMEN'};
+return {id:'eada',name:'Equity in Athletics (US college sports finances)',description:'The US Department of Education\'s Equity in Athletics data: every college with intercollegiate sports and federal aid (~2,000) reports its athletic revenue and expenses, student aid, recruiting, coaches\' salaries and athletes by sex — for the whole department and for each sport.',tools:[
+ tool('programs','Colleges ranked by athletic revenue, expenses, student aid, recruiting spending, athletes or average head-coach salary, filtered by state or classification (e.g. NCAA Division I-FBS).',{...F,by:oneOf(Object.keys(INST),'Rank by.'),count:opt(int('How many (default 100, up to 3000).',1,3000))},
+  async(a,{http})=>{const rows=filt(await sheet(http,a.year,'inst'),a).map(r=>({...base(r),revenue:n(r.GRND_TOTAL_REVENUE),expenses:n(r.GRND_TOTAL_EXPENSE),studentAid:n(r.STUDENTAID_TOTAL),recruiting:n(r.RECRUITEXP_TOTAL),athletesMen:n(r.UNDUP_CT_PARTIC_MEN),athletesWomen:n(r.UNDUP_CT_PARTIC_WOMEN),athletes:(n(r.UNDUP_CT_PARTIC_MEN)||0)+(n(r.UNDUP_CT_PARTIC_WOMEN)||0),headCoachSalaryMen:n(r.HDCOACH_SALARY_MEN),headCoachSalaryWomen:n(r.HDCOACH_SALARY_WOMEN)}));
+   const k=a.by;return {source:'Equity in Athletics Data, '+(a.year-1)+'-'+String(a.year).slice(2),rows:rows.filter((r:any)=>r[k]!=null).sort((p:any,q:any)=>q[k]-p[k]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
+ tool('sports','One sport\'s programs ranked by revenue, expenses or athletes (e.g. Football, Basketball, Ice Hockey), or every sport of one college.',{...F,sport:opt(str('Sport as EADA names it (Football, Basketball, Baseball, Soccer, Track and Field, Outdoor, Volleyball, Ice Hockey, Rowing…).',60)),institution:opt(str('College name contains.',100)),by:oneOf(['revenue','expenses','athletes'],'Rank by.'),count:opt(int('How many (default 100, up to 5000).',1,5000))},
+  async(a,{http})=>{if(!a.sport&&!a.institution)throw Error('Give a sport or an institution.');
+   const rows=filt(await sheet(http,a.year,'sport'),a).filter(r=>(!a.sport||String(r.Sports).toLowerCase()===a.sport.toLowerCase())&&(!a.institution||String(r.institution_name).toLowerCase().includes(a.institution.toLowerCase())))
+    .map(r=>({...base(r),sport:r.Sports,revenue:n(r.TOTAL_REVENUE_ALL),expenses:n(r.TOTAL_EXPENSE_ALL),revenueMen:n(r.REVENUE_MENALL),revenueWomen:n(r.REVENUE_WOMENALL),expensesMen:n(r.EXPENSE_MENALL),expensesWomen:n(r.EXPENSE_WOMENALL),athletesMen:n(r.SUM_PARTIC_MEN),athletesWomen:n(r.SUM_PARTIC_WOMEN),athletes:(n(r.SUM_PARTIC_MEN)||0)+(n(r.SUM_PARTIC_WOMEN)||0)}));
+   const k=a.by;return {source:'Equity in Athletics Data, '+(a.year-1)+'-'+String(a.year).slice(2)+' (by sport)',rows:rows.filter((r:any)=>r[k]!=null).sort((p:any,q:any)=>q[k]-p[k]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
+]};
+})();
