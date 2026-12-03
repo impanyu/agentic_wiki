@@ -129,3 +129,26 @@ return {id:'county_health',name:'County Health Rankings',description:'The Univer
    return {source:'County Health Rankings '+a.year+': '+names.get(code),measure:names.get(code),code,rows:out.slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}))};}),
 ]};
 })();
+
+export const opportunityInsights:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const U='https://opportunityinsights.org/wp-content/uploads/';
+const table=async(http:any,path:string)=>{const d=await import('@/app/raw/dump');const t:string=await http.text!(U+path,{cacheMs:30*24*3600_000,timeoutMs:120_000});const lines=t.split(/\r\n|\r|\n/).filter(Boolean);const h=d.splitLine(lines[0],',');
+ return lines.slice(1).map(l=>{const f=d.splitLine(l,',');return Object.fromEntries(h.map((k,i)=>[k,f[i]===''||f[i]===undefined?null:f[i]]));});};
+const n=(v:any)=>v==null?null:Number(v);
+const COL:Record<string,string>={mobility:'mr_kq5_pq1',top1Mobility:'mr_ktop1_pq1',successRate:'kq5_cond_parq1',lowIncomeAccess:'par_q1',parentIncome:'par_median',childIncome:'k_median',richAccess:'par_top1pc'};
+const CTY:Record<string,string>={income:'kfr_pooled_pooled_p25',incarceration:'jail_pooled_pooled_p25',incomeBlack:'kfr_black_pooled_p25',incomeWhite:'kfr_white_pooled_p25',incomeHispanic:'kfr_hisp_pooled_p25'};
+return {id:'opportunity_insights',name:'Opportunity Insights (social mobility)',description:'Research data of Raj Chetty\'s Opportunity Insights team (Harvard/Brown) from anonymised tax records: for every US college, how many students come from poor families and how many reach the top fifth (mobility rate); for every US county, the adult income and incarceration of children who grew up there in low-income families.',tools:[
+ tool('colleges','Colleges ranked by mobility rate (share of students from the bottom fifth who reach the top fifth), success rate, low-income access, median parent or child income.',{by:oneOf(Object.keys(COL),'Rank by.'),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),minStudents:opt(int('Only colleges with at least this many students per cohort (default 300).',0,100000)),count:opt(int('How many (default 100, up to 2200).',1,2200))},
+  async(a,{http})=>{const rows=(await table(http,'2018/03/mrc_table1.csv')).filter((r:any)=>(!a.state||r.state===a.state)&&(n(r.count)||0)>=(a.minStudents??300)).map((r:any)=>({college:r.name,state:r.state,commutingZone:r.czname,studentsPerCohort:Math.round(n(r.count)||0),parentMedianIncome:n(r.par_median),childMedianIncome:n(r.k_median),lowIncomeAccess:n(r.par_q1),richAccess:n(r.par_top1pc),successRate:n(r.kq5_cond_parq1),mobility:n(r.mr_kq5_pq1),top1Mobility:n(r.mr_ktop1_pq1),opeid:r.super_opeid}));
+   const k=a.by==='parentIncome'?'parentMedianIncome':a.by==='childIncome'?'childMedianIncome':a.by;
+   return {source:'Opportunity Insights, Mobility Report Cards (Chetty et al. 2017), 1980–82 birth cohorts',rows:rows.filter((r:any)=>r[k]!=null).sort((p:any,q:any)=>q[k]-p[k]).slice(0,a.count||100).map((r:any,i:number)=>({rank:i+1,...r}))};}),
+ tool('counties','Counties ranked by the adult outcomes of children who grew up there in low-income (25th percentile) families: income rank, by race, or incarceration.',{by:oneOf(Object.keys(CTY),'Measure.'),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),count:opt(int('How many (default 100, up to 3200).',1,3200))},
+  async(a,{http})=>{const [o,x]=await Promise.all([table(http,'2018/10/county_outcomes_simple.csv'),table(http,'2018/04/cty_cz_st_crosswalk.csv')]);const names=new Map(x.map((r:any)=>[String(r.cty),r]));
+   const col=CTY[a.by];const rows=o.map((r:any)=>{const fips=String(Number(r.state)*1000+Number(r.county));const c:any=names.get(fips)||{};return {county:c.county_name||null,state:c.stateabbrv||null,fips:fips.padStart(5,'0'),commutingZone:r.czname,value:n(r[col]),standardError:n(r[col+'_se']),children:Math.round(n(r.pooled_pooled_count)||0)};})
+    .filter((r:any)=>r.value!=null&&(!a.state||r.state===a.state));
+   rows.sort((p:any,q:any)=>a.order==='low'?p.value-q.value:q.value-p.value);
+   return {source:'Opportunity Insights, Opportunity Atlas county outcomes (children born 1978–83)',measure:a.by.startsWith('income')?'mean adult household income percentile rank (0–1) of children with parents at the 25th percentile':'share incarcerated on 1 April 2010 among children with parents at the 25th percentile',rows:rows.slice(0,a.count||100).map((r:any,i:number)=>({rank:i+1,...r}))};}),
+]};
+})();
