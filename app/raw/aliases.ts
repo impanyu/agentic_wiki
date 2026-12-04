@@ -4,6 +4,8 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'cfpb_card_terms',re:/terms of credit card plans|cfpb credit card/i},
+ {id:'freedom_house',re:/freedom house|freedom in the world|freedom on the net/i},
  {id:'cec_solar',re:/california energy commission.*(solar|equipment|module|inverter|batter)|cec (pv|solar|inverter)|solar equipment list/i},
  {id:'azure_prices',re:/azure (retail )?pric|microsoft azure pric/i},
  {id:'fhfa_hpi',re:/fhfa|federal housing finance agency|house price index \(us\)/i},
