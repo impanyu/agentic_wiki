@@ -4,6 +4,15 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'bundeswahl',re:/\bbundeswahlleiter(in)?\b|federal returning officer|bundestagswahl|german federal election/i},
+ {id:'uk_election_results',re:/\buk (general )?election results|house of commons library (election )?results|electionresults\.parliament/i},
+ {id:'fjc_judges',re:/\bfederal judicial center|\bfjc\b|article iii (federal )?judges|biographical directory of (article iii )?federal judges/i},
+ {id:'parlgov',re:/\bparlgov\b|parliaments and governments database/i},
+ {id:'riksdag',re:/\briksdag(en)?\b|swedish parliament/i},
+ {id:'stortinget',re:/\bstorting(et)?\b|norwegian parliament/i},
+ {id:'eu_sanctions',re:/\beu (consolidated )?(financial )?sanctions|european union sanctions|eu sanctions list/i},
+ {id:'canada_sanctions',re:/\bcanad(a|ian) (autonomous )?sanctions|special economic measures|sema list|jvcfor/i},
+ {id:'swiss_sanctions',re:/\bswiss sanctions|seco sanctions|switzerland sanctions/i},
  {id:'fedidb',re:/\bfedidb\b|fediverse (stats|statistics|servers)|mastodon (servers|instances|users)/i},
  {id:'smk',re:/\bsmk\b|statens museum for kunst|national gallery of denmark/i},
  {id:'orr_station_usage',re:/station usage|office of rail and road|\borr\b.*station|station entries and exits/i},
