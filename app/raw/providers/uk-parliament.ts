@@ -31,3 +31,24 @@ return {id:'uk_parliament',name:'UK Parliament members and votes',description:'T
    return {source:'UK Parliament '+(lords?'Lords':'Commons')+' Votes API',rows:rows.slice(0,a.count||25).map((x,i)=>({rank:i+1,...x}))};}),
 ]};
 })();
+
+// European Parliament open data (studied 2026-12-03): data.europarl.europa.eu/api/v2/meps/show-current returns all
+// sitting MEPs (about 720) in one call with country and political group. Free reuse with attribution; robots.txt
+// allows the API with a 2-second crawl delay.
+export const euParliament:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const G:Record<string,string>={PPE:'European People\'s Party (EPP)','S&D':'Socialists and Democrats',PfE:'Patriots for Europe',ECR:'European Conservatives and Reformists',Renew:'Renew Europe','Verts/ALE':'Greens/European Free Alliance','The Left':'The Left',NI:'Non-attached members',ESN:'Europe of Sovereign Nations'};
+type Mep={id:string;name:string;country:string;group:string};
+const load=async(http:any):Promise<Mep[]>=>{const r=await http.json('https://data.europarl.europa.eu/api/v2/meps/show-current?format=application%2Fld%2Bjson&offset=0&limit=1000',{cacheMs:24*3600_000,timeoutMs:60_000});const d=(r.data||[]).map((x:any)=>({id:x.identifier,name:x.label,country:x['api:country-of-representation']||'',group:x['api:political-group']||''}));if(d.length<600)throw Error('European Parliament returned only '+d.length+' MEPs.');return d;};
+return {id:'eu_parliament',name:'European Parliament members',description:'The European Parliament\'s open data API: every sitting Member of the European Parliament with member state and political group, and the strength of each group overall and in each country.',tools:[
+ upTool('groups','Political groups by seats, overall or within one member state.',{country:opt(str('Two-letter member state code (e.g. DE, FR, PL).',2))},
+  async(a,{http})=>{let m=await load(http);if(a.country)m=m.filter(x=>x.country===a.country.toUpperCase());const c=new Map<string,number>();for(const x of m)c.set(x.group,(c.get(x.group)||0)+1);
+   return {source:'European Parliament open data, sitting MEPs'+(a.country?' from '+a.country.toUpperCase():''),rows:[...c.entries()].sort((p,q)=>q[1]-p[1]).map(([g,n],i)=>({rank:i+1,group:g,groupName:G[g]||g,seats:n,sharePercent:Math.round(1000*n/m.length)/10}))};}),
+ upTool('countries','Member states by seats, with the largest group in each.',{},
+  async(a,{http})=>{const m=await load(http);const c=new Map<string,Map<string,number>>();for(const x of m){const g=c.get(x.country)||new Map();g.set(x.group,(g.get(x.group)||0)+1);c.set(x.country,g);}
+   return {source:'European Parliament open data, sitting MEPs',rows:[...c.entries()].map(([k,g])=>{const t=[...g.entries()].sort((p,q)=>q[1]-p[1]);return {country:k,seats:t.reduce((s,x)=>s+x[1],0),largestGroup:t[0][0],largestGroupSeats:t[0][1],groups:t.map(([x,n])=>x+' '+n).join(', ')};}).sort((p,q)=>q.seats-p.seats).map((x,i)=>({rank:i+1,...x}))};}),
+ upTool('meps','Sitting MEPs, filtered by country, group or name.',{country:opt(str('Member state code.',2)),group:opt(str('Group code (PPE, S&D, PfE, ECR, Renew, Verts/ALE, The Left, ESN, NI).',12)),query:opt(str('Name text.',60)),count:opt(int('How many (default 100, up to 800).',1,800))},
+  async(a,{http})=>{let m=await load(http);if(a.country)m=m.filter(x=>x.country===a.country.toUpperCase());if(a.group)m=m.filter(x=>x.group.toLowerCase()===a.group.toLowerCase());if(a.query){const t=a.query.toLowerCase();m=m.filter(x=>x.name.toLowerCase().includes(t));}
+   return {source:'European Parliament open data',rows:m.sort((x,z)=>x.country.localeCompare(z.country)||x.name.localeCompare(z.name)).slice(0,a.count||100).map(x=>({mep:x.name,country:x.country,group:x.group,groupName:G[x.group]||x.group,mepId:x.id,url:'https://www.europarl.europa.eu/meps/en/'+x.id}))};}),
+]};
+})();

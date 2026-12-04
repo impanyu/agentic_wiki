@@ -15,3 +15,15 @@ export const ukParliamentSpec:SourceSpec={
  },
  check:{operation:'divisions',args:{count:25},expect:{minRows:25,fields:['title','ayes']}},
 };
+
+export const euParliamentSpec:SourceSpec={
+ id:'eu_parliament',name:'European Parliament members',publisher:'European Parliament',firstHand:true,homepage:'https://www.europarl.europa.eu/meps/en/home',docs:'https://data.europarl.europa.eu/en/developer-corner/opendata-api',
+ terms:{licence:'Reuse authorised with attribution (European Parliament legal notice; CC BY 4.0 equivalent)',use:'Free to reuse with the source.',attribution:'European Parliament'},access:{auth:'none',rateLimit:'robots.txt asks 2 seconds between requests.',notes:'data.europarl.europa.eu/api/v2/meps/show-current (one call, cached a day).'},
+ updates:'Daily.',coverage:'All sitting MEPs (about 720) with member state and political group.',
+ operations:{
+  groups:{means:'Groups by seats.',params:{country:{type:'string',means:'Member state code.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'group',means:'Group code',type:'id'},{name:'groupName',means:'Group',type:'string'},{name:'seats',means:'Seats',type:'number'},{name:'sharePercent',means:'Share',type:'number'}]},examples:[{args:{},finds:'EPP about 185 seats, S&D about 135.'}],pitfalls:['Counts sitting members; vacant seats are not shown.']},
+  countries:{means:'Member states by seats.',params:{},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'country',means:'Member state',type:'id'},{name:'seats',means:'Seats',type:'number'},{name:'largestGroup',means:'Largest group',type:'string'},{name:'largestGroupSeats',means:'Its seats',type:'number'},{name:'groups',means:'All groups',type:'string'}]},examples:[{args:{},finds:'Germany 96 seats, EPP largest.'}],pitfalls:[]},
+  meps:{means:'Sitting MEPs.',params:{country:{type:'string',means:'Member state.'},group:{type:'string',means:'Group code.'},query:{type:'string',means:'Name text.'},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'mep',means:'Name',type:'string'},{name:'country',means:'Member state',type:'id'},{name:'group',means:'Group code',type:'id'},{name:'groupName',means:'Group',type:'string'},{name:'mepId',means:'MEP id',type:'id'},{name:'url',means:'Profile',type:'url'}]},examples:[{args:{query:'Metsola'},finds:'Roberta Metsola, Malta, EPP.'}],pitfalls:['Family names are upper case as published.']},
+ },
+ check:{operation:'groups',args:{},expect:{minRows:7,fields:['group','seats']}},
+};
