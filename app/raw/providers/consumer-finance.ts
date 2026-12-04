@@ -82,3 +82,66 @@ return {id:'hmda',name:'HMDA mortgage lending data',description:'Home Mortgage D
    return {source:'HMDA '+y+' (CFPB/FFIEC)',rows:rows.sort((x,z)=>z.originated-x.originated).map((x,i)=>({rank:i+1,...x}))};}),
 ]};
 })();
+
+// FDIC National Rates and Rate Caps (studied 2026-12-03): monthly archive workbook
+// www.fdic.gov/resources/bankers/national-rates/documents/archive-revised-rule.xlsx (about 50 KB; one sheet per year since
+// April 2021; row 3 publication dates and row 4 measures in groups of five columns: National Rate, National Rate plus 75
+// bps, Treasury Yield, Treasury Yield - Rate Cap Adjusted, National Rate Cap; product rows Savings, Interest Checking,
+// Money Market, 1 to 60 month CDs). National rates are averages over all branches of banks and credit unions.
+export const fdicNationalRates:ProviderDef=(()=>{
+const {int,opt,oneOf}=A;
+const URL='https://www.fdic.gov/resources/bankers/national-rates/documents/archive-revised-rule.xlsx';
+const MEAS:Record<string,string>={'National Rate':'nationalRate','Treasury Yield':'treasuryYield','National Rate Cap':'rateCap'};
+type P={date:string;product:string;nationalRate?:number;treasuryYield?:number;rateCap?:number};
+let memo:{at:number;rows:P[]}|null=null;
+const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:10,key:'fdic-national-rates.xlsx'});const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);
+ const cv=(v:any):any=>v&&typeof v==='object'&&!(v instanceof Date)?(v.result??v.text??null):v;const m=new Map<string,P>();
+ for(const ws of wb.worksheets){const dates=(ws.getRow(3).values as any[]).map(cv),meas=(ws.getRow(4).values as any[]).map(cv);
+  ws.eachRow((r:any,i:number)=>{if(i<5)return;const v=(r.values as any[]).map(cv);const prod=String(v[1]??'').replace(/\s*<\s*100M$/i,'').trim();if(!prod||!v.some((x:any,j:number)=>j>1&&typeof x==='number'))return;
+   v.forEach((x:any,j:number)=>{const k=MEAS[String(meas[j]??'').trim()];const dt=dates[j] instanceof Date?dates[j].toISOString().slice(0,10):null;if(!k||!dt||typeof x!=='number')return;const key=dt+'|'+prod;const p=m.get(key)||{date:dt,product:prod};(p as any)[k]=Math.round(x*100)/100;m.set(key,p);});});}
+ const rows=[...m.values()].sort((x,z)=>x.date.localeCompare(z.date));if(rows.length<300)throw Error('FDIC national rates parsed to only '+rows.length+' values.');memo={at:Date.now(),rows};return rows;};
+const PRODS=['Savings','Interest Checking','Money Market','1 month CD','3 month CD','6 month CD','12 month CD','24 month CD','36 month CD','48 month CD','60 month CD'];
+return {id:'fdic_national_rates',name:'FDIC national deposit rates',description:'The FDIC\'s monthly national average interest rates paid on US deposits (savings, interest checking, money market and certificates of deposit from 1 to 60 months), with the matching Treasury yields and the rate caps that apply to less-than-well-capitalized banks, since April 2021.',tools:[
+ cfTool('latest','Latest national average deposit rates by product, with the Treasury yield and the rate a year earlier.',{},
+  async()=>{const r=await load();const last=r[r.length-1].date;const ago=[...new Set(r.map(x=>x.date))].filter(d=>d<=new Date(Date.parse(last)-350*86400_000).toISOString().slice(0,10)).pop();
+   return {source:'FDIC National Rates and Rate Caps, published '+last,rows:r.filter(x=>x.date===last).map(x=>({product:x.product,date:x.date,nationalRatePercent:x.nationalRate??null,treasuryYieldPercent:x.treasuryYield??null,rateCapPercent:x.rateCap??null,yearAgoPercent:r.find(z=>z.date===ago&&z.product===x.product)?.nationalRate??null}))};}),
+ cfTool('history','Monthly national average rate of one deposit product with the Treasury yield.',{product:opt(oneOf(PRODS,'Product (default Savings).')),from:opt(int('From year (default 2021).',2021,2100))},
+  async a=>{const p=a.product||'Savings';const r=(await load()).filter(x=>x.product.toLowerCase()===p.toLowerCase()&&Number(x.date.slice(0,4))>=(a.from||2021));if(!r.length)throw Error('No FDIC rates for '+p);
+   return {source:'FDIC National Rates and Rate Caps, '+p,rows:r.map(x=>({date:x.date,nationalRatePercent:x.nationalRate??null,treasuryYieldPercent:x.treasuryYield??null,rateCapPercent:x.rateCap??null}))};}),
+]};
+})();
+
+// US Treasury daily par yield curve (studied 2026-12-03): the rates site moved to static files listed in
+// home.treasury.gov/api/rates/manifest.json; archives at /resource-center/data-chart-center/interest-rates/
+// daily-treasury-rate-archives/par-yield-curve-rates-1990-2023.csv (about 0.5 MB) and par-yield-curve-rates-YYYY.csv for
+// 2024 on (header Date,"1 Mo","1.5 Month",...,"30 Yr"; dates MM/DD/YYYY, newest first).
+export const treasuryYields:ProviderDef=(()=>{
+const {int,opt,oneOf}=A;
+const B='https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-';
+const MAT:Record<string,string>={'1 mo':'1m','1.5 month':'1.5m','2 mo':'2m','3 mo':'3m','4 mo':'4m','6 mo':'6m','1 yr':'1y','2 yr':'2y','3 yr':'3y','5 yr':'5y','7 yr':'7y','10 yr':'10y','20 yr':'20y','30 yr':'30y'};
+const ORDER=Object.values(MAT);
+type Day={date:string;y:Record<string,number>};
+let memo:{at:number;rows:Day[]}|null=null;
+const parse=(t:string)=>{const lines=t.trim().split(/\r?\n/);const h=lines[0].split(',').map(x=>x.replace(/"/g,'').trim().toLowerCase());return lines.slice(1).map(l=>{const f=l.split(',');const m=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(f[0]);if(!m)return null;const y:Record<string,number>={};h.forEach((k,i)=>{const key=MAT[k];if(key&&f[i]!==''&&f[i]!=null&&Number.isFinite(Number(f[i])))y[key]=Number(f[i]);});return {date:m[3]+'-'+m[1]+'-'+m[2],y};}).filter(Boolean) as Day[];};
+const load=async(http:any)=>{if(memo&&Date.now()-memo.at<3*3600_000)return memo.rows;const cur=new Date().getUTCFullYear();const files=['1990-2023'];for(let y=2024;y<=cur;y++)files.push(String(y));const m=new Map<string,Day>();
+ for(const f of files){try{const t=String(await http.text(B+f+'.csv',{cacheMs:f===String(cur)?3*3600_000:30*24*3600_000,timeoutMs:60_000}));for(const d of parse(t))m.set(d.date,d);}catch(e){if(f==='1990-2023'||f===String(cur-1))throw e;}}
+ const rows=[...m.values()].sort((x,z)=>x.date.localeCompare(z.date));if(rows.length<8000)throw Error('Treasury yields parsed to only '+rows.length+' days.');memo={at:Date.now(),rows};return rows;};
+const near=(r:Day[],date:string)=>{let best:Day|null=null;for(const d of r){if(d.date<=date)best=d;else break;}return best;};
+const r2=(x:number)=>Math.round(x*100)/100;
+return {id:'treasury_yields',name:'US Treasury yield curve',description:'The US Treasury\'s daily par yield curve rates (constant maturity yields on Treasury securities from 1 month to 30 years) since 1990, with the latest curve against a month and a year earlier, histories of any maturity, and periods when the curve was inverted.',tools:[
+ cfTool('curve','The yield curve on the latest day (or a given date), with the curve a month and a year earlier.',{date:opt(A.str('Date YYYY-MM-DD (default latest).',10))},
+  async(a,{http})=>{const r=await load(http);const d=a.date?near(r,a.date):r[r.length-1];if(!d)throw Error('No Treasury yields on or before '+a.date);const m1=near(r,new Date(Date.parse(d.date)-30*86400_000).toISOString().slice(0,10)),y1=near(r,new Date(Date.parse(d.date)-365*86400_000).toISOString().slice(0,10));
+   return {source:'US Treasury daily par yield curve, '+d.date,rows:ORDER.filter(k=>d.y[k]!=null).map(k=>({maturity:k,date:d.date,yieldPercent:d.y[k],monthAgoPercent:m1?.y[k]??null,yearAgoPercent:y1?.y[k]??null}))};}),
+ cfTool('history','Yield of one maturity (or the 10-year minus 2-year or 3-month spread) by day, month or year.',{maturity:opt(oneOf([...ORDER,'10y-2y','10y-3m'],'Maturity or spread (default 10y).')),period:opt(oneOf(['day','month','year'],'Period (default month: monthly averages).')),from:opt(int('From year (default 2000).',1990,2100))},
+  async(a,{http})=>{const k=a.maturity||'10y';const val=(d:Day)=>k==='10y-2y'?(d.y['10y']!=null&&d.y['2y']!=null?d.y['10y']-d.y['2y']:null):k==='10y-3m'?(d.y['10y']!=null&&d.y['3m']!=null?d.y['10y']-d.y['3m']:null):d.y[k]??null;
+   const r=(await load(http)).filter(d=>Number(d.date.slice(0,4))>=(a.from||2000)).map(d=>({date:d.date,v:val(d)})).filter(x=>x.v!=null) as {date:string;v:number}[];const p=a.period||'month';
+   if(p==='day')return {source:'US Treasury par yield curve, '+k,rows:r.map(x=>({date:x.date,yieldPercent:r2(x.v)}))};
+   const g=new Map<string,{s:number;n:number;min:number;max:number}>();for(const x of r){const key=p==='year'?x.date.slice(0,4):x.date.slice(0,7);const o=g.get(key)||{s:0,n:0,min:Infinity,max:-Infinity};o.s+=x.v;o.n++;o.min=Math.min(o.min,x.v);o.max=Math.max(o.max,x.v);g.set(key,o);}
+   return {source:'US Treasury par yield curve, '+k+', '+p+'ly averages of daily values',rows:[...g.entries()].map(([key,o])=>({[p]:key,averagePercent:r2(o.s/o.n),lowPercent:r2(o.min),highPercent:r2(o.max),days:o.n}))};}),
+ cfTool('inversions','Periods when the 10-year yield was below the 2-year (or 3-month) yield, longest first or by date.',{spread:opt(oneOf(['10y-2y','10y-3m'],'Spread (default 10y-2y).')),minDays:opt(int('Ignore inversions shorter than this many trading days (default 5).',1,1000)),order:opt(oneOf(['longest','date'],'Order (default date).'))},
+  async(a,{http})=>{const short=a.spread==='10y-3m'?'3m':'2y';const r=(await load(http)).filter(d=>d.y['10y']!=null&&d.y[short]!=null);const out:any[]=[];let cur:any=null;
+   for(const d of r){const s=d.y['10y']-d.y[short];if(s<0){if(!cur)cur={start:d.date,end:d.date,tradingDays:0,deepestPercent:s,deepestDate:d.date};cur.end=d.date;cur.tradingDays++;if(s<cur.deepestPercent){cur.deepestPercent=s;cur.deepestDate=d.date;}}else if(cur){out.push(cur);cur=null;}}if(cur)out.push({...cur,ongoing:'yes'});
+   let rows=out.filter(x=>x.tradingDays>=(a.minDays||5)).map(x=>({...x,deepestPercent:r2(x.deepestPercent),ongoing:x.ongoing||'no'}));if(a.order==='longest')rows=rows.sort((x,z)=>z.tradingDays-x.tradingDays);
+   return {source:'US Treasury par yield curve, 10-year minus '+(short==='3m'?'3-month':'2-year')+' since 1990',rows};}),
+]};
+})();

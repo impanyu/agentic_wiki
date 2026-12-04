@@ -36,3 +36,33 @@ export const hmdaSpec:SourceSpec={
  },
  check:{operation:'lenders',args:{count:50},expect:{minRows:50,fields:['lender','loanRecords']}},
 };
+
+export const fdicNationalRatesSpec:SourceSpec={
+ id:'fdic_national_rates',name:'FDIC national deposit rates',publisher:'Federal Deposit Insurance Corporation',firstHand:true,homepage:'https://www.fdic.gov/national-rates-and-rate-caps',docs:'https://www.fdic.gov/national-rates-and-rate-caps',
+ terms:{licence:'US government work (public domain)',use:'Free to use; cite the FDIC.',attribution:'FDIC National Rates and Rate Caps'},access:{auth:'none',notes:'Archive workbook www.fdic.gov/resources/bankers/national-rates/documents/archive-revised-rule.xlsx (about 50 KB), downloaded at most weekly.'},
+ updates:'Monthly (third Monday), based on rates at the end of the previous month.',coverage:'National average rates paid by US banks and credit unions (averaged over branches) on savings, interest checking, money market and CDs of 1 to 60 months since April 2021, with Treasury yields of matching maturity and the national rate caps.',
+ operations:{
+  latest:{means:'Latest national rates by product.',params:{},returns:{shape:'records',fields:[{name:'product',means:'Deposit product',type:'string'},{name:'date',means:'Publication date',type:'date'},{name:'nationalRatePercent',means:'National average rate',type:'number'},{name:'treasuryYieldPercent',means:'Treasury yield of matching maturity',type:'number'},{name:'rateCapPercent',means:'National rate cap',type:'number'},{name:'yearAgoPercent',means:'National rate a year earlier',type:'number'}]},
+   examples:[{args:{},finds:'Savings 0.39% and 12-month CDs 1.81% in November 2026.'}],pitfalls:['Averages over all branches, far below the best online rates.']},
+  history:{means:'Monthly series of one product.',params:{product:{type:'string',means:'Product.',values:['Savings','Interest Checking','Money Market','1 month CD','3 month CD','6 month CD','12 month CD','24 month CD','36 month CD','48 month CD','60 month CD']},from:{type:'integer',means:'From year.'}},returns:{shape:'series',fields:[{name:'date',means:'Publication date',type:'date'},{name:'nationalRatePercent',means:'National rate',type:'number'},{name:'treasuryYieldPercent',means:'Treasury yield',type:'number'},{name:'rateCapPercent',means:'Rate cap',type:'number'}]},
+   examples:[{args:{product:'12 month CD'},finds:'Monthly 12-month CD averages since 2021.'}],pitfalls:['The method changed in April 2021; earlier data is not included.']},
+ },
+ check:{operation:'latest',args:{},expect:{minRows:10,fields:['product','nationalRatePercent']}},
+};
+
+export const treasuryYieldsSpec:SourceSpec={
+ id:'treasury_yields',name:'US Treasury yield curve',publisher:'US Department of the Treasury',firstHand:true,homepage:'https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics',docs:'https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/interest-rate-statistics-glossary',
+ terms:{licence:'US government work (public domain)',use:'Free to use; cite the US Treasury.',attribution:'US Department of the Treasury, Daily Treasury Par Yield Curve Rates'},access:{auth:'none',notes:'CSV archives under home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/ (listed in /api/rates/manifest.json); current year refreshed every 3 hours.'},
+ updates:'Every business day after the close.',coverage:'Daily par yields on US Treasury securities since 1990 at 1, 1.5, 2, 3, 4 and 6 months and 1, 2, 3, 5, 7, 10, 20 and 30 years (some maturities start later).',
+ operations:{
+  curve:{means:'The yield curve on one day.',params:{date:{type:'string',means:'Date (default latest).'}},returns:{shape:'records',fields:[{name:'maturity',means:'Maturity',type:'string'},{name:'date',means:'Date',type:'date'},{name:'yieldPercent',means:'Par yield',type:'number'},{name:'monthAgoPercent',means:'A month earlier',type:'number'},{name:'yearAgoPercent',means:'A year earlier',type:'number'}]},
+   examples:[{args:{},finds:'10-year 5.08% on 3 December 2026.'}],pitfalls:['A date without trading uses the previous trading day.']},
+  history:{means:'One maturity or spread over time.',params:{maturity:{type:'string',means:'Maturity or spread.',values:['1m','1.5m','2m','3m','4m','6m','1y','2y','3y','5y','7y','10y','20y','30y','10y-2y','10y-3m']},period:{type:'string',means:'Period.',values:['day','month','year']},from:{type:'integer',means:'From year.'}},
+   returns:{shape:'series',fields:[{name:'date',means:'Day',type:'date'},{name:'month',means:'Month',type:'string'},{name:'year',means:'Year',type:'string'},{name:'yieldPercent',means:'Daily value',type:'number'},{name:'averagePercent',means:'Average',type:'number'},{name:'lowPercent',means:'Low',type:'number'},{name:'highPercent',means:'High',type:'number'},{name:'days',means:'Trading days',type:'number'}]},
+   examples:[{args:{maturity:'10y',period:'year'},finds:'Yearly averages of the 10-year yield since 2000.'}],pitfalls:['The 20-year was not published from 1987 to 1993 and the 30-year from 2002 to 2006.']},
+  inversions:{means:'Periods of an inverted curve.',params:{spread:{type:'string',means:'Spread.',values:['10y-2y','10y-3m']},minDays:{type:'integer',means:'Minimum trading days.'},order:{type:'string',means:'Order.',values:['longest','date']}},
+   returns:{shape:'records',fields:[{name:'start',means:'First inverted day',type:'date'},{name:'end',means:'Last inverted day',type:'date'},{name:'tradingDays',means:'Trading days inverted',type:'number'},{name:'deepestPercent',means:'Most negative spread',type:'number'},{name:'deepestDate',means:'Its date',type:'date'},{name:'ongoing',means:'Still inverted',type:'string'}]},
+   examples:[{args:{order:'longest'},finds:'July 2022 to August 2024, 537 trading days, deepest -1.08 points.'}],pitfalls:['Brief re-inversions split one episode into several; raise minDays to ignore short ones.']},
+ },
+ check:{operation:'curve',args:{},expect:{minRows:10,fields:['maturity','yieldPercent']}},
+};
