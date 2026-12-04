@@ -145,3 +145,32 @@ return {id:'treasury_yields',name:'US Treasury yield curve',description:'The US 
    return {source:'US Treasury par yield curve, 10-year minus '+(short==='3m'?'3-month':'2-year')+' since 1990',rows};}),
 ]};
 })();
+
+// Lobbying Disclosure Act filings (studied 2026-12-03): lda.gov/api/v1 (the Senate site lda.senate.gov moved there;
+// documented at lda.gov/api/redoc/v1/). filings/?filing_year=&filing_period=&client_name=&registrant_name=
+// &filing_specific_lobbying_issues= (text search; there is no issue-code filter)&filing_amount_reported_min= (25 per page
+// whatever page_size asks). Anonymous clients get about 15 requests a minute (HTTP 429 "Request was throttled"); a free
+// key (env LDA_API_KEY, sent as Authorization: Token) raises the limit, so requests are spaced 4 seconds apart. Each quarterly
+// report gives income (outside firm) or expenses (organisation lobbying for itself); amendments (types 1A-4A) restate a
+// quarter, so one value is kept per registrant, client, year and quarter (the latest posted). Some filers report
+// impossible outside-firm income (e.g. $20 million a quarter from a self-declared nation); outside-firm reports above
+// $5 million a quarter are left out of rankings unless asked for.
+export const ldaLobbying:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://lda.gov/api/v1/';
+const fetchAll=async(http:any,env:(n:string)=>string|undefined,q:URLSearchParams,maxPages:number)=>{const key=env('LDA_API_KEY');const out:any[]=[];let u:string|null=B+'filings/?'+q;for(let p=0;u&&p<maxPages;p++){const r:any=await http.json(u,{cacheMs:7*24*3600_000,timeoutMs:90_000,...(key?{headers:{Authorization:'Token '+key}}:{})});out.push(...(r.results||[]));u=r.next||null;}return out;};
+const dedup=(rows:any[])=>{const m=new Map<string,any>();for(const f of rows){if(!/^(Q[1-4]|[1-4]A|[1-4]T|[1-4]@|[1-4]AT|MM|M|Y)?/.test(f.filing_type||''))continue;const amt=f.income!=null?Number(f.income):f.expenses!=null?Number(f.expenses):null;if(amt==null)continue;
+ const k=f.registrant?.id+'|'+f.client?.id+'|'+f.filing_year+'|'+f.filing_period;const o=m.get(k);if(!o||String(f.dt_posted)>String(o.dt_posted))m.set(k,{...f,amount:amt});}return [...m.values()];};
+const row=(f:any)=>({year:f.filing_year,quarter:f.filing_period_display||f.filing_period,client:f.client?.name,registrant:f.registrant?.name,selfFiled:f.client?.name&&f.registrant?.name&&f.client.name.toUpperCase()===f.registrant.name.toUpperCase()?'yes':'no',amountUsd:f.amount,issues:[...new Set((f.lobbying_activities||[]).map((x:any)=>x.general_issue_code_display||x.general_issue_code))].join(', '),posted:String(f.dt_posted||'').slice(0,10),url:f.filing_document_url});
+return {id:'lda_lobbying',name:'US federal lobbying disclosures (LDA)',description:'Quarterly reports filed under the US Lobbying Disclosure Act (about 85,000 filings a year): who lobbies Congress and federal agencies, for which client, on which issues, and how much is spent, with the biggest spenders of a year and any client\'s or firm\'s filings.',tools:[
+ cfTool('top_clients','Organisations ranked by federal lobbying spending in a year, counting quarterly reports of at least a minimum amount.',{year:opt(int('Year (default last full year).',1999,2100)),minQuarterlyUsd:opt(int('Only quarterly reports of at least this amount (default 1,000,000; lower values need many more requests).',100000,100000000)),includeUnusual:opt(A.bool('Keep outside-firm reports above $5 million a quarter, which are almost always filing errors (default false).')),count:opt(int('How many (default 50).',1,500))},
+  async(a,{http,env})=>{const y=a.year||new Date().getUTCFullYear()-1;const min=Math.max(250000,a.minQuarterlyUsd||1000000);const f=dedup(await fetchAll(http,env,new URLSearchParams({filing_year:String(y),filing_amount_reported_min:String(min)}),min>=1000000?60:120));
+   const unusual=(x:any)=>row(x).selfFiled==='no'&&x.income!=null&&x.amount>5_000_000;const m=new Map<string,{t:number;q:number;firms:Set<string>;self:boolean}>();for(const x of f){if(!a.includeUnusual&&unusual(x))continue;const k=x.client?.name||'';const o=m.get(k)||{t:0,q:0,firms:new Set<string>(),self:false};o.t+=x.amount;o.q++;o.firms.add(x.registrant?.name);if(row(x).selfFiled==='yes')o.self=true;m.set(k,o);}
+   return {source:'Lobbying Disclosure Act filings '+y+' (lda.gov), quarterly reports of $'+min.toLocaleString('en-US')+' or more',rows:[...m.entries()].sort((x,z)=>z[1].t-x[1].t).slice(0,a.count||50).map(([k,o],i)=>({rank:i+1,client:k,spendingUsd:Math.round(o.t),quarterlyReports:o.q,filers:[...o.firms].slice(0,5).join('; '),lobbiesInHouse:o.self?'yes':'no'}))};}),
+ cfTool('filings','Lobbying reports matching a client, a lobbying firm or an issue, newest first, with yearly totals when one client or firm is asked.',{client:opt(str('Client name text (e.g. Meta, Pfizer, National Association of Realtors).',80)),registrant:opt(str('Lobbying firm or filer name text.',80)),issue:opt(str('Text in the specific issues lobbied on (e.g. artificial intelligence, tariffs, H.R. 1).',80)),year:opt(int('Year (default all years).',1999,2100)),quarter:opt(oneOf(['first_quarter','second_quarter','third_quarter','fourth_quarter'],'Quarter.')),totals:opt(A.bool('Return totals per year instead of single reports.')),count:opt(int('How many reports (default 50, up to 500).',1,500))},
+  async(a,{http,env})=>{if(!a.client&&!a.registrant&&!a.issue)throw Error('Give a client, a registrant or issue text.');const q=new URLSearchParams({ordering:'-dt_posted'});if(a.client)q.set('client_name',a.client);if(a.registrant)q.set('registrant_name',a.registrant);if(a.issue)q.set('filing_specific_lobbying_issues',a.issue);if(a.year)q.set('filing_year',String(a.year));if(a.quarter)q.set('filing_period',a.quarter);
+   const f=dedup(await fetchAll(http,env,q,a.totals?20:Math.ceil((a.count||50)/25)+1)).sort((x,z)=>String(z.filing_year+z.filing_period).localeCompare(String(x.filing_year+x.filing_period)));
+   if(a.totals){const m=new Map<number,{t:number;n:number}>();for(const x of f){const o=m.get(x.filing_year)||{t:0,n:0};o.t+=x.amount;o.n++;m.set(x.filing_year,o);}return {source:'Lobbying Disclosure Act filings (lda.gov), yearly totals',rows:[...m.entries()].sort((x,z)=>z[0]-x[0]).map(([y,o])=>({year:y,spendingUsd:Math.round(o.t),reports:o.n}))};}
+   return {source:'Lobbying Disclosure Act filings (lda.gov)',rows:f.slice(0,a.count||50).map(row)};}),
+]};
+})();
