@@ -52,3 +52,36 @@ return {id:'parlgov',name:'ParlGov elections and cabinets',description:'ParlGov:
    return {source:SRC,rows:rows.slice(0,a.count||50)};}),
 ]};
 })();
+
+// UK general election results, House of Commons Library (studied 2026-12-03): electionresults.parliament.uk
+// general-elections.csv (elections since 2005, some notional on later boundaries), general-elections/<id>/
+// political-parties.csv and general-elections/<id>/candidacies.csv (about 3.5 MB, one row per candidate with
+// constituency, electorate, votes, share, change and majority). Open Parliament Licence. robots.txt allows all.
+export const ukElectionResults:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://electionresults.parliament.uk/';
+const n=(s:any)=>{const t=String(s??'').trim();if(!t)return null;const x=Number(t);return Number.isFinite(x)?x:null;};
+const list=async(http:any)=>{const {csvRows}=await import('@/app/raw/formats');const t:string=await http.text(B+'general-elections.csv',{cacheMs:24*3600_000});
+ return csvRows(t.replace(/^﻿/,'')).map(x=>({date:x['Polling date'],notional:x['Is notional']==='true',electorate:n(x['Total electorate']),valid:n(x['Total valid vote count']),invalid:n(x['Total invalid vote count']),id:(/general-elections\/(\d+)/.exec(x['General election URL'])||[])[1],parliament:n(x['Parliament number'])})).filter(e=>e.id);};
+const pickElection=async(http:any,year?:number)=>{const l=(await list(http)).filter(e=>!e.notional).sort((p,q)=>q.date.localeCompare(p.date));const e=year?l.find(x=>+x.date.slice(0,4)===year):l[0];if(!e)throw Error('No general election in '+year+'. Elections: '+l.map(x=>x.date.slice(0,4)).join(', '));return e;};
+const cands=async(http:any,id:string)=>{const {csvRows}=await import('@/app/raw/formats');const t:string=await http.text(B+'general-elections/'+id+'/candidacies.csv',{cacheMs:24*3600_000,timeoutMs:90_000});return csvRows(t.replace(/^﻿/,''));};
+const party=(x:any)=>x['Candidate is standing as Commons Speaker']==='true'?'Speaker':x['Candidate is standing as independent']==='true'?'Independent':x['Main party name']||'Other';
+const SRC='House of Commons Library election results';
+return {id:'uk_election_results',name:'UK general election results',description:'Official UK general election results compiled by the House of Commons Library: every general election since 2010 (2005 on notional boundaries) with turnout, party votes, vote shares and seats, and constituency results with winner, majority, turnout and runner-up, for ranking safest and most marginal seats.',tools:[
+ elTool('general_elections','General elections with electorate, votes cast and turnout.',{},
+  async(a,{http})=>{const l=(await list(http)).sort((p,q)=>q.date.localeCompare(p.date));
+   return {source:SRC,rows:l.map(e=>({date:e.date,notional:e.notional?'yes':'no',parliament:e.parliament,electorate:e.electorate,validVotes:e.valid,invalidVotes:e.invalid,turnout:e.electorate&&e.valid?Math.round(1000*((e.valid||0)+(e.invalid||0))/e.electorate)/10:null,electionId:e.id,url:B+'general-elections/'+e.id}))};}),
+ elTool('parties','Parties in a general election ranked by votes, with vote share, seats won and seats contested.',{year:opt(int('Election year (default latest: 2024).',2005,2100))},
+  async(a,{http})=>{const e=await pickElection(http,a.year);const {csvRows}=await import('@/app/raw/formats');const t:string=await http.text!(B+'general-elections/'+e.id+'/political-parties.csv',{cacheMs:24*3600_000});
+   const r=csvRows(t.replace(/^﻿/,'')).map(x=>({party:x['Party name'],short:x['Party abbreviation']||null,votes:n(x.Votes)||0,voteShare:n(x['Vote share'])!=null?Math.round(100*n(x['Vote share'])!)/100:null,seats:n(x['Constituencies won'])||0,contested:n(x['Constituencies contested'])}));
+   const seats=r.reduce((s,x)=>s+x.seats,0);
+   return {source:SRC+', general election '+e.date,rows:r.sort((p,q)=>q.votes-p.votes).map((x,i)=>({rank:i+1,date:e.date,...x,seatShare:seats?Math.round(1000*x.seats/seats)/10:null}))};}),
+ elTool('constituencies','Constituency results of a general election: winner, majority, turnout and runner-up, ranked or filtered.',{year:opt(int('Election year (default latest).',2005,2100)),party:opt(str('Winning party text (e.g. Labour, Reform UK).',40)),nation:opt(oneOf(['England','Scotland','Wales','Northern Ireland'],'Only one nation.')),query:opt(str('Constituency name text.',60)),order:opt(oneOf(['marginal','safest','turnout','lowest_turnout','electorate','name'],'Order (default most marginal by majority share).')),count:opt(int('How many (default 50).',1,650))},
+  async(a,{http})=>{const e=await pickElection(http,a.year);const m=new Map<string,any[]>();for(const x of await cands(http,e.id)){if(x['Election is by-election']==='true')continue;const k=x['Constituency geographic code']||x['Constituency name'];const l=m.get(k)||[];l.push(x);m.set(k,l);}
+   let rows=[...m.values()].map(l=>{l.sort((p,q)=>(n(p['Candidate result position'])||99)-(n(q['Candidate result position'])||99));const w=l[0],r=l[1];const valid=n(w['Election valid vote count'])||0,inv=n(w['Election invalid vote count'])||0,el=n(w.Electorate)||0;const maj=n(w.Majority);
+    return {constituency:w['Constituency name'],nation:w['Country name'],region:w['English region name']||null,winner:[w['Candidate given name'],w['Candidate family name']].filter(Boolean).join(' '),winnerParty:party(w),result:w['Election result summary']||null,winnerShare:n(w['Candidate vote share'])!=null?Math.round(1000*n(w['Candidate vote share'])!)/10:null,runnerUpParty:r?party(r):null,majority:maj,majorityShare:maj!=null&&valid?Math.round(10000*maj/valid)/100:null,electorate:el||null,turnout:el?Math.round(1000*(valid+inv)/el)/10:null,candidates:l.length,code:w['Constituency geographic code'],url:w['Election URL']||null};});
+   if(a.party){const t=a.party.toLowerCase();rows=rows.filter(x=>x.winnerParty.toLowerCase().includes(t));}if(a.nation)rows=rows.filter(x=>x.nation===a.nation);if(a.query){const t=a.query.toLowerCase();rows=rows.filter(x=>x.constituency.toLowerCase().includes(t));}
+   const o=a.order||'marginal';rows.sort((p,q)=>o==='name'?p.constituency.localeCompare(q.constituency):o==='safest'?(q.majorityShare??0)-(p.majorityShare??0):o==='turnout'?(q.turnout??0)-(p.turnout??0):o==='lowest_turnout'?(p.turnout??999)-(q.turnout??999):o==='electorate'?(q.electorate??0)-(p.electorate??0):(p.majorityShare??999)-(q.majorityShare??999));
+   return {source:SRC+', general election '+e.date,rows:rows.slice(0,a.count||50).map((x,i)=>({rank:i+1,date:e.date,...x}))};}),
+]};
+})();
