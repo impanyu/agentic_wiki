@@ -1,0 +1,16 @@
+import type {SourceSpec} from '../spec';
+// Studied 2026-12-03 (live calls). Implementation: app/raw/providers/spaceflight.ts.
+
+export const astronautsSpec:SourceSpec={
+ id:'astronauts',name:'Astronauts (Launch Library 2)',publisher:'The Space Devs',firstHand:false,copyOf:'Space agencies and press, curated by The Space Devs volunteers',homepage:'https://thespacedevs.com/llapi',docs:'https://ll.thespacedevs.com/2.3.0/swagger',
+ terms:{licence:'Free to use with credit (The Space Devs API terms)',use:'Free tier for non-commercial and commercial use with attribution; higher rates need a Patreon key.',attribution:'The Space Devs, Launch Library 2'},access:{auth:'none',rateLimit:'15 requests an hour on the free tier.',notes:'ll.thespacedevs.com/2.3.0/astronauts/?mode=normal&limit=100 (about 9 pages), cached a week.'},
+ updates:'Continuously by curators.',coverage:'About 870 astronauts and other space travellers (animals left out), with time in space, spacewalks, flights and status.',
+ operations:{
+  ranking:{means:'People ranked by a space-flight measure.',params:{order:{type:'string',means:'Measure.',values:['days','evaHours','spacewalks','flights']},country:{type:'string',means:'Nationality code.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'name',means:'Name',type:'string'},{name:'nationality',means:'Nationalities',type:'string'},{name:'countryCode',means:'First nationality code',type:'id'},{name:'agency',means:'Agency',type:'string'},{name:'type',means:'Government, Private, Commercial...',type:'string'},{name:'status',means:'Active, Retired, Deceased...',type:'string'},{name:'inSpaceNow',means:'In space now',type:'string'},{name:'daysInSpace',means:'Total days in space',type:'number'},{name:'evaHours',means:'Total spacewalk hours',type:'number'},{name:'flights',means:'Flights',type:'number'},{name:'spacewalks',means:'Spacewalks',type:'number'},{name:'firstFlight',means:'First flight',type:'date'},{name:'lastFlight',means:'Last flight',type:'date'},{name:'born',means:'Born',type:'date'},{name:'died',means:'Died',type:'date'},{name:'wiki',means:'Wikipedia',type:'url'}]},
+   examples:[{args:{},finds:'Oleg Kononenko about 1,110 days, then Padalka and Malenchenko.'}],pitfalls:['Only people with at least one flight are ranked.']},
+  in_space:{means:'People in space now.',params:{},returns:{shape:'records',fields:[{name:'name',means:'Name',type:'string'},{name:'agency',means:'Agency',type:'string'},{name:'lastFlight',means:'Launch of current flight',type:'date'}]},examples:[{args:{},finds:'ISS and Tiangong crews.'}],pitfalls:['Updated by curators; can lag a landing by hours.']},
+  countries:{means:'Countries by people flown.',params:{},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'country',means:'Country (first nationality)',type:'string'},{name:'peopleFlown',means:'People flown',type:'number'},{name:'totalDaysInSpace',means:'Total days',type:'number'},{name:'spacewalks',means:'Spacewalks',type:'number'},{name:'firstFlight',means:'First flight',type:'date'}]},examples:[{args:{},finds:'United States first, then Russia.'}],pitfalls:['Dual nationals count under their first listed nationality.']},
+ },
+ check:{operation:'ranking',args:{count:50},expect:{minRows:50,fields:['name','daysInSpace']}},
+};
