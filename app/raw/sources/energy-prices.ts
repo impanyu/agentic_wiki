@@ -46,3 +46,29 @@ export const pinkSheetSpec:SourceSpec={
  },
  check:{operation:'latest',args:{},expect:{minRows:50,fields:['commodity','price']}},
 };
+
+export const faoFoodPriceIndexSpec:SourceSpec={
+ id:'fao_food_price_index',name:'FAO Food Price Index',publisher:'Food and Agriculture Organization of the United Nations',firstHand:true,homepage:'https://www.fao.org/worldfoodsituation/foodpricesindex/en/',docs:'https://www.fao.org/worldfoodsituation/foodpricesindex/en/',
+ terms:{licence:'CC BY-NC-SA 3.0 IGO (FAO statistical data)',use:'Non-commercial reuse with attribution and share-alike unless FAO grants otherwise.',attribution:'FAO Food Price Index'},access:{auth:'none',notes:'www.fao.org/media/docs/worldfoodsituationlibraries/wfs-library/food_price_indices_data.csv (title lines, then Date,Food Price Index,Meat,Dairy,Cereals,Oils,Sugar).'},
+ updates:'Monthly (first Friday of the month).',coverage:'Monthly since January 1990, 2014-2016=100: the FAO Food Price Index and the meat, dairy, cereals, vegetable oils and sugar price indices.',
+ operations:{
+  latest:{means:'Latest month of each index.',params:{},returns:{shape:'records',fields:[{name:'index',means:'Index',type:'string'},{name:'month',means:'Month',type:'string'},{name:'value',means:'Value (2014-2016=100)',type:'number'},{name:'monthChangePercent',means:'Change over one month',type:'number'},{name:'yearChangePercent',means:'Change over twelve months',type:'number'},{name:'recordHigh',means:'Highest value since 1990',type:'number'},{name:'recordMonth',means:'Month of the record',type:'string'}]},
+   examples:[{args:{},finds:'Vegetable oils near 199, far above the other sub-indices (late 2026).'}],pitfalls:['Nominal index; FAO also publishes a real (deflated) version.','Recent months are revised.']},
+  history:{means:'Monthly or yearly values.',params:{index:{type:'string',means:'Index name.'},from:{type:'integer',means:'From year.'},yearly:{type:'boolean',means:'Yearly averages.'}},returns:{shape:'series',fields:[{name:'month',means:'Month',type:'string'},{name:'year',means:'Year (yearly)',type:'number'},{name:'value',means:'Value',type:'number'},{name:'months',means:'Months averaged',type:'number'}]},
+   examples:[{args:{yearly:true},finds:'Peak in 2022 after the invasion of Ukraine.'}],pitfalls:[]},
+ },
+ check:{operation:'latest',args:{},expect:{minRows:6,fields:['index','value']}},
+};
+
+export const freddiePmmsSpec:SourceSpec={
+ id:'freddie_pmms',name:'Freddie Mac mortgage rates (PMMS)',publisher:'Freddie Mac (Federal Home Loan Mortgage Corporation)',firstHand:true,homepage:'https://www.freddiemac.com/pmms',docs:'https://www.freddiemac.com/pmms/about-pmms',
+ terms:{licence:'Freddie Mac content; free to use with attribution',use:'Cite Freddie Mac Primary Mortgage Market Survey.',attribution:'Freddie Mac Primary Mortgage Market Survey'},access:{auth:'none',notes:'www.freddiemac.com/pmms/docs/PMMS_history.csv (weekly, about 100 KB).'},
+ updates:'Weekly (Thursdays).',coverage:'Average US conventional conforming mortgage rates each week: 30-year fixed since April 1971, 15-year fixed since 1991, 5/1 ARM 2005 to 2022, with points.',
+ operations:{
+  latest:{means:'Latest rates with changes and records.',params:{},returns:{shape:'records',fields:[{name:'loan',means:'Loan type',type:'string'},{name:'date',means:'Week',type:'date'},{name:'ratePercent',means:'Average rate',type:'number'},{name:'weekChange',means:'Change on the week (points)',type:'number'},{name:'yearAgo',means:'Rate a year earlier',type:'number'},{name:'recordHigh',means:'Highest rate',type:'number'},{name:'recordHighDate',means:'Its week',type:'date'},{name:'recordLow',means:'Lowest rate',type:'number'},{name:'recordLowDate',means:'Its week',type:'date'}]},
+   examples:[{args:{},finds:'30-year fixed 7.21% in the week of 3 December 2026; record 18.63% in 1981, low 2.65% in 2021.'}],pitfalls:['The 5/1 ARM series ended in 2022.']},
+  history:{means:'Rates by week, month or year.',params:{loan:{type:'string',means:'Loan.',values:['30y','15y','5/1arm']},from:{type:'integer',means:'From year.'},period:{type:'string',means:'Period.',values:['week','month','year']}},returns:{shape:'series',fields:[{name:'date',means:'Week',type:'date'},{name:'month',means:'Month',type:'string'},{name:'year',means:'Year',type:'string'},{name:'ratePercent',means:'Rate',type:'number'},{name:'weeks',means:'Weeks averaged',type:'number'}]},
+   examples:[{args:{period:'year',from:2015},finds:'Yearly 30-year averages since 2015.'}],pitfalls:[]},
+ },
+ check:{operation:'latest',args:{},expect:{minRows:2,fields:['loan','ratePercent']}},
+};

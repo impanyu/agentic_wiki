@@ -108,3 +108,45 @@ return {id:'pink_sheet',name:'World Bank commodity prices (Pink Sheet)',descript
    return {source:'World Bank Pink Sheet, '+s.name+' ('+s.unit+')',rows:e.map(([k,v])=>({month:k,price:v}))};}),
 ]};
 })();
+
+// FAO Food Price Index (studied 2026-12-03): www.fao.org/media/docs/worldfoodsituationlibraries/wfs-library/
+// food_price_indices_data.csv (monthly since 1990, 2014-2016=100: overall index and meat, dairy, cereals, oils, sugar).
+export const faoFoodPriceIndex:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const URL='https://www.fao.org/media/docs/worldfoodsituationlibraries/wfs-library/food_price_indices_data.csv';
+const load=async(http:any)=>{const t=String(await http.text(URL,{cacheMs:24*3600_000,timeoutMs:60_000})).replace(/^﻿/,'');const lines=t.split(/\r?\n/);const hi=lines.findIndex(l=>/^Date,Food Price Index/.test(l));if(hi<0)throw Error('FAO Food Price Index file not as expected.');
+ const head=lines[hi].split(',').filter(Boolean).slice(1);const rows:{month:string;v:Record<string,number>}[]=[];for(const l of lines.slice(hi+1)){const f=l.split(',');if(!/^\d{4}-\d{2}$/.test(f[0]))continue;const v:Record<string,number>={};head.forEach((h,i)=>{const x=Number(f[i+1]);if(f[i+1]!==''&&Number.isFinite(x))v[h]=x;});rows.push({month:f[0],v});}
+ if(rows.length<400)throw Error('FAO index parsed to only '+rows.length+' months.');return {head,rows};};
+const pct=(a?:number,b?:number)=>a!=null&&b?Math.round(1000*(a-b)/b)/10:null;
+return {id:'fao_food_price_index',name:'FAO Food Price Index',description:'The UN Food and Agriculture Organization\'s monthly Food Price Index of world food commodity prices since 1990 (2014-2016=100), with its five sub-indices: meat, dairy, cereals, vegetable oils and sugar.',tools:[
+ epTool('latest','The latest month of the index and each sub-index, with changes over one month and one year and the record high.',{},
+  async(a,{http})=>{const {head,rows}=await load(http);const last=rows[rows.length-1];const by=(n:number)=>rows[rows.length-1-n]?.v||{};
+   return {source:'FAO Food Price Index, '+last.month+' (2014-2016=100)',rows:head.map(h=>{let peak={month:'',v:-1};for(const r of rows)if((r.v[h]??-1)>peak.v)peak={month:r.month,v:r.v[h]};return {index:h,month:last.month,value:last.v[h]??null,monthChangePercent:pct(last.v[h],by(1)[h]),yearChangePercent:pct(last.v[h],by(12)[h]),recordHigh:peak.v,recordMonth:peak.month};})};}),
+ epTool('history','Monthly (or yearly average) values of the index or one sub-index.',{index:opt(str('Food Price Index (default), Meat, Dairy, Cereals, Oils or Sugar.',30)),from:opt(int('From year (default 2000).',1990,2100)),yearly:opt(A.bool('Yearly averages.'))},
+  async(a,{http})=>{const {head,rows}=await load(http);const h=head.find(x=>x.toLowerCase()===(a.index||'Food Price Index').toLowerCase());if(!h)throw Error('Index must be one of '+head.join(', '));const r=rows.filter(x=>Number(x.month.slice(0,4))>=(a.from||2000)&&x.v[h]!=null);
+   if(a.yearly){const g=new Map<string,{s:number;n:number}>();for(const x of r){const y=x.month.slice(0,4);const o=g.get(y)||{s:0,n:0};o.s+=x.v[h];o.n++;g.set(y,o);}return {source:'FAO '+h+' (2014-2016=100), yearly average',rows:[...g.entries()].map(([y,o])=>({year:Number(y),value:Math.round(10*o.s/o.n)/10,months:o.n}))};}
+   return {source:'FAO '+h+' (2014-2016=100)',rows:r.map(x=>({month:x.month,value:x.v[h]}))};}),
+]};
+})();
+
+// Freddie Mac Primary Mortgage Market Survey (studied 2026-12-03): www.freddiemac.com/pmms/docs/PMMS_history.csv
+// (weekly since April 1971: 30-year fixed, 15-year fixed since 1991, 5/1 ARM 2005-2022, with points).
+export const freddiePmms:ProviderDef=(()=>{
+const {int,opt,oneOf}=A;
+const URL='https://www.freddiemac.com/pmms/docs/PMMS_history.csv';
+const COL:Record<string,string>={'30y':'pmms30','15y':'pmms15','5/1arm':'pmms51'};
+const load=async(http:any)=>{const t=String(await http.text(URL,{cacheMs:12*3600_000,timeoutMs:60_000}));const lines=t.split(/\r?\n/);const head=lines[0].split(',');if(head[0]!=='date')throw Error('PMMS file not as expected.');
+ const rows=lines.slice(1).map(l=>{const f=l.split(',');const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(f[0]||'');if(!m)return null;const r:Record<string,any>={date:m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0')};head.forEach((h,i)=>{if(i){const x=Number(f[i]);r[h]=f[i]&&f[i].trim()!==''&&Number.isFinite(x)?x:null;}});return r;}).filter(Boolean) as Record<string,any>[];
+ if(rows.length<2500)throw Error('PMMS parsed to only '+rows.length+' weeks.');return rows;};
+return {id:'freddie_pmms',name:'Freddie Mac mortgage rates (PMMS)',description:'Freddie Mac\'s weekly Primary Mortgage Market Survey of average US mortgage rates since 1971: 30-year fixed (from 1971), 15-year fixed (from 1991) and 5/1 adjustable (2005 to 2022), with record highs and lows.',tools:[
+ epTool('latest','The latest weekly rates with changes over a week and a year, and the record high and low of each.',{},
+  async(a,{http})=>{const r=await load(http);const last=r[r.length-1];const yearAgo=r.find(x=>x.date>=new Date(Date.parse(last.date)-365*86400_000).toISOString().slice(0,10));
+   return {source:'Freddie Mac Primary Mortgage Market Survey, week of '+last.date,rows:Object.entries(COL).map(([k,c])=>{const v=r.filter(x=>x[c]!=null);if(!v.length)return null;const cur=v[v.length-1];let hi=v[0],lo=v[0];for(const x of v){if(x[c]>hi[c])hi=x;if(x[c]<lo[c])lo=x;}const prev=v[v.length-2];
+    return {loan:k,date:cur.date,ratePercent:cur[c],weekChange:prev?Math.round(100*(cur[c]-prev[c]))/100:null,yearAgo:yearAgo?.[c]??null,recordHigh:hi[c],recordHighDate:hi.date,recordLow:lo[c],recordLowDate:lo.date};}).filter(Boolean)};}),
+ epTool('history','Weekly, monthly or yearly average rate of one loan type.',{loan:opt(oneOf(Object.keys(COL),'Loan (default 30y).')),from:opt(int('From year (default 2000).',1971,2100)),period:opt(oneOf(['week','month','year'],'Period (default month).'))},
+  async(a,{http})=>{const c=COL[a.loan||'30y'];const r=(await load(http)).filter(x=>x[c]!=null&&Number(x.date.slice(0,4))>=(a.from||2000));const p=a.period||'month';
+   if(p==='week')return {source:'Freddie Mac PMMS, '+(a.loan||'30y')+' weekly',rows:r.map(x=>({date:x.date,ratePercent:x[c]}))};
+   const g=new Map<string,{s:number;n:number}>();for(const x of r){const k=p==='year'?x.date.slice(0,4):x.date.slice(0,7);const o=g.get(k)||{s:0,n:0};o.s+=x[c];o.n++;g.set(k,o);}
+   return {source:'Freddie Mac PMMS, '+(a.loan||'30y')+', '+p+'ly average of weekly rates',rows:[...g.entries()].map(([k,o])=>({[p]:k,ratePercent:Math.round(100*o.s/o.n)/100,weeks:o.n}))};}),
+]};
+})();
