@@ -40,3 +40,46 @@ return {id:'ny_vehicles',name:'New York State vehicle registrations',description
    return {source:'New York State DMV registrations ('+(a.kind||'passenger')+')',total,rows:r.map((x,i)=>({rank:i+1,[a.by]:a.by==='make'?(MAKE[x.make]||x.make):a.by==='county'||a.by==='city'?title(x[g]):x[g],...(a.by==='make'?{makeCode:x.make}:{}),vehicles:Number(x.n),share:total?Math.round(Number(x.n)/total*1000)/10:null}))};}),
 ]};
 })();
+
+// Bundesnetzagentur Ladesäulenregister (studied 2026-12-03): Germany's register of public EV charging, linked from
+// www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/start.html as data.bundesnetzagentur.de/
+// Bundesnetzagentur/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/Ladesaeulenregister_BNetzA_YYYY-MM-DD.csv (about 58 MB,
+// ISO-8859-1, ";"-separated, 10 preamble lines, then one row per charging device with up to 6 charging points: operator,
+// normal/fast, points, rated kW, commissioning date, address, district, state, coordinates, payment, hours, plug types and
+// kW per point, EVSE ids, public keys). About 119,000 devices / 214,000 points. CC BY 4.0 ("bundesnetzagentur.de").
+// The dated link is read from the page; the file is kept a week. Street addresses, EVSE ids and keys are not returned.
+export const bnetzaCharging:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const PAGE='https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/start.html';
+type C={id:string;operator:string;name:string;fast:boolean;points:number;kw:number;since:string|null;postcode:string;city:string;district:string;state:string;lat:number|null;lon:number|null;payment:string;hours:string;plugs:string[];pointKw:number[]};
+let memo:{at:number;rows:C[];stand:string}|null=null;
+const de=(s:string)=>{const t=String(s||'').trim();if(!t)return null;const x=Number(t.replace(/\./g,'').replace(',','.'));return Number.isFinite(x)?x:null;};
+const iso=(s:string)=>{const m=/^(\d\d)\.(\d\d)\.(\d{4})$/.exec(String(s||'').trim());return m?m[3]+'-'+m[2]+'-'+m[1]:null;};
+const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;
+ const page:string=await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000});const m=/https:\/\/data\.bundesnetzagentur\.de\/[^"']*Ladesaeulenregister_BNetzA_(\d{4}-\d\d-\d\d)\.csv/.exec(page);
+ if(!m)throw Error('No link to the Ladesäulenregister CSV on the Bundesnetzagentur page.');
+ const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+ const p=await d.dumpFile(m[0],{maxAgeHours:7*24,maxMB:200,key:'bnetza-ladesaeulenregister.csv'});let t=await readFile(p,'latin1');const h=t.indexOf('Ladeeinrichtungs-ID;');if(h<0)throw Error('Ladesäulenregister header not found.');t=t.slice(h);
+ const rows:C[]=[];for(const x of csvRows(t,';')){const id=String(x['Ladeeinrichtungs-ID']||'').trim();if(!id)continue;const plugs:string[]=[];const pk:number[]=[];
+  for(let i=1;i<=6;i++){const s=String(x['Steckertypen'+i]||'').trim();if(!s)continue;for(const q of s.split(/\s*;\s*/))if(q)plugs.push(q);const k=de(x['Nennleistung Stecker'+i]);if(k!=null)pk.push(k);}
+  rows.push({id,operator:String(x.Betreiber||'').trim(),name:String(x['Anzeigename (Karte)']||'').trim(),fast:/schnell/i.test(x['Art der Ladeeinrichtung']||''),points:Number(x['Anzahl Ladepunkte'])||0,kw:de(x['Nennleistung Ladeeinrichtung [kW]'])||0,since:iso(x.Inbetriebnahmedatum),postcode:String(x.Postleitzahl||'').trim(),city:String(x.Ort||'').trim(),district:String(x['Kreis/kreisfreie Stadt']||'').trim(),state:String(x.Bundesland||'').trim(),lat:de(x['Breitengrad']),lon:de(x['Längengrad']),payment:String(x.Bezahlsysteme||'').trim(),hours:String(x['Öffnungszeiten']||'').trim(),plugs,pointKw:pk});}
+ if(rows.length<80000)throw Error('Ladesäulenregister parsed to only '+rows.length+' charging devices.');memo={at:Date.now(),rows,stand:m[1]};return memo;};
+// Power class of a device = its most powerful charging point (a 2 x 22 kW AC pillar is rated 44 kW as a device).
+const pclass=(k:number)=>k<=22?'up to 22 kW (AC)':k<50?'23-49 kW':k<150?'50-149 kW':k<300?'150-299 kW':'300 kW and more';
+const BY=['operator','state','district','city','powerClass','plug','year'];
+const filt=(r:C[],a:any)=>{if(a.state){const t=a.state.toLowerCase();r=r.filter(c=>c.state.toLowerCase()===t);}if(a.district){const t=a.district.toLowerCase();r=r.filter(c=>c.district.toLowerCase().includes(t));}if(a.city){const t=a.city.toLowerCase();r=r.filter(c=>c.city.toLowerCase()===t);}if(a.operator){const t=a.operator.toLowerCase();r=r.filter(c=>c.operator.toLowerCase().includes(t));}if(a.fast!=null)r=r.filter(c=>c.fast===a.fast);if(a.minKw)r=r.filter(c=>c.kw>=a.minKw);return r;};
+const common={state:opt(str('Bundesland, e.g. "Bayern", "Nordrhein-Westfalen".',40)),district:opt(str('Kreis or kreisfreie Stadt contains, e.g. "München".',80)),city:opt(str('City (Ort), exact.',80)),operator:opt(str('Operator contains, e.g. "EnBW", "Tesla", "Ionity".',80)),fast:opt(A.bool('Only fast (true) or only normal (false) charging devices.')),minKw:opt(int('Only devices rated at least this many kW.',1,5000))};
+return {id:'bnetza_charging',name:'Germany public EV charging register (Bundesnetzagentur)',description:'Every public EV charging device in Germany that completed registration with the Bundesnetzagentur (about 119,000 devices, 214,000 charging points): operator, normal or fast, rated power, plug types, commissioning date, city, district, state and coordinates.',tools:[
+ evTool('ranking','Charging devices and points counted and ranked by operator, state, district, city, power class, plug type or commissioning year, with fast points and total kW.',{by:oneOf(BY,'Group by.'),...common,count:opt(int('How many (default 50).',1,2000))},
+  async(a,{http})=>{const {rows,stand}=await load(http);const r=filt(rows,a);const m=new Map<string,{d:number;p:number;f:number;kw:number}>();
+   const add=(k:string,c:C,p:number)=>{if(!k)return;const o=m.get(k)||{d:0,p:0,f:0,kw:0};o.d++;o.p+=p;if(c.fast)o.f+=p;o.kw+=c.kw;m.set(k,o);};
+   for(const c of r){if(a.by==='plug'){for(const q of new Set(c.plugs))add(q,c,c.plugs.filter(x=>x===q).length);continue;}add(a.by==='operator'?c.operator:a.by==='state'?c.state:a.by==='district'?c.district:a.by==='city'?c.city:a.by==='powerClass'?pclass(Math.max(0,...c.pointKw)||c.kw):(c.since||'').slice(0,4),c,c.points);}
+   const tp=r.reduce((s,c)=>s+c.points,0);const e=[...m.entries()];
+   const out=a.by==='year'?e.filter(([k])=>k).sort((p,q)=>p[0].localeCompare(q[0])).map(([k,o])=>({year:Number(k),devices:o.d,points:o.p,fastPoints:o.f,totalKw:Math.round(o.kw)})):e.sort((p,q)=>q[1].p-p[1].p).slice(0,a.count||50).map(([k,o],i)=>({rank:i+1,[a.by]:k,devices:o.d,points:o.p,fastPoints:o.f,totalKw:Math.round(o.kw),share:tp?Math.round(o.p/tp*1000)/10:null}));
+   return {source:'Bundesnetzagentur, Ladesäulenregister (as of '+stand+'), CC BY 4.0',devices:r.length,points:tp,rows:out};}),
+ evTool('search','Charging devices matching a place, operator, power or type; most powerful first.',{...common,query:opt(str('Words in the operator or display name.',80)),order:opt(oneOf(['power','newest','oldest'],'Order (default power, highest first).')),count:opt(int('How many (default 50).',1,5000))},
+  async(a,{http})=>{const {rows,stand}=await load(http);let r=filt(rows,a);if(a.query){const t=a.query.toLowerCase();r=r.filter(c=>(c.operator+' '+c.name).toLowerCase().includes(t));}
+   const o=a.order||'power';r=[...r].sort((p,q)=>o==='newest'?(q.since||'').localeCompare(p.since||''):o==='oldest'?(p.since||'9').localeCompare(q.since||'9'):q.kw-p.kw||q.points-p.points);
+   return {source:'Bundesnetzagentur, Ladesäulenregister (as of '+stand+'), CC BY 4.0',total:r.length,rows:r.slice(0,a.count||50).map(c=>({operator:c.operator,displayName:c.name||null,type:c.fast?'fast':'normal',points:c.points,ratedKw:c.kw,pointKw:c.pointKw.join(', ')||null,plugs:[...new Set(c.plugs)].join(', ')||null,commissioned:c.since,postcode:c.postcode,city:c.city,district:c.district,state:c.state,lat:c.lat,lon:c.lon,payment:c.payment||null,openingHours:c.hours==='247'?'24/7':c.hours&&c.hours!=='Keine Angabe'?c.hours:null,deviceId:c.id}))};}),
+]};
+})();
