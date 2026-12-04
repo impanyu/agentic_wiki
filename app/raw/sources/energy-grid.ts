@@ -76,3 +76,15 @@ export const blenderBenchmarkSpec:SourceSpec={
  },
  check:{operation:'gpus',args:{count:50},expect:{minRows:30,fields:['device','medianScore']}},
 };
+
+export const energiDataServiceSpec:SourceSpec={
+ id:'energi_data_service',name:'Energi Data Service (Nordic power prices)',publisher:'Energinet (Danish transmission system operator)',firstHand:true,homepage:'https://www.energidataservice.dk',docs:'https://www.energidataservice.dk/guides/api-guides',
+ terms:{licence:'Free use with source (Energinet open data licence, CC BY 4.0 equivalent); prices originate from Nord Pool',use:'Free to use with attribution.',attribution:'Energinet, Energi Data Service'},access:{auth:'none',rateLimit:'Strict: a few calls a minute, then 429s for minutes.',notes:'api.energidataservice.dk/dataset/{name}?start=&end=&filter=&limit=0; spaced 10 seconds and cached a day.'},
+ updates:'Day-ahead prices daily around 13:00 CET; other datasets hourly to monthly.',coverage:'Day-ahead prices of DK1, DK2 and neighbouring zones (DE, NO2, SE3, SE4 and others) hourly since 1999 and 15-minute since October 2025; 100+ other Danish energy datasets.',
+ operations:{
+  prices:{means:'Daily average, min and max of each zone.',params:{date:{type:'string',means:'Delivery day.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank (dearest first)',type:'number'},{name:'area',means:'Bidding zone',type:'id'},{name:'date',means:'Day',type:'date'},{name:'averageEURPerMWh',means:'Average',type:'number'},{name:'minEURPerMWh',means:'Lowest interval',type:'number'},{name:'maxEURPerMWh',means:'Highest interval',type:'number'},{name:'intervals',means:'Hours or quarter hours',type:'number'}]},examples:[{args:{date:'2026-12-02'},finds:'Zone prices for the day.'}],pitfalls:['Before October 2025 intervals are hours; after, quarter hours.']},
+  history:{means:'Daily averages of one zone.',params:{area:{type:'string',means:'Zone.',required:true},from:{type:'string',means:'First day.',required:true},to:{type:'string',means:'Last day.'}},returns:{shape:'records',fields:[{name:'area',means:'Zone',type:'id'},{name:'date',means:'Day',type:'date'},{name:'averageEURPerMWh',means:'Average',type:'number'},{name:'minEURPerMWh',means:'Min',type:'number'},{name:'maxEURPerMWh',means:'Max',type:'number'}]},examples:[{args:{area:'DK1',from:'2022-01-01',to:'2022-12-31'},finds:'The 2022 price crisis.'}],pitfalls:['SYS (Nordic system price) ends September 2025.']},
+  dataset:{means:'Newest records of any dataset.',params:{dataset:{type:'string',means:'Dataset name.',required:true},filter:{type:'string',means:'JSON filter.'},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[]},examples:[{args:{dataset:'CO2Emis'},finds:'5-minute CO2 intensity of DK1 and DK2.'}],pitfalls:['Fields differ per dataset; see the catalogue on energidataservice.dk.']},
+ },
+ check:{operation:'prices',args:{},expect:{minRows:2,fields:['area','averageEURPerMWh']}},
+};

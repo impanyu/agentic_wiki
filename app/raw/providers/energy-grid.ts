@@ -137,3 +137,31 @@ return {id:'blender_benchmark',name:'Blender Open Data benchmark',description:'B
   async(a,{http})=>({source:'Blender Open Data, runs per Blender version',rows:(await versions(http)).map((x:any)=>({version:x.version,runs:x.runs,medianScoreAllDevices:Math.round(10*x.median)/10}))})),
 ]};
 })();
+
+// Energi Data Service (studied 2026-12-03): api.energidataservice.dk/dataset/{name}, Energinet's open data (Danish
+// TSO; free, no key, CC BY 4.0-style "free use with source"). DayAheadPrices: 15-minute Nord Pool day-ahead prices
+// since 1 October 2025 for DK1, DK2 and neighbouring zones; Elspotprices: hourly prices 1999 to 30 September 2025.
+// The API rate-limits hard (a few calls a minute, then minutes of 429s), so calls are spaced and cached for a day.
+export const energiDataService:ProviderDef=(()=>{
+const {str,int,opt}=A;
+const B='https://api.energidataservice.dk/dataset/';
+const CUT='2025-10-01';
+const get=(http:any,ds:string,q:Record<string,string>)=>http.json(B+ds+'?'+new URLSearchParams(q),{cacheMs:24*3600_000,timeoutMs:120_000});
+const d10=(s:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s))throw Error('Use a date like 2026-11-30.');return s;};
+const daily=(recs:any[],time:string,price:string)=>{const m=new Map<string,{area:string;day:string;s:number;n:number;min:number;max:number}>();for(const r of recs){const v=r[price];if(v==null)continue;const day=String(r[time]).slice(0,10);const k=r.PriceArea+'|'+day;const o=m.get(k)||{area:r.PriceArea,day,s:0,n:0,min:Infinity,max:-Infinity};o.s+=v;o.n++;o.min=Math.min(o.min,v);o.max=Math.max(o.max,v);m.set(k,o);}
+ return [...m.values()].map(o=>({area:o.area,date:o.day,averageEURPerMWh:Math.round(100*o.s/o.n)/100,minEURPerMWh:Math.round(100*o.min)/100,maxEURPerMWh:Math.round(100*o.max)/100,intervals:o.n}));};
+return {id:'energi_data_service',name:'Energi Data Service (Nordic power prices)',description:'Energinet\'s Energi Data Service: Nord Pool day-ahead electricity prices for Denmark\'s two zones (DK1, DK2) and neighbouring zones in Norway, Sweden, Finland and Germany, hourly since 1999 and every 15 minutes since October 2025, in EUR per MWh, plus any of its 100+ other Danish energy datasets.',tools:[
+ egTool('prices','Average, lowest and highest day-ahead price of each zone on one day (local Danish day).',{date:opt(str('Delivery day (default today).',10))},
+  async(a,{http})=>{const d=d10(a.date||new Date().toISOString().slice(0,10));const nx=new Date(Date.parse(d)+86400_000).toISOString().slice(0,10);const old=d<CUT;
+   const r=await get(http,old?'Elspotprices':'DayAheadPrices',{start:d+'T00:00',end:nx+'T00:00',limit:'0'});const rows=daily(r.records||[],old?'HourDK':'TimeDK',old?'SpotPriceEUR':'DayAheadPriceEUR').sort((x,z)=>z.averageEURPerMWh-x.averageEURPerMWh);
+   if(!rows.length)throw Error('No prices for '+d+' yet (published around 13:00 CET the day before).');return {source:'Energi Data Service, '+(old?'Elspotprices':'DayAheadPrices')+' '+d,rows:rows.map((x,i)=>({rank:i+1,...x}))};}),
+ egTool('history','Daily average day-ahead price of one zone over a range (up to two years).',{area:str('Zone: DK1, DK2, DE, NO2, SE3, SE4, SYS (Nordic system price, before Oct 2025)...',5),from:str('First day.',10),to:opt(str('Last day (default today).',10))},
+  async(a,{http})=>{const f=d10(a.from),t=d10(a.to||new Date().toISOString().slice(0,10));if(Date.parse(t)-Date.parse(f)>731*86400_000)throw Error('At most two years per call.');const area=a.area.toUpperCase();const nx=new Date(Date.parse(t)+86400_000).toISOString().slice(0,10);const out:any[]=[];
+   if(f<CUT){const r=await get(http,'Elspotprices',{start:f+'T00:00',end:(nx<CUT?nx:CUT)+'T00:00',filter:JSON.stringify({PriceArea:[area]}),limit:'0'});out.push(...daily(r.records||[],'HourDK','SpotPriceEUR'));}
+   if(nx>CUT){const r=await get(http,'DayAheadPrices',{start:(f>CUT?f:CUT)+'T00:00',end:nx+'T00:00',filter:JSON.stringify({PriceArea:[area]}),limit:'0'});out.push(...daily(r.records||[],'TimeDK','DayAheadPriceEUR'));}
+   return {source:'Energi Data Service day-ahead prices, '+area,rows:out.sort((x,z)=>x.date.localeCompare(z.date))};}),
+ egTool('dataset','Latest records of any Energi Data Service dataset (e.g. CO2Emis, ProductionConsumptionSettlement, Forecasts_Hour, ElectricityBalanceNonv).',{dataset:str('Dataset name.',60),filter:opt(str('Filter as JSON (e.g. {"PriceArea":["DK1"]}).',300)),count:opt(int('How many newest records (default 100, up to 5000).',1,5000))},
+  async(a,{http})=>{if(!/^[A-Za-z0-9_]+$/.test(a.dataset))throw Error('Dataset names are letters, digits and underscores.');const q:Record<string,string>={limit:String(a.count||100)};if(a.filter){JSON.parse(a.filter);q.filter=a.filter;}
+   const r=await get(http,a.dataset,q);return {source:'Energi Data Service, '+a.dataset+' ('+(r.total??'?')+' records)',rows:r.records||[]};}),
+]};
+})();
