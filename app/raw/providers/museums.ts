@@ -62,3 +62,24 @@ return {id:'vam',name:'Victoria and Albert Museum collection',description:'The V
    return {source:'Victoria and Albert Museum collections API, '+a.facet+' among '+(r.info?.record_count??'?')+' objects',rows:t.map((x:any,i:number)=>({rank:i+1,[a.facet]:x.value,objects:x.count,id:x.id}))};}),
 ]};
 })();
+
+// SMK, the National Gallery of Denmark (studied 2026-12-03): api.smk.dk/api/v1/art/search/?keys=&offset=&rows=&lang=en
+// &filters=[field:value],[field:value]&facets=field (about 205,600 works: prints, drawings, paintings, casts; open
+// data, public-domain images). Facet lists stop at 100 values.
+export const smkArt:ProviderDef=(()=>{
+const {str,int,opt,oneOf,bool}=A;
+const B='https://api.smk.dk/api/v1/art/search/';
+const FACETS=['creator','creator_nationality','creator_gender','object_names','techniques','materials','responsible_department'];
+const flt=(a:any)=>{const f:string[]=[];if(a.objectType)f.push('[object_names:'+a.objectType.toLowerCase()+']');if(a.nationality)f.push('[creator_nationality:'+a.nationality.toLowerCase()+']');if(a.onDisplay)f.push('[on_display:true]');if(a.hasImage)f.push('[has_image:true]');return f.join(',');};
+const title=(t:any[])=>((t||[]).find((x:any)=>/engelsk|english/i.test(x.language||''))||(t||[])[0]||{}).title||null;
+const sargs={objectType:opt(str('Object type (e.g. painting, drawing, print, sculpture, etching).',40)),nationality:opt(str('Artist nationality in English, lower case (e.g. danish, french, dutch).',40)),onDisplay:opt(bool('Only works on display.'))};
+return {id:'smk',name:'SMK – National Gallery of Denmark collection',description:'Statens Museum for Kunst\'s open collection API: about 205,600 works (paintings, drawings, prints, sculpture casts) with artist, nationality, date, object type, technique, whether on display and public-domain images; counts of works by artist, nationality, gender, object type, technique or material.',tools:[
+ msTool('search','Artworks matching text, optionally one object type or artist nationality, on display or with images.',{query:str('Text (e.g. Hammershøi, Købke, harbour, portrait).',100),...sargs,hasImage:opt(bool('Only works with an image.')),count:opt(int('How many (default 20).',1,100))},
+  async(a,{http})=>{const q=new URLSearchParams({keys:a.query,offset:'0',rows:String(a.count||20),lang:'en'});const f=flt(a);if(f)q.set('filters',f);const r=await http.json(B+'?'+q,{cacheMs:24*3600_000,timeoutMs:60_000});
+   return {source:'SMK open API ('+(r.found??0)+' matching works)',rows:(r.items||[]).map((o:any)=>({title:title(o.titles),artist:(o.artist||[]).join(', ')||null,date:o.production_date?.[0]?.period||null,objectType:(o.object_names||[]).map((n:any)=>n.name).join(', ')||null,technique:(o.techniques||[]).join(', ')||null,onDisplay:!!o.on_display,publicDomain:!!o.public_domain,objectNumber:o.object_number,image:o.image_thumbnail||null,url:o.frontend_url||null}))};}),
+ msTool('facets','Works counted by artist, artist nationality or gender, object type, technique, material or department (top 100), optionally among works matching text or filters.',{facet:oneOf(FACETS,'What to count.'),query:opt(str('Text to match first (default the whole collection).',100)),...sargs},
+  async(a,{http})=>{const q=new URLSearchParams({keys:a.query||'*',offset:'0',rows:'0',lang:'en',facets:a.facet});const f=flt(a);if(f)q.set('filters',f);const r=await http.json(B+'?'+q,{cacheMs:24*3600_000,timeoutMs:60_000});const l=r.facets?.[a.facet]||[];
+   const rows:any[]=[];for(let i=0;i+1<l.length;i+=2)rows.push({rank:rows.length+1,[a.facet]:l[i],works:l[i+1]});
+   return {source:'SMK open API, '+a.facet+' among '+(r.found??'?')+' works',rows};}),
+]};
+})();

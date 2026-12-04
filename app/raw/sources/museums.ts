@@ -47,3 +47,22 @@ export const vamSpec:SourceSpec={
  },
  check:{operation:'search',args:{query:'teapot',count:20},expect:{minRows:20,fields:['object','url']}},
 };
+
+// SMK studied 2026-12-03 (live calls). Implementation: app/raw/providers/museums.ts (smkArt).
+export const smkSpec:SourceSpec={
+ id:'smk',name:'SMK – National Gallery of Denmark collection',publisher:'Statens Museum for Kunst (SMK), National Gallery of Denmark',firstHand:true,homepage:'https://open.smk.dk/',docs:'https://www.smk.dk/article/smk-api/',
+ terms:{licence:'Metadata openly available (SMK Open); images of public-domain works under Public Domain Mark 1.0 (each record carries its rights URL)',use:'Free to reuse, including commercially; credit SMK. Works still in copyright have no free image.',attribution:'SMK – National Gallery of Denmark, open.smk.dk'},
+ access:{auth:'none',rateLimit:'None stated.',notes:'api.smk.dk/api/v1/art/search/?keys=&offset=&rows=&lang=en&filters=[field:value],[field:value]&facets=field. rows=0 with facets gives counts only; facet lists stop at 100 values.'},
+ updates:'Continuously as records are edited (daily).',coverage:'About 205,600 works: about 114,500 prints, 75,300 drawings, 7,400 paintings, 3,700 casts; Danish art and European art since the 1400s.',
+ operations:{
+  search:{means:'Artworks matching text with optional filters.',params:{query:{type:'string',means:'Text.',required:true},objectType:{type:'string',means:'Object type (painting, drawing, print…).'},nationality:{type:'string',means:'Artist nationality, English lower case.'},onDisplay:{type:'boolean',means:'Only works on display.'},hasImage:{type:'boolean',means:'Only works with an image.'},count:{type:'integer',means:'How many (max 100).'}},
+   returns:{shape:'records',fields:[{name:'title',means:'Title (English when given, else Danish)',type:'string'},{name:'artist',means:'Artist(s)',type:'string'},{name:'date',means:'Production date or period',type:'string'},{name:'objectType',means:'Object type(s)',type:'string'},{name:'technique',means:'Technique',type:'string'},{name:'onDisplay',means:'On display now',type:'string'},{name:'publicDomain',means:'Public domain',type:'string'},{name:'objectNumber',means:'Inventory number',type:'id'},{name:'image',means:'Image (1024 px)',type:'url'},{name:'url',means:'Work page',type:'url'}]},
+   examples:[{args:{query:'Hammershøi',objectType:'painting',count:2},finds:'Svend Hammershøi, Landskab (1902-1903, KMS9216); Vilhelm Hammershøi, Self-Portrait (1890, KMS6692).'}],
+   pitfalls:['Many titles are only in Danish.','Relevance order, not importance.']},
+  facets:{means:'Works counted by a field (top 100), optionally among matches.',params:{facet:{type:'string',means:'Field.',values:['creator','creator_nationality','creator_gender','object_names','techniques','materials','responsible_department'],required:true},query:{type:'string',means:'Text first.'},objectType:{type:'string',means:'Object type.'},nationality:{type:'string',means:'Artist nationality.'},onDisplay:{type:'boolean',means:'Only works on display.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'<facet>',means:'Value of the counted field (key is the facet name)',type:'string'},{name:'works',means:'Works',type:'number'}]},
+   examples:[{args:{facet:'creator_nationality'},finds:'Danish 92,614 works, French 30,937, German 25,517.'},{args:{facet:'creator',objectType:'painting'},finds:'Ubekendt (unknown) 357 paintings, Richard Mortensen 329.'},{args:{facet:'creator_gender',objectType:'painting'},finds:'Paintings: male 6,683, unknown 448.'}],
+   pitfalls:['Unknown makers appear as "Ubekendt …" values.','A work with several creators counts for each.','Only the top 100 values are returned.']},
+ },
+ check:{operation:'facets',args:{facet:'object_names'},expect:{minRows:20,fields:['object_names','works']}},
+};
