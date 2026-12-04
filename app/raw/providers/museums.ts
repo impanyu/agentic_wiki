@@ -45,3 +45,20 @@ return {id:'cleveland_art',name:'Cleveland Museum of Art open access',descriptio
    return {source:'Cleveland Museum of Art open access ('+(r.info?.total??d.length)+' matching)',rows:d.slice(0,a.count||25)};}),
 ]};
 })();
+
+// Victoria and Albert Museum (studied 2026-12-03): api.vam.ac.uk/v2/objects/search (open, no key; data CC0 per the
+// V&A API terms; images under the V&A's own terms). About 1.2 million records; clusters give the top places, types etc.
+export const vamCollections:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://api.vam.ac.uk/v2/objects/search';
+const CL=['object_type','place','material','technique','style','person','category','collection','gallery'];
+return {id:'vam',name:'Victoria and Albert Museum collection',description:'The V&A (London) collections API: about 1.2 million objects of art, design and performance with type, title, maker, date, place, whether on display, accession number and images, plus counts of the most common types, places, materials, techniques, styles and makers for any search.',tools:[
+ msTool('search','Objects matching text, optionally only on display or with images, most relevant or oldest first.',{query:str('Text (e.g. teapot, William Morris, kimono).',100),maker:opt(str('Maker name.',80)),place:opt(str('Place of origin.',60)),onDisplay:opt(A.bool('Only objects on display.')),withImages:opt(A.bool('Only objects with images.')),order:opt(oneOf(['relevance','oldest','newest'],'Order (default relevance).')),count:opt(int('How many (default 25, up to 100).',1,100))},
+  async(a,{http})=>{const q=new URLSearchParams({q:a.query,page_size:String(a.count||25),response_format:'json'});if(a.maker)q.set('q_actor',a.maker);if(a.place)q.set('q_place_name',a.place);if(a.onDisplay)q.set('on_display','true');if(a.withImages)q.set('images_exist','1');if(a.order&&a.order!=='relevance'){q.set('order_by','date');q.set('order_sort',a.order==='oldest'?'asc':'desc');}
+   const r=await http.json(B+'?'+q,{cacheMs:24*3600_000,timeoutMs:60_000});
+   return {source:'Victoria and Albert Museum collections API ('+(r.info?.record_count??'?')+' matches)',rows:(r.records||[]).map((o:any)=>({object:o._primaryTitle||o.objectType,type:o.objectType,maker:o._primaryMaker?.name??null,makerRole:o._primaryMaker?.association??null,date:o._primaryDate||null,place:o._primaryPlace||null,onDisplay:o._currentLocation?.onDisplay?'yes':'no',location:o._currentLocation?.displayName??null,accessionNumber:o.accessionNumber,image:o._images?._iiif_image_base_url?o._images._iiif_image_base_url+'full/!800,800/0/default.jpg':null,url:'https://collections.vam.ac.uk/item/'+o.systemNumber+'/'}))};}),
+ msTool('facets','Most common object types, places, materials, techniques, styles, makers or galleries among objects matching text (or the whole collection).',{facet:oneOf(CL,'What to count.'),query:opt(str('Text (default whole collection).',100)),onDisplay:opt(A.bool('Only objects on display.'))},
+  async(a,{http})=>{const q=new URLSearchParams({q:a.query||'',page_size:'1',cluster_size:'100',response_format:'json'});if(a.onDisplay)q.set('on_display','true');const r=await http.json(B+'?'+q,{cacheMs:24*3600_000,timeoutMs:60_000});const t=r.clusters?.[a.facet]?.terms||[];
+   return {source:'Victoria and Albert Museum collections API, '+a.facet+' among '+(r.info?.record_count??'?')+' objects',rows:t.map((x:any,i:number)=>({rank:i+1,[a.facet]:x.value,objects:x.count,id:x.id}))};}),
+]};
+})();

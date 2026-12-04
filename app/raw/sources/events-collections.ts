@@ -23,3 +23,13 @@ export const locSpec:SourceSpec={
   examples:[{args:{query:'Nebraska',format:'maps',order:'oldest'},finds:'Plan of Fort Atkinson, Nebraska (1819).'}],pitfalls:['Slow (20 to 60 seconds) on a cold search.']}},
  check:{operation:'search',args:{query:'baseball',count:10},expect:{minRows:5,fields:['title','url']}},
 };
+
+export const internetArchiveSpec:SourceSpec={
+ id:'internet_archive',name:'Internet Archive',publisher:'Internet Archive',firstHand:true,homepage:'https://archive.org',docs:'https://archive.org/advancedsearch.php',
+ terms:{licence:'Metadata public; each item carries its own rights',use:'Metadata free to use; check each item\'s licence before reusing the item.',attribution:'Internet Archive'},access:{auth:'none',notes:'archive.org/advancedsearch.php (output=json); cached 12 hours.'},
+ updates:'Continuously; view counts daily.',coverage:'Public items of every media type with downloads, recent views, collections, licence and size.',
+ operations:{items:{means:'Items ranked by downloads, recent views or date.',params:{query:{type:'string',means:'Text or Lucene query.'},collection:{type:'string',means:'Collection id.'},mediatype:{type:'string',means:'Media type.',values:['texts','movies','audio','software','image','etree','data','collection']},order:{type:'string',means:'Order.',values:['downloads','week','month','newest']},count:{type:'integer',means:'How many.'}},
+  returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'title',means:'Title',type:'string'},{name:'creator',means:'Creator',type:'string'},{name:'date',means:'Date',type:'date'},{name:'year',means:'Year',type:'number'},{name:'mediatype',means:'Media type',type:'string'},{name:'collections',means:'Collections (up to 8)',type:'string'},{name:'downloads',means:'All-time downloads',type:'number'},{name:'viewsLastWeek',means:'Views in the last 7 days',type:'number'},{name:'viewsLastMonth',means:'Views in the last 30 days',type:'number'},{name:'sizeMB',means:'Size (MB)',type:'number'},{name:'license',means:'Licence URL',type:'url'},{name:'added',means:'Added',type:'date'},{name:'identifier',means:'Item id',type:'id'},{name:'url',means:'Item page',type:'url'}]},
+  examples:[{args:{collection:'feature_films'},finds:'Chaplin\'s His New Job (1915) about 4.6 million downloads.'}],pitfalls:['Sub-collections are left out unless mediatype is collection.','Anyone can upload; ordering by recent views surfaces spam uploads.']}},
+ check:{operation:'items',args:{collection:'feature_films',count:20},expect:{minRows:20,fields:['title','downloads']}},
+};

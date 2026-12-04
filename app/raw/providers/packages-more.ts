@@ -85,3 +85,20 @@ return {id:'inaturalist',name:'iNaturalist',description:'The citizen-science net
    return {rows:(r.results||[]).map((p:any)=>({id:p.id,name:p.display_name,placeType:p.place_type,adminLevel:p.admin_level??null}))};}),
 ]};
 })();
+
+// Terraform Registry (studied 2026-12-03): registry.terraform.io/v2/providers and /v2/modules (public JSON:API used by
+// the registry website; robots.txt allows all). Sorted by all-time downloads; up to 100 per page.
+export const terraformRegistry:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://registry.terraform.io/v2/';
+const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
+const pages=async(http:any,path:string,want:number)=>{const out:any[]=[];for(let p=1;out.length<want&&p<=20;p++){const r=await http.json(B+path+(path.includes('?')?'&':'?')+'page%5Bsize%5D=100&page%5Bnumber%5D='+p,{cacheMs:24*3600_000,timeoutMs:60_000});out.push(...(r.data||[]));if(!r.links?.next)break;}return out.slice(0,want);};
+return {id:'terraform_registry',name:'Terraform Registry',description:'HashiCorp\'s public Terraform Registry: about 6,000 infrastructure providers (official, partner and community) and 15,000+ modules, with all-time downloads, tier, namespace, description and source repository.',tools:[
+ tool('providers','Providers ranked by all-time downloads, optionally by tier.',{tier:opt(oneOf(['official','partner','community'],'Tier.')),query:opt(str('Text in name or description.',60)),count:opt(int('How many (default 50, up to 2000).',1,2000))},
+  async(a,{http})=>{let d=await pages(http,'providers?sort=-downloads'+(a.tier?'&filter%5Btier%5D='+a.tier:''),a.query?2000:(a.count||50));if(a.query){const t=a.query.toLowerCase();d=d.filter((x:any)=>(x.attributes['full-name']+' '+(x.attributes.description||'')).toLowerCase().includes(t));}
+   return {source:'Terraform Registry providers by downloads',rows:d.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,provider:x.attributes['full-name'],tier:x.attributes.tier,downloads:x.attributes.downloads,description:x.attributes.description||null,source:x.attributes.source||null,url:'https://registry.terraform.io/providers/'+x.attributes['full-name']}))};}),
+ tool('modules','Modules ranked by all-time downloads, optionally for one cloud provider.',{provider:opt(str('Target provider name (e.g. aws, azurerm, google, kubernetes).',40)),count:opt(int('How many (default 50, up to 2000).',1,2000))},
+  async(a,{http})=>{let d=await pages(http,'modules?sort=-downloads'+(a.provider?'&filter%5Bprovider%5D='+encodeURIComponent(a.provider):''),a.count||50);
+   return {source:'Terraform Registry modules by downloads',rows:d.map((x:any,i:number)=>({rank:i+1,module:x.attributes['full-name'],targetProvider:x.attributes['provider-name'],downloads:x.attributes.downloads,verified:x.attributes.verified?'yes':'no',source:x.attributes.source||null,url:'https://registry.terraform.io/modules/'+x.attributes['full-name']}))};}),
+]};
+})();

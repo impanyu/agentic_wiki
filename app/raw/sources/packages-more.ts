@@ -65,3 +65,16 @@ export const inaturalistSpec:SourceSpec={
  },
  check:{operation:'species',args:{place:'Nebraska',group:'Aves',count:5},expect:{minRows:5,fields:['species','observations']}},
 };
+
+export const terraformRegistrySpec:SourceSpec={
+ id:'terraform_registry',name:'Terraform Registry',publisher:'HashiCorp',firstHand:true,homepage:'https://registry.terraform.io',docs:'https://developer.hashicorp.com/terraform/registry/api-docs',
+ terms:{licence:'Public registry metadata',use:'Public API; credit the Terraform Registry.',attribution:'HashiCorp Terraform Registry'},access:{auth:'none',notes:'registry.terraform.io/v2/providers and /v2/modules, sort=-downloads, 100 per page; cached a day.'},
+ updates:'Continuously.',coverage:'Providers (official, partner, community) and modules with all-time downloads.',
+ operations:{
+  providers:{means:'Providers by downloads.',params:{tier:{type:'string',means:'Tier.',values:['official','partner','community']},query:{type:'string',means:'Text.'},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'provider',means:'namespace/name',type:'id'},{name:'tier',means:'Tier',type:'string'},{name:'downloads',means:'All-time downloads',type:'number'},{name:'description',means:'Description',type:'string'},{name:'source',means:'Source repository',type:'url'},{name:'url',means:'Registry page',type:'url'}]},
+   examples:[{args:{},finds:'hashicorp/aws about 9 billion downloads.'}],pitfalls:['Downloads count automated CI installs, so they reflect usage volume, not users.']},
+  modules:{means:'Modules by downloads.',params:{provider:{type:'string',means:'Target provider.'},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'module',means:'namespace/name/provider',type:'id'},{name:'targetProvider',means:'Target provider',type:'string'},{name:'downloads',means:'Downloads',type:'number'},{name:'verified',means:'Partner-verified',type:'string'},{name:'source',means:'Source',type:'url'},{name:'url',means:'Registry page',type:'url'}]},
+   examples:[{args:{provider:'aws'},finds:'terraform-aws-modules/iam about 450 million.'}],pitfalls:[]},
+ },
+ check:{operation:'providers',args:{count:50},expect:{minRows:50,fields:['provider','downloads']}},
+};

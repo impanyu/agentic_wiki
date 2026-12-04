@@ -33,3 +33,17 @@ export const clevelandArtSpec:SourceSpec={
   examples:[{args:{query:'Monet',order:'most_exhibited'},finds:'Gardener\'s House at Antibes, 26 exhibitions.'}],pitfalls:['Ordering by exhibitions or citations looks at the first 200 matches.']}},
  check:{operation:'search',args:{query:'Monet'},expect:{minRows:5,fields:['title','artist']}},
 };
+
+export const vamSpec:SourceSpec={
+ id:'vam',name:'Victoria and Albert Museum collection',publisher:'Victoria and Albert Museum',firstHand:true,homepage:'https://collections.vam.ac.uk',docs:'https://developers.vam.ac.uk/guide/v2/welcome.html',
+ terms:{licence:'Object data CC0; images under the V&A\'s terms (non-commercial use for most)',use:'Data free to reuse; check image terms before reusing images.',attribution:'Victoria and Albert Museum, London'},access:{auth:'none',notes:'api.vam.ac.uk/v2/objects/search; cached a day.'},
+ updates:'Continuously.',coverage:'About 1.2 million objects of art, design and performance, with clusters of types, places, materials, techniques, styles, people and galleries.',
+ operations:{
+  search:{means:'Objects matching text.',params:{query:{type:'string',means:'Text.',required:true},maker:{type:'string',means:'Maker.'},place:{type:'string',means:'Place.'},onDisplay:{type:'boolean',means:'Only on display.'},withImages:{type:'boolean',means:'Only with images.'},order:{type:'string',means:'Order.',values:['relevance','oldest','newest']},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'object',means:'Title or type',type:'string'},{name:'type',means:'Object type',type:'string'},{name:'maker',means:'Primary maker',type:'string'},{name:'makerRole',means:'Maker role',type:'string'},{name:'date',means:'Date text',type:'string'},{name:'place',means:'Place',type:'string'},{name:'onDisplay',means:'On display',type:'string'},{name:'location',means:'Gallery or store',type:'string'},{name:'accessionNumber',means:'Accession number',type:'id'},{name:'image',means:'Image',type:'url'},{name:'url',means:'Object page',type:'url'}]},
+   examples:[{args:{query:'William Morris',onDisplay:true},finds:'Bird and Anemone fabric (1882) in the British Galleries.'}],pitfalls:['Maker names are not normalised ("William Morris" and "Morris, William").']},
+  facets:{means:'Top values of one facet.',params:{facet:{type:'string',means:'Facet.',required:true,values:['object_type','place','material','technique','style','person','category','collection','gallery']},query:{type:'string',means:'Text.'},onDisplay:{type:'boolean',means:'Only on display.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'objects',means:'Objects',type:'number'},{name:'id',means:'V&A term id',type:'id'}]},
+   examples:[{args:{facet:'place'},finds:'Great Britain (about 126,000) and London lead.'}],pitfalls:['At most 100 values.']},
+ },
+ check:{operation:'search',args:{query:'teapot',count:20},expect:{minRows:20,fields:['object','url']}},
+};

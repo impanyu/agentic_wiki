@@ -36,3 +36,17 @@ return {id:'loc',name:'Library of Congress digital collections',description:'The
    return {source:'Library of Congress, '+f+' ('+(r.pagination?.of??0)+' matching items)',rows:(r.results||[]).map((x:any)=>({title:x.title,date:x.date??null,contributor:(x.contributor||[]).slice(0,3).join('; ')||null,format:(x.original_format||[]).join(', ')||null,subjects:(x.subject||[]).slice(0,6).join(', ')||null,location:(x.location||[]).slice(0,3).join(', ')||null,collection:(x.partof||[]).slice(0,2).join('; ')||null,description:one(x.description)?String(one(x.description)).slice(0,300):null,image:(x.image_url||[]).find((u:string)=>/\.jpg/.test(u))?.replace(/#.*/,'')??null,url:x.url}))};}),
 ]};
 })();
+
+// Internet Archive (studied 2026-12-03): archive.org/advancedsearch.php (documented scrape-free search API; item
+// metadata is public, items carry their own rights). Sort by downloads, week (last-7-day views) or date.
+export const internetArchive:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const FL=['identifier','title','creator','date','year','mediatype','collection','downloads','week','month','item_size','licenseurl','publicdate'];
+return {id:'internet_archive',name:'Internet Archive',description:'The Internet Archive\'s item search: tens of millions of public items (texts, films and video, audio and live concerts, software, images) with title, creator, date, media type, collections, all-time downloads, views in the last week and month, licence and size.',tools:[
+ ecTool('items','Items matching a search, ranked by all-time downloads, views this week or this month, or newest.',{query:opt(str('Text or Lucene query (e.g. "Grateful Dead", subject:jazz).',200)),collection:opt(str('Collection id (e.g. feature_films, prelinger, oldtimeradio, softwarelibrary_msdos_games, etree, gutenberg).',80)),mediatype:opt(oneOf(['texts','movies','audio','software','image','etree','data','collection'],'Media type.')),order:opt(oneOf(['downloads','week','month','newest'],'Order (default downloads).')),count:opt(int('How many (default 50, up to 500).',1,500))},
+  async(a,{http})=>{const parts=[a.query?'('+a.query+')':'',a.collection?'collection:('+a.collection.replace(/[^\w.-]/g,'')+')':'',a.mediatype?'mediatype:('+a.mediatype+')':'',a.mediatype==='collection'?'':'-mediatype:collection'].filter(Boolean);if(!parts.length)throw Error('Give a query, collection or media type.');
+   const q=new URLSearchParams({q:parts.join(' AND '),rows:String(a.count||50),output:'json'});FL.forEach(f=>q.append('fl[]',f));q.append('sort[]',a.order==='newest'?'publicdate desc':(a.order||'downloads')+' desc');
+   const r=await http.json('https://archive.org/advancedsearch.php?'+q,{cacheMs:12*3600_000,timeoutMs:60_000});const arr=(v:any)=>Array.isArray(v)?v.filter((x:any)=>!String(x).startsWith('fav-')).slice(0,8).join('; '):v??null;
+   return {source:'Internet Archive advanced search ('+(r.response?.numFound??'?')+' items)',rows:(r.response?.docs||[]).map((d:any,i:number)=>({rank:i+1,title:arr(d.title),creator:arr(d.creator),date:d.date?String(d.date).slice(0,10):null,year:d.year??null,mediatype:d.mediatype,collections:arr(d.collection),downloads:d.downloads??null,viewsLastWeek:d.week??null,viewsLastMonth:d.month??null,sizeMB:d.item_size?Math.round(d.item_size/1e5)/10:null,license:d.licenseurl??null,added:d.publicdate?String(d.publicdate).slice(0,10):null,identifier:d.identifier,url:'https://archive.org/details/'+d.identifier}))};}),
+]};
+})();
