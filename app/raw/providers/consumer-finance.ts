@@ -43,3 +43,42 @@ return {id:'cfpb_card_terms',name:'CFPB credit card terms survey',description:'T
    return {source:'CFPB Terms of Credit Card Plans survey, period ending '+m.period,rows:[grp('all plans',all),grp('top 25 issuers',all.filter(x=>x.top25Issuer==='yes')),grp('other banks and credit unions',all.filter(x=>x.top25Issuer!=='yes'))]};}),
 ]};
 })();
+
+// HMDA Data Browser API (studied 2026-12-03): ffiec.cfpb.gov/v2/data-browser-api/view (CFPB/FFIEC, documented at
+// ffiec.cfpb.gov/documentation/api/data-browser/). filers?years=&states= lists lenders with the number of loan records
+// they reported; aggregations?years=&states=|leis=&actions_taken=&<one more variable> returns count and dollar sum per
+// combination (several states in one call are summed, so states are asked one by one); nationwide/aggregations
+// without geography. Action codes 1 originated, 2 approved not accepted, 3 denied,
+// 4 withdrawn, 5 incomplete, 6 purchased, 7 preapproval denied, 8 preapproval approved not accepted.
+export const hmda:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://ffiec.cfpb.gov/v2/data-browser-api/view/';
+const DIMS:Record<string,{param:string;values:string[];label?:Record<string,string>}>={
+ race:{param:'races',values:['White','Black or African American','Asian','American Indian or Alaska Native','Native Hawaiian or Other Pacific Islander','2 or more minority races','Joint','Race Not Available','Free Form Text Only']},
+ ethnicity:{param:'ethnicities',values:['Hispanic or Latino','Not Hispanic or Latino','Joint','Ethnicity Not Available','Free Form Text Only']},
+ sex:{param:'sexes',values:['Male','Female','Joint','Sex Not Available']},
+ age:{param:'ages',values:['<25','25-34','35-44','45-54','55-64','65-74','>74','8888'],label:{'8888':'not applicable'}},
+ loan_type:{param:'loan_types',values:['1','2','3','4'],label:{'1':'conventional','2':'FHA','3':'VA','4':'USDA rural'}},
+ loan_purpose:{param:'loan_purposes',values:['1','2','31','32','4','5'],label:{'1':'home purchase','2':'home improvement','31':'refinancing','32':'cash-out refinancing','4':'other','5':'not applicable'}},
+ units:{param:'total_units',values:['1','2','3','4','5-24','25-49','50-99','100-149','>149']},
+};
+const latestYear=async(http:any)=>{const y=new Date().getUTCFullYear();for(const k of [y-1,y-2]){try{const r=await http.json(B+'nationwide/aggregations?years='+k+'&actions_taken=1',{cacheMs:7*24*3600_000,timeoutMs:60_000});if(r.aggregations?.length)return k;}catch{}}return y-2;};
+const geo=(a:any)=>a.state?'aggregations?states='+encodeURIComponent(a.state.toUpperCase())+'&':'nationwide/aggregations?';
+const sumUp=(agg:any[])=>{const c=(k:string)=>agg.filter(x=>x.actions_taken===k).reduce((s,x)=>s+x.count,0);const amt=agg.filter(x=>x.actions_taken==='1').reduce((s,x)=>s+x.sum,0);const apps=['1','2','3','4','5'].reduce((s,k)=>s+c(k),0);const decided=c('1')+c('2')+c('3');
+ return {applications:apps,originated:c('1'),denied:c('3'),withdrawnOrIncomplete:c('4')+c('5'),denialRatePercent:decided?Math.round(1000*c('3')/decided)/10:null,averageLoanUsd:c('1')?Math.round(amt/c('1')):null,originatedVolumeUsdMillions:Math.round(amt/1e6),purchasedLoans:c('6')};};
+return {id:'hmda',name:'HMDA mortgage lending data',description:'Home Mortgage Disclosure Act data from the CFPB and FFIEC: every US mortgage application reported by about 5,000 lenders each year (about 12 million records), aggregated here into lender rankings, each lender\'s originations and denial rate, and outcomes by state, race, ethnicity, sex, age, loan type and purpose.',tools:[
+ cfTool('lenders','Mortgage lenders ranked by number of loan records reported (applications and purchased loans) in a year, nationally or in a state.',{year:opt(int('Year (default latest published).',2018,2100)),state:opt(str('Two-letter state code.',2)),query:opt(str('Lender name text.',60)),count:opt(int('How many (default 50, up to 5000).',1,5000))},
+  async(a,{http})=>{const y=a.year||await latestYear(http);const r=await http.json(B+'filers?years='+y+(a.state?'&states='+encodeURIComponent(a.state.toUpperCase()):''),{cacheMs:7*24*3600_000,timeoutMs:120_000});let l=(r.institutions||[]) as any[];if(a.query){const t=a.query.toLowerCase();l=l.filter(x=>String(x.name).toLowerCase().includes(t));}
+   l=[...l].sort((x,z)=>z.count-x.count);return {source:'HMDA '+y+(a.state?', '+a.state.toUpperCase():', nationwide')+' (CFPB/FFIEC)',rows:l.slice(0,a.count||50).map((x,i)=>({rank:i+1,lender:x.name,lei:x.lei,loanRecords:x.count,year:y}))};}),
+ cfTool('lender','One lender\'s applications, originations, denial rate and average loan in a year.',{lender:str('Lender name text or 20-character LEI (e.g. Rocket Mortgage, Wells Fargo).',80),year:opt(int('Year (default latest).',2018,2100))},
+  async(a,{http})=>{const y=a.year||await latestYear(http);let lei=a.lender.trim().toUpperCase();let name=lei;if(!/^[A-Z0-9]{20}$/.test(lei)){const r=await http.json(B+'filers?years='+y,{cacheMs:7*24*3600_000,timeoutMs:120_000});const t=a.lender.toLowerCase();const m=((r.institutions||[]) as any[]).filter(x=>String(x.name).toLowerCase().includes(t)).sort((x,z)=>z.count-x.count)[0];if(!m)throw Error('No HMDA filer in '+y+' matches '+a.lender);lei=m.lei;name=m.name;}
+   const g=await http.json(B+'aggregations?years='+y+'&leis='+lei+'&actions_taken=1,2,3,4,5,6,7,8',{cacheMs:7*24*3600_000,timeoutMs:120_000});return {source:'HMDA '+y+' (CFPB/FFIEC)',rows:[{lender:name,lei,year:y,...sumUp(g.aggregations||[])}]};}),
+ cfTool('outcomes','Applications, originations, denial rate and average loan split by a borrower or loan attribute, nationally or in a state.',{by:oneOf(Object.keys(DIMS),'Split by.'),state:opt(str('Two-letter state code (default nationwide).',2)),year:opt(int('Year (default latest).',2018,2100))},
+  async(a,{http})=>{const y=a.year||await latestYear(http);const d=DIMS[a.by];const g=await http.json(B+geo(a)+'years='+y+'&actions_taken=1,2,3,4,5,6&'+d.param+'='+d.values.map(encodeURIComponent).join(','),{cacheMs:7*24*3600_000,timeoutMs:120_000});const agg=(g.aggregations||[]) as any[];
+   return {source:'HMDA '+y+(a.state?', '+a.state.toUpperCase():', nationwide')+' (CFPB/FFIEC)',rows:d.values.map(v=>({[a.by]:d.label?.[v]||v,...sumUp(agg.filter(x=>x[d.param]===v))})).filter(x=>x.applications+x.purchasedLoans>0)};}),
+ cfTool('states','States ranked by mortgage originations, with denial rate and average loan.',{year:opt(int('Year (default latest).',2018,2100))},
+  async(a,{http})=>{const y=a.year||await latestYear(http);const ST='AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR'.split(' ');const rows:any[]=[];
+   for(const st of ST){const g=await http.json(B+'aggregations?years='+y+'&states='+st+'&actions_taken=1,2,3,4,5',{cacheMs:7*24*3600_000,timeoutMs:120_000});rows.push({state:st,...sumUp(g.aggregations||[])});}
+   return {source:'HMDA '+y+' (CFPB/FFIEC)',rows:rows.sort((x,z)=>z.originated-x.originated).map((x,i)=>({rank:i+1,...x}))};}),
+]};
+})();

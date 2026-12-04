@@ -16,3 +16,23 @@ export const cfpbCardTermsSpec:SourceSpec={
  },
  check:{operation:'cards',args:{count:50},expect:{minRows:50,fields:['institution','product']}},
 };
+
+export const hmdaSpec:SourceSpec={
+ id:'hmda',name:'HMDA mortgage lending data',publisher:'Consumer Financial Protection Bureau and FFIEC',firstHand:true,homepage:'https://ffiec.cfpb.gov/data-browser/',docs:'https://ffiec.cfpb.gov/documentation/api/data-browser/',
+ terms:{licence:'US government work (public domain)',use:'Free to use; cite HMDA data from the CFPB/FFIEC.',attribution:'Home Mortgage Disclosure Act data, CFPB/FFIEC'},access:{auth:'none',notes:'ffiec.cfpb.gov/v2/data-browser-api/view (filers, aggregations, nationwide/aggregations); cached a week.'},
+ updates:'Yearly (each year\'s data released the following spring or summer).',coverage:'Every mortgage application, origination and purchased loan reported by covered US lenders since 2018 (about 5,000 lenders): counts and dollar amounts by lender, state, action taken, race, ethnicity, sex, age, loan type, purpose and property units.',
+ operations:{
+  lenders:{means:'Lenders ranked by loan records reported.',params:{year:{type:'integer',means:'Year.'},state:{type:'string',means:'State code.'},query:{type:'string',means:'Name text.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'lender',means:'Lender',type:'string'},{name:'lei',means:'Legal Entity Identifier',type:'id'},{name:'loanRecords',means:'Loan records reported (applications and purchased loans)',type:'number'},{name:'year',means:'Year',type:'number'}]},
+   examples:[{args:{count:5},finds:'Rocket Mortgage and United Wholesale Mortgage lead.'}],pitfalls:['Records include denied and withdrawn applications and purchased loans, so they measure activity rather than originations; use lender for originations.']},
+  lender:{means:'One lender\'s outcomes.',params:{lender:{type:'string',means:'Name text or LEI.',required:true},year:{type:'integer',means:'Year.'}},
+   returns:{shape:'records',fields:[{name:'lender',means:'Lender',type:'string'},{name:'lei',means:'LEI',type:'id'},{name:'year',means:'Year',type:'number'},{name:'applications',means:'Applications (actions 1 to 5)',type:'number'},{name:'originated',means:'Loans originated',type:'number'},{name:'denied',means:'Applications denied',type:'number'},{name:'withdrawnOrIncomplete',means:'Withdrawn or incomplete',type:'number'},{name:'denialRatePercent',means:'Denied among decided applications',type:'number'},{name:'averageLoanUsd',means:'Average originated loan',type:'number'},{name:'originatedVolumeUsdMillions',means:'Originated volume',type:'number'},{name:'purchasedLoans',means:'Loans purchased from others',type:'number'}]},
+   examples:[{args:{lender:'Wells Fargo'},finds:'About 42,000 originations in 2025, denial rate about 22%.'}],pitfalls:['A name matches the filer with the most records; use the LEI for a specific entity.']},
+  outcomes:{means:'Outcomes split by an attribute.',params:{by:{type:'string',means:'Attribute.',required:true,values:['race','ethnicity','sex','age','loan_type','loan_purpose','units']},state:{type:'string',means:'State code.'},year:{type:'integer',means:'Year.'}},
+   returns:{shape:'records',fields:[{name:'applications',means:'Applications',type:'number'},{name:'originated',means:'Originated',type:'number'},{name:'denialRatePercent',means:'Denial rate',type:'number'},{name:'averageLoanUsd',means:'Average loan',type:'number'}]},
+   examples:[{args:{by:'race'},finds:'Denial rate about 20% for White and 35% for Black applicants nationally.'}],pitfalls:['Denial rates are not adjusted for credit score, income or loan size.']},
+  states:{means:'States ranked by originations.',params:{year:{type:'integer',means:'Year.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'state',means:'State',type:'id'},{name:'originated',means:'Originated',type:'number'},{name:'denialRatePercent',means:'Denial rate',type:'number'},{name:'averageLoanUsd',means:'Average loan',type:'number'}]},
+   examples:[{args:{},finds:'California and Texas about 570,000 and 530,000 originations.'}],pitfalls:['Asks the API once per state (52 requests), cached a week.']},
+ },
+ check:{operation:'lenders',args:{count:50},expect:{minRows:50,fields:['lender','loanRecords']}},
+};
