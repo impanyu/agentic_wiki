@@ -4,6 +4,8 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'azure_prices',re:/azure (retail )?pric|microsoft azure pric/i},
+ {id:'fhfa_hpi',re:/fhfa|federal housing finance agency|house price index \(us\)/i},
  {id:'fao_food_price_index',re:/fao food price index|food price indices/i},
  {id:'freddie_pmms',re:/freddie mac|primary mortgage market survey|\bpmms\b/i},
  {id:'pink_sheet',re:/pink sheet|world bank commodity price/i},
