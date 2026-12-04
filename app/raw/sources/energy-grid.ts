@@ -43,3 +43,36 @@ export const astronautsSpec:SourceSpec={
  },
  check:{operation:'ranking',args:{count:50},expect:{minRows:50,fields:['name','daysInSpace']}},
 };
+
+const HZP={since:{type:'integer' as const,means:'From year.'},until:{type:'integer' as const,means:'Up to year.'},country:{type:'string' as const,means:'Country as NOAA writes it (upper case).'},minDeaths:{type:'integer' as const,means:'Minimum deaths.'},order:{type:'string' as const,means:'Order.',values:['deaths','newest','oldest']},count:{type:'integer' as const,means:'How many.'}};
+const HZF=[{name:'rank',means:'Rank',type:'number' as const},{name:'date',means:'Date (as precise as known)',type:'string' as const},{name:'year',means:'Year',type:'number' as const},{name:'country',means:'Country',type:'string' as const},{name:'deaths',means:'Deaths (including secondary effects)',type:'number' as const},{name:'damageMillionUSD',means:'Damage (million US dollars at the time)',type:'number' as const},{name:'latitude',means:'Latitude',type:'number' as const},{name:'longitude',means:'Longitude',type:'number' as const},{name:'eventId',means:'NCEI event id',type:'id' as const}];
+export const nceiHazardsSpec:SourceSpec={
+ id:'ncei_hazards',name:'NOAA NCEI significant natural hazards',publisher:'NOAA National Centers for Environmental Information',firstHand:true,homepage:'https://www.ngdc.noaa.gov/hazard/',docs:'https://www.ngdc.noaa.gov/hazel/view/swagger',
+ terms:{licence:'US government work, public domain',use:'Free to use; cite NCEI/WDS Global Historical Tsunami and Significant Earthquake/Volcanic Eruption Databases.',attribution:'NOAA National Centers for Environmental Information (NCEI)'},access:{auth:'none',rateLimit:'robots.txt asks 60 seconds between requests.',notes:'www.ngdc.noaa.gov/hazel/hazard-service/api/v1/{earthquakes,tsunamis/events,volcanoes}, 200 a page, at most two pages a call, cached a week.'},
+ updates:'As events are researched (weeks to months).',coverage:'Significant earthquakes (about 6,700, 2150 BC onward), tsunamis (about 3,100) and significant eruptions (about 900): deaths, injuries, damage, houses destroyed.',
+ operations:{
+  earthquakes:{means:'Significant earthquakes.',params:HZP,returns:{shape:'records',fields:[...HZF,{name:'location',means:'Location',type:'string'},{name:'magnitude',means:'Magnitude',type:'number'},{name:'intensity',means:'Modified Mercalli intensity',type:'number'},{name:'depthKm',means:'Depth (km)',type:'number'},{name:'injuries',means:'Injuries',type:'number'},{name:'housesDestroyed',means:'Houses destroyed',type:'number'},{name:'tsunami',means:'Caused a tsunami',type:'string'}]},
+   examples:[{args:{minDeaths:10000},finds:'Shaanxi 1556 (830,000), Haiti 2010 (316,000).'}],pitfalls:['Default minimum of 1,000 deaths; set minDeaths 0 with a country or years for all events.','Old death tolls are estimates; deaths include those of the resulting tsunami or fires.']},
+  tsunamis:{means:'Tsunamis.',params:HZP,returns:{shape:'records',fields:[...HZF,{name:'location',means:'Location',type:'string'},{name:'cause',means:'Cause',type:'string'},{name:'earthquakeMagnitude',means:'Earthquake magnitude',type:'number'},{name:'maxWaterHeightM',means:'Maximum water height (m)',type:'number'},{name:'runups',means:'Runup observations',type:'number'},{name:'oceanWide',means:'Ocean-wide',type:'string'}]},
+   examples:[{args:{since:2000},finds:'2004 Indian Ocean (about 228,000 deaths), 2011 Tōhoku.'}],pitfalls:['Default minimum of 100 deaths.']},
+  volcanoes:{means:'Significant eruptions.',params:HZP,returns:{shape:'records',fields:[...HZF,{name:'volcano',means:'Volcano',type:'string'},{name:'location',means:'Region',type:'string'},{name:'vei',means:'Volcanic Explosivity Index',type:'number'},{name:'agent',means:'Death agents (P pyroclastic, T tsunami, W weather, I famine...)',type:'string'},{name:'tsunami',means:'Caused a tsunami',type:'string'}]},
+   examples:[{args:{},finds:'Tambora 1815 and Krakatau 1883.'}],pitfalls:['Default minimum of 100 deaths.']},
+ },
+ check:{operation:'tsunamis',args:{since:1900},expect:{minRows:10,fields:['country','deaths']}},
+};
+
+export const blenderBenchmarkSpec:SourceSpec={
+ id:'blender_benchmark',name:'Blender Open Data benchmark',publisher:'Blender Foundation',firstHand:true,homepage:'https://opendata.blender.org',docs:'https://opendata.blender.org/about/',
+ terms:{licence:'CC0 (benchmark data)',use:'Free to use; the site\'s content signal allows reference use and forbids AI training on its pages.',attribution:'Blender Open Data'},access:{auth:'none',notes:'opendata.blender.org/benchmarks/query/?compute_type=&group_by=device_name&blender_version=&response_type=datatables; cached a day. /snapshots/ is disallowed by robots.txt.'},
+ updates:'Continuously as users submit runs.',coverage:'CPUs and GPUs (OptiX, CUDA, HIP, Metal, oneAPI backends) benchmarked with Blender 3.0 onward.',
+ operations:{
+  gpus:{means:'GPUs by median score.',params:{version:{type:'string',means:'Blender version.'},backend:{type:'string',means:'Backend.',values:['OPTIX','CUDA','HIP','METAL','ONEAPI']},minRuns:{type:'integer',means:'Minimum runs.'},query:{type:'string',means:'Device text.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'device',means:'Device',type:'string'},{name:'backend',means:'GPU backend',type:'string'},{name:'medianScore',means:'Median samples per minute',type:'number'},{name:'runs',means:'Runs behind the median',type:'number'},{name:'blenderVersion',means:'Blender version',type:'string'}]},
+   examples:[{args:{},finds:'RTX PRO 6000 Blackwell and RTX 5090 (OptiX) about 19,000 to 20,000.'}],pitfalls:['Scores are only comparable within one Blender version.','A device appears once per backend; OptiX beats CUDA on the same NVIDIA card.','Few runs means a noisy median.']},
+  cpus:{means:'CPUs by median score.',params:{version:{type:'string',means:'Blender version.'},minRuns:{type:'integer',means:'Minimum runs.'},query:{type:'string',means:'Device text.'},count:{type:'integer',means:'How many.'}},
+   returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'device',means:'CPU',type:'string'},{name:'medianScore',means:'Median samples per minute',type:'number'},{name:'runs',means:'Runs',type:'number'},{name:'blenderVersion',means:'Version',type:'string'}]},
+   examples:[{args:{},finds:'Threadripper PRO and Apple M5 Ultra lead.'}],pitfalls:['Laptop chips vary with power limits.']},
+  versions:{means:'Runs per version.',params:{},returns:{shape:'records',fields:[{name:'version',means:'Version',type:'string'},{name:'runs',means:'Runs',type:'number'},{name:'medianScoreAllDevices',means:'Median of all runs',type:'number'}]},examples:[{args:{},finds:'5.2.0 about 13,000 runs.'}],pitfalls:[]},
+ },
+ check:{operation:'gpus',args:{count:50},expect:{minRows:30,fields:['device','medianScore']}},
+};

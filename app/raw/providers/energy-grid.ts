@@ -84,3 +84,56 @@ return {id:'astronauts',name:'Astronauts (Launch Library 2)',description:'The Sp
    return {source:'Launch Library 2 (The Space Devs), by first nationality',rows:[...m.entries()].sort((p,q)=>q[1].n-p[1].n).map(([c,o],i)=>({rank:i+1,country:c,peopleFlown:o.n,totalDaysInSpace:Math.round(o.d),spacewalks:o.w,firstFlight:o.first}))};}),
 ]};
 })();
+
+// NOAA NCEI Natural Hazards (studied 2026-12-03): www.ngdc.noaa.gov/hazel/hazard-service/api/v1 — the Global Historical
+// Tsunami Database (about 3,100 events from 2100 BC), Significant Earthquake Database (about 6,700) and Significant
+// Volcanic Eruptions Database (about 900). Public domain. 200 events a page; robots.txt asks 60 seconds between
+// requests, so a call reads at most two pages (filters narrow the set) and results are cached a week.
+export const nceiHazards:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/';
+const DS:Record<string,{path:string;minDeaths:number}>={earthquakes:{path:'earthquakes',minDeaths:1000},tsunamis:{path:'tsunamis/events',minDeaths:100},volcanoes:{path:'volcanoes',minDeaths:100}};
+const load=async(http:any,kind:string,a:any)=>{const q=new URLSearchParams({maxEventsPerPage:'200'});const md=a.minDeaths??DS[kind].minDeaths;if(md>0)q.set('minDeaths',String(md));if(a.since)q.set('minYear',String(a.since));if(a.until)q.set('maxYear',String(a.until));if(a.country)q.set('country',a.country.toUpperCase());
+ const items:any[]=[];let total=0;for(let p=1;p<=2;p++){q.set('page',String(p));const r=await http.json(B+DS[kind].path+'?'+q,{cacheMs:7*24*3600_000,timeoutMs:120_000});items.push(...(r.items||[]));total=r.totalItems||items.length;if(p>=(r.totalPages||1))break;}return {items,total};};
+const date=(x:any)=>[x.year,x.month,x.day].filter(v=>v!=null).map((v,i)=>i?String(v).padStart(2,'0'):String(v)).join('-');
+const args={since:opt(int('From year (negative for BC).',-4000,2100)),until:opt(int('Up to year.',-4000,2100)),country:opt(str('Country name as NOAA writes it (e.g. JAPAN, CHINA, USA, INDONESIA).',40)),minDeaths:opt(int('Minimum deaths (default 1,000 for earthquakes, 100 for tsunamis and eruptions; 0 for all).',0,1000000)),order:opt(oneOf(['deaths','newest','oldest'],'Order (default deaths).')),count:opt(int('How many (default 50).',1,400))};
+const sortRows=(rows:any[],o?:string)=>rows.sort((x,z)=>o==='newest'?z.year-x.year:o==='oldest'?x.year-z.year:(z.deaths??-1)-(x.deaths??-1));
+const src=(k:string,t:number,n:number)=>'NOAA NCEI '+k+' ('+t+' matching events'+(t>n?'; read the first '+n+' by year, narrow the filters for the rest':'')+')';
+return {id:'ncei_hazards',name:'NOAA NCEI significant natural hazards',description:'NOAA National Centers for Environmental Information historical hazard databases: significant earthquakes (deaths, damage, magnitude, intensity) since 2150 BC, tsunamis (cause, maximum water height, runups, deaths) and significant volcanic eruptions (VEI, deaths, agent), ranked by deaths or date and filtered by country and years.',tools:[
+ egTool('earthquakes','Significant earthquakes ranked by deaths or date.',args,
+  async(a,{http})=>{const {items,total}=await load(http,'earthquakes',a);const rows=sortRows(items.map((x:any)=>({date:date(x),year:x.year,country:x.country??null,location:x.locationName??null,magnitude:x.eqMagnitude??null,intensity:x.intensity??null,depthKm:x.eqDepth??null,deaths:x.deathsTotal??x.deaths??null,injuries:x.injuriesTotal??x.injuries??null,damageMillionUSD:x.damageMillionsDollarsTotal??x.damageMillionsDollars??null,housesDestroyed:x.housesDestroyedTotal??null,tsunami:x.tsunamiEventId?'yes':'no',latitude:x.latitude??null,longitude:x.longitude??null,eventId:x.id})),a.order);
+   return {source:src('significant earthquakes',total,items.length),rows:rows.slice(0,a.count||50).map((x,i)=>({rank:i+1,...x}))};}),
+ egTool('tsunamis','Tsunamis ranked by deaths or date.',args,
+  async(a,{http})=>{const C:Record<number,string>={0:'unknown',1:'earthquake',2:'questionable earthquake',3:'earthquake and landslide',4:'volcano and earthquake',5:'volcano, earthquake and landslide',6:'volcano',7:'volcano and landslide',8:'landslide',9:'meteorological',10:'explosion',11:'astronomical tide'};
+   const {items,total}=await load(http,'tsunamis',a);const rows=sortRows(items.map((x:any)=>({date:date(x),year:x.year,country:x.country??null,location:x.locationName??null,cause:C[x.causeCode]??null,earthquakeMagnitude:x.eqMagnitude??null,maxWaterHeightM:x.maxWaterHeight??null,runups:x.numRunups??null,deaths:x.deathsTotal??x.deaths??null,damageMillionUSD:x.damageMillionsDollarsTotal??null,oceanWide:x.oceanicTsunami?'yes':'no',latitude:x.latitude??null,longitude:x.longitude??null,eventId:x.id})),a.order);
+   return {source:src('tsunami events',total,items.length),rows:rows.slice(0,a.count||50).map((x,i)=>({rank:i+1,...x}))};}),
+ egTool('volcanoes','Significant volcanic eruptions ranked by deaths or date.',args,
+  async(a,{http})=>{const {items,total}=await load(http,'volcanoes',a);const rows=sortRows(items.map((x:any)=>({date:date(x),year:x.year,volcano:x.name??null,country:x.country??null,location:x.location??null,vei:x.vei??null,agent:x.agent??null,deaths:x.deathsTotal??x.deaths??null,damageMillionUSD:x.damageMillionsDollarsTotal??null,tsunami:x.tsunamiEventId?'yes':'no',latitude:x.latitude??null,longitude:x.longitude??null,eventId:x.id})),a.order);
+   return {source:src('significant volcanic eruptions',total,items.length),rows:rows.slice(0,a.count||50).map((x,i)=>({rank:i+1,...x}))};}),
+]};
+})();
+
+// Blender Open Data (studied 2026-12-03): opendata.blender.org/benchmarks/query/?...&response_type=datatables, the
+// median Blender Benchmark score (samples per minute over three scenes) per device from users' submitted runs. Data CC0;
+// robots.txt allows the query pages (content signal use=reference, ai-train=no; /snapshots/ is off limits).
+export const blenderBenchmark:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const B='https://opendata.blender.org/benchmarks/query/?';
+const GPU=['OPTIX','CUDA','HIP','METAL','ONEAPI'];
+const q=(http:any,p:[string,string][])=>http.json(B+new URLSearchParams([...p,['response_type','datatables']]),{cacheMs:24*3600_000,timeoutMs:60_000});
+const vnum=(v:string)=>v.split('.').map(n=>Number(n)||0).reduce((s,n)=>s*1000+n,0);
+const versions=async(http:any)=>{const r=await q(http,[['group_by','blender_version']]);return (r.rows||[]).map((x:any[])=>({version:String(x[0]),median:x[1],runs:x[2]})).sort((a:any,b:any)=>vnum(b.version)-vnum(a.version));};
+const pick=async(http:any,v?:string)=>{if(v)return v;const vs=await versions(http);return (vs.find((x:any)=>x.runs>=300)||vs[0]).version;};
+return {id:'blender_benchmark',name:'Blender Open Data benchmark',description:'Blender Open Data: median Blender Benchmark rendering scores (samples per minute) of CPUs and GPUs from users\' submitted runs, per Blender version and GPU backend (OptiX, CUDA, HIP, Metal, oneAPI), with the number of runs behind each median.',tools:[
+ egTool('gpus','GPUs ranked by median score for a Blender version.',{version:opt(str('Blender version (default the newest with at least 300 runs).',10)),backend:opt(oneOf(GPU,'Only one GPU backend.')),minRuns:opt(int('Leave out devices with fewer runs (default 3).',1,1000)),query:opt(str('Text in the device name (e.g. RTX, Radeon, M4).',40)),count:opt(int('How many (default 50).',1,500))},
+  async(a,{http})=>{const v=await pick(http,a.version);const r=await q(http,[...(a.backend?[a.backend]:GPU).map(c=>['compute_type',c] as [string,string]),['group_by','device_name'],['group_by','compute_type'],['blender_version',v]]);
+   let rows=(r.rows||[]).map((x:any[])=>({device:x[0],backend:x[1],medianScore:Math.round(10*x[2])/10,runs:x[3]})).filter((x:any)=>x.runs>=(a.minRuns??3));if(a.query){const t=a.query.toLowerCase();rows=rows.filter((x:any)=>x.device.toLowerCase().includes(t));}
+   rows.sort((x:any,z:any)=>z.medianScore-x.medianScore);return {source:'Blender Open Data, Blender '+v+' GPU benchmark medians',rows:rows.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,...x,blenderVersion:v}))};}),
+ egTool('cpus','CPUs ranked by median score for a Blender version.',{version:opt(str('Blender version (default the newest with at least 300 runs).',10)),minRuns:opt(int('Leave out devices with fewer runs (default 3).',1,1000)),query:opt(str('Text in the device name (e.g. Ryzen, Xeon, Apple M4).',40)),count:opt(int('How many (default 50).',1,500))},
+  async(a,{http})=>{const v=await pick(http,a.version);const r=await q(http,[['compute_type','CPU'],['group_by','device_name'],['blender_version',v]]);
+   let rows=(r.rows||[]).map((x:any[])=>({device:x[0],medianScore:Math.round(10*x[1])/10,runs:x[2]})).filter((x:any)=>x.runs>=(a.minRuns??3));if(a.query){const t=a.query.toLowerCase();rows=rows.filter((x:any)=>x.device.toLowerCase().includes(t));}
+   rows.sort((x:any,z:any)=>z.medianScore-x.medianScore);return {source:'Blender Open Data, Blender '+v+' CPU benchmark medians',rows:rows.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,...x,blenderVersion:v}))};}),
+ egTool('versions','Blender versions with the number of benchmark runs.',{},
+  async(a,{http})=>({source:'Blender Open Data, runs per Blender version',rows:(await versions(http)).map((x:any)=>({version:x.version,runs:x.runs,medianScoreAllDevices:Math.round(10*x.median)/10}))})),
+]};
+})();
