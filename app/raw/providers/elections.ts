@@ -85,3 +85,40 @@ return {id:'uk_election_results',name:'UK general election results',description:
    return {source:SRC+', general election '+e.date,rows:rows.slice(0,a.count||50).map((x,i)=>({rank:i+1,date:e.date,...x}))};}),
 ]};
 })();
+
+// German federal election 2025, Die Bundeswahlleiterin open data (studied 2026-12-03): www.bundeswahlleiterin.de/
+// bundestagswahlen/2025/ergebnisse/opendata/btw25/csv/kerg2.csv (about 1.8 MB, semicolon CSV, 9 header lines, long format:
+// one row per area, party and vote, with the 2021 comparison). Datenlizenz Deutschland – Namensnennung 2.0. Read at most daily.
+export const bundeswahl:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+const URL='https://www.bundeswahlleiterin.de/bundestagswahlen/2025/ergebnisse/opendata/btw25/csv/kerg2.csv';
+type Area={kind:'Bund'|'Land'|'Wahlkreis';no:string;name:string;land:string|null;electorate:number|null;voters:number|null;turnout:number|null;turnoutPrev:number|null;elected:string|null;
+ parties:Map<string,{v1:number|null;p1:number|null;v2:number|null;p2:number|null;prev2:number|null;d2:number|null}>};
+let memo:{at:number;areas:Area[]}|null=null;
+const de=(s:any)=>{const t=String(s??'').trim();if(!t||t==='–')return null;const x=Number(t.replace(/\./g,'').replace(',','.'));return Number.isFinite(x)?x:null;};
+const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const {csvRows}=await import('@/app/raw/formats');
+ const t:string=(await http.text(URL,{cacheMs:24*3600_000,timeoutMs:90_000})).replace(/^﻿/,'');const lines=t.split(/\r?\n/);const h=lines.findIndex(l=>l.startsWith('Wahlart;'));if(h<0)throw Error('Unexpected Bundeswahlleiterin file layout.');
+ const m=new Map<string,Area>();const lands=new Map<string,string>();
+ for(const x of csvRows(lines.slice(h).join('\n'),';')){const k=x.Gebietsart+'|'+x.Gebietsnummer;let a=m.get(k);if(!a){a={kind:x.Gebietsart as Area['kind'],no:x.Gebietsnummer,name:x.Gebietsname,land:x.UegGebietsart==='LAND'?x.UegGebietsnummer:null,electorate:null,voters:null,turnout:null,turnoutPrev:null,elected:null,parties:new Map()};m.set(k,a);}
+  if(x.Gebietsart==='Land')lands.set(x.Gebietsnummer,x.Gebietsname);if(x.Gebietsart==='Wahlkreis'&&x['Gewählt']!==undefined)a.elected=x['Gewählt']==='–'?'none seated':x['Gewählt']||a.elected;
+  if(x.Gruppenart==='System-Gruppe'){if(x.Gruppenname==='Wahlberechtigte')a.electorate=de(x.Anzahl);if(x.Gruppenname==='Wählende'){a.voters=de(x.Anzahl);a.turnout=de(x.Prozent);a.turnoutPrev=de(x.VorpProzent);}continue;}
+  const p=a.parties.get(x.Gruppenname)||{v1:null,p1:null,v2:null,p2:null,prev2:null,d2:null};if(x.Stimme==='1'){p.v1=de(x.Anzahl);p.p1=de(x.Prozent);}else if(x.Stimme==='2'){p.v2=de(x.Anzahl);p.p2=de(x.Prozent);p.prev2=de(x.VorpProzent);p.d2=de(x.DiffProzentPkt);}a.parties.set(x.Gruppenname,p);}
+ const areas=[...m.values()];for(const a of areas)if(a.kind==='Wahlkreis'&&a.land)a.land=lands.get(a.land)||a.land;
+ if(areas.filter(a=>a.kind==='Wahlkreis').length<290)throw Error('Bundeswahlleiterin file parsed to too few constituencies.');memo={at:Date.now(),areas};return memo;};
+const r1=(x:number|null)=>x==null?null:Math.round(x*100)/100;
+const top=(a:Area,s:1|2)=>[...a.parties.entries()].filter(([,p])=>(s===1?p.v1:p.v2)!=null).sort((x,y)=>((s===1?y[1].v1:y[1].v2)||0)-((s===1?x[1].v1:x[1].v2)||0));
+const SRC='Die Bundeswahlleiterin, Bundestag election 2025 (final result)';
+return {id:'bundeswahl',name:'German federal election 2025 (Bundeswahlleiterin)',description:'Official final result of the German Bundestag election of 23 February 2025 from the Federal Returning Officer: party votes and shares (first and second vote) with change from 2021, for Germany, the 16 states and all 299 constituencies, turnout, and the constituency winners, including those left without a seat under the new electoral law.',tools:[
+ elTool('parties','Party results for Germany or one state: votes and shares on the first (constituency) and second (party list) vote, with change from 2021.',{state:opt(str('State (Land) name, e.g. Bayern, Sachsen (default all Germany).',40)),constituency:opt(str('Constituency name or number instead.',60))},
+  async(a,{http})=>{const {areas}=await load(http);let ar:Area|undefined;if(a.constituency){const t=a.constituency.toLowerCase();ar=areas.find(x=>x.kind==='Wahlkreis'&&(x.no===a.constituency.replace(/^0+/,'')||x.name.toLowerCase().includes(t)));}else if(a.state){const t=a.state.toLowerCase();ar=areas.find(x=>x.kind==='Land'&&x.name.toLowerCase()===t)||areas.find(x=>x.kind==='Land'&&x.name.toLowerCase().includes(t));}else ar=areas.find(x=>x.kind==='Bund');
+   if(!ar)throw Error('No such area. States: '+areas.filter(x=>x.kind==='Land').map(x=>x.name).join(', '));
+   return {source:SRC+', '+ar.name,rows:top(ar,2).concat(top(ar,1).filter(([k,p])=>p.v2==null)).map(([k,p],i)=>({rank:i+1,area:ar!.name,party:k,secondVotes:p.v2,secondVoteShare:r1(p.p2),share2021:r1(p.prev2),changePoints:r1(p.d2),firstVotes:p.v1,firstVoteShare:r1(p.p1)}))};}),
+ elTool('areas','States or constituencies ranked by turnout or by one party\'s second-vote share, with the leading party and constituency winner.',{level:opt(oneOf(['constituency','state'],'Constituencies (default) or states.')),party:opt(str('Party to rank by second-vote share (e.g. AfD, CDU, SPD, GRÜNE, Die Linke, BSW).',30)),state:opt(str('Only constituencies in this state.',40)),order:opt(oneOf(['highest','lowest'],'Highest first (default) or lowest.')),count:opt(int('How many (default 50).',1,300))},
+  async(a,{http})=>{const {areas}=await load(http);const lvl=a.level==='state'?'Land':'Wahlkreis';let ar=areas.filter(x=>x.kind===lvl);if(a.state){const t=a.state.toLowerCase();const ex=ar.some(x=>(x.land||'').toLowerCase()===t);ar=ar.filter(x=>ex?(x.land||'').toLowerCase()===t:(x.land||'').toLowerCase().includes(t));}
+   const pk=a.party?(()=>{const t=a.party.toLowerCase();const names=new Set<string>();for(const x of ar)for(const k of x.parties.keys())names.add(k);return [...names].find(k=>k.toLowerCase()===t)||[...names].find(k=>k.toLowerCase().includes(t));})():null;if(a.party&&!pk)throw Error('No party like '+a.party+'.');
+   const rows=ar.map(x=>{const t2=top(x,2)[0],t1=top(x,1)[0];const p=pk?x.parties.get(pk):null;
+    return {area:x.name,number:+x.no,state:lvl==='Wahlkreis'?x.land:null,electorate:x.electorate,turnout:r1(x.turnout),turnout2021:r1(x.turnoutPrev),leadingParty:t2?t2[0]:null,leadingShare:t2?r1(t2[1].p2):null,firstVoteWinnerParty:lvl==='Wahlkreis'&&t1?t1[0]:null,seatedWinnerParty:lvl==='Wahlkreis'?x.elected:null,...(pk?{party:pk,partyShare:r1(p?.p2??null),partyChangePoints:r1(p?.d2??null)}:{})};});
+   const key=(x:any)=>pk?x.partyShare??-1:x.turnout??-1;rows.sort((p,q)=>a.order==='lowest'?key(p)-key(q):key(q)-key(p));
+   return {source:SRC,rows:rows.slice(0,a.count||50).map((x,i)=>({rank:i+1,...x}))};}),
+]};
+})();
