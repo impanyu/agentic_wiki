@@ -209,3 +209,33 @@ return {id:'ygoprodeck',name:'YGOPRODeck Yu-Gi-Oh! cards',description:'YGOPRODec
    const k=a.order==='cards'?'n':a.order==='week'?'w':'v';return {source:'YGOPRODeck card database, by archetype',rows:[...m.entries()].sort((p:any,q:any)=>q[1][k]-p[1][k]).slice(0,a.count||50).map(([n,o],i)=>({rank:i+1,archetype:n,cards:o.n,views:o.v,viewsThisWeek:o.w,mostViewedCard:o.top}))};}),
 ]};
 })();
+
+// Retraction Watch database (studied 2026-12-03): api.labs.crossref.org/data/retractionwatch, the full CSV (about
+// 74,000 notices, 68 MB) that Crossref publishes since acquiring the database in 2023; openly available with credit to
+// Retraction Watch and Crossref. Read at most weekly and kept as compact rows in memory.
+export const retractionWatch:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+type R={title:string;journal:string;publisher:string;countries:string[];reasons:string[];subjects:string[];nature:string;type:string;retracted:string|null;published:string|null;doi:string;retractionDoi:string;institution:string;authors:string};
+let memo:{at:number;rows:R[]}|null=null;
+const dt=(s:string)=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s||'');return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):null;};
+const split=(s:string)=>String(s||'').split(';').map(x=>x.trim().replace(/^\+/,'')).filter(Boolean);
+const load=async():Promise<R[]>=>{if(memo&&Date.now()-memo.at<24*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+ const path=await d.dumpFile('https://api.labs.crossref.org/data/retractionwatch',{maxAgeHours:168,maxMB:400,key:'retractionwatch.csv'});
+ const rows=csvRows(await readFile(path,'utf8')).map(x=>({title:x.Title,journal:x.Journal,publisher:x.Publisher,countries:[...new Set(split(x.Country))],reasons:split(x.Reason),subjects:split(x.Subject),nature:x.RetractionNature,type:x.ArticleType,retracted:dt(x.RetractionDate),published:dt(x.OriginalPaperDate),doi:x.OriginalPaperDOI,retractionDoi:x.RetractionDOI,institution:split(x.Institution)[0]||'',authors:x.Author}));
+ if(rows.length<50000)throw Error('Retraction Watch file parsed to only '+rows.length+' notices.');memo={at:Date.now(),rows};return rows;};
+const filt=(r:R[],a:any)=>{let x=r.filter(n=>n.nature===(a.nature||'Retraction'));if(a.since)x=x.filter(n=>(n.retracted||'')>=String(a.since));if(a.until)x=x.filter(n=>n.retracted&&n.retracted.slice(0,4)<=String(a.until));if(a.country){const c=a.country.toLowerCase();x=x.filter(n=>n.countries.some(k=>k.toLowerCase()===c));}if(a.publisher){const p=a.publisher.toLowerCase();x=x.filter(n=>n.publisher.toLowerCase().includes(p));}return x;};
+const NAT=['Retraction','Expression of concern','Correction','Reinstatement'];
+const common={nature:opt(oneOf(NAT,'Notice kind (default Retraction).')),since:opt(int('Retracted in or after this year.',1900,2100)),until:opt(int('Retracted in or before this year.',1900,2100)),country:opt(str('Author country (e.g. China, United States, India).',40)),publisher:opt(str('Publisher text (e.g. Elsevier, Hindawi, IEEE).',60))};
+const rank=(m:Map<string,number>,label:string,count?:number)=>[...m.entries()].sort((p,q)=>q[1]-p[1]).slice(0,count||50).map(([k,n],i)=>({rank:i+1,[label]:k,notices:n}));
+return {id:'retraction_watch',name:'Retraction Watch database',description:'The Retraction Watch database, published openly by Crossref: about 74,000 retractions, expressions of concern and corrections of scholarly papers since the 1920s, with journal, publisher, author countries, institution, subject, reasons (misconduct, paper mills, fake peer review, errors...), and original and retraction dates and DOIs.',tools:[
+ egTool('rank','Countries, publishers, journals, reasons or subjects ranked by number of notices.',{by:oneOf(['country','publisher','journal','reason','subject'],'What to rank.'),...common,count:opt(int('How many (default 50).',1,1000))},
+  async(a)=>{const m=new Map<string,number>();for(const n of filt(await load(),a)){const keys=a.by==='country'?n.countries:a.by==='reason'?n.reasons:a.by==='subject'?n.subjects:[a.by==='journal'?n.journal:n.publisher];for(const k of keys)if(k)m.set(k,(m.get(k)||0)+1);}
+   return {source:'Retraction Watch database (Crossref), '+(a.nature||'Retraction').toLowerCase()+' notices by '+a.by,rows:rank(m,a.by,a.count)};}),
+ egTool('by_year','Notices per year of retraction, with the share for paper-mill, fake peer review and misconduct reasons.',{...common},
+  async(a)=>{const m=new Map<string,{n:number;pm:number;pr:number;mis:number}>();for(const n of filt(await load(),a)){if(!n.retracted)continue;const y=n.retracted.slice(0,4);const o=m.get(y)||{n:0,pm:0,pr:0,mis:0};o.n++;const r=n.reasons.join('|');if(/Paper Mill/i.test(r))o.pm++;if(/Peer Review/i.test(r))o.pr++;if(/Misconduct|Falsification|Fabrication|Plagiarism/i.test(r))o.mis++;m.set(y,o);}
+   return {source:'Retraction Watch database (Crossref)',rows:[...m.entries()].sort((p,q)=>p[0].localeCompare(q[0])).map(([y,o])=>({year:Number(y),notices:o.n,paperMill:o.pm,peerReviewIssues:o.pr,misconductOrPlagiarism:o.mis}))};}),
+ egTool('notices','Individual notices, newest first, matching title, journal, author or institution text.',{query:opt(str('Text in title, journal, authors or institution.',100)),...common,count:opt(int('How many (default 50).',1,1000))},
+  async(a)=>{let r=filt(await load(),a);if(a.query){const t=a.query.toLowerCase();r=r.filter(n=>(n.title+' '+n.journal+' '+n.authors+' '+n.institution).toLowerCase().includes(t));}r=[...r].sort((x,z)=>String(z.retracted).localeCompare(String(x.retracted)));
+   return {source:'Retraction Watch database (Crossref)',rows:r.slice(0,a.count||50).map(n=>({retracted:n.retracted,title:n.title,journal:n.journal,publisher:n.publisher,countries:n.countries.join(', '),institution:n.institution||null,reasons:n.reasons.join('; '),published:n.published,doi:n.doi?'https://doi.org/'+n.doi:null,retractionNotice:n.retractionDoi&&n.retractionDoi!=='unavailable'?'https://doi.org/'+n.retractionDoi:null}))};}),
+]};
+})();

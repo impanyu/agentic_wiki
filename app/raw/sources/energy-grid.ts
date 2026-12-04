@@ -115,3 +115,19 @@ export const ygoprodeckSpec:SourceSpec={
  },
  check:{operation:'cards',args:{count:50},expect:{minRows:50,fields:['card','views']}},
 };
+
+const RWP={nature:{type:'string' as const,means:'Notice kind.',values:['Retraction','Expression of concern','Correction','Reinstatement']},since:{type:'integer' as const,means:'Retracted from year.'},until:{type:'integer' as const,means:'Retracted up to year.'},country:{type:'string' as const,means:'Author country.'},publisher:{type:'string' as const,means:'Publisher text.'}};
+export const retractionWatchSpec:SourceSpec={
+ id:'retraction_watch',name:'Retraction Watch database',publisher:'Crossref (Retraction Watch / Center for Scientific Integrity)',firstHand:true,homepage:'https://retractionwatch.com/retraction-watch-database-user-guide/',docs:'https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/',
+ terms:{licence:'Openly available from Crossref with attribution',use:'Free to use and redistribute with credit to Retraction Watch and Crossref.',attribution:'Retraction Watch Database, made openly available by Crossref'},access:{auth:'none',notes:'api.labs.crossref.org/data/retractionwatch (CSV, about 68 MB), read at most weekly.'},
+ updates:'Daily.',coverage:'About 74,000 notices (69,000 retractions) from the 1920s on, with journal, publisher, countries, institution, subjects and reasons.',
+ operations:{
+  rank:{means:'Countries, publishers, journals, reasons or subjects by notices.',params:{by:{type:'string',means:'What to rank.',required:true,values:['country','publisher','journal','reason','subject']},...RWP,count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'country',means:'Country (or publisher, journal, reason, subject)',type:'string'},{name:'notices',means:'Notices',type:'number'}]},
+   examples:[{args:{by:'country'},finds:'China about 37,000 retractions, India about 6,500.'}],pitfalls:['A notice counts once for each listed author country, reason or subject.','Mass retractions (e.g. Hindawi special issues, IEEE conference proceedings) dominate publisher and journal counts.','Counts are not normalised by output; large producers rank high.']},
+  by_year:{means:'Notices per year.',params:RWP,returns:{shape:'records',fields:[{name:'year',means:'Year retracted',type:'number'},{name:'notices',means:'Notices',type:'number'},{name:'paperMill',means:'Citing a paper mill',type:'number'},{name:'peerReviewIssues',means:'Citing peer-review problems',type:'number'},{name:'misconductOrPlagiarism',means:'Citing misconduct, falsification, fabrication or plagiarism',type:'number'}]},
+   examples:[{args:{since:2015},finds:'Sharp rise after 2021 with paper-mill cases.'}],pitfalls:['The latest year is partial.']},
+  notices:{means:'Individual notices.',params:{query:{type:'string',means:'Text.'},...RWP,count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'retracted',means:'Notice date',type:'date'},{name:'title',means:'Paper title',type:'string'},{name:'journal',means:'Journal',type:'string'},{name:'publisher',means:'Publisher',type:'string'},{name:'countries',means:'Author countries',type:'string'},{name:'institution',means:'First institution',type:'string'},{name:'reasons',means:'Reasons',type:'string'},{name:'published',means:'Original publication date',type:'date'},{name:'doi',means:'Paper DOI',type:'url'},{name:'retractionNotice',means:'Notice DOI',type:'url'}]},
+   examples:[{args:{query:'Harvard'},finds:'Recent notices involving Harvard-affiliated authors.'}],pitfalls:['Author names are kept out of the output; search still matches them.']},
+ },
+ check:{operation:'rank',args:{by:'publisher'},expect:{minRows:20,fields:['notices']}},
+};
