@@ -4,6 +4,8 @@ import type {Queryable} from '@/app/entity-db/client';
 // Raw data layer knows how much of the database each source holds and which values still rest on copies.
 // Order matters: copies are matched before the source they copy.
 export const ALIAS_RULES:{id:string;re:RegExp;copy?:boolean}[]=[
+ {id:'bluesky',re:/bluesky|\bbsky\b/i},
+ {id:'uk_carbon_intensity',re:/carbon intensity/i},
  {id:'vam',re:/victoria and albert|\bv&a\b/i},
  {id:'internet_archive',re:/internet archive|archive\.org/i},
  {id:'terraform_registry',re:/terraform/i},
