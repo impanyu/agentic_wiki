@@ -14,3 +14,19 @@ export const euTransparencyRegisterSpec:SourceSpec={
  },
  check:{operation:'lobbyists',args:{count:50},expect:{minRows:50,fields:['organisation','category']}},
 };
+
+const UKR={from:{type:'integer' as const,means:'First year received.'},to:{type:'integer' as const,means:'Last year.'}};
+export const ukPartyDonationsSpec:SourceSpec={
+ id:'uk_party_donations',name:'UK political party donations',publisher:'UK Electoral Commission',firstHand:true,homepage:'https://search.electoralcommission.org.uk',docs:'https://www.electoralcommission.org.uk/political-registration-and-regulation/financial-reporting/donations-and-loans',
+ terms:{licence:'Open Government Licence v3.0',use:'Free to reuse with attribution.',attribution:'Electoral Commission'},access:{auth:'none',notes:'search.electoralcommission.org.uk/api/csv/Donations (CSV behind the public register search, political parties, GB and NI registers); cached a day.'},
+ updates:'Quarterly reports, weekly during general elections.',coverage:'Reportable donations to registered parties since 2001 (over £11,180 to central parties, £2,230 to accounting units, since 2024 thresholds).',
+ operations:{
+  parties:{means:'Parties by donations received.',params:UKR,returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'party',means:'Party',type:'string'},{name:'totalGBP',means:'Total (£)',type:'number'},{name:'donations',means:'Donations',type:'number'},{name:'fromIndividualsGBP',means:'From individuals',type:'number'},{name:'fromCompaniesGBP',means:'From companies',type:'number'},{name:'fromTradeUnionsGBP',means:'From trade unions',type:'number'},{name:'publicFundsGBP',means:'Public funds (Short money, Policy Development Grants)',type:'number'}]},
+   examples:[{args:{from:2025},finds:'Conservatives about £21 million, Reform UK £19.6 million.'}],pitfalls:['Totals include public funds paid to opposition parties.','Reporting lags a quarter; the current year is incomplete.']},
+  donors:{means:'Donors by total given.',params:{...UKR,party:{type:'string',means:'Party text.'},donorType:{type:'string',means:'Donor type.'},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'donor',means:'Donor (titles removed)',type:'string'},{name:'donorType',means:'Donor type',type:'string'},{name:'totalGBP',means:'Total (£)',type:'number'},{name:'donations',means:'Donations',type:'number'},{name:'parties',means:'Parties given to',type:'string'}]},
+   examples:[{args:{from:2020,to:2025,donorType:'Company'},finds:'The Phoenix Partnership about £15 million to the Conservatives.'}],pitfalls:['Donor names are not normalised beyond dropping titles; one donor can appear under variants.']},
+  donations:{means:'Individual donations.',params:{...UKR,party:{type:'string',means:'Party text.'},order:{type:'string',means:'Order.',values:['largest','newest']},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'received',means:'Received',type:'date'},{name:'party',means:'Party',type:'string'},{name:'donor',means:'Donor',type:'string'},{name:'donorType',means:'Donor type',type:'string'},{name:'valueGBP',means:'Value (£)',type:'number'},{name:'type',means:'Cash, non-cash, visit...',type:'string'},{name:'accountingUnit',means:'Central party or local unit',type:'string'},{name:'reportingPeriod',means:'Reporting period',type:'string'},{name:'ecRef',means:'Commission reference',type:'id'}]},
+   examples:[{args:{from:2025},finds:'£9 million to Reform UK from Christopher Harborne.'}],pitfalls:[]},
+ },
+ check:{operation:'parties',args:{},expect:{minRows:5,fields:['party','totalGBP']}},
+};

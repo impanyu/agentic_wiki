@@ -1,0 +1,17 @@
+import type {SourceSpec} from '../spec';
+// Studied 2026-12-03 (live calls). Implementation: app/raw/providers/sanctions.ts.
+
+export const ofacSdnSpec:SourceSpec={
+ id:'ofac_sdn',name:'OFAC sanctions list (SDN)',publisher:'US Department of the Treasury, Office of Foreign Assets Control',firstHand:true,homepage:'https://ofac.treasury.gov/specially-designated-nationals-and-blocked-persons-list-sdn-human-readable-lists',docs:'https://ofac.treasury.gov/sanctions-list-service',
+ terms:{licence:'US government work, public domain',use:'Free to use; not a substitute for official screening.',attribution:'US Treasury, Office of Foreign Assets Control'},access:{auth:'none',notes:'sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV and ADD.CSV, read at most daily.'},
+ updates:'Whenever OFAC designates or removes (often several times a week).',coverage:'About 19,600 entries: entities, individuals, vessels and aircraft under some 70 programs.',
+ operations:{
+  programs:{means:'Programs by entries.',params:{},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'program',means:'Program code',type:'id'},{name:'entries',means:'Entries',type:'number'},{name:'entity',means:'Entities',type:'number'},{name:'individual',means:'Individuals',type:'number'},{name:'vessel',means:'Vessels',type:'number'},{name:'aircraft',means:'Aircraft',type:'number'}]},
+   examples:[{args:{},finds:'RUSSIA-EO14024 about 6,300 entries, SDGT about 3,400.'}],pitfalls:['An entry under several programs counts in each.']},
+  countries:{means:'Countries by entries.',params:{type:{type:'string',means:'Type.',values:['entity','individual','vessel','aircraft']},program:{type:'string',means:'Program code.'},basis:{type:'string',means:'Basis.',values:['address','nationality','flag']},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'rank',means:'Rank',type:'number'},{name:'country',means:'Country',type:'string'},{name:'entries',means:'Entries',type:'number'}]},
+   examples:[{args:{},finds:'Russia about 5,200, Iran 1,700.'},{args:{type:'vessel',basis:'flag'},finds:'Panama-flagged vessels lead.'}],pitfalls:['An entry with addresses in several countries counts in each; many entries have no address.']},
+  search:{means:'Entries by name, program, country or type.',params:{query:{type:'string',means:'Name text.'},program:{type:'string',means:'Program.'},country:{type:'string',means:'Address country.'},type:{type:'string',means:'Type.',values:['entity','individual','vessel','aircraft']},count:{type:'integer',means:'How many.'}},returns:{shape:'records',fields:[{name:'name',means:'Name',type:'string'},{name:'type',means:'Type',type:'string'},{name:'programs',means:'Programs',type:'string'},{name:'countries',means:'Address countries',type:'string'},{name:'nationality',means:'Nationality (individuals)',type:'string'},{name:'vesselFlag',means:'Flag (vessels)',type:'string'},{name:'vesselType',means:'Vessel type',type:'string'},{name:'entryId',means:'OFAC entry id',type:'id'},{name:'url',means:'OFAC record',type:'url'}]},
+   examples:[{args:{query:'gazprom'},finds:'Gazprombank and Gazprom Neft under RUSSIA-EO14024.'}],pitfalls:['Name text match only; aliases are not searched.','Dates of birth and identity numbers are deliberately left out.']},
+ },
+ check:{operation:'programs',args:{},expect:{minRows:30,fields:['program','entries']}},
+};
