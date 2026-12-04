@@ -239,3 +239,29 @@ return {id:'retraction_watch',name:'Retraction Watch database',description:'The 
    return {source:'Retraction Watch database (Crossref)',rows:r.slice(0,a.count||50).map(n=>({retracted:n.retracted,title:n.title,journal:n.journal,publisher:n.publisher,countries:n.countries.join(', '),institution:n.institution||null,reasons:n.reasons.join('; '),published:n.published,doi:n.doi?'https://doi.org/'+n.doi:null,retractionNotice:n.retractionDoi&&n.retractionDoi!=='unavailable'?'https://doi.org/'+n.retractionDoi:null}))};}),
 ]};
 })();
+
+// Directory of Open Access Journals (studied 2026-12-03): doaj.org/csv, the daily CSV of every listed journal (about
+// 23,700, 26 MB). Journal metadata CC0; robots.txt allows /csv (only /search and account pages are disallowed). Read
+// at most daily.
+export const doaj:ProviderDef=(()=>{
+const {str,int,opt,oneOf}=A;
+let memo:{at:number;rows:any[]}|null=null;
+const usd=(s:string)=>{const m=/(\d[\d,.]*)\s*USD/.exec(s||'');return m?Number(m[1].replace(/,/g,'')):null;};
+const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+ const path=await d.dumpFile('https://doaj.org/csv',{maxAgeHours:24,maxMB:200,key:'doaj-journals.csv'});
+ const rows=csvRows(await readFile(path,'utf8')).map(x=>({journal:x['Journal title'],publisher:x.Publisher,country:x['Country of publisher'],subjects:x.Subjects,languages:x['Languages in which the journal accepts manuscripts'],license:x['Journal license'],apc:x.APC==='Yes'?'yes':'no',apcAmount:x['APC amount']||null,apcUSD:usd(x['APC amount']),weeksToPublication:Number(x['Average number of weeks between article submission and publication'])||null,review:x['Review process'],articles:Number(x['Number of Article Records'])||0,openSince:Number(x['When did the journal start to publish all content using an open license?'])||null,added:String(x['Added on Date']||'').slice(0,10)||null,issn:x['Journal EISSN (online version)']||x['Journal ISSN (print version)']||null,url:x['URL in DOAJ']||x['Journal URL']}));
+ if(rows.length<15000)throw Error('DOAJ CSV parsed to only '+rows.length+' journals.');memo={at:Date.now(),rows};return rows;};
+const med=(v:number[])=>{if(!v.length)return null;const s=[...v].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
+return {id:'doaj',name:'Directory of Open Access Journals',description:'The Directory of Open Access Journals (DOAJ): about 23,700 vetted open-access journals with publisher, country, subjects, languages, licence, article processing charge (APC) and its amount, peer-review type, weeks from submission to publication, articles indexed and date added.',tools:[
+ egTool('journals','Journals ranked by articles indexed, APC, speed or newest, with filters.',{country:opt(str('Publisher country (e.g. Indonesia, United Kingdom, Brazil).',40)),subject:opt(str('Subject text (e.g. Medicine, Agriculture, Computer science).',60)),apc:opt(oneOf(['yes','no'],'Charges an APC or not.')),query:opt(str('Title or publisher text.',60)),order:opt(oneOf(['articles','apc','fastest','newest'],'Order (default articles).')),count:opt(int('How many (default 50).',1,2000))},
+  async(a)=>{let r=await load();if(a.country){const c=a.country.toLowerCase();r=r.filter((x:any)=>x.country.toLowerCase().startsWith(c));}if(a.subject){const t=a.subject.toLowerCase();r=r.filter((x:any)=>x.subjects.toLowerCase().includes(t));}if(a.apc)r=r.filter((x:any)=>x.apc===a.apc);if(a.query){const t=a.query.toLowerCase();r=r.filter((x:any)=>(x.journal+' '+x.publisher).toLowerCase().includes(t));}
+   const o=a.order||'articles';if(o==='apc')r=r.filter((x:any)=>x.apcUSD!=null);if(o==='fastest')r=r.filter((x:any)=>x.weeksToPublication);r=[...r].sort((x:any,z:any)=>o==='apc'?z.apcUSD-x.apcUSD:o==='fastest'?x.weeksToPublication-z.weeksToPublication:o==='newest'?String(z.added).localeCompare(String(x.added)):z.articles-x.articles);
+   return {source:'Directory of Open Access Journals',rows:r.slice(0,a.count||50).map((x:any,i:number)=>({rank:i+1,...x}))};}),
+ egTool('countries','Publisher countries ranked by journals, with the share charging APCs and the median USD APC.',{count:opt(int('How many (default 50).',1,300))},
+  async(a)=>{const m=new Map<string,any[]>();for(const x of await load())m.set(x.country,[...(m.get(x.country)||[]),x]);
+   return {source:'Directory of Open Access Journals',rows:[...m.entries()].sort((p,q)=>q[1].length-p[1].length).slice(0,a.count||50).map(([c,v],i)=>({rank:i+1,country:c,journals:v.length,withApcPercent:Math.round(1000*v.filter((x:any)=>x.apc==='yes').length/v.length)/10,medianApcUSD:med(v.map((x:any)=>x.apcUSD).filter((n:any)=>n!=null)),articles:v.reduce((s:number,x:any)=>s+x.articles,0)}))};}),
+ egTool('publishers','Publishers ranked by journals in DOAJ.',{count:opt(int('How many (default 50).',1,1000))},
+  async(a)=>{const m=new Map<string,{n:number;art:number;c:string;apc:number}>();for(const x of await load()){const o=m.get(x.publisher)||{n:0,art:0,c:x.country,apc:0};o.n++;o.art+=x.articles;if(x.apc==='yes')o.apc++;m.set(x.publisher,o);}
+   return {source:'Directory of Open Access Journals',rows:[...m.entries()].sort((p,q)=>q[1].n-p[1].n).slice(0,a.count||50).map(([p,o],i)=>({rank:i+1,publisher:p,country:o.c,journals:o.n,withApc:o.apc,articles:o.art}))};}),
+]};
+})();
