@@ -79,7 +79,10 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  const topicId=page?.topicId||klass?.topicId||general;
  const task={kind:t.kind,title:def.title,target:t.target,payload:t.payload,...(klass?{class:klass}:{}),...(page?{page}:{}),
   mayRequest:MAY_REQUEST[def.pool].map(k=>({kind:k,what:KINDS[k]?.title}))};
- const instructions=RULES+'\n\n'+base+'\n\n'+def.instructions+'\nReturn: summary (what you did and what remains), requests (work for other pools, each {kind, target, why, details}; only kinds in task.mayRequest; target = a class key or a page slug), verdict (reviewers: your judgement; others: approved true, no issues).';
+ // Curated sources only: this overrides every mention of raw fetching tools (fetch_data, crawl_pages, call_public_source…) above.
+ const {CURATED_ONLY}=await import('@/app/raw/curated');
+ const curatedNote=CURATED_ONLY&&def.pool!=='keeper'?'\n\nCURATED SOURCES ONLY (overrides anything above): data comes in only through source_get on curated sources — the sources studied one by one with a full spec (raw_spec with an empty id lists them; source_catalog finds them by subject). Raw fetching tools (fetch_data, extract_tables, crawl_pages, browse_page, extract_fields, llm_extract, call_public_source, from_source), open data portals and catalogue leads are not yours, and collection rules may use only source_get, query_data, describe_data, entity_upsert, bulk_import of a curated source\'s own file, define_metric and compute_metric. When no curated source holds what is wanted, leave it and say so in your summary (with the source that would hold it): it waits until that source is curated. Use web_search and site_search only to check, never to collect.':'';
+ const instructions=RULES+'\n\n'+base+curatedNote+'\n\n'+def.instructions+'\nReturn: summary (what you did and what remains), requests (work for other pools, each {kind, target, why, details}; only kinds in task.mayRequest; target = a class key or a page slug), verdict (reviewers: your judgement; others: approved true, no issues).';
  const {spawnAgent}=await import('@/app/agents/runtime');const {ask,OWNER}=await import('@/app/teams/agent-call');
  const agent=await spawnAgent('work-'+def.pool,OWNER);
  log({event:'task_started',id:t.id,kind:t.kind,target:t.target});

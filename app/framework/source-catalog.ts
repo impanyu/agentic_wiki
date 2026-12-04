@@ -51,7 +51,7 @@ export async function buildSourceIndex(db:Queryable):Promise<Row>{
 export async function sourcesOfNode(db:{query:<T>(s:string,p?:unknown[])=>Promise<{rows:T[]}>},node:string):Promise<number>{
  return Number((await db.query<{n:number}>('select count(*)::int n from sources where topic_id=$1::uuid',[node])).rows[0]?.n||0);
 }
-export async function searchCatalog(db:Queryable,{what,kind='',country=''}:{what:string;kind?:string;country?:string},limit=20):Promise<Row[]>{
+export async function searchCatalog(db:Queryable,{what,kind='',country='',curated=false}:{what:string;kind?:string;country?:string;curated?:boolean},limit=20):Promise<Row[]>{
  const words=(t:string)=>t.toLowerCase().replace(/[_\-]/g,' ').split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2).slice(0,8);
  const fieldQ=what.split(/[,;]/).map(f=>words(f)).filter(w=>w.length).map(w=>'('+w.join(' & ')+')').join(' | ');
  const findQ=words(kind).join(' | ');
@@ -63,11 +63,12 @@ export async function searchCatalog(db:Queryable,{what,kind='',country=''}:{what
     2*ts_rank(to_tsvector('simple', name), to_tsquery('simple', $1)) + ts_rank(to_tsvector('simple', name), to_tsquery('simple', $4))
     + case when $2::text[] <> '{}' and countries && $2::text[] then 0.3 else 0 end score,
     regexp_replace(lower(source),'^https?://(www[.])?([^/:]+).*$','\\2') host
-    from source_index where to_tsvector('simple', name) @@ to_tsquery('simple', $1) order by score desc limit $3*4)
+    from source_index where to_tsvector('simple', name) @@ to_tsquery('simple', $1)
+     and ($5::boolean is false or (kind='studied' and source not like 'portal:%' and source not like 'private:%')) order by score desc limit $3*4)
    select c.source, c.item, c.name, c.operation, c.params, c.kind, c.countries,
     c.score + case when h.calls >= 3 and h.ok = 0 then -1 when h.calls >= 3 then 0.3*h.ok::float/h.calls else 0 end
      + case when r.status = 'ok' then 0.4 when r.status = 'failing' then -0.6 else 0 end score
-   from c left join h on h.host = c.host left join raw_sources r on r.id = c.source order by 8 desc limit $3`,[main,place,limit,extra])).rows.map(brief);
+   from c left join h on h.host = c.host left join raw_sources r on r.id = c.source order by 8 desc limit $3`,[main,place,limit,extra,curated])).rows.map(brief);
 }
 
 // An entry as the asker sees it: the source, the item (a dataflow or operation), what it offers, how to call it.

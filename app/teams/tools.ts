@@ -7,6 +7,7 @@ import type {Queryable} from '@/app/entity-db/client';
 import {dataTools,runDataTool} from '@/app/data-tools';
 import {publicSourceTools,listPublicSources,callPublicSource} from '@/app/public-data/service';
 import {siteUrl} from '@/app/site';
+import {CURATED_ONLY,requireCurated,curatedUrl,notCurated,uncuratedSteps} from '@/app/raw/curated';
 import {saveEntityType,getEntityType,listEntityTypes,saveRankingDef,listRankingDefs,saveRecipe,getRecipe,listRecipes,topicBrief,recordDecision,setTopicBrief} from './config';
 import {runRecipe,parseSteps,checkRecipe,RECIPE_TOOLS} from './recipes';
 import {embedRankings} from './config';
@@ -82,9 +83,14 @@ const ROLE_TOOLS:Record<Role,string[]>={
 const EXPLORE=[...publicSourceTools,...dataTools.filter(t=>t.name!=='save_data')];
 const ENTITY_READ=['entity_search','entity_get','metric_table','metric_sensitivity'];
 // All data is the collector's: measured metrics and derived data (composite indices, analyses); the editor reads and presents them.
+// Curated sources only (app/raw/curated.ts): outside the source maintainer, nobody gets the raw fetching tools, the
+// legacy connector calls or the catalogue of uncurated leads; data comes in through source_get on curated sources.
+const CURATED_EXPLORE=['query_data','describe_data'],UNCURATED_TOOLS=['source_profile','find_sources'];
 export function teamToolDefs(role:Role){
+ const explore=CURATED_ONLY&&role!=='keeper'?EXPLORE.filter(t=>CURATED_EXPLORE.includes(t.name)):EXPLORE;
+ const own=CURATED_ONLY&&role!=='keeper'?ROLE_TOOLS[role].filter(n=>!UNCURATED_TOOLS.includes(n)):ROLE_TOOLS[role];
  const entity=entityTools.filter(t=>role==='reviewer'||role==='manager'?ENTITY_READ.includes(t.name):role==='editor'?ENTITY_READ.includes(t.name):true);
- return [...EXPLORE,...entity,...ROLE_TOOLS[role].map(n=>teamTools[n as keyof typeof teamTools])];
+ return [...explore,...entity,...own.map(n=>teamTools[n as keyof typeof teamTools])];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -244,7 +250,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
   case 'team_state':return {data:await teamState(String(args.type||''),topicId)};
   case 'site_search':{const {siteSearch}=await import('@/app/search/site-index');return {data:await siteSearch(db,String(args.site||''),String(args.query||''),Number(args.count)||10)};}
   case 'web_search':{const {searchWeb}=await import('./sources');return {data:await searchWeb(String(args.query||''),Number(args.count)||8,signal)};}
-  case 'source_catalog':{const {searchCatalog}=await import('@/app/framework/source-catalog');return {data:await searchCatalog(db,{what:String(args.what||''),kind:String(args.kind||''),country:String(args.country||'')},20)};}
+  case 'source_catalog':{const {searchCatalog}=await import('@/app/framework/source-catalog');return {data:await searchCatalog(db,{what:String(args.what||''),kind:String(args.kind||''),country:String(args.country||''),curated:CURATED_ONLY&&role!=='keeper'},20)};}
   case 'presentation':{const p=await import('@/app/framework/presentation');const d=await import('@/app/framework/data-api');
    return {data:{dataApis:d.DATA_APIS,projectApis:await d.projectApis(db),assemblies:p.ASSEMBLIES,frameworkPages:p.FRAMEWORK_PAGES,projectPages:await p.projectPages(db)}};}
   case 'define_api':case 'define_page_class':{let d:unknown;try{d=JSON.parse(String(args.defJson||''));}catch{throw Error('defJson must be a JSON object.');}
@@ -253,13 +259,13 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
    if(r.problems.length)throw Error(r.problems.join(' '));return {data:{saved:r.name,...(name==='define_api'?{address:'/api/v1/'+r.name}:{})}};}
   case 'data_query':{const {queryProblem}=await import('@/app/framework/query');let q:unknown;try{q=JSON.parse(String(args.queryJson||''));}catch{throw Error('queryJson must be a JSON object.');}
    const bad=queryProblem(q);if(bad)throw Error(bad);const {answerFromStore}=await import('@/app/framework/data-interpreter');return {data:await answerFromStore(db,q as never)};}
-  case 'source_describe':{const {describeSource}=await import('@/app/sources/get');return {data:await describeSource(String(args.source||'').trim())};}
-  case 'source_get':{const {sourceGet}=await import('@/app/sources/get');let params:Record<string,unknown>={};try{params=args.paramsJson?JSON.parse(String(args.paramsJson)):{};}catch{throw Error('paramsJson must be a JSON object.');}
+  case 'source_describe':{if(role!=='keeper')await requireCurated(String(args.source||''));const {describeSource}=await import('@/app/sources/get');return {data:await describeSource(String(args.source||'').trim())};}
+  case 'source_get':{if(role!=='keeper')await requireCurated(String(args.source||''));const {sourceGet}=await import('@/app/sources/get');let params:Record<string,unknown>={};try{params=args.paramsJson?JSON.parse(String(args.paramsJson)):{};}catch{throw Error('paramsJson must be a JSON object.');}
    return {data:await sourceGet({source:String(args.source||'').trim(),operation:String(args.operation||'').trim(),params,select:String(args.select||'')},ctx)};}
   case 'source_profile':{const {sourceProfiles}=await import('@/app/sources/profiles');return {data:await sourceProfiles(db,{source:String(args.source||'').trim(),type:String(args.type||'').trim(),q:String(args.q||'').trim()})};}
   case 'audit_class':{const t=normalizeType(String(args.type||''));if(!t)throw Error('type is required.');const {auditClass}=await import('@/app/audit/data');return {data:await auditClass(db,t)};}
   case 'raw_spec':{const r=await import('@/app/raw/registry');const id=String(args.id||'').trim();
-   if(!id)return {data:await r.listStudied(db,{query:String(args.query||''),country:String(args.country||'')})};
+   if(!id)return {data:await r.listStudied(db,{query:String(args.query||''),country:String(args.country||''),...(CURATED_ONLY&&role!=='keeper'?{kind:'provider'}:{})})};
    return {data:await r.rawSpec(db,id)};}
   case 'raw_note':{const r=await import('@/app/raw/registry');return {data:await r.rawNote(db,String(args.id||''),{saw:String(args.saw||''),call:String(args.call||''),specShouldSay:String(args.specShouldSay||'')},'keeper')};}
   case 'source_status':{const {sourceStatus}=await import('@/app/sources/registry');return {data:await sourceStatus(db,{source:String(args.source||'').trim(),type:String(args.type||'').trim()})};}
@@ -275,7 +281,8 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
   case 'coverage':return {data:await coverage(String(args.type),String(args.metrics||''),Number(args.expected)||0)};
   case 'set_entity_schema':return {data:await saveEntityType(db,{type:String(args.type),label:String(args.label||''),plural:String(args.plural||''),description:String(args.description||''),schema:json(args.schemaJson,'schemaJson'),topicId,updatedBy:who})};
   case 'set_entity_template':return {data:await saveEntityType(db,{type:String(args.type),label:String(args.label||''),plural:String(args.plural||''),template:json(args.templateJson,'templateJson'),topicId,updatedBy:who})};
-  case 'save_recipe':{const steps=json(args.stepsJson,'stepsJson');const problems=checkRecipe(parseSteps(steps));if(problems.length)throw Error('Recipe not saved: '+problems.join(' '));
+  case 'save_recipe':{const steps=json(args.stepsJson,'stepsJson');const parsed=parseSteps(steps);const problems=checkRecipe(parsed);if(problems.length)throw Error('Recipe not saved: '+problems.join(' '));
+   if(CURATED_ONLY){const bad=await uncuratedSteps(parsed);if(bad.length)throw Error('Recipe not saved: '+bad.join('; ')+'. Collection rules read curated sources only (source_get, then query_data / entity_upsert).');}
    const r=await saveRecipe(db,{type:String(args.type),name:String(args.name),description:String(args.description||''),steps,schedule:String(args.schedule||''),createdBy:who});
    return {data:{saved:true,type:r.type,name:r.name,steps:r.steps.length,schedule:r.schedule}};}
   case 'retract_observations':return {data:await retractObservations(db,{type:String(args.type||''),metric:String(args.metric||''),source:String(args.source||'')||undefined,keepSource:String(args.keepSource||'')||undefined,period:String(args.period||'')||undefined})};
@@ -371,6 +378,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
   case 'set_topic_brief':{if(!topicId)throw Error('No topic.');const b=String(args.brief||'').trim();if(b.length<40)throw Error('Write the whole brief.');await setTopicBrief(db,topicId,b);return {data:{saved:true}};}
   case 'preview_page':return {data:await previewPage(String(args.path))};
  }
+ if(name==='bulk_import'&&CURATED_ONLY&&role!=='keeper'&&!(await curatedUrl(String(args.url||args.indexUrl||''))))throw Error(notCurated('The file '+String(args.url||args.indexUrl||''))+' bulk_import loads only a curated source\'s published file.');
  const out=entityToolNames.includes(name)?await runEntityTool(name,args,ctx,signal):await runDataTool(name,args,ctx,signal);
  // Every source a team member actually read from is written to the topic's source register by the program (as a
  // candidate the collector then marks chosen or rejected), so the register never depends on remembering to record.

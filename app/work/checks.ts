@@ -28,6 +28,13 @@ export const BUILTIN:Omit<Check,'status'|'created_by'>[]=[
    where et.schema->>'kind'='class' and et.topic_id is null group by et.type having count(*) >= 10 order by count(*) desc`},
  {id:'class-recipe-failing',object:'class',kind:'source_repair',title:'A collection rule fails',severity:65,cooldown_days:3,
   sql:`select type target, name||': '||left(coalesce(last_result->>'error',''),400) detail from recipes where status='active' and coalesce((last_result->>'ok')::boolean,true)=false`},
+ // Curated sources only (app/raw/curated.ts): a rule reading an uncurated source (raw fetching, a portal, a catalogue lead)
+ // is not run; the class's collector rewrites it on curated sources, or leaves the data waiting when none holds it.
+ {id:'class-recipe-uncurated',object:'class',kind:'source_review',title:'A collection rule reads an uncurated source',severity:35,cooldown_days:14,
+  sql:`select r.type target, 'Rewrite on curated sources (source_get): '||string_agg(r.name,', ' order by r.name) detail from recipes r
+   where r.status='uncurated' or (r.status<>'paused' and exists (select 1 from jsonb_array_elements(r.steps) s
+    where s->>'tool' in ('fetch_data','extract_tables','crawl_pages','browse_page','extract_fields','llm_extract','from_source')))
+   group by r.type`},
  {id:'class-sources-unreviewed',object:'class',kind:'source_review',title:'Sources not reviewed for 90 days',severity:15,cooldown_days:90,
   sql:`select distinct r.type target, '90-day source review' detail from recipes r where r.status='active' and r.created_at < now() - interval '90 days'`},
  {id:'class-too-large',object:'class',kind:'class_evolution',title:'A class grew large without a split',severity:15,cooldown_days:30,

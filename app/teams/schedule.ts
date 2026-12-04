@@ -12,7 +12,7 @@ import {topicEditorId} from './tools';
 // failed and adds a "refresh" item to the topic plan so the collector repairs it — no person in the loop.
 const INTERVAL:Record<string,number>={hourly:3600e3,daily:86400e3,weekly:7*86400e3,monthly:30*86400e3,quarterly:91*86400e3,yearly:365*86400e3};
 export function due(r:Pick<Recipe,'schedule'|'status'|'lastRunAt'>,now=Date.now()){
- const every=INTERVAL[r.schedule];if(!every||r.status==='paused')return false;
+ const every=INTERVAL[r.schedule];if(!every||r.status==='paused'||r.status==='uncurated')return false;
  if(!r.lastRunAt)return true;
  // A failed recipe is retried after a day at most (the collector is repairing it meanwhile).
  const gap=r.status==='failed'?Math.min(every,86400e3):every;
