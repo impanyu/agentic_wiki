@@ -107,18 +107,18 @@ test('a job attached to a class is that class\'s own action; a job is an object 
  const mine=await o.list(db,data,{class:'job',where:{on_kind:'city'}});assert.deepEqual(mine.rows.map(j=>j.id),['data.city_scale']);
  await o.remove(db,data,{class:'job',id:'data.city_scale',reason:'done'});assert.equal(await jobs.getJob(db,'data.city_scale'),null);
 });
-test('a class says what it sends and what it listens to; a message runs the class\'s action on the objects it names',async()=>{
+test('a class says what it sends and what it listens to; a message runs the class\'s action once, with the objects it names',async()=>{
  const settle=async id=>{for(let i=0;i<300;i++){const j=await jobs.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('did not finish: '+id);};
  const card={name:'card',layer:'present',fields:[{key:'city',type:'ref',ref:'city'},{key:'text',type:'text'},{key:'built',type:'number'}],emits:[{topic:'card.built',means:'A card was rebuilt.'}]};
  // Listening needs the action to exist; a message must be the class's own.
  await assert.rejects(o.create(db,editor,{class:'class',data:{...card,subscribes:[{on:'city.changed',do:'build'}]},reason:'cards follow cities'}),/card\.build/);
  await assert.rejects(o.create(db,editor,{class:'class',data:{...card,emits:[{topic:'city.grew',means:'x'}]},reason:'not its own'}),/has a topic "card\.<event>"/);
  await o.create(db,editor,{class:'class',data:card,reason:'cards follow cities'});
- await o.create(db,editor,{class:'job',id:'present.card_build',data:{on_kind:'card',action:'build',script:'let c = city.get({id: args.id})\nif (c == null) { return "gone" }\ncard.create({id: args.id, data: {city: args.id, text: c.name, built: 1}, reason: "from its city"})\nmessage.send({topic: "card.built", target: args.id})\nreturn "built"'},reason:'cards are built from cities'});
+ await o.create(db,editor,{class:'job',id:'present.card_build',data:{on_kind:'card',action:'build',script:'let out = {}\nfor (id of args.ids) {\nlet c = city.get({id: id})\nif (c == null) { out[id] = "gone" }\nif (c != null) {\ncard.create({id: id, data: {city: id, text: c.name, built: 1}, reason: "from its city"})\nmessage.send({topic: "card.built", target: id})\nout[id] = "built" }\n}\nreturn out'},reason:'cards are built from cities'});
  const up=await o.update(db,editor,{class:'class',id:'card',data:{subscribes:[{on:'city.changed',do:'build'}]},reason:'a card follows its city'});assert.deepEqual(up.changed,['subscribes']);
  await assert.rejects(o.update(db,data,{class:'class',id:'card',data:{subscribes:[]},reason:'not my class'}),/you write data and refine/);
  const d=await o.describe(db,editor,{name:'card'});assert.deepEqual(d.emits.map(e=>e.topic),['card.changed','card.built']);assert.deepEqual(d.subscribes,[{on:'city.changed',do:'build'}]);
- // A city is added: the message waits in the class's queue and the action runs on that city.
+ // A city is added: the message waits in the class's queue and the action runs once with both.
  await o.create(db,data,{class:'city',id:'oslo',data:{name:'Oslo',population:700000,country:'Norway'},reason:'a new city'});
  await o.create(db,data,{class:'city',id:'bergen',data:{name:'Bergen',population:290000,country:'Norway'},reason:'a new city'});
  const q='present.on_card_city_changed_build';
@@ -148,7 +148,7 @@ test('an approval is a yes/no field another layer fills in: cleared when the obj
  const audit={writes:['audit'],sees:['source','data','refine','present','audit'],by:'reviewer:1'};
  const own=[{key:'text',type:'text'},{key:'live',type:'flag'}];const approved=(needed_for,more={})=>({key:'approved',type:'flag',by:'audit',needed_for,...more});
  await o.create(db,editor,{class:'class',data:{name:'note',layer:'present',fields:own},reason:'notes'});
- await o.create(db,editor,{class:'job',id:'present.note_publish',data:{on_kind:'note',action:'publish',script:'return note.update({id: args.id, data: {live: true}, reason: "published"})'},reason:'notes go live'});
+ await o.create(db,editor,{class:'job',id:'present.note_publish',data:{on_kind:'note',action:'publish',script:'let ids = args.ids\nif (ids == null) { ids = [args.id] }\nlet out = []\nfor (id of ids) { push(out, note.update({id: id, data: {live: true}, reason: "published"})) }\nreturn out'},reason:'notes go live'});
  await o.create(db,editor,{class:'note',id:'n1',data:{text:'hello'},reason:'a note'});
  // The field belongs to the audit layer: the owner of the class cannot set it, remove it or weaken it.
  await o.update(db,editor,{class:'class',id:'note',data:{fields:[...own,approved(['publish'])]},reason:'ask for a review'});
@@ -174,7 +174,11 @@ test('an approval is a yes/no field another layer fills in: cleared when the obj
  assert.equal((await o.get(db,editor,{class:'note',id:'n1'})).approved,true);
  assert.deepEqual((await o.list(db,editor,{class:'note',where:{approved:true}})).rows.map(r=>[r.id,r.approved]),[['n1',true]]);
  // The action runs. The object changed (it went live), so the approval is gone.
- assert.deepEqual((await o.act(db,editor,{class:'note',action:'publish',id:'n1'})).changed,['live']);
+ assert.deepEqual((await o.act(db,editor,{class:'note',action:'publish',id:'n1'}))[0].changed,['live']);
+ // With a list (a message's), it gets only the objects it may act on; with none, it is refused.
+ await o.create(db,editor,{class:'note',id:'n2',data:{text:'two'},reason:'another'});await o.update(db,audit,{class:'note',id:'n2',data:{approved:true},reason:'fine'});
+ assert.deepEqual((await o.act(db,editor,{class:'note',action:'publish',args:{ids:['n1','n2']}})).map(r=>r.id),['n2']);
+ await assert.rejects(o.act(db,editor,{class:'note',action:'publish',args:{ids:['n1','n2']}}),/not true on any of the 2 objects/);
  assert.equal((await o.get(db,editor,{class:'note',id:'n1'})).approved,false);
  assert.equal((await o.list(db,editor,{class:'note',where:{approved:true}})).rows.length,0);
  await assert.rejects(o.act(db,editor,{class:'note',action:'publish',id:'n1'}),/cleared whenever the object changes/);

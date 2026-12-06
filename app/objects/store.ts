@@ -75,7 +75,7 @@ const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',mean
   fl('means','text','What its objects are and what belongs in it (its scope).'),fl('fields','json','[{key, type: text|number|date|flag|list|json|ref, means, required, unique, ref: "<class>" for type ref}]. A yes/no field another layer fills in (an approval, say): {key: "approved", type: "flag", by: "<the layer that writes it>", means, needed_for: ["<action>", …]} — only that layer sets it (<class>.update), it is cleared when the object changes, and the platform refuses an action in needed_for on an object where it is not true. A layer may add such a field of its own to any class it reads; only that layer changes or removes it.',{required:true}),
   fl('history','text','full, limited (the last '+LIMITED_VERSIONS+' versions; default) or none.'),
   fl('emits','json','The messages it sends besides the automatic <class>.changed: [{topic: "<class>.<event>", means}]. A job may only send declared messages.'),
-  fl('subscribes','json','The messages it listens to: [{on: "<topic>", do: "<action of this class>"}] runs the action on each object the message names ({each: "class"}: once, with the whole message; {arg}: the argument that gets the object, default "id"; {settle: "30s"}; {paused: true}); [{on, agent: true}] hands the message to the agents of its layer.')]};
+  fl('subscribes','json','The messages it listens to: [{on: "<topic>", do: "<action of this class>"}]. A message says which class, what happened and which objects (a list). Messages of one topic are merged while they wait; the action then runs once and gets {ids: [the objects named], message}; it decides what to do about them. {settle: "30s"} waits for a burst to end; {paused: true}; [{on, agent: true}] hands the message to the agents of its layer instead.')]};
 
 export async function kindOf(db:EntityDb,name:string):Promise<Kind|null>{
  if(name==='class')return META;if(PLATFORM[name])return PLATFORM[name];
@@ -380,7 +380,7 @@ function checkedIn(fields:unknown,cls:string,taken:string[]=[]):Mark[]{
  return out;
 }
 async function checkedFields(db:EntityDb,k:Kind):Promise<Mark[]>{return k.name==='class'?[]:(await readWiring(db,k.name)).marks;}
-type Emit={topic:string;means:string};type Sub={on:string;do?:string;agent?:boolean;each?:string;arg?:string;settle?:string;paused?:boolean};
+type Emit={topic:string;means:string};type Sub={on:string;do?:string;agent?:boolean;settle?:string;paused?:boolean};
 const keptBy=(cls:string)=>'Kept by class "'+cls+'": change what the class listens to (class.update, subscribes), not this job.';
 // What a class sends and listens to, checked; each thing it listens to gets a queue (a job the platform keeps).
 async function saveWiring(db:EntityDb,cls:Kind,emitsIn:unknown,subsIn:unknown,by:string,marks:Mark[]=[]):Promise<void>{
@@ -395,16 +395,13 @@ async function saveWiring(db:EntityDb,cls:Kind,emitsIn:unknown,subsIn:unknown,by
   for(const x of subsIn as Row[]){const on=String(x?.on||''),action=String(x?.do||''),agent=x?.agent===true;
    if(!TOPIC.test(on))throw new Error('on is a message topic "<class>.<event>", for example city.changed (got "'+on+'").');
    if(agent===!!action)throw new Error('Listening to "'+on+'": name either do (an action of class "'+cls.name+'") or agent: true.');
-   const each=String(x.each||'object');if(!['object','class'].includes(each))throw new Error('each is "object" or "class".');
-   const arg=String(x.arg||'id');if(!NAME.test(arg))throw new Error('arg is an argument name.');
    if(subs.some(y=>y.on===on&&(y.do||'')===action))throw new Error('"'+on+'" → '+(action||'agent')+' is named twice.');
-   subs.push({on,...(agent?{agent:true}:{do:action}),...(each==='class'?{each}:{}),...(arg!=='id'?{arg}:{}),...(x.settle?{settle:String(x.settle)}:{}),...(x.paused?{paused:true}:{})});}}
+   subs.push({on,...(agent?{agent:true}:{do:action}),...(x.settle?{settle:String(x.settle)}:{}),...(x.paused?{paused:true}:{})});}}
  const {setJob}=await import('@/app/jobs/store');const ids:string[]=[];
  for(const x of subs){
   const id=cls.layer+'.on_'+cls.name+'_'+x.on.replace('.','_')+'_'+(x.agent?'agent':x.do);ids.push(id);const call=cls.name+'.'+x.do;
   const script=x.agent?`let sent = 0\nfor (t of args.message.targets) { message.send({topic: "${x.on}", to: "${cls.layer}", target: t, body: {about: "${cls.name}", merged: args.message.merged}})\nsent = sent + 1 }\nreturn {sent: sent}\n`
-   :x.each==='class'?`return ${call}({message: args.message})\n`
-   :`let done = {}\nlet failed = []\nfor (t of args.message.targets) { try { done[t] = ${call}({${x.arg||'id'}: t}) } catch (e) { push(failed, {object: t, error: e}) } }\nif (len(failed) > 0) { stop("the action failed on some objects", {failed: failed, done: done}) }\nreturn done\n`;
+   :`return ${call}({ids: args.message.targets, message: args.message})\n`;
   const r=await setJob(db,{id,layer:cls.layer,title:'When '+x.on+': '+(x.agent?'the '+cls.layer+' agents':call),description:keptBy(cls.name),script,triggers:[{on:x.on,merge:'topic',max:50,...(x.settle?{settle:x.settle}:{})}],status:x.paused?'paused':'active',by});
   if(!r.ok)throw new Error('Listening to "'+x.on+'" was not saved. '+(r.problems||[]).join(' '));
  }
@@ -592,20 +589,30 @@ async function setChecked(db:EntityDb,c:Caller,k:Kind,id:string,values:Record<st
  return {id:oid,set:Object.keys(values)};
 }
 
+// An action given a list of objects (a message's): it gets the ones it may act on; with none, it is refused.
+async function gated(db:EntityDb,k:Kind,action:string,args:Row,id?:string):Promise<Row>{
+ if(id||!Array.isArray(args.ids)){await gate(db,k,action,id);return args;}
+ const needed=(await checkedFields(db,k)).filter(m=>m.needed_for.includes(action));if(!needed.length)return args;
+ const ok:string[]=[],no:string[]=[];
+ for(const x of (args.ids as unknown[]).map(String)){try{await gate(db,k,action,x);ok.push(x);}catch{no.push(x);}}
+ if(!ok.length)throw new Error(k.name+'.'+action+' is refused: "'+needed.map(m=>m.name).join('", "')+'" is not true on any of the '+no.length+' objects named.');
+ return {...args,ids:ok,...(no.length?{refused:no}:{})};
+}
+
 // ───────────── a class's own actions ─────────────
 export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;id?:string;args?:unknown}):Promise<unknown>{
- const k=await need(db,a.class);mayRead(c,k);const action=String(a.action||'');const args=(a.args&&typeof a.args==='object'&&!Array.isArray(a.args)?a.args:{}) as Row;
+ const k=await need(db,a.class);mayRead(c,k);const action=String(a.action||'');let args=(a.args&&typeof a.args==='object'&&!Array.isArray(a.args)?a.args:{}) as Row;
  const {OPS,toolsFor}=await import('@/app/jobs/programs');
  const opName=k.name+'.'+action;const op=OPS[opName]?[opName,OPS[opName]] as const:null;
  if(op){
   if(op[1].id==='required'&&!a.id)throw new Error(opName+' acts on one object: name its id.');
-  await gate(db,k,action,a.id);
+  args=await gated(db,k,action,args,a.id);
   if(!c.writes.some(l=>toolsFor(l as Layer).includes(op[0])))throw new Error('Action "'+action+'" of class "'+k.name+'" belongs to the '+op[1].layer+' layer, above yours; ask that layer with a message (message.send).');
   return op[1].run(db,{...args,...(a.id?{id:String(a.id)}:{})} as never,c);
  }
  const j=(await db.query<{id:string}>('select id from jobs where on_kind=$1 and action=$2',[k.name,action])).rows[0];
  if(!j)throw new Error('Class "'+k.name+'" has no action "'+action+'". obj.class({name: "'+k.name+'"}) lists its actions.');
- await gate(db,k,action,a.id);
+ args=await gated(db,k,action,args,a.id);
  const {getJob,runJob}=await import('@/app/jobs/store');const job=(await getJob(db,j.id))!;
  if(!c.writes.includes(job.layer))throw new Error('Action "'+action+'" of class "'+k.name+'" is run by the '+job.layer+' layer; ask it with a message (message.send).');
  const object=a.id?await get(db,c,{class:k.name,id:String(a.id)}):null;
@@ -624,7 +631,7 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
  if(tool==='message.send'){const t=String(args.topic||'');const {KINDS}=await import('@/app/work/kinds');
   if(!KINDS[t]&&!await topicKnown(db,t))throw new Error('"'+t+'" is not a declared message. Declare it on the class that sends it: class.update({id: "<class>", data: {emits: [{topic: "'+(TOPIC.test(t)?t:'<class>.<event>')+'", means: "…"}]}, reason: "…"}).');}
  const cls=classOf(tool),action=actionOf(tool);
- if(op){const k=await kindOf(db,cls);if(k)await gate(db,k,action,args.id===undefined||args.id===null?undefined:String(args.id));return op.run(db,args as never,c);}
+ if(op){const k=await kindOf(db,cls);if(k)args=await gated(db,k,action,args,args.id===undefined||args.id===null?undefined:String(args.id));return op.run(db,args as never,c);}
  switch(action){
   case 'get':return get(db,c,{...args,class:cls});
   case 'list':return list(db,c,{...args,class:cls});
