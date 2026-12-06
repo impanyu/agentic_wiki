@@ -44,6 +44,9 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
  }
  // Tasks whose holder stopped renewing go back to the queue (a crash or restart); after 3 attempts the manager rules.
  // A restart (a deploy) is not the task's fault: the attempt is given back; a task that dies 6 times is stuck.
+ // (One whose work was asked again meanwhile is covered by that waiting task: one waiting task per kind and target.)
+ await db.query(`update work_tasks r set status='cancelled', worker=null, lease_until=null, finished_at=now(), result='{"note":"cut off; the request waiting behind it takes over"}'::jsonb
+  where r.status='running' and r.lease_until < now() and not (r.id = any($1::uuid[])) and exists (select 1 from work_tasks w where w.kind=r.kind and w.target=r.target and w.status='queued')`,[[...running.keys()]]);
  const lost=(await db.query<{id:string;kind:string;target:string;attempts:number;interrupted:number}>(`update work_tasks set status='queued', worker=null, attempts=greatest(0,attempts-1),
    payload=jsonb_set(payload,'{interrupted}',to_jsonb(coalesce((payload->>'interrupted')::int,0)+1))
   where status='running' and lease_until < now() and not (id = any($1::uuid[])) returning id, kind, target, attempts, (payload->>'interrupted')::int interrupted`,[[...running.keys()]])).rows;
@@ -68,6 +71,10 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
 
 async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  const def=kindOf(t);if(!def){await finish(db,t.id,'failed',{error:'unknown kind'});return;}
+ // Asked while the same work was in progress: if that run already left things as this kind requires (its gate passes)
+ // and nobody sent anything specific to look at, it is acknowledged without waking an agent.
+ {const p=(t.payload||{}) as Row;const specific=(Array.isArray(p.requests)?p.requests as Row[]:[]).some(r=>r&&(r.report||r.issue||r.auditIssues||r.details||r.why));
+  if(p.duringRun&&def.gate&&!specific&&!(await def.gate(db,t).catch(()=>'unknown'))){await finish(db,t.id,'done',{note:'covered by the run that was in progress'});log({event:'task_covered',id:t.id,kind:t.kind,target:t.target});return;}}
  const {RULES,COLLECTOR,EDITOR_BUILD,REVIEWER,MANAGER,KEEPER}=await import('@/app/teams/charter');
  const base={collector:COLLECTOR,editor:EDITOR_BUILD,reviewer:REVIEWER,manager:MANAGER,keeper:KEEPER}[def.pool];
  // The target's context, and the page the tools work on.

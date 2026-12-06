@@ -668,6 +668,15 @@ export const MIGRATIONS:Migration[]=[
   "create unique index if not exists job_messages_waiting on job_messages(job_id, topic, target) where status = 'waiting'",
   'create index if not exists job_messages_job on job_messages(job_id, status, priority desc, first_at)',
  ]},
+ // The agents' queues follow the same rule as the jobs' queues: an arriving message joins one that is still waiting,
+ // never one being processed (what arrives meanwhile waits as a new message, so nothing is missed).
+ // In two steps, so that workers still finishing on the previous build keep working: this version adds the new index;
+ // the old one (work_tasks_open, which also forbids a waiting task beside a running one) is dropped by the next
+ // version, once every process runs the code below. Until then the queue behaves as before.
+ {version:56,name:'work queue: merge into waiting only',statements:()=>[
+  "create unique index if not exists work_tasks_waiting on work_tasks(kind, target) where status = 'queued'",
+  "create index if not exists work_tasks_running on work_tasks(kind, target) where status = 'running'",
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

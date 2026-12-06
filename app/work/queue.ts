@@ -1,7 +1,8 @@
 import type {Queryable} from '@/app/entity-db/client';
 // The work queue. A task is one piece of agent work: a kind (what to do), a target (a class key of the class tree, or a
-// page — a topic slug of the site map), a pool (who does it), a priority. One open task per kind and target: asking
-// again adds the request to the open task (its payload's requests), never a second task.
+// page — a topic slug of the site map), a pool (who does it), a priority. One waiting task per kind and target: asking
+// again adds the request to the waiting task (its payload's requests). Work being processed is never joined: what is
+// asked meanwhile waits as a new task, taken only after the one in progress ends (one agent per object at a time).
 export type Pool='collector'|'editor'|'reviewer'|'manager'|'keeper';
 export type Task={id:string;kind:string;pool:Pool;target:string;priority:number;status:string;payload:Record<string,unknown>;parent_id:string|null;requested_by:string;attempts:number;result:Record<string,unknown>|null;created_at:string};
 export const INSTANCE=process.env.RANKWIKI_INSTANCE||(process.env.RANKWIKI_ROLE||'app')+':'+(process.env.PORT||'');
@@ -24,12 +25,20 @@ export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:strin
   }
  }
  const r=await db.query<{id:string}>(`insert into work_tasks(kind,pool,target,priority,payload,parent_id,requested_by) values ($1,$2,$3,$4,$5::jsonb,$6::uuid,$7)
-  on conflict (kind, target) where status in ('queued','running') do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger']);
+  on conflict (kind, target) where status = 'queued' do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger']);
+ // Arrived while the same work is being processed: it waits as a message of its own (marked, so that before an agent
+ // is woken for it the program can see whether the run in progress already covered it).
+ if(r.rows[0]&&t.requestedBy!=='retry'&&t.requestedBy!=='continuation')await db.query(`update work_tasks set payload=payload||'{"duringRun":true}'::jsonb where id=$1::uuid
+  and exists (select 1 from work_tasks x where x.kind=$2 and x.target=$3 and x.status='running')`,[r.rows[0].id,t.kind,t.target]).catch(()=>{});
  if(r.rows[0])return {id:r.rows[0].id,created:true};
- // Already open: the new request joins it (and may raise its priority).
+ // Already waiting: the new request joins it (and may raise its priority).
  const o=await db.query<{id:string}>(`update work_tasks set priority=greatest(priority,$3), payload=jsonb_set(payload,'{requests}',coalesce(payload->'requests','[]'::jsonb)||$4::jsonb)
-  where kind=$1 and target=$2 and status in ('queued','running') returning id`,[t.kind,t.target,t.priority??50,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}])]);
- return {id:o.rows[0]?.id||'',created:false};
+  where kind=$1 and target=$2 and status = 'queued' returning id`,[t.kind,t.target,t.priority??50,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}])]);
+ if(o.rows[0])return {id:o.rows[0].id,created:false};
+ // Only while the previous index is still in place (see schema version 56): the request joins the task in progress.
+ const run=await db.query<{id:string}>(`update work_tasks set payload=jsonb_set(payload,'{requests}',coalesce(payload->'requests','[]'::jsonb)||$3::jsonb)
+  where kind=$1 and target=$2 and status = 'running' returning id`,[t.kind,t.target,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}])]);
+ return {id:run.rows[0]?.id||'',created:false};
 }
 // The work open on these targets: the most advanced state, when it started, and how many queued tasks are ahead.
 export async function openWork(db:Queryable,targets:string[]):Promise<{status:'queued'|'running'|'none';ahead:number;startedAt:string|null}>{
@@ -43,10 +52,15 @@ export async function openWork(db:Queryable,targets:string[]):Promise<{status:'q
 // The highest-priority queued task of a pool, leased to this process.
 export async function claim(db:Queryable,pool:Pool):Promise<Task|null>{
  return (await db.query<Task>(`update work_tasks set status='running', started_at=now(), worker=$2, lease_until=now()+interval '5 minutes', attempts=attempts+1
-  where id=(select id from work_tasks where pool=$1 and status='queued' order by priority desc, created_at limit 1 for update skip locked) returning *`,[pool,INSTANCE])).rows[0]??null;
+  where id=(select t.id from work_tasks t where t.pool=$1 and t.status='queued'
+    and not exists (select 1 from work_tasks x where x.kind=t.kind and x.target=t.target and x.status='running')
+   order by t.priority desc, t.created_at limit 1 for update skip locked) returning *`,[pool,INSTANCE])).rows[0]??null;
 }
 export async function renew(db:Queryable,ids:string[]){if(ids.length)await db.query(`update work_tasks set lease_until=now()+interval '5 minutes' where id=any($1::uuid[]) and status='running'`,[ids]);}
 export async function finish(db:Queryable,id:string,status:'done'|'failed'|'returned'|'cancelled'|'queued',result:Record<string,unknown>){
+ // Back to the queue while the same work was asked again meanwhile: the waiting request takes over (one waiting task
+ // per kind and target).
+ if(status==='queued'&&(await db.query(`select 1 from work_tasks r join work_tasks w on w.kind=r.kind and w.target=r.target and w.status='queued' and w.id<>r.id where r.id=$1::uuid limit 1`,[id])).rows.length){status='cancelled';result={...result,note:'the request waiting behind it takes over'};}
  const t=(await db.query<{kind:string;target:string;pool:string;requested_by:string;chain:string|null}>(`update work_tasks set status=$2, result=$3::jsonb, finished_at=case when $2='queued' then null else now() end, worker=null, lease_until=null where id=$1::uuid
   returning kind, target, pool, requested_by, payload->>'chain' chain`,[id,status,JSON.stringify(result)])).rows[0];
  // The outcome is a message too: whoever asked, or any job, can follow up on task.done / task.failed.

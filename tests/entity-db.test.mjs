@@ -601,7 +601,7 @@ test('importing the class tree: old types become their classes, view members car
  assert.equal(et.find(x=>x.type==='z_pl').schema.kind,'retired');void k;
 });
 
-test('the work queue: one open task per kind and target (a second request joins it), highest priority first, leases',async()=>{
+test('the work queue: one waiting task per kind and target (a second request joins it), work in progress is never joined, highest priority first, leases',async()=>{
  const q=await import(new URL('work-queue.mjs',out));
  const a=await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film',priority:40,payload:{why:'empty'}});
  const b=await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film',priority:70,payload:{why:'a page waits'},requestedBy:'editor'});
@@ -613,7 +613,21 @@ test('the work queue: one open task per kind and target (a second request joins 
  const t2=await q.claim(db,'collector');assert.equal(t2.kind,'class_fields');assert.equal(await q.claim(db,'collector'),null);
  await q.finish(db,t.id,'done',{summary:'ok'});
  assert.equal((await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film'})).created,true,'a finished task does not block a new one');
- await q.finish(db,t2.id,'queued',{requeued:'model busy'});assert.equal((await q.claim(db,'collector')).kind,'class_members');
+ await q.finish(db,t2.id,'queued',{requeued:'model busy'});const again=await q.claim(db,'collector');assert.equal(again.kind,'class_members');
+ // With the previous index still in place, a request during processing joins the task in progress, as before.
+ const legacy=await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film',payload:{why:'legacy'}});assert.equal(legacy.created,false);assert.equal(legacy.id,again.id);
+ await db.query('drop index if exists work_tasks_open');
+ // Asked again while it is being processed: a new waiting task (marked), not taken until the one in progress ends.
+ const during=await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film',payload:{why:'new source'},requestedBy:'editor'});
+ assert.equal(during.created,true);assert.notEqual(during.id,again.id);
+ assert.equal((await db.query('select payload from work_tasks where id=$1',[during.id])).rows[0].payload.duringRun,true);
+ assert.equal((await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film'})).id,during.id,'a third request joins the waiting one');
+ const other=await q.claim(db,'collector');assert.equal(other.kind,'class_fields','the same object is not given to a second agent');
+ assert.equal(await q.claim(db,'collector'),null);
+ // Put back while a request waits behind it: the waiting one takes over.
+ await q.finish(db,again.id,'queued',{requeued:'model busy'});
+ assert.equal((await db.query('select status from work_tasks where id=$1',[again.id])).rows[0].status,'cancelled');
+ assert.equal((await q.claim(db,'collector')).id,during.id);
 });
 
 test('checks: one loop turns failing classes and pages into tasks for their owners; agents\' checks go on trial, and pause when they flag most of the site',async()=>{
