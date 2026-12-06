@@ -3,9 +3,9 @@ import {SYSTEM_CLASSES} from '@/app/framework/system-classes';
 // The object model. Everything the platform holds is an object of a class; a class is its fields (data), its actions
 // (what can be done to its objects) and the messages its changes send. One set of general actions serves every class:
 //   get · list · create · update · delete · history · restore
-// Three things in all: objects (of a class: fields and actions), changes (every write leaves a record, which is also
-// the notice "<class>.changed"), and jobs (the only objects that act: on a timer, by hand, or when objects of a
-// class change — a job's triggers say which). An approval is a yes/no field of the object that another layer fills in.
+// Message-driven: the message queue is what holds the parts together. A message ("<class>.<event>", about an object)
+// is sent by the platform on every write ("<class>.changed") or by hand (message.send); jobs — objects too — listen
+// with their triggers. An approval is a yes/no field of the object that another layer fills in.
 // A class's own actions are programs attached to it: the platform's operations (app/jobs/programs.ts, each named
 // "<class>.<action>") and jobs an agent wrote and attached (jobs.on_kind + jobs.action) — a job is the method an agent
 // can write. An action acts on the whole class (like a static method) or on one object ({id}).
@@ -211,7 +211,7 @@ export async function get(db:EntityDb,c:Caller,a:{class?:string;id?:string}):Pro
 const onOf=async(db:EntityDb)=>(await db.query<{id:string;triggers:{on?:string}[]}>(`select id, triggers from jobs where status='active' and triggers::text like '%"on"%'`)).rows;
 async function listeners(db:EntityDb,k:Kind){
  const topic=k.name+'.changed';const jobs=(await onOf(db)).filter(j=>j.triggers.some(t=>t.on===topic)).map(j=>j.id);
- return {changes:{announced_as:topic,listened_to_by:jobs,how:'A job runs when objects of this class change: triggers [{"on": "'+topic+'"}]. It runs once for a burst of changes and gets the objects in args.message.targets.'}};
+ return {changes:{announced_as:topic,listened_to_by:jobs,how:'A job runs when objects of this class change: triggers [{"on": "'+topic+'"}]. It runs once for a burst and gets the objects in args.message.targets. Other messages about this class are sent by hand: message.send({topic: "'+k.name+'.<event>", target: "<object id>", body: {…}}), listened to the same way.'}};
 }
 // Who listens to what: every notice jobs wait for, who gives it, and what does not connect.
 export async function messageMap(db:EntityDb):Promise<unknown>{
@@ -222,8 +222,9 @@ export async function messageMap(db:EntityDb):Promise<unknown>{
  const {KINDS}=await import('@/app/work/kinds');const problems:string[]=[];
  for(const [t,v] of topics){if(v.sent_by)continue;
   if(t.endsWith('.changed')&&await kindOf(db,t.slice(0,-8)))Object.assign(v,{sent_by:t.slice(0,-8)+' (every change)',means:'An object was created, updated or deleted.'});
+  else if(TOPIC.test(t)&&await kindOf(db,t.split('.')[0]))Object.assign(v,{sent_by:'by hand (message.send), about class '+t.split('.')[0],means:''});
   else if(KINDS[t])Object.assign(v,{sent_by:'whoever asks for this work',means:'A kind of work.'});
-  else if(!t.endsWith('.*'))problems.push('"'+t+'" is listened to but nothing gives it: no class "'+t.split('.')[0]+'" whose changes it could be.');}
+  else if(!t.endsWith('.*'))problems.push('"'+t+'" is listened to but nothing can send it: there is no class "'+t.split('.')[0]+'".');}
  return {messages:[...topics.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([topic,v])=>({topic,...v})),problems};
 }
 const AGG=['count','sum','avg','min','max'];
@@ -343,8 +344,11 @@ export const PLATFORM_MESSAGES:Record<string,{class:string;means:string}>={
  'data.changed':{class:'domain_class',means:'A domain class got new data (target: the class).'},
  'job.done':{class:'job',means:'A job run ended well.'},'job.failed':{class:'job',means:'A job run failed or stopped itself.'},
  'task.done':{class:'task',means:'An agent finished a task.'},'task.failed':{class:'task',means:'An agent\'s task failed.'}};
+// A message is named "<class>.<event>" after the class it is about. The platform sends "<class>.changed" on every
+// write; a job or an agent sends any other by hand (message.send).
+const TOPIC=/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 export async function topicKnown(db:EntityDb,topic:string):Promise<boolean>{
- return !!PLATFORM_MESSAGES[topic]||(topic.endsWith('.changed')&&!!await kindOf(db,topic.slice(0,-8)));
+ return !!PLATFORM_MESSAGES[topic]||(TOPIC.test(topic)&&!!await kindOf(db,topic.split('.')[0]));
 }
 // A yes/no field another layer fills in (kept as a "mark" on the object's version): its name, the layer that writes it,
 // the actions that need it to be true.
@@ -589,7 +593,7 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
 export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promise<unknown>{
  const {OPS}=await import('@/app/jobs/programs');const op=OPS[tool];
  if(tool==='message.send'){const t=String(args.topic||'');const {KINDS}=await import('@/app/work/kinds');
-  if(!KINDS[t]&&!await topicKnown(db,t))throw new Error('"'+t+'" is not something to send. To tell others that something happened, change an object: every write is announced as "<class>.changed", and a job that should react has triggers [{"on": "<class>.changed"}]. To ask a layer\'s agents for work, send one of the kinds of work.');}
+  if(!KINDS[t]&&!await topicKnown(db,t))throw new Error('A message is named "<class>.<event>" after the class it is about, for example city.imported'+(TOPIC.test(t)?' (there is no class "'+t.split('.')[0]+'"; class.list({}) lists the classes)':'')+'. A job that should react to it has triggers [{"on": "<class>.<event>"}].');}
  const cls=classOf(tool),action=actionOf(tool);
  if(op){const k=await kindOf(db,cls);if(k)args=await gated(db,k,action,args,args.id===undefined||args.id===null?undefined:String(args.id));return op.run(db,args as never,c);}
  switch(action){

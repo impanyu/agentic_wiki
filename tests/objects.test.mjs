@@ -107,7 +107,7 @@ test('a job attached to a class is that class\'s own action; a job is an object 
  const mine=await o.list(db,data,{class:'job',where:{on_kind:'city'}});assert.deepEqual(mine.rows.map(j=>j.id),['data.city_scale']);
  await o.remove(db,data,{class:'job',id:'data.city_scale',reason:'done'});assert.equal(await jobs.getJob(db,'data.city_scale'),null);
 });
-test('every change is the notice: a job that listens to a class runs once for a burst, with the objects that changed',async()=>{
+test('messages hold it together: sent on every change or by hand, a listening job runs once for a burst with the objects named',async()=>{
  const settle=async id=>{for(let i=0;i<300;i++){const j=await jobs.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('did not finish: '+id);};
  await o.create(db,editor,{class:'class',data:{name:'card',layer:'present',fields:[{key:'city',type:'ref',ref:'city'},{key:'text',type:'text'}]},reason:'cards follow cities'});
  // Listening is a field of the job object, nothing on the class.
@@ -121,16 +121,20 @@ test('every change is the notice: a job that listens to a class runs once for a 
  await jobs.dispatch(db);const j=await settle(q);assert.equal(j.lastStatus,'ok',JSON.stringify((await jobs.jobRuns(db,q))[0].report));
  assert.equal((await o.get(db,editor,{class:'card',id:'oslo'})).text,'Oslo');assert.equal((await o.get(db,editor,{class:'card',id:'bergen'})).text,'Bergen');
  assert.deepEqual((await jobs.jobRuns(db,q))[0].report.returned,{oslo:'built',bergen:'built'});
- // There are no topics to make up: something happened means an object changed.
- const s3=await jobs.setJob(db,{id:'present.shout',script:'return message.send({topic: "card.exploded", target: "x"})',by:'editor'});assert.equal(s3.ok,true);
- const r3=await jobs.runJob(db,s3.job,{trigger:'manual'});assert.equal(r3.ok,false);assert.match(r3.error.message,/change an object/);
+ // A message is also sent by hand, named after the class it is about; a job listens to it the same way.
+ await jobs.setJob(db,{id:'present.card_alarm',script:'return args.message.targets',triggers:[{on:'card.exploded'}],by:'editor'});
+ const s3=await jobs.setJob(db,{id:'present.shout',script:'return message.send({topic: "card.exploded", target: "oslo"})',by:'editor'});assert.equal(s3.ok,true);
+ assert.equal((await jobs.runJob(db,s3.job,{trigger:'manual'})).ok,true);
+ await jobs.dispatch(db);await settle('present.card_alarm');assert.deepEqual((await jobs.jobRuns(db,'present.card_alarm'))[0].report.returned,['oslo']);
+ const s4=await jobs.setJob(db,{id:'present.shout2',script:'return message.send({topic: "nothing.happened", target: "x"})',by:'editor'});
+ assert.match((await jobs.runJob(db,s4.job,{trigger:'manual'})).error.message,/no class "nothing"/);
  // The platform's own classes stay as they are.
  await assert.rejects(o.update(db,editor,{class:'class',id:'page',data:{means:'mine now'},reason:'rewrite'}),/only the yes\/no fields another layer fills in/);
  // The map: who listens to what, and what does not connect.
  await jobs.setJob(db,{id:'present.ghost',script:'return 1',triggers:[{on:'ghost.changed'}],by:'editor'});
  const map=await o.messageMap(db);const m=Object.fromEntries(map.messages.map(x=>[x.topic,x]));
  assert.equal(m['city.changed'].sent_by,'city (every change)');assert.deepEqual(m['city.changed'].listeners,[q]);
- assert.ok(map.problems.some(p=>/ghost\.changed.*nothing gives it/.test(p)));
+ assert.ok(map.problems.some(p=>/ghost\.changed.*nothing can send it/.test(p)));assert.match(m['card.exploded'].sent_by,/by hand/);
  assert.equal(await o.get(db,editor,{class:'class',id:'nope'}).catch(()=>null),null);
 });
 test('an approval is a yes/no field another layer fills in: cleared when the object changes, and actions that need it are refused without it',async()=>{
