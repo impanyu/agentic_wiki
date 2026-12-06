@@ -114,7 +114,7 @@ test('every built-in job parses, calls only tools of its layer and below, and ha
  for(const b of BUILTIN){const c=check(b.script,toolsFor(b.layer));assert.equal(c.ok,true,b.id+': '+c.problems.join(' '));c.tools.forEach(t=>used.add(t));
   for(const t of b.triggers)assert.ok(/^\d+(m|h|d)$/.test(t.every||'')||/^[a-z._]+$/.test(t.on||''),b.id);}
  // No operation is left outside a job, so nothing runs in the background that cannot be seen.
- assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&k!=='subscription.map'),[]); // the map of the wiring is read on demand
+ assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&k!=='message.map'),[]); // the map of the wiring is read on demand
  // Every operation is an action of a class, named "<class>.<action>": no layer names as prefixes.
  for(const k of Object.keys(OPS)){assert.match(k,/^[a-z][a-z_]*\.[a-z][a-z_]*$/);assert.ok(!['data','refine','audit','work','msg','obj'].includes(k.split('.')[0]),k);}
  // A layer cannot reach above itself: the data layer may not call page or audit operations.

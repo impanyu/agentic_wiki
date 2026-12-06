@@ -694,6 +694,10 @@ export const MIGRATIONS:Migration[]=[
   'alter table jobs add column if not exists on_kind text',
   'alter table jobs add column if not exists action text',
  ]},
+ // What each class sends and listens to (the platform's own classes and those agents add).
+ {version:59,name:'class wiring',statements:()=>[
+  `create table if not exists class_wiring(name text primary key, emits jsonb not null default '[]'::jsonb, subscribes jsonb not null default '[]'::jsonb)`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

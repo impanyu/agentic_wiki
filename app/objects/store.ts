@@ -66,20 +66,14 @@ Object.assign(PLATFORM,{
  change:{name:'change',layer:'work',title:'Change record',means:'One change to one object: which fields, from what to what, who, why. Written by the platform only.',origin:'platform',history:'none',writable:false,
   table:{name:'object_changes',key:['n']},fields:[fl('n','number','Its number.'),fl('kind','text','The class.'),fl('object_id','text','The object.'),fl('version','number','The version this change made.'),
    fl('action','text','create, update, delete or restore.'),fl('changes','json','Per field: from, to.'),fl('by','text','Who.'),fl('reason','text','Why.'),fl('at','date','When.')]},
- // What a class listens to and what it sends are objects too, so they are read and changed with the general actions.
- subscription:{name:'subscription',layer:'work',layerField:'layer',title:'Subscription',means:'A class listening to a message: when the message arrives, one of the class\'s actions runs (on each object the message names, or once for the class), or the class\'s layer agent gets it. The platform keeps a queue for it: arrivals merge, the action runs once for what waits.',origin:'platform',history:'full',writable:true,
-  fields:[fl('class','ref','The class that listens.',{required:true,ref:'class'}),fl('on','text','The message topic, for example city.changed or page.published.',{required:true}),
-   fl('do','text','The action of the class to run (leave out when agent is true).'),fl('agent','flag','true: hand the message to the agents of the class\'s layer instead of running an action.'),
-   fl('each','text','"object" (default): run the action on each object the message names; "class": run it once, with the whole message.'),fl('arg','text','The argument that receives the object (default "id").'),
-   fl('settle','text','Wait this long after the last arrival so a burst merges first, for example "30s".'),fl('status','text','active (default) or paused.'),fl('layer','text','The layer of the class (set by the platform).')]},
- message_type:{name:'message_type',layer:'work',layerField:'layer',title:'Message type',means:'A message a class sends besides the automatic <class>.changed: its topic ("<class>.<event>"), what it means and what it carries. A job may only send declared messages.',origin:'platform',history:'full',writable:true,
-  fields:[fl('class','ref','The class that sends it (the first part of the topic).',{ref:'class'}),fl('means','text','What happened when this message is sent.',{required:true}),fl('body','json','What it carries: {field: meaning}.'),fl('layer','text','The layer of the class (set by the platform).')]},
 } satisfies Record<string,Kind>);
 // The class of classes.
 const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',means:'A class of objects: its layer, its fields, how much history it keeps. Create one to add a class; its objects get the general actions at once.',origin:'platform',history:'full',writable:true,
  fields:[fl('name','text','The class name (lowercase, underscores).',{required:true}),fl('layer','text','The layer that owns it: '+LAYERS.join(', ')+'.',{required:true}),fl('title','text','Its name for people.'),
   fl('means','text','What its objects are and what belongs in it (its scope).'),fl('fields','json','[{key, type: text|number|date|flag|list|json|ref, means, required, unique, ref: "<class>" for type ref}].',{required:true}),
-  fl('history','text','full, limited (the last '+LIMITED_VERSIONS+' versions; default) or none.')]};
+  fl('history','text','full, limited (the last '+LIMITED_VERSIONS+' versions; default) or none.'),
+  fl('emits','json','The messages it sends besides the automatic <class>.changed: [{topic: "<class>.<event>", means}]. A job may only send declared messages.'),
+  fl('subscribes','json','The messages it listens to: [{on: "<topic>", do: "<action of this class>"}] runs the action on each object the message names ({each: "class"}: once, with the whole message; {arg}: the argument that gets the object, default "id"; {settle: "30s"}; {paused: true}); [{on, agent: true}] hands the message to the agents of its layer.')]};
 
 export async function kindOf(db:EntityDb,name:string):Promise<Kind|null>{
  if(name==='class')return META;if(PLATFORM[name])return PLATFORM[name];
@@ -207,23 +201,19 @@ export async function get(db:EntityDb,c:Caller,a:{class?:string;id?:string}):Pro
 }
 // What a class sends and what it listens to.
 async function wiring(db:EntityDb,k:Kind){
- const emits=[...(k.writable?[{topic:k.name+'.changed',means:'An object was created, updated or deleted (target: its id).',by:'platform'}]:[]),
-  ...Object.entries(PLATFORM_MESSAGES).filter(([,m])=>m.class===k.name).map(([topic,m])=>({topic,means:m.means,by:'platform'})),
-  ...(await db.query<{id:string;data:Row}>(`select id, data from objects where kind='message_type' and data->>'class'=$1 order by id`,[k.name])).rows.map(r=>({topic:r.id,means:String(r.data.means||''),by:'declared'}))];
- const subscribes=(await db.query<{id:string;data:Row}>(`select id, data from objects where kind='subscription' and data->>'class'=$1 order by id`,[k.name])).rows
-  .map(r=>({subscription:r.id,on:r.data.on,...(r.data.agent?{agent:true}:{do:r.data.do}),...(r.data.status==='paused'?{status:'paused'}:{})}));
- return {emits,subscribes};
+ const w=await readWiring(db,k.name);
+ return {emits:[...(k.writable?[{topic:k.name+'.changed',means:'An object was created, updated or deleted (target: its id).',by:'platform'}]:[]),
+  ...Object.entries(PLATFORM_MESSAGES).filter(([,m])=>m.class===k.name).map(([topic,m])=>({topic,means:m.means,by:'platform'})),...w.emits.map(e=>({...e,by:'declared'}))],subscribes:w.subscribes};
 }
 // The whole wiring: every message, who sends it, who listens — and what does not connect.
 export async function messageMap(db:EntityDb):Promise<unknown>{
- const subs=(await db.query<{id:string;data:Row}>(`select id, data from objects where kind='subscription'`)).rows;
- const types=(await db.query<{id:string;data:Row}>(`select id, data from objects where kind='message_type'`)).rows;
- const jobs=(await db.query<{id:string;triggers:{on?:string}[];description:string}>(`select id, triggers, description from jobs where status='active' and triggers::text like '%"on"%'`)).rows.filter(j=>!j.description.startsWith('Kept by subscription'));
+ const rows=(await db.query<{name:string;emits:Emit[];subscribes:Sub[]}>('select name, emits, subscribes from class_wiring')).rows;
+ const jobs=(await db.query<{id:string;triggers:{on?:string}[];description:string}>(`select id, triggers, description from jobs where status='active' and triggers::text like '%"on"%'`)).rows.filter(j=>!j.description.startsWith('Kept by class'));
  const topics=new Map<string,{sent_by:string;means:string;listeners:Row[]}>();
  const at=(t:string)=>{if(!topics.has(t))topics.set(t,{sent_by:'',means:'',listeners:[]});return topics.get(t)!;};
  for(const [t,m] of Object.entries(PLATFORM_MESSAGES))Object.assign(at(t),{sent_by:m.class+' (platform)',means:m.means});
- for(const t of types)Object.assign(at(t.id),{sent_by:String(t.data.class),means:String(t.data.means||'')});
- for(const x of subs)at(String(x.data.on)).listeners.push({class:x.data.class,...(x.data.agent?{agent:x.data.layer}:{do:x.data.do}),subscription:x.id,...(x.data.status==='paused'?{paused:true}:{})});
+ for(const r of rows)for(const e of r.emits)Object.assign(at(e.topic),{sent_by:r.name,means:e.means});
+ for(const r of rows)for(const x of r.subscribes)at(x.on).listeners.push({class:r.name,...(x.agent?{agent:true}:{do:x.do}),...(x.paused?{paused:true}:{})});
  for(const j of jobs)for(const t of j.triggers)if(t.on)at(t.on).listeners.push({job:j.id});
  const problems:string[]=[];
  for(const [t,v] of topics){
@@ -286,11 +276,16 @@ const genericStore=(k:Kind):Store=>({
  remove:async(db,id)=>{await db.query('delete from objects where kind=$1 and id=$2',[k.name,id]);},
 });
 const classStore:Store={
- read:async(db,id)=>{const r=(await db.query<Row>('select layer, title, means, fields, history from object_kinds where name=$1',[id])).rows[0];return r?{name:id,...r}:null;},
+ read:async(db,id)=>{const w=await readWiring(db,id);const wiring={...(w.emits.length?{emits:w.emits}:{}),...(w.subscribes.length?{subscribes:w.subscribes}:{})};
+  const p=id==='class'?META:PLATFORM[id];if(p)return {name:id,layer:p.layerField?'work':p.layer,title:p.title,means:p.means,fields:p.fields,history:p.history,...wiring};
+  const r=(await db.query<Row>('select layer, title, means, fields, history from object_kinds where name=$1',[id])).rows[0];return r?{name:id,...r,...wiring}:null;},
  layer:d=>String(d.layer||''),
  save:async(db,id,data,cur,by)=>{
   if(!NAME.test(id))throw new Error('A class name is 2 to 40 lowercase letters, digits or underscores, starting with a letter.');
-  if(id==='class'||PLATFORM[id])throw new Error('"'+id+'" is one of the platform\'s own classes.');
+  const own=id==='class'?META:PLATFORM[id];
+  if(own){ // One of the platform's own classes: only what it listens to and sends can be changed.
+   for(const f of ['layer','title','means','fields','history'])if(!same(data[f],cur?.[f]))throw new Error('"'+id+'" is one of the platform\'s own classes: only what it listens to and sends (subscribes, emits) can be changed.');
+   await saveWiring(db,own,data.emits,data.subscribes,by);return;}
   if(!LAYERS.includes(data.layer as Layer))throw new Error('layer is one of '+LAYERS.join(', ')+'.');
   if(cur&&cur.layer!==data.layer)throw new Error('A class does not move to another layer.');
   const history=String(data.history||'limited');if(!['full','limited','none'].includes(history))throw new Error('history is full, limited or none.');
@@ -312,9 +307,13 @@ const classStore:Store={
    if(n)for(const f of clean)if(f.required&&!((cur.fields as Field[])||[]).some(o=>o.key===f.key&&o.required))throw new Error('Field "'+f.key+'" cannot become required while the class has objects ('+n+'): add it as optional and fill it first.');}
   await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by) values ($1,$2,$3,$4,$5::jsonb,$6,$7,$7)
    on conflict (name) do update set title=excluded.title, means=excluded.means, fields=excluded.fields, history=excluded.history, updated_by=excluded.updated_by, updated_at=now()`,
-   [id,data.layer,String(data.title||id).slice(0,120),String(data.means||'').slice(0,4000),JSON.stringify(clean),history,by]);},
- remove:async(db,id)=>{const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
-  if(n)throw new Error('Class "'+id+'" still has '+n+' objects; delete them first.');await db.query('delete from object_kinds where name=$1',[id]);},
+   [id,data.layer,String(data.title||id).slice(0,120),String(data.means||'').slice(0,4000),JSON.stringify(clean),history,by]);
+  // A new class whose wiring is refused is not left behind half-made.
+  try{await saveWiring(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true},data.emits,data.subscribes,by);}
+  catch(e){if(!cur)await db.query('delete from object_kinds where name=$1',[id]);throw e;}},
+ remove:async(db,id)=>{if(id==='class'||PLATFORM[id])throw new Error('"'+id+'" is one of the platform\'s own classes.');const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
+  if(n)throw new Error('Class "'+id+'" still has '+n+' objects; delete them first.');
+  await db.query('delete from jobs where description=$1',[keptBy(id)]);await db.query('delete from class_wiring where name=$1',[id]);await db.query('delete from object_kinds where name=$1',[id]);},
 };
 const JOB_FIELDS=['layer','title','description','script','triggers','status','on_kind','action'];
 const jobStore:Store={
@@ -342,39 +341,43 @@ const TOPIC=/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 export async function topicKnown(db:EntityDb,topic:string):Promise<boolean>{
  if(PLATFORM_MESSAGES[topic])return true;
  if(topic.endsWith('.changed')&&await kindOf(db,topic.slice(0,-8)))return true;
- return !!(await db.query(`select 1 from objects where kind='message_type' and id=$1`,[topic])).rows.length;
+ return !!(await db.query(`select 1 from class_wiring where emits @> $1::jsonb limit 1`,[JSON.stringify([{topic}])])).rows.length;
 }
-const subJob=(layer:string,id:string)=>layer+'.on_'+id;
-const subscriptionStore=(k:Kind):Store=>{const g=genericStore(k);return {...g,
- save:async(db,id,data,cur,by,version)=>{
-  if(!NAME.test(id))throw new Error('A subscription id is a lowercase name, for example page_on_city_changed (leave it out to have one made).');
-  const cls=await kindOf(db,String(data.class||''));if(!cls||cls.name==='class')throw new Error('class: the class that listens.');
-  if(cls.layerField)throw new Error('Class "'+cls.name+'" has no layer of its own; a job with a trigger listens instead.');
-  const on=String(data.on||'');if(!TOPIC.test(on))throw new Error('on is a message topic "<class>.<event>", for example city.changed.');
-  const agent=data.agent===true,action=String(data.do||'');if(agent===!!action)throw new Error('Name either do (an action of class "'+cls.name+'") or agent: true.');
-  const each=String(data.each||'object');if(!['object','class'].includes(each))throw new Error('each is "object" or "class".');
-  const arg=String(data.arg||'id');if(!NAME.test(arg))throw new Error('arg is an argument name.');
-  const status=String(data.status||'active');if(!['active','paused'].includes(status))throw new Error('status is active or paused.');
-  data.layer=cls.layer;
-  const call=cls.name+'.'+action;
-  const script=agent?`let sent = 0\nfor (t of args.message.targets) { message.send({topic: "${on}", to: "${cls.layer}", target: t, body: {about: "${cls.name}", merged: args.message.merged}})\nsent = sent + 1 }\nreturn {sent: sent}\n`
-   :each==='class'?`return ${call}({message: args.message})\n`
-   :`let done = {}\nlet failed = []\nfor (t of args.message.targets) { try { done[t] = ${call}({${arg}: t}) } catch (e) { push(failed, {object: t, error: e}) } }\nif (len(failed) > 0) { stop("the action failed on some objects", {failed: failed, done: done}) }\nreturn done\n`;
-  const {setJob}=await import('@/app/jobs/store');
-  const r=await setJob(db,{id:subJob(cls.layer,id),layer:cls.layer,title:'When '+on+': '+(agent?'the '+cls.layer+' agents':call),description:'Kept by subscription "'+id+'": change the subscription, not this job.',script,
-   triggers:[{on,merge:'topic',max:50,...(data.settle?{settle:String(data.settle)}:{})}],status,by});
-  if(!r.ok)throw new Error('The subscription was not saved. '+(r.problems||[]).join(' '));
-  await g.save(db,id,data,cur,by,version);},
- remove:async(db,id)=>{const cur=await g.read(db,id);if(cur)await db.query('delete from jobs where id=$1',[subJob(String(cur.layer),id)]);await g.remove(db,id);},
-};};
-const messageTypeStore=(k:Kind):Store=>{const g=genericStore(k);return {...g,
- layer:(d:Row)=>String(d.layer||''),
- save:async(db,id,data,cur,by,version)=>{
-  if(!TOPIC.test(id))throw new Error('A message type\'s id is its topic: "<class>.<event>", for example page.published.');
-  if(PLATFORM_MESSAGES[id]||id.endsWith('.changed'))throw new Error('"'+id+'" is one of the platform\'s own messages.');
-  await g.save(db,id,data,cur,by,version);},
-};};
-const storeOf=(k:Kind):Store=>k.name==='class'?classStore:k.name==='job'?jobStore:k.name==='subscription'?subscriptionStore(k):k.name==='message_type'?messageTypeStore(k):genericStore(k);
+type Emit={topic:string;means:string};type Sub={on:string;do?:string;agent?:boolean;each?:string;arg?:string;settle?:string;paused?:boolean};
+const keptBy=(cls:string)=>'Kept by class "'+cls+'": change what the class listens to (class.update, subscribes), not this job.';
+// What a class sends and listens to, checked; each thing it listens to gets a queue (a job the platform keeps).
+async function saveWiring(db:EntityDb,cls:Kind,emitsIn:unknown,subsIn:unknown,by:string):Promise<void>{
+ const emits:Emit[]=[],subs:Sub[]=[];
+ if(emitsIn!==undefined&&emitsIn!==null){if(!Array.isArray(emitsIn)||emitsIn.length>50)throw new Error('emits is a list of up to 50 messages: [{topic: "'+cls.name+'.<event>", means}].');
+  for(const e of emitsIn as Row[]){const topic=String(e?.topic||'');
+   if(!TOPIC.test(topic)||topic.split('.')[0]!==cls.name)throw new Error('A message of class "'+cls.name+'" has a topic "'+cls.name+'.<event>" (got "'+topic+'").');
+   if(PLATFORM_MESSAGES[topic]||topic.endsWith('.changed'))throw new Error('"'+topic+'" is sent by the platform itself; leave it out.');
+   if(emits.some(x=>x.topic===topic))throw new Error('"'+topic+'" is named twice.');emits.push({topic,means:String(e.means||'').slice(0,500)});}}
+ if(subsIn!==undefined&&subsIn!==null){if(!Array.isArray(subsIn)||subsIn.length>50)throw new Error('subscribes is a list of up to 50: [{on: "<topic>", do: "<action>"}] or [{on, agent: true}].');
+  if((subsIn as unknown[]).length&&cls.layerField)throw new Error('Class "'+cls.name+'" has no layer of its own; a job with a trigger listens instead.');
+  for(const x of subsIn as Row[]){const on=String(x?.on||''),action=String(x?.do||''),agent=x?.agent===true;
+   if(!TOPIC.test(on))throw new Error('on is a message topic "<class>.<event>", for example city.changed (got "'+on+'").');
+   if(agent===!!action)throw new Error('Listening to "'+on+'": name either do (an action of class "'+cls.name+'") or agent: true.');
+   const each=String(x.each||'object');if(!['object','class'].includes(each))throw new Error('each is "object" or "class".');
+   const arg=String(x.arg||'id');if(!NAME.test(arg))throw new Error('arg is an argument name.');
+   if(subs.some(y=>y.on===on&&(y.do||'')===action))throw new Error('"'+on+'" → '+(action||'agent')+' is named twice.');
+   subs.push({on,...(agent?{agent:true}:{do:action}),...(each==='class'?{each}:{}),...(arg!=='id'?{arg}:{}),...(x.settle?{settle:String(x.settle)}:{}),...(x.paused?{paused:true}:{})});}}
+ const {setJob}=await import('@/app/jobs/store');const ids:string[]=[];
+ for(const x of subs){
+  const id=cls.layer+'.on_'+cls.name+'_'+x.on.replace('.','_')+'_'+(x.agent?'agent':x.do);ids.push(id);const call=cls.name+'.'+x.do;
+  const script=x.agent?`let sent = 0\nfor (t of args.message.targets) { message.send({topic: "${x.on}", to: "${cls.layer}", target: t, body: {about: "${cls.name}", merged: args.message.merged}})\nsent = sent + 1 }\nreturn {sent: sent}\n`
+   :x.each==='class'?`return ${call}({message: args.message})\n`
+   :`let done = {}\nlet failed = []\nfor (t of args.message.targets) { try { done[t] = ${call}({${x.arg||'id'}: t}) } catch (e) { push(failed, {object: t, error: e}) } }\nif (len(failed) > 0) { stop("the action failed on some objects", {failed: failed, done: done}) }\nreturn done\n`;
+  const r=await setJob(db,{id,layer:cls.layer,title:'When '+x.on+': '+(x.agent?'the '+cls.layer+' agents':call),description:keptBy(cls.name),script,triggers:[{on:x.on,merge:'topic',max:50,...(x.settle?{settle:x.settle}:{})}],status:x.paused?'paused':'active',by});
+  if(!r.ok)throw new Error('Listening to "'+x.on+'" was not saved. '+(r.problems||[]).join(' '));
+ }
+ await db.query('delete from jobs where description=$1 and not (id = any($2::text[]))',[keptBy(cls.name),ids]);
+ await db.query(`insert into class_wiring(name,emits,subscribes) values ($1,$2::jsonb,$3::jsonb) on conflict (name) do update set emits=excluded.emits, subscribes=excluded.subscribes`,[cls.name,JSON.stringify(emits),JSON.stringify(subs)]);
+}
+async function readWiring(db:EntityDb,name:string):Promise<{emits:Emit[];subscribes:Sub[]}>{
+ const r=(await db.query<{emits:Emit[];subscribes:Sub[]}>('select emits, subscribes from class_wiring where name=$1',[name])).rows[0];return {emits:r?.emits||[],subscribes:r?.subscribes||[]};
+}
+const storeOf=(k:Kind):Store=>k.name==='class'?classStore:k.name==='job'?jobStore:genericStore(k);
 const writableFields=(k:Kind)=>k.name==='job'?k.fields.filter(f=>JOB_FIELDS.includes(f.key)):k.fields;
 
 // One value of one field, checked and normalized.
@@ -427,8 +430,6 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  if(mode==='create'&&cur)throw new Error('Class "'+k.name+'" already has "'+id+'"; use update to change it.');
  if(mode==='update'&&!cur)throw new Error('No '+k.name+' "'+id+'"; use create to add it.');
  if(k.name==='job'&&!cur&&!patch.layer)patch={...patch,layer:id.split('.')[0]};
- if(k.name==='subscription'||k.name==='message_type'){const cn=k.name==='message_type'?id.split('.')[0]:String(patch.class??cur?.class??'');const cls=await kindOf(db,cn);
-  if(!cls)throw new Error(k.name==='message_type'?'A message type\'s id is "<class>.<event>": no class "'+cn+'".':'class: no class "'+cn+'".');patch={...patch,class:cn,layer:cls.layerField?'work':cls.layer};}
  const layer=st.layer?String((cur?st.layer(cur):'')||st.layer(patch)):k.layer;mayWrite(c,k,layer);
  const next=await merged(db,k,id,cur,patch);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null,to:next[f.key]??null}:{to:next[f.key]??null};
@@ -450,13 +451,7 @@ export async function create(db:EntityDb,c:Caller,a:{class?:string;id?:string;da
    catch(e){failed.push({item:i,error:String((e as Error).message)});}}
   return {created:done.length,ids:done.map(d=>d.id).slice(0,100),failed};
  }
- const d=dataOf(a.data);
- const id=checkId(k,String(a.id||d.id||(k.name==='class'?d.name:'')||(k.name==='subscription'?String(d.class||'')+'_on_'+String(d.on||'').replace(/\./g,'_'):'')||(k.table?'':newId())));
- // A class may name what it listens to and what it sends when it is created; each becomes an object of its own.
- if(k.name==='class'&&(d.subscribes||d.emits)){const {subscribes,emits,...rest}=d;const made=await put(db,c,k,id,rest,reason,'create');const more:Row[]=[];
-  for(const e of (Array.isArray(emits)?emits:[]) as Row[])more.push(await put(db,c,PLATFORM.message_type,String(e.topic||e.id||''),{means:e.means,body:e.body},reason,'save'));
-  for(const sub of (Array.isArray(subscribes)?subscribes:[]) as Row[])more.push(await put(db,c,PLATFORM.subscription,String(sub.id||id+'_on_'+String(sub.on||'').replace(/\./g,'_')),{...sub,id:undefined,class:id},reason,'save'));
-  return {...made,also:more.map(m=>m.id)};}
+ const d=dataOf(a.data);const id=checkId(k,String(a.id||d.id||(k.name==='class'?d.name:'')||(k.table?'':newId())));
  if(!id)throw new Error('Name the id of the new '+k.name+'.');
  return put(db,c,k,id,d,reason,'create');
 }
@@ -537,7 +532,7 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
 export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promise<unknown>{
  const {OPS}=await import('@/app/jobs/programs');const op=OPS[tool];
  if(tool==='message.send'){const t=String(args.topic||'');const {KINDS}=await import('@/app/work/kinds');
-  if(!KINDS[t]&&!await topicKnown(db,t))throw new Error('"'+t+'" is not a declared message. Declare it first: message_type.create({id: "'+(TOPIC.test(t)?t:'<class>.<event>')+'", data: {means: "…"}, reason: "…"}).');}
+  if(!KINDS[t]&&!await topicKnown(db,t))throw new Error('"'+t+'" is not a declared message. Declare it on the class that sends it: class.update({id: "<class>", data: {emits: [{topic: "'+(TOPIC.test(t)?t:'<class>.<event>')+'", means: "…"}]}, reason: "…"}).');}
  if(op)return op.run(db,args as never,c);
  const cls=classOf(tool),action=actionOf(tool);
  switch(action){
