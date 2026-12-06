@@ -34,6 +34,30 @@ export function triggerProblems(triggers:unknown):string[]{
 export async function emit(db:EntityDb,name:string,payload:Row={}):Promise<void>{
  await db.query('insert into platform_events(name,payload) values ($1,$2::jsonb)',[name,JSON.stringify(payload)]).catch(e=>console.error('[jobs] emit failed',name,(e as Error).message));
 }
+// ───────────── messages ─────────────
+// The one way anything asks for anything. A message has a topic; routing decides who gets it, the sender does not:
+//   · a layer's agents share one queue (the work queue): a topic that is a kind of agent work goes to the queue of the
+//     layer that does it, where exactly one agent takes it (leased, retried, acknowledged with a result);
+//   · a job listening to the topic ({on: topic}) gets it in its own queue and runs once for it.
+// A timer is the platform sending a message when the time comes; "by hand" is a person or an agent sending one. When
+// an agent finishes, the result is a message too (task.done / task.failed), so the sender — or any job — can follow up.
+// A message carries the chain that caused it; a chain longer than MAX_CHAIN is refused (a loop).
+export const MAX_CHAIN=8;
+export type Sent={topic:string;queued:{agents?:string;task?:string;created?:boolean};jobs:boolean;refused?:string};
+export async function send(db:EntityDb,m:{topic:string;target?:string;body?:Row;priority?:number;from?:string;chain?:number;notWithinDays?:number}):Promise<Sent>{
+ const topic=String(m.topic||'').trim();if(!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/.test(topic))throw new Error('A message topic is lowercase words joined by dots or underscores, for example data.changed or class_fields.');
+ const chain=Number(m.chain||0)+1;if(chain>MAX_CHAIN)return {topic,queued:{},jobs:false,refused:'this message is the '+chain+'th in a chain of messages causing each other (a loop?)'};
+ const target=String(m.target||'');const body=m.body||{};const out:Sent={topic,queued:{},jobs:true};
+ const {KINDS}=await import('@/app/work/kinds');const kind=KINDS[topic];
+ if(kind){
+  if(m.notWithinDays&&(await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - $3::float8 * interval '1 day' limit 1`,[topic,target,m.notWithinDays])).rows.length)return {topic,queued:{},jobs:false,refused:'already sent within the last '+m.notWithinDays+' days'};
+  const {enqueue}=await import('@/app/work/queue');
+  const r=await enqueue(db,{kind:topic,pool:kind.pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message'});
+  out.queued={agents:kind.pool,task:r.id,created:r.created};
+ }
+ await emit(db,topic,{...body,target,from:m.from||'',chain});
+ return out;
+}
 const matches=(on:string,name:string)=>on.endsWith('.*')?name.startsWith(on.slice(0,-1)):on===name;
 
 // ───────────── reading and writing jobs ─────────────
@@ -97,7 +121,7 @@ const clean=(v:unknown):Value=>v===undefined?null:JSON.parse(JSON.stringify(v??n
 // Run a job now and store its report. Returns the report (and null when the job is already running).
 export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'event'|'manual';detail?:Row;args?:Value;by?:string}):Promise<(RunResult&{runId:string})|null>{
  const got=(await db.query(`update jobs set running_until=now()+interval '10 minutes', last_run_at=now() where id=$1 and (running_until is null or running_until < now()) returning id`,[job.id])).rows[0];
- if(!got)return null;
+ if(!got){active.delete(job.id);return null;}
  active.add(job.id);
  // A run cut off by a restart is closed as interrupted (its lease ran out).
  await db.query(`update job_runs set status='interrupted', finished_at=now() where job_id=$1 and status='running'`,[job.id]);
@@ -153,7 +177,7 @@ export async function dispatch(db:EntityDb,limit=Math.max(1,Number(process.env.J
    if(!trigger){const every=Math.min(...job.triggers.filter(t=>t.every).map(t=>everyMs(t.every)).filter(Boolean),Infinity);
     if(Number.isFinite(every)&&(!job.lastRunAt||now-Date.parse(job.lastRunAt)>=every-5_000)){trigger='timer';args={trigger:'timer'};}}
    if(!trigger)continue;
-   started.push(job.id);
+   started.push(job.id);active.add(job.id);
    void runJob(db,job,{trigger,detail,args}).catch(e=>console.error('[jobs]',job.id,'crashed',(e as Error).message));
   }
   return {started};

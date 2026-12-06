@@ -75,6 +75,8 @@ export async function discoverSite(db:Queryable,domain:string,{force=false}:{for
 }
 
 const strip=(html:string)=>html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&[a-z]+;|&#\d+;/gi,' ').replace(/\s+/g,' ').trim();
+// Text the database can store: no NUL characters (binary files served as text).
+const clean=(t:string)=>t.replace(/\u0000/g,'');
 async function fetchPage(db:Queryable,url:string){
  const r=await get(url,25_000,3*1024*1024).catch(e=>({error:String((e as Error).message)}));
  if('error' in r){await db.query(`update site_pages set status='failed', fetched_at=now(), body=left($2,300) where url=$1`,[url,r.error]);return false;}
@@ -88,7 +90,7 @@ async function fetchPage(db:Queryable,url:string){
    .filter(u=>/^https?:/.test(u)&&sameSite(u,domain)&&!/\.(png|jpe?g|gif|svg|webp|css|js|ico|woff2?|mp4|mp3)(\?|$)/i.test(u)))].slice(0,300);
   if(out.length)await db.query(`insert into site_pages(url,domain,priority) select u, $2, case when u ~* $3 then 1 else 0 end from unnest($1::text[]) u
     where (select count(*) from site_pages where domain=$2) < $4::int on conflict (url) do nothing`,[out,domain,DATA_HINT.source,MAX_URLS]).catch(()=>{});}
- await db.query(`update site_pages set status='ok', fetched_at=now(), title=$2, body=left($3,20000), content_type=$4, data_links=$5::text[], extra=$6 where url=$1`,[url,title,body,r.type,links,links.join(' ').replace(/[^A-Za-z0-9]+/g,' ')]);
+ await db.query(`update site_pages set status='ok', fetched_at=now(), title=$2, body=left($3,20000), content_type=$4, data_links=$5::text[], extra=$6 where url=$1`,[url,clean(title),clean(body),r.type,links.map(clean),clean(links.join(' ')).replace(/[^A-Za-z0-9]+/g,' ')]);
  return true;
 }
 // Background: fetch pending pages, data-like ones first, one request per site at a time, within a time budget.
@@ -98,7 +100,8 @@ export async function fetchPending(db:Queryable,{budgetMs=60_000,perSiteGapMs=15
   const rows=(await db.query<{url:string;domain:string}>(`select distinct on (domain) url, domain from site_pages where status='pending' order by domain, priority desc, url limit 20`)).rows;
   if(!rows.length)break;
   await Promise.all(rows.map(async r=>{const wait=(last.get(r.domain)||0)+perSiteGapMs-Date.now();if(wait>0)await new Promise(x=>setTimeout(x,wait));
-   last.set(r.domain,Date.now());if(await fetchPage(db,r.url))n++;}));
+   last.set(r.domain,Date.now());
+   if(await fetchPage(db,r.url).catch(async e=>{await db.query(`update site_pages set status='failed', fetched_at=now(), body=left($2,300) where url=$1`,[r.url,clean(String((e as Error).message))]).catch(()=>{});return false;}))n++;}));
  }
  return n;
 }

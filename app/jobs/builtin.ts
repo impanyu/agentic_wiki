@@ -71,10 +71,10 @@ return done
 
  // ───────────── orchestration ─────────────
  {id:'work.triggers',layer:'work',title:'Reports, issues and readers\' queries become tasks; every check runs',triggers:[{every:'15m'}],script:'return work.triggers({})\n'},
- // An agent woken by a timer: the manager plans every six hours, with the digest of the whole build.
+ // An agent woken by a timer: every six hours a message goes to the manager's queue, with the digest of the whole build.
  {id:'work.manager_plan',layer:'work',title:'Every six hours: wake the manager to plan, with the digest of the build',triggers:[{every:'6h'}],
   script:`let digest = work.digest({})
-return task.set({pool: "manager", kind: "manager_plan", target: "build", priority: 85, payload: {digest: digest}, notWithinDays: 0.25})
+return msg.send({topic: "manager_plan", target: "build", priority: 85, body: {digest: digest}, notWithinDays: 0.25})
 `},
  {id:'work.cleanup',layer:'work',title:'Daily: drop old run reports and events',triggers:[{every:'1d'}],script:'return work.cleanup({days: 14})\n'},
 ];

@@ -63,7 +63,7 @@ export const OPS:Record<string,Op>={
  'data.templates':{layer:'data',title:'Write the field template of classes that have none',
   run:async(db,a)=>(await import('@/app/work/template-init')).initTemplatesLocked(db,{limit:n(a.limit,300,2000),concurrency:n(a.concurrency,12,24)})},
  'data.social':{layer:'data',title:'Refresh follower counts from the official platform interfaces',
-  run:async db=>(await import('@/app/sources/social')).refreshSocial(db)},
+  run:async db=>(await import('@/app/sources/social')).refreshSocial(db).catch(e=>{if(/quota|rate.?limit|\b429\b/i.test(String((e as Error).message)))return {waiting:'the platform\'s daily quota is used up'};throw e;})},
  'data.starter':{layer:'data',title:'Keep the starter loader running (first data for classes that wait)',
   run:async()=>({workers:await (await import('@/app/teams/schedule')).startFastLaneOnce()})},
 
@@ -116,22 +116,19 @@ export const OPS:Record<string,Op>={
    const r=await db.query<{n:number}>(`with d as (delete from job_runs where started_at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[days]);
    const e=await db.query<{n:number}>(`with d as (delete from platform_events where at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[Math.min(days,7)]);
    return {runs:r.rows[0]?.n??0,events:e.rows[0]?.n??0};}},
- // Waking an agent is a tool like any other: a job that calls it on a timer or an event is that agent's trigger.
- 'task.set':{layer:'work',title:'Give an agent a task ({pool, kind, target, priority, payload})',
-  run:async(db,a)=>{const pool=String(a.pool||''),kind=String(a.kind||'');
-   if(!['collector','editor','reviewer','manager','keeper'].includes(pool))throw new Error('task.set: pool must be collector, editor, reviewer, manager or keeper.');
-   if(!kind)throw new Error('task.set: kind is required.');
-   const within=Number(a.notWithinDays)||0;const target=String(a.target||'');
-   if(within>0&&(await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - $3::float8 * interval '1 day' limit 1`,[kind,target,within])).rows.length)return {created:false,skipped:'asked within the last '+within+' days'};
-   const {enqueue}=await import('@/app/work/queue');
-   return enqueue(db,{kind,pool:pool as 'collector',target,priority:n(a.priority,50,100),payload:(a.payload&&typeof a.payload==='object'&&!Array.isArray(a.payload)?a.payload:{}) as Record<string,unknown>,requestedBy:String(a.by||'job')});}},
+ // The one way to ask for anything: send a message. Routing decides who gets it — the agents of the layer that does
+ // that kind of work (one of them takes it), and any job listening to the topic. A job that sends on a timer is how an
+ // agent is woken at set times; one that sends on another message is how it is woken when something happens.
+ 'msg.send':{layer:'work',title:'Send a message ({topic, target, body, priority, notWithinDays}); routing delivers it',
+  run:async(db,a)=>(await import('./store')).send(db,{topic:String(a.topic||''),target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
+   body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0})},
 };
 
 // Who may call what. The four layers are ordered: a job uses its own layer's tools and the layers below. Audit and
-// orchestration are modules beside the layers and reach all of them. Giving a task is open to every layer.
+// orchestration are modules beside the layers and reach all of them. Sending a message is open to every layer.
 const ORDER:Layer[]=['source','data','refine','present'];
 export function toolsFor(layer:Layer):string[]{
  const i=ORDER.indexOf(layer);
- return Object.keys(OPS).filter(k=>k==='task.set'||i<0||ORDER.indexOf(OPS[k].layer)>=0&&ORDER.indexOf(OPS[k].layer)<=i);
+ return Object.keys(OPS).filter(k=>k==='msg.send'||i<0||ORDER.indexOf(OPS[k].layer)>=0&&ORDER.indexOf(OPS[k].layer)<=i);
 }
 export const LAYERS:Layer[]=['source','data','refine','present','audit','work'];

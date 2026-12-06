@@ -47,7 +47,11 @@ export async function claim(db:Queryable,pool:Pool):Promise<Task|null>{
 }
 export async function renew(db:Queryable,ids:string[]){if(ids.length)await db.query(`update work_tasks set lease_until=now()+interval '5 minutes' where id=any($1::uuid[]) and status='running'`,[ids]);}
 export async function finish(db:Queryable,id:string,status:'done'|'failed'|'returned'|'cancelled'|'queued',result:Record<string,unknown>){
- await db.query(`update work_tasks set status=$2, result=$3::jsonb, finished_at=case when $2='queued' then null else now() end, worker=null, lease_until=null where id=$1::uuid`,[id,status,JSON.stringify(result)]);
+ const t=(await db.query<{kind:string;target:string;pool:string;requested_by:string;chain:string|null}>(`update work_tasks set status=$2, result=$3::jsonb, finished_at=case when $2='queued' then null else now() end, worker=null, lease_until=null where id=$1::uuid
+  returning kind, target, pool, requested_by, payload->>'chain' chain`,[id,status,JSON.stringify(result)])).rows[0];
+ // The outcome is a message too: whoever asked, or any job, can follow up on task.done / task.failed.
+ if(t&&(status==='done'||status==='failed'||status==='returned'))await db.query('insert into platform_events(name,payload) values ($1,$2::jsonb)',
+  ['task.'+(status==='done'?'done':'failed'),JSON.stringify({task:id,kind:t.kind,target:t.target,queue:t.pool,from:t.requested_by,status,chain:Number(t.chain)||0})]).catch(()=>{});
 }
 export async function comment(db:Queryable,id:string,by:string,text:string){
  await db.query(`update work_tasks set comments=comments||jsonb_build_array(jsonb_build_object('by',$2::text,'at',now(),'text',$3::text)) where id=$1::uuid`,[id,by,text.slice(0,2000)]);

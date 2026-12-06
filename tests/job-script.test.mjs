@@ -117,7 +117,7 @@ test('every built-in job parses, calls only tools of its layer and below, and ha
  assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)),[]);
  // A layer cannot reach above itself: the data layer may not call page or audit operations.
  assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,true);
- assert.equal(check('task.set({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);
+ assert.equal(check('msg.send({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);
 });
 test('a built-in pipeline goes on after a failing step and stops with the failures; an event job reads its events',async()=>{
  const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const by=id=>BUILTIN.find(b=>b.id===id).script;
