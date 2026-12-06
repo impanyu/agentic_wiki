@@ -15,7 +15,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(){return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
@@ -187,4 +187,42 @@ test('limited history keeps the last versions only',async()=>{
  const n=await o.pruneHistory(db);assert.ok(n>0);
  const h=await o.history(db,data,{class:'city',id:'paris',limit:100});assert.equal(h.versions.length,20);
  const kept=(await db.query(`select count(*)::int n from object_changes where kind='class' and object_id='city'`)).rows[0].n;assert.equal(kept,2,'class history is kept in full');
+});
+test('who may read and write an object is kept by the platform: checked for outside users, narrowed by what a run has read, widened only by the owner',async()=>{
+ const all=['source','data','refine','present','audit','work'];const as=u=>({writes:all,sees:all,by:'user:'+u,user:u});const ann=as('ann'),bob=as('bob');
+ await o.create(db,data,{class:'class',data:{name:'memo',layer:'data',fields:[{key:'text',type:'text'}]},reason:'memos'});
+ await o.create(db,data,{class:'memo',id:'open',data:{text:'for all'},reason:'public'});
+ // Data that comes in for a user is theirs; a program may say so, and may only ever narrow.
+ const mine=await o.create(db,data,{class:'memo',id:'anns',data:{text:'private'},readers:['ann'],writers:['ann'],reason:'uploaded by ann'});assert.deepEqual(mine.readers,['ann']);
+ await o.create(db,data,{class:'memo',id:'shared',data:{text:'two people'},readers:['ann','cat'],reason:'shared'});
+ await assert.rejects(o.update(db,data,{class:'memo',id:'anns',readers:'everyone',reason:'leak'}),/Only the owner/);
+ await assert.rejects(o.update(db,data,{class:'memo',id:'anns',readers:['ann','bob'],reason:'leak'}),/Only the owner/);
+ await assert.rejects(o.update(db,data,{class:'memo',id:'anns',writers:['bob'],reason:'take over'}),/Only the owner/);
+ // Inside, every agent sees everything. At the exit, a user gets what they may read.
+ assert.equal((await o.get(db,data,{class:'memo',id:'anns'})).text,'private');
+ assert.equal(await o.get(db,bob,{class:'memo',id:'anns'}),null);assert.equal((await o.get(db,ann,{class:'memo',id:'anns'})).text,'private');
+ assert.deepEqual((await o.list(db,bob,{class:'memo',sort:'id'})).rows.map(r=>r.id),['open']);
+ assert.deepEqual((await o.list(db,ann,{class:'memo',sort:'id'})).rows.map(r=>r.id),['anns','open','shared']);
+ // Only those who may write it change it; the owner lets more people read.
+ await assert.rejects(o.update(db,bob,{class:'memo',id:'anns',data:{text:'mine now'},reason:'grab'}),/not yours to change/);
+ await assert.rejects(o.remove(db,bob,{class:'memo',id:'anns',reason:'grab'}),/not yours to delete/);
+ await assert.rejects(o.update(db,ann,{class:'memo',id:'shared',data:{text:'x'},reason:'reader only'}),/not yours to change/);
+ await o.update(db,ann,{class:'memo',id:'anns',readers:['ann','bob'],reason:'show bob'});assert.equal((await o.get(db,bob,{class:'memo',id:'anns'})).text,'private');
+ const h=await o.history(db,data,{class:'memo',id:'anns'});assert.deepEqual(h.versions[0].changes['(readers)'],{from:['ann'],to:['ann','bob']});
+ // What a user makes is theirs; a user writes data, not the platform's classes or jobs.
+ const own=await o.create(db,bob,{class:'memo',id:'bobs',data:{text:'hi'},reason:'a note'});assert.deepEqual(own.readers,['bob']);assert.deepEqual((await o.get(db,data,{class:'memo',id:'bobs'})).writers,['bob']);
+ await assert.rejects(o.update(db,bob,{class:'class',id:'memo',data:{means:'mine'},reason:'not a user thing'}),/data objects only/);
+ // The least of its sources: whatever a run writes is readable by no more than those who may read all it has read.
+ const run={...data,seen:{readers:null}};
+ await o.get(db,run,{class:'memo',id:'open'});assert.equal((await o.create(db,run,{class:'memo',id:'d0',data:{text:'from public'},reason:'derived'})).readers,undefined);
+ await o.get(db,run,{class:'memo',id:'anns'});await o.list(db,run,{class:'memo',where:{id:'shared'}});
+ assert.deepEqual((await o.create(db,run,{class:'memo',id:'d1',data:{text:'from both'},reason:'derived'})).readers,['ann']);
+ await o.update(db,run,{class:'memo',id:'open',data:{text:'touched'},reason:'rewritten from private data'});assert.deepEqual((await o.get(db,data,{class:'memo',id:'open'})).readers,['ann']);
+ // The same in a job: one run, one memory of what it read.
+ const j=await jobs.setJob(db,{id:'data.memo_copy',script:'let a = memo.get({id: "shared"})\nreturn memo.create({id: "d2", data: {text: a.text}, reason: "copied"})',by:'collector:1'});
+ const r=await jobs.runJob(db,j.job,{trigger:'manual'});assert.equal(r.ok,true,JSON.stringify(r.error));assert.deepEqual((await o.get(db,data,{class:'memo',id:'d2'})).readers,['ann','cat']);
+ const agg=await jobs.setJob(db,{id:'data.memo_count',script:'let n = memo.list({agg: {n: "count"}})\nreturn memo.create({id: "d3", data: {text: "count"}, reason: "counted"})',by:'collector:1'});
+ await jobs.runJob(db,agg.job,{trigger:'manual'});assert.deepEqual((await o.get(db,data,{class:'memo',id:'d3'})).readers,[]);
+ // Going back to an earlier version does not let more people in.
+ await o.update(db,data,{class:'memo',id:'d1',data:{text:'edited'},reason:'edit'});await o.restore(db,data,{class:'memo',id:'d1',version:1,reason:'undo'});assert.deepEqual((await o.get(db,data,{class:'memo',id:'d1'})).readers,['ann']);
 });

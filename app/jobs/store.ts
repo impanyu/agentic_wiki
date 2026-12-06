@@ -201,10 +201,12 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  const runId=String((await db.query(`insert into job_runs(job_id,trigger,trigger_detail) values ($1,$2,$3::jsonb) returning id`,[job.id,o.trigger,JSON.stringify({...(o.detail||{}),...(o.by?{by:o.by}:{})})])).rows[0].id);
  const lease=setInterval(()=>{void db.query(`update jobs set running_until=now()+interval '10 minutes' where id=$1`,[job.id]).catch(()=>{});},120_000);
  const {callTool,scriptTools}=await import('@/app/objects/store');const tools=await scriptTools(db,job.layer);
+ // One caller for the whole run: it remembers what the run has read, which bounds who may read what it writes.
+ const caller={...callerFor(job.layer,'job:'+job.id),seen:{readers:null}};
  let report:RunResult;
  try{
   report=await run(job.script,{tools,
-   call:async(tool,args)=>clean(await callTool(db,callerFor(job.layer,'job:'+job.id),tool,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,unknown>)),
+   call:async(tool,args)=>clean(await callTool(db,caller,tool,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,unknown>)),
    job:async id=>(await getJob(db,id))?.script??null},
    {args:o.args??null,budget:job.budget});
  }catch(e){report={ok:false,error:{line:0,message:String((e as Error).message)},calls:0,steps:0,ms:0,log:[],prints:[]};}

@@ -704,6 +704,11 @@ export const MIGRATIONS:Migration[]=[
   `create table if not exists object_marks(kind text not null, object_id text not null, mark text not null, version integer not null default 0, by text not null default '',
     reason text not null default '', at timestamptz not null default now(), primary key (kind, object_id, mark))`,
  ]},
+ // Who may read and write each object: lists of outside users (readers null = everyone). Kept by the platform.
+ {version:61,name:'readers and writers',statements:()=>[
+  `alter table objects add column if not exists readers jsonb`,
+  `alter table objects add column if not exists writers jsonb not null default '[]'::jsonb`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

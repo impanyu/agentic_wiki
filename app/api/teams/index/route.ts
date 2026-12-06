@@ -18,7 +18,9 @@ async function handlePost(request:Request){
   // Operator: the object model (app/objects). {action:"obj", op:"class|get|list|create|update|delete|history|restore|act", args:{…}}
   if(b.action==='obj'){
    const o=await import('@/app/objects/store');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
-   const all=['source','data','refine','present','audit','work'];const c={writes:all,sees:all,by:'operator'};const bo=b as {op?:string;args?:unknown};const args=(bo.args||{}) as never;
+   const all=['source','data','refine','present','audit','work'];const bo=b as {op?:string;args?:unknown;user?:string};
+   // user: the call is made for that outside user (what the platform's exit does): they read and change only what is theirs.
+   const c={writes:all,sees:all,by:bo.user?'user:'+String(bo.user):'operator',...(bo.user?{user:String(bo.user)}:{})};const args=(bo.args||{}) as never;
    const fn={class:o.describe,get:o.get,list:o.list,create:o.create,update:o.update,delete:o.remove,history:o.history,restore:o.restore,act:o.act}[String(bo.op||'')];
    if(!fn)return Response.json({error:'op: class, get, list, create, update, delete, history, restore or act'},{status:400});
    try{return Response.json({result:await (fn as (d:typeof db,c:unknown,a:unknown)=>Promise<unknown>)(db,c,args)});}catch(e){return Response.json({error:String((e as Error).message)},{status:400});}

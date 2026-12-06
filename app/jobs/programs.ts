@@ -6,7 +6,7 @@ import type {Value} from './script';
 // hand, rescheduled or paused with the same three job tools the agents use for their own scripts.
 export type Layer='source'|'data'|'refine'|'present'|'audit'|'work';
 // Who is calling: the layers it writes, the layers it reads, its name (app/objects/store.ts).
-export type Caller={writes:string[];sees:string[];by:string};
+export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null}};
 // An operation is an action of a class: its name is "<class>.<action>" (app/objects). Most act on the whole class (like
 // a static method); id says it acts on one object ('required') or on one or all ('optional'). open: callable from every layer.
 export type Op={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;run:(db:EntityDb,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};

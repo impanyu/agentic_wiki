@@ -261,7 +261,7 @@ async function previewPage(path:string){
 export async function runTeamTool(role:Role,name:string,args:Record<string,unknown>,ctx:AgentContext,topicId:string|null,signal?:AbortSignal):Promise<{data:unknown}>{
  args=normalizeArgs(args);
  if(!teamToolDefs(role).some(t=>t.name===name))throw Error(name+' is not one of the '+role+'\'s tools.');
- const db=await entityDb(),who=role+':'+(ctx.agent?.id||'');const caller={writes:ROLE_WRITES[role],sees:ROLE_SEES[role],by:who};
+ const db=await entityDb(),who=role+':'+(ctx.agent?.id||'');const caller={writes:ROLE_WRITES[role],sees:ROLE_SEES[role],by:who,seen:((ctx as {seen?:{readers:string[]|null}}).seen??={readers:null})}; // what this piece of work has read bounds who may read what it writes
  switch(name){
   case 'list_public_sources':return {data:await listPublicSources(signal,String(args.source??''))};
   case 'call_public_source':{const data=await callPublicSource(String(args.sourceId),String(args.tool),json(args.argumentsJson||'{}','argumentsJson'),ctx,signal);

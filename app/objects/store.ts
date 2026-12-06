@@ -24,8 +24,23 @@ export type History='full'|'limited'|'none';
 export type Kind={name:string;layer:Layer;title:string;means:string;origin:'platform'|'agent';fields:Field[];history:History;
  table?:{name:string;key:string[];filter?:Record<string,string>};layerField?:string;writable:boolean};
 // Who is acting: the layers it writes, the layers it reads, and its name for the change record.
-export type Caller={writes:string[];sees:string[];by:string};
+// user: the call is made for an outside user, at the platform's exit: it reads what that user may read and changes
+// what that user may write. seen: what this run has read so far — whatever it writes is readable by no more than that.
+export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null}};
 type Row=Record<string,unknown>;
+// Who may read an object: a list of users, or null for everyone. What comes of several objects is readable by those
+// who may read all of them.
+type Names=string[]|null;
+const namesOf=(v:unknown):Names=>Array.isArray(v)?v.map(String):null;
+const meet=(a:Names,b:Names):Names=>a===null?b:b===null?a:a.filter(x=>b.includes(x));
+const within=(want:Names,have:Names)=>have===null||(want!==null&&want.every(x=>have.includes(x)));
+const saw=(c:Caller,rows:(Row|null)[])=>{if(c.seen)for(const r of rows)if(r&&Array.isArray(r.readers))c.seen.readers=meet(c.seen.readers,namesOf(r.readers));};
+const mayUserRead=(c:Caller,r:Row)=>!c.user||!Array.isArray(r.readers)||r.readers.map(String).includes(c.user);
+function listOf(v:unknown,what:string):Names{
+ if(v===null||v==='everyone')return null;
+ if(!Array.isArray(v)||v.length>1000||v.some(x=>typeof x!=='string'||!x||x.length>120))throw new Error(what+' is a list of user ids'+(what==='readers'?', or "everyone"':'')+'.');
+ return [...new Set(v as string[])];
+}
 const NAME=/^[a-z][a-z0-9_]{1,39}$/,ID=/^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,119}$/;
 const LIMITED_VERSIONS=20;
 
@@ -165,7 +180,7 @@ const idOf=(k:Kind,r:Row)=>k.table?k.table.key.map(c=>String(r[c]??'')).join('|'
 const iso=(v:unknown)=>v instanceof Date?v.toISOString():v;
 function shape(k:Kind,r:Row,only?:string[]):Row{
  if(k.table){const o:Row={id:idOf(k,r)};for(const f of k.fields){const c=f.column||f.key;if(c in r&&(!only||only.includes(f.key)))o[f.key]=iso(r[c]);}return o;}
- const data=(r.data as Row)||{};const o:Row={id:r.id,version:r.version,updated_at:iso(r.updated_at),updated_by:r.updated_by};
+ const data=(r.data as Row)||{};const o:Row={id:r.id,version:r.version,updated_at:iso(r.updated_at),updated_by:r.updated_by,...(Array.isArray(r.readers)?{readers:r.readers}:{}),...(Array.isArray(r.writers)&&r.writers.length?{writers:r.writers}:{})};
  for(const f of k.fields)if(f.key in data&&(!only||only.includes(f.key)))o[f.key]=data[f.key];
  return o;
 }
@@ -205,6 +220,7 @@ export async function get(db:EntityDb,c:Caller,a:{class?:string;id?:string}):Pro
  const k=await need(db,a.class);mayRead(c,k);const id=String(a.id??'');
  if(k.name==='class')return describe(db,c,{name:id});
  const r=await readOne(db,k,id);if(!r||(k.layerField&&!sees(c,String((k.table?r:(r.data as Row)||{})[k.layerField]))))return null;
+ if(!mayUserRead(c,r))return null;saw(c,[r]);
  return {...shape(k,r),...((await checkedOf(db,k,[r])).get(idOf(k,r))||{})};
 }
 // Every change to an object of a class is announced as "<class>.changed"; the jobs that listen to it.
@@ -234,6 +250,7 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  if(k.name==='class'){const w=(a.where||{}) as Row;const all=((await describe(db,c,{})) as {classes:Row[]}).classes;
   const rows=all.filter(r=>(!w.layer||r.layer===w.layer)&&(!w.by||r.by===w.by)&&(!a.q||(String(r.class)+' '+String(r.is)+' '+String(r.means)).toLowerCase().includes(String(a.q).toLowerCase())));return {rows,total:rows.length};}
  const x=await ctxOf(db,k);const conds=[x.base,cond(x,a.where)];
+ if(c.user&&!k.table){x.params.push(c.user);conds.push(`(readers is null or readers ? $${x.params.length})`);}
  if(k.layerField){x.params.push(c.sees);conds.push(`${fieldOf(x,k.layerField).sql} = any($${x.params.length}::text[])`);}
  if(a.q&&String(a.q).trim()){const texts=k.fields.filter(f=>f.type==='text'&&(!k.table||x.cols?.has(f.column||f.key)));
   if(!texts.length)throw new Error('Class "'+k.name+'" has no text field to search with q.');
@@ -253,6 +270,7 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
    sel.push(fn==='count'?`count(${f.sql})::int as ${qi(as)}`:fn==='sum'||fn==='avg'?`${fn}(${f.sql})::float8 as ${qi(as)}`:`${fn}(${f.sql}) as ${qi(as)}`);
   }
   const lim=Math.min(500,Math.max(1,Number(a.limit)||100));
+  if(c.seen&&!k.table)saw(c,(await db.query<Row>(`select distinct readers from objects where ${where} and readers is not null limit 500`,x.params)).rows);
   const rows=(await db.query<Row>(`select ${sel.join(', ')} from ${x.from} where ${where}${gs.length?' group by '+gs.join(', ')+' order by '+gs.join(', '):''} limit ${lim}`,x.params)).rows;
   return {rows:rows.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,iso(v)])))};
  }
@@ -261,7 +279,7 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  const order=sort.length?sort.join(', '):k.table?k.table.key.map(qi).join(', '):'updated_at desc';
  const only=names(a.fields,'fields');for(const f of only)if(f!=='id')fieldOf(x,f);
  const lim=Math.min(500,Math.max(1,Number(a.limit)||50)),offs=Math.max(0,Math.floor(Number(a.offset)||0));
- const raw=(await db.query<Row>(`select * from ${x.from} where ${where} order by ${order} limit ${lim} offset ${offs}`,x.params)).rows;const set=await checkedOf(db,k,raw);
+ const raw=(await db.query<Row>(`select * from ${x.from} where ${where} order by ${order} limit ${lim} offset ${offs}`,x.params)).rows;const set=await checkedOf(db,k,raw);saw(c,raw);
  const rows=raw.map(r=>({...shape(k,r,only.length?only:undefined),...Object.fromEntries(Object.entries(set.get(idOf(k,r))||{}).filter(([f])=>!only.length||only.includes(f)))}));
  const out:Row={rows};if(rows.length===lim)out.more='offset: '+(offs+lim);
  if(a.count)out.total=Number((await db.query<{n:number}>(`select count(*)::int n from ${x.from} where ${where}`,x.params)).rows[0]?.n||0);
@@ -270,13 +288,15 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
 
 // ───────────── writing ─────────────
 // How each writable class is stored: read the current state, save a new one, remove it.
-type Store={read(db:EntityDb,id:string):Promise<Row|null>;save(db:EntityDb,id:string,data:Row,cur:Row|null,by:string,version:number):Promise<void>;remove(db:EntityDb,id:string):Promise<void>;layer?(data:Row):string};
+type Acl={readers:Names;writers:string[]};
+type Store={read(db:EntityDb,id:string):Promise<Row|null>;save(db:EntityDb,id:string,data:Row,cur:Row|null,by:string,version:number,acl?:Acl):Promise<void>;remove(db:EntityDb,id:string):Promise<void>;layer?(data:Row):string};
 const genericStore=(k:Kind):Store=>({
  ...(k.layerField?{layer:(d:Row)=>String(d[k.layerField!]||'')}:{}),
- read:async(db,id)=>{const r=(await db.query<Row>('select data, version from objects where kind=$1 and id=$2',[k.name,id])).rows[0];return r?{...(r.data as Row),__version:r.version}:null;},
- save:async(db,id,data,cur,by,version)=>{
-  if(!cur){await db.query(`insert into objects(kind,id,data,version,created_by,updated_by) values ($1,$2,$3::jsonb,$4,$5,$5)`,[k.name,id,JSON.stringify(data),version,by]);return;}
-  const r=await db.query(`update objects set data=$3::jsonb, version=$4, updated_by=$5, updated_at=now() where kind=$1 and id=$2 and version=$6 returning id`,[k.name,id,JSON.stringify(data),version,by,cur.__version]);
+ read:async(db,id)=>{const r=(await db.query<Row>('select data, version, readers, writers from objects where kind=$1 and id=$2',[k.name,id])).rows[0];return r?{...(r.data as Row),__version:r.version,__readers:r.readers,__writers:r.writers}:null;},
+ save:async(db,id,data,cur,by,version,acl)=>{
+  const rd=acl&&acl.readers!==null?JSON.stringify(acl.readers):null,wr=JSON.stringify(acl?.writers||[]);
+  if(!cur){await db.query(`insert into objects(kind,id,data,version,created_by,updated_by,readers,writers) values ($1,$2,$3::jsonb,$4,$5,$5,$6::jsonb,$7::jsonb)`,[k.name,id,JSON.stringify(data),version,by,rd,wr]);return;}
+  const r=await db.query(`update objects set data=$3::jsonb, version=$4, updated_by=$5, updated_at=now(), readers=$7::jsonb, writers=$8::jsonb where kind=$1 and id=$2 and version=$6 returning id`,[k.name,id,JSON.stringify(data),version,by,cur.__version,rd,wr]);
   if(!r.rows.length)throw new Error('"'+id+'" was changed by someone else at the same moment; read it again and retry.');},
  remove:async(db,id)=>{await db.query('delete from objects where kind=$1 and id=$2',[k.name,id]);},
 });
@@ -424,7 +444,21 @@ async function merged(db:EntityDb,k:Kind,id:string,cur:Row|null,patch:Row):Promi
   if(hit)throw new Error('"'+f.key+'" must be unique in class "'+k.name+'": "'+hit.id+'" already has this value.');}
  return out;
 }
-async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string,mode:'create'|'update'|'save'|'restore'):Promise<Row>{
+// Who may read and write the object after this write. An outside user changes only what they may write, and only they
+// widen who may read it; the platform's own programs and agents can only narrow it, and what a run has read narrows
+// what it writes.
+function aclFor(c:Caller,k:Kind,cur:Row|null,want:{readers?:unknown;writers?:unknown}):Acl{
+ const had:Acl=cur?{readers:namesOf(cur.__readers),writers:(namesOf(cur.__writers)||[])}:{readers:c.user?[c.user]:null,writers:c.user?[c.user]:[]};
+ if(c.user&&cur&&!had.writers.includes(c.user))throw new Error('This '+k.name+' is not yours to change: you are not among those who may write it.');
+ let readers=had.readers,writers=had.writers;
+ if(want.readers!==undefined){const r=listOf(want.readers,'readers');
+  if(!within(r,had.readers)&&!c.user)throw new Error('Only the owner of this '+k.name+' lets more users read it; a program or an agent can only narrow who may read.');readers=r;}
+ if(want.writers!==undefined){const w=listOf(want.writers,'writers')||[];
+  if(cur&&!c.user&&!within(w,had.writers))throw new Error('Only the owner of this '+k.name+' lets more users write it.');writers=w;}
+ return {readers:meet(readers,c.seen?.readers??null),writers};
+}
+async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string,mode:'create'|'update'|'save'|'restore',want:{readers?:unknown;writers?:unknown}={}):Promise<Row>{
+ if(c.user&&(k.table||k.name==='class'||k.name==='job'))throw new Error('An outside user writes data objects only, not '+k.name+'.');
  if(!k.writable)mayWrite(c,k,k.layer);
  const st=storeOf(k);const cur=await st.read(db,id);
  if(mode==='create'&&cur)throw new Error('Class "'+k.name+'" already has "'+id+'"; use update to change it.');
@@ -440,41 +474,47 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  if(own)mayWrite(c,k,layer);
  const next=await merged(db,k,id,cur,patch);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null,to:next[f.key]??null}:{to:next[f.key]??null};
+ const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
+ if(acl){const was={readers:cur?namesOf(cur.__readers):null,writers:cur?(namesOf(cur.__writers)||[]):[]};
+  if(!same(was.readers,acl.readers))changes['(readers)']={from:was.readers??'everyone',to:acl.readers??'everyone'};
+  if(!same(was.writers,acl.writers))changes['(writers)']={from:was.writers,to:acl.writers};}
  if(cur&&!Object.keys(changes).length)return {id,unchanged:true};
  const version=await nextVersion(db,k,id,cur);
- await st.save(db,id,next,cur,c.by,version);
+ await st.save(db,id,next,cur,c.by,version,acl);
  const action=mode==='restore'?'restore':cur?'update':'create';
  await record(db,k,id,version,action,changes,c.by,reason);await announce(db,k,id,action,c.by);
- return {id,version,[cur?'changed':'created']:cur?Object.keys(changes):true};
+ return {id,version,[cur?'changed':'created']:cur?Object.keys(changes):true,...(acl&&acl.readers!==null?{readers:acl.readers}:{})};
 }
 // One write: the object's own fields go through put (its layer writes them); a yes/no field of another layer is set by that layer.
-async function write(db:EntityDb,c:Caller,k:Kind,id:string,d:Row,reason:string,mode:'create'|'update'|'save'):Promise<Row>{
+async function write(db:EntityDb,c:Caller,k:Kind,id:string,d:Row,reason:string,mode:'create'|'update'|'save',want:{readers?:unknown;writers?:unknown}={}):Promise<Row>{
  const defs=await checkedFields(db,k);const mine=Object.keys(d).filter(x=>defs.some(m=>m.name===x));
- if(!mine.length){if(mode==='update')await gate(db,k,'update',id);return put(db,c,k,id,d,reason,mode);}
+ if(!mine.length){if(mode==='update')await gate(db,k,'update',id);return put(db,c,k,id,d,reason,mode,want);}
  mayRead(c,k);
  for(const x of mine){const def=defs.find(m=>m.name===x)!;if(typeof d[x]!=='boolean'&&d[x]!==null)throw new Error('"'+x+'" of class "'+k.name+'" is true or false.');
   if(!c.writes.includes(def.by))throw new Error('"'+x+'" of class "'+k.name+'" is filled in by the '+def.by+' layer; you write '+c.writes.join(' and ')+'.');}
  const rest=Object.fromEntries(Object.entries(d).filter(([x])=>!mine.includes(x)));let out:Row={id};
- if(Object.keys(rest).length||mode==='create'){if(mode==='update')await gate(db,k,'update',id);out=await put(db,c,k,id,rest,reason,mode);}
+ if(c.user)throw new Error('"'+mine[0]+'" is filled in by a layer of the platform, not by an outside user.');
+ if(Object.keys(rest).length||mode==='create'||want.readers!==undefined||want.writers!==undefined){if(mode==='update')await gate(db,k,'update',id);out=await put(db,c,k,id,rest,reason,mode,want);}
  return {...out,...await setChecked(db,c,k,id,Object.fromEntries(mine.map(x=>[x,d[x]===true])),reason)};
 }
 const dataOf=(v:unknown,what='data'):Row=>{if(!v||typeof v!=='object'||Array.isArray(v))throw new Error(what+' is an object of field values: {name: "…", population: 5}.');return v as Row;};
 const newId=()=>globalThis.crypto.randomUUID();
 const checkId=(k:Kind,id:string)=>{if(k.name!=='class'&&k.name!=='job'&&!ID.test(id))throw new Error('An id is up to 120 letters, digits, and . _ : - characters.');return id;};
-export async function create(db:EntityDb,c:Caller,a:{class?:string;id?:string;data?:unknown;items?:unknown;reason?:string}):Promise<unknown>{
- const k=await need(db,a.class);const reason=reasonOf(a.reason);
+const wantOf=(a:{readers?:unknown;writers?:unknown})=>({...(a.readers!==undefined?{readers:a.readers}:{}),...(a.writers!==undefined?{writers:a.writers}:{})});
+export async function create(db:EntityDb,c:Caller,a:{class?:string;id?:string;data?:unknown;items?:unknown;reason?:string;readers?:unknown;writers?:unknown}):Promise<unknown>{
+ const k=await need(db,a.class);const reason=reasonOf(a.reason);const want=wantOf(a);
  if(Array.isArray(a.items)){
   if(a.items.length>500)throw new Error('At most 500 items in one call.');const done:Row[]=[],failed:Row[]=[];
-  for(const [i,it] of (a.items as Row[]).entries()){try{const d=dataOf(it?.data??it,'each item');const id=checkId(k,String(it?.id||d.id||d.name||newId()));done.push(await write(db,c,k,id,d,reason,'create'));}
+  for(const [i,it] of (a.items as Row[]).entries()){try{const d=dataOf(it?.data??it,'each item');const id=checkId(k,String(it?.id||d.id||d.name||newId()));done.push(await write(db,c,k,id,d,reason,'create',want));}
    catch(e){failed.push({item:i,error:String((e as Error).message)});}}
   return {created:done.length,ids:done.map(d=>d.id).slice(0,100),failed};
  }
  const d=dataOf(a.data);const id=checkId(k,String(a.id||d.id||(k.name==='class'?d.name:'')||(k.table?'':newId())));
  if(!id)throw new Error('Name the id of the new '+k.name+'.');
- return write(db,c,k,id,d,reason,'create');
+ return write(db,c,k,id,d,reason,'create',want);
 }
-export async function update(db:EntityDb,c:Caller,a:{class?:string;id?:string;data?:unknown;reason?:string}):Promise<unknown>{
- const k=await need(db,a.class);return write(db,c,k,String(a.id||''),dataOf(a.data),reasonOf(a.reason),'update');
+export async function update(db:EntityDb,c:Caller,a:{class?:string;id?:string;data?:unknown;reason?:string;readers?:unknown;writers?:unknown}):Promise<unknown>{
+ const k=await need(db,a.class);const want=wantOf(a);return write(db,c,k,String(a.id||''),a.data===undefined&&Object.keys(want).length?{}:dataOf(a.data),reasonOf(a.reason),'update',want);
 }
 // Create or change, whichever applies.
 export async function save(db:EntityDb,c:Caller,a:{class?:string;id?:string;data?:unknown;reason?:string}):Promise<Row>{
@@ -484,6 +524,7 @@ export async function remove(db:EntityDb,c:Caller,a:{class?:string;id?:string;re
  const k=await need(db,a.class);const reason=reasonOf(a.reason);const id=String(a.id||'');const st=storeOf(k);
  if(!k.writable)mayWrite(c,k,k.layer);
  const cur=await st.read(db,id);if(!cur)throw new Error('No '+k.name+' "'+id+'".');
+ if(c.user&&(k.table||k.name==='class'||!(namesOf(cur.__writers)||[]).includes(c.user)))throw new Error('This '+k.name+' is not yours to delete.');
  mayWrite(c,k,st.layer?st.layer(cur):k.layer);await gate(db,k,'delete',id);
  const version=await nextVersion(db,k,id,cur);await st.remove(db,id);
  const changes:Row={};for(const f of writableFields(k))if(cur[f.key]!==undefined&&cur[f.key]!==null)changes[f.key]={from:cur[f.key],to:null};
@@ -511,7 +552,7 @@ export async function restore(db:EntityDb,c:Caller,a:{class?:string;id?:string;v
  if(!at)throw new Error('Version '+to+' of '+k.name+' "'+id+'" is not kept (history lists the versions kept).');
  if(!later.length)return {id,unchanged:true,note:'Version '+to+' is the current one.'};
  const state:Row={};for(const f of writableFields(k))if(cur&&cur[f.key]!==undefined)state[f.key]=cur[f.key];
- for(const r of later)for(const [f,x] of Object.entries((r.changes as Record<string,{from?:unknown}>)||{}))state[f]=x.from??null;
+ for(const r of later)for(const [f,x] of Object.entries((r.changes as Record<string,{from?:unknown}>)||{}))if(!f.startsWith('('))state[f]=x.from??null;
  return put(db,c,k,id,state,reason+' (back to version '+to+')','restore');
 }
 // Old change records of classes that keep a limited history.
