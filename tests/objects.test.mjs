@@ -13,7 +13,7 @@ for(const [f,path] of Object.entries(files)){
 writeFileSync(new URL('stub-issues.mjs',out),`export async function raiseIssue(){return {isNew:true};}`);
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
-const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
+const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
  for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
@@ -317,6 +317,8 @@ job data.building_watch on building.opened every 1d "Watch openings" {
  await assert.rejects(o.act(db,data,{class:'building',action:'demolish',id:'hall'}),/"approved" is not true/);
  // The same text again changes nothing; an edited text brings the class up to it.
  {const again=await o.define(db,data,{source,reason:'again'});assert.deepEqual(again.defined.map(d=>d.unchanged),[true,true,true],JSON.stringify(again)+JSON.stringify((await o.history(db,data,{class:'class',id:'building'})).versions[0]));}
+ await assert.rejects(o.define(db,data,{source:'class half_a {\n size: number\n}\nclass half_b extends nothing_there {\n size: number\n}',reason:'half'}),/no class "nothing_there"/);
+ await assert.rejects(o.list(db,data,{class:'half_a'}),/No class/);
  const more=await o.define(db,data,{source:'class tower extends building {\n floors: number\n lift: flag\n}',reason:'towers get lifts'});assert.deepEqual(more.defined[0].changed.sort(),['fields','methods']);
  assert.deepEqual((await o.describe(db,data,{name:'tower'})).actions.map(a=>a.action),['raise','demolish','tallest']);
  // What is wrong is said with its line; rights are those of every other write.

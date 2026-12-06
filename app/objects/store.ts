@@ -772,15 +772,21 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
 // class <name> [extends <class>] { fields, messages, methods } and job <layer>.<name> [on <message>] [every <period>] { script }
 // (app/objects/define.ts): each is made or brought up to what the text says, through the same writes as everything else.
 export async function define(db:EntityDb,c:Caller,a:{source?:unknown;reason?:unknown}):Promise<unknown>{
- const {parseDefs}=await import('./define');const defs=parseDefs(String(a.source||''));const reason=reasonOf(a.reason);const done:Row[]=[];
- for(const k of defs.classes){const cur=await kindOf(db,k.name);
+ const {parseDefs}=await import('./define');const defs=parseDefs(String(a.source||''));const reason=reasonOf(a.reason);
+ // One text is one change: all of it is defined or none of it.
+ return await db.tx(async t=>defineAll({...db,query:t.query} as EntityDb,c,defs,reason));
+}
+async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[]},reason:string):Promise<unknown>{const done:Row[]=[];
+ for(const k of defs.classes as never[] as import('./define').Defs['classes']){const cur=await kindOf(db,k.name);
+  // A class with no layer named belongs where it is already, else where the class it extends is (if the caller works there), else to the caller's layer.
+  const up=k.extends?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes[0];
   // In the shape the class is kept in, so that the same text again is no change.
   const fields=[...k.fields.filter(f=>!f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),...(f.type==='ref'?{ref:f.ref}:{})})),
    ...k.fields.filter(f=>f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',by:f.by,...(f.needed_for?.length?{needed_for:f.needed_for}:{})}))];
-  const data:Row={name:k.name,layer:k.layer||(cur?cur.layer:c.writes[0]),fields,emits:k.emits.length?k.emits:null,methods:k.methods.length?k.methods:null,
+  const data:Row={name:k.name,layer:k.layer||home,fields,emits:k.emits.length?k.emits:null,methods:k.methods.length?k.methods:null,
    ...(k.title?{title:k.title}:{}),...(k.means?{means:k.means}:{}),...(k.history?{history:k.history}:{}),extends:k.extends||null};
   done.push({class:k.name,...await put(db,c,META,k.name,data,reason,'save')});}
  const jobKind=await need(db,'job');
- for(const j of defs.jobs)done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});
+ for(const j of defs.jobs as never[] as import('./define').Defs['jobs'])done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});
  return {defined:done.map(d=>({...(d.class?{class:d.class}:{job:d.job}),...(d.unchanged?{unchanged:true}:d.created?{created:true}:{changed:d.changed})}))};
 }
