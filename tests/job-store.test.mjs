@@ -46,7 +46,7 @@ test('a timer starts a job; the run leaves a report; a timer can wake an agent',
 });
 test('a message starts the jobs subscribed to its topic; the same thing merges; nothing sent before subscribing is delivered',async()=>{
  await m.emit(db,'thing.happened',{target:'a',n:0});
- await m.setJob(db,{id:'work.listener',script:'let x = args.message\nreturn x.target + ":" + str(x.merged) + ":" + str(len(x.items))',triggers:[{on:'thing.*'}],by:'manager'});
+ await m.setJob(db,{id:'work.listener',script:'let x = args.message\nreturn x.target + ":" + str(x.merged) + ":" + str(len(x.items))',triggers:[{on:'thing.*',merge:'object'}],by:'manager'});
  assert.deepEqual((await m.dispatch(db)).started,[]);
  // Rule 1: the same topic and object, three times, is one waiting message that remembers all three.
  await m.emit(db,'thing.happened',{target:'a',n:1});await m.emit(db,'thing.happened',{target:'a',n:2});await m.emit(db,'thing.happened',{target:'a',n:3},80);
@@ -75,11 +75,16 @@ test('a whole topic can merge into one message listing its objects, sealed when 
  await db.query(`update job_messages set last_at=now()-interval '2 hours' where job_id='work.patient'`);
  assert.deepEqual((await m.dispatch(db)).started,['work.patient']);await settle('work.patient');assert.equal((await m.jobRuns(db,'work.patient'))[0].report.returned,2);
  // Rule 2 and failures: what arrives while a message is being processed waits as a new one; three failures set a message aside.
- await m.setJob(db,{id:'work.fragile',script:'if (args.message.target == "bad") { stop("cannot do this one") }\nreturn "ok"',triggers:[{on:'fragile.topic'}],by:'manager'});
+ await m.setJob(db,{id:'work.fragile',script:'if (args.message.target == "bad") { stop("cannot do this one") }\nreturn "ok"',triggers:[{on:'fragile.topic',merge:'object'}],by:'manager'});
  await m.emit(db,'fragile.topic',{target:'bad'});await m.emit(db,'fragile.topic',{target:'good'});
  for(let i=0;i<8;i++){await m.dispatch(db);await settle('work.fragile');await new Promise(r=>setTimeout(r,30));}
  const fq=await m.jobQueue(db,'work.fragile');assert.equal(fq.length,1);assert.equal(fq[0].status,'dead');assert.deepEqual(fq[0].objects,{bad:1});assert.equal(fq[0].attempts,3);assert.match(fq[0].error,/cannot do this one/);
  assert.ok((await m.jobRuns(db,'work.fragile',20)).some(r=>r.report.returned==='ok'));
+ // The default for a job: however many messages wait, one run, listing every object.
+ await m.setJob(db,{id:'work.once',script:'return args.message.targets',triggers:[{on:'once.topic'}],by:'manager'});
+ for(const t of ['p','q','p','r'])await m.emit(db,'once.topic',{target:t});
+ assert.equal((await m.jobQueue(db,'work.once')).length,1);await m.dispatch(db);await settle('work.once');
+ const once=await m.jobRuns(db,'work.once');assert.equal(once.length,1);assert.deepEqual(once[0].report.returned,['p','q','r']);
  // merge "none": every arrival is its own message.
  await m.setJob(db,{id:'work.each',script:'return args.message.merged',triggers:[{on:'each.topic',merge:'none',settle:'1h'}],by:'manager'});
  await m.emit(db,'each.topic',{target:'x'});await m.emit(db,'each.topic',{target:'x'});assert.equal((await m.jobQueue(db,'work.each')).length,2);

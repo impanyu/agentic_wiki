@@ -8,8 +8,9 @@ import {OPS,toolsFor,LAYERS,type Layer} from './programs';
 //   by hand              job.run / the admin interface, with any args
 // Every run leaves a report in job_runs and emits job.done or job.failed, which other jobs may be triggered by.
 // A message trigger says how arriving messages merge in the job's queue:
-//   merge "object" (default)  same topic and same object → one message
-//   merge "topic"             same topic, any object → one message listing the objects, up to `max` (default 50)
+//   merge "topic" (default)   same topic, any object → one message listing the objects, up to `max` (default 200):
+//                             however many messages wait, the job runs once
+//   merge "object"            same topic and same object → one message per object
 //   merge "none"              never: every arrival is its own message
 //   settle "30s"              deliver only this long after the last arrival, so a burst merges first
 export type Trigger={every?:string;on?:string;merge?:'object'|'topic'|'none';max?:number;settle?:string};
@@ -42,8 +43,8 @@ export function triggerProblems(triggers:unknown):string[]{
 // ───────────── publishing ─────────────
 // Publish a message: it is logged, and the router puts it into the queue of every job subscribed to its topic. All
 // merging happens here, on arrival — the consumer only ever takes one finished message:
-//   1. the router looks in the queue for a waiting message the new one can join (the subscription's merge rule: same
-//      topic and object by default; the whole topic; or never). If there is one, the new one joins it: its object is
+//   1. the router looks in the queue for a waiting message the new one can join (the subscription's merge rule: the whole
+//      topic by default, so a job runs once for whatever waits; same topic and object; or never). If there is one, the new one joins it: its object is
 //      added to `objects`, its content to `items`, the priority becomes the higher, `merged` counts the arrivals;
 //   2. otherwise it waits as a new message;
 //   3. a message being processed is never joined: what arrives meanwhile waits as a new message, so nothing is missed;
@@ -60,14 +61,14 @@ export async function emit(db:EntityDb,name:string,payload:Row={},priority=50):P
    const t=j.triggers.find(t=>t.on&&matches(t.on,name));if(!t)continue;
    // A job does not listen to its own results (it would start itself for ever).
    if((name==='job.done'||name==='job.failed')&&payload.job===j.id)continue;
-   const merge=t.merge||'object';const key=merge==='topic'?'*':merge==='none'?'#'+Date.now().toString(36)+Math.random().toString(36).slice(2,8):object;
+   const merge=t.merge||'topic';const key=merge==='topic'?'*':merge==='none'?'#'+Date.now().toString(36)+Math.random().toString(36).slice(2,8):object;
    const r=(await db.query<{id:string;n:number}>(`insert into job_messages(job_id,topic,target,objects,items,priority) values ($1,$2,$3,jsonb_build_object($6::text,1),jsonb_build_array($4::jsonb),$5)
     on conflict (job_id, topic, target) where status='waiting' do update set merged=job_messages.merged+1, last_at=now(), priority=greatest(job_messages.priority,excluded.priority),
      objects=jsonb_set(job_messages.objects, array[$6::text], to_jsonb(coalesce((job_messages.objects->>$6::text)::int,0)+1)),
      items=case when jsonb_array_length(job_messages.items) < 200 then job_messages.items||excluded.items else job_messages.items end
     returning id, (select count(*)::int from jsonb_object_keys(objects)) n`,[j.id,name,key,JSON.stringify({target:object,...payload,at:new Date().toISOString()}),priority,object])).rows[0];
    // Full: sealed under a key of its own (still waiting to be delivered); the next arrival starts a new message.
-   if(merge==='topic'&&r&&r.n>=(t.max||50))await db.query(`update job_messages set target='*'||id::text where id=$1::bigint and status='waiting'`,[r.id]);
+   if(merge==='topic'&&r&&r.n>=(t.max||200))await db.query(`update job_messages set target='*'||id::text where id=$1::bigint and status='waiting'`,[r.id]);
   }
  }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
 }
