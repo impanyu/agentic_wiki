@@ -15,6 +15,14 @@ async function handlePost(request:Request){
   // Jobs (app/jobs): {action:"jobs", layer?} the board; {action:"job", id} one job with its last runs;
   // {action:"job_run", id, args?, wait?} run it by hand; {action:"job_set", id, script?, triggers?, status?, restore?};
   // {action:"event", name, payload?} emit an event.
+  // Operator: the object model (app/objects). {action:"obj", op:"class|get|list|create|update|delete|history|restore|act", args:{…}}
+  if(b.action==='obj'){
+   const o=await import('@/app/objects/store');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
+   const all=['source','data','refine','present','audit','work'];const c={writes:all,sees:all,by:'operator'};const bo=b as {op?:string;args?:unknown};const args=(bo.args||{}) as never;
+   const fn={class:o.describe,get:o.get,list:o.list,create:o.create,update:o.update,delete:o.remove,history:o.history,restore:o.restore,act:o.act}[String(bo.op||'')];
+   if(!fn)return Response.json({error:'op: class, get, list, create, update, delete, history, restore or act'},{status:400});
+   try{return Response.json({result:await (fn as (d:typeof db,c:unknown,a:unknown)=>Promise<unknown>)(db,c,args)});}catch(e){return Response.json({error:String((e as Error).message)},{status:400});}
+  }
   if(b.action==='jobs'||b.action==='job'||b.action==='job_run'||b.action==='job_set'||b.action==='event'){
    const m=await import('@/app/jobs/store');const x=b as {id?:string;layer?:string;args?:unknown;wait?:boolean;script?:string;triggers?:unknown;status?:string;restore?:boolean;title?:string;name?:string;payload?:Record<string,unknown>;runs?:number};
    if(b.action==='jobs'){await m.syncBuiltins(db);return Response.json({jobs:await m.jobBoard(db,x.layer)});}

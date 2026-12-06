@@ -77,6 +77,15 @@ const teamTools={
  job_get:tool('job_get','Jobs: the background programs of the platform and the ones agents wrote — each a script of tool calls with triggers (a timer, a message, by hand). id: "" lists the jobs of your layer and the layers below (what each does, its triggers, how its last run ended); a job id returns its script, triggers, waiting messages and the reports of its last runs (result, returned value, failing line, every tool call).',{id:string}),
  job_set:tool('job_set','Write or change a job of your layer. id: "<layer>.<name>". script: the job script (only tool calls have effects; let, if/else, for, while, try/catch, fn, return, stop(reason, evidence), run("other.job", args); see tool_get for the tools). triggersJson: JSON array, e.g. [{"every":"1h"}] or [{"on":"data.changed"}] ([] = by hand only); a message job gets args.message = {topic, target, targets, merged, items}. status: active | paused. restore: true puts a built-in job back to its default (other fields ignored). Leave script or triggersJson empty ("") to keep what is stored. The script is checked before it is saved; problems come back as errors.',{id:string,title:string,script:string,triggersJson:string,status:string,restore:boolean,reason:string}),
  job_run:tool('job_run','Run a job of your layer now and get its report: ok, returned value, the failing line and message, stop reason and evidence, every tool call. argsJson: JSON object passed to the script as args ("{}" for none).',{id:string,argsJson:string}),
+ // ── Objects (app/objects): everything the platform holds is an object of a class; one set of actions for every class. ──
+ obj_class:tool('obj_class','The classes of the platform. Everything it holds is an object of a class: a class has fields (data), general actions (get, list, create, update, delete, history, restore) and its own actions. name: "" lists the classes you can read (layer, meaning, own actions); a class name returns its fields, what you may do to its objects, and its own actions. A class belongs to a layer: that layer writes it, the layers above read it. To add a class of your layer, obj_create an object of class "class": dataJson {"name","layer","title","means","fields":[{"key","type":"text|number|date|flag|list|json|ref","means","required","unique","ref"}],"history":"full|limited|none"}. To give a class an action of its own, write a job with on_kind (the class) and action (its name): obj_create class "job".',{name:string}),
+ obj_get:tool('obj_get','One object of a class, by id.',{class:string,id:string}),
+ obj_list:tool('obj_list','Objects of a class. queryJson: JSON object, all parts optional — where: {"field": value} or {"field": {"gt"|"gte"|"lt"|"lte"|"ne"|"in"|"contains"|"prefix"|"empty": …}}, {"or": [{…},{…}]} for alternatives; q: words to find in the text fields; sort: ["-field"] (minus = descending); fields: the fields to return; limit (50, at most 500), offset; count: true adds the total. Statistics instead of rows: group: ["field"], agg: {"n": "count", "total": "sum:field"} (count, sum, avg, min, max). "{}" lists the latest.',{class:string,queryJson:string}),
+ obj_create:tool('obj_create','Add an object to a class of your layer. id: "" lets the platform assign one. dataJson: JSON object of field values (obj_class names the fields); or a JSON array of up to 500 {"id","data"} items to add many at once. reason: why (kept in the change record).',{class:string,id:string,dataJson:string,reason:string}),
+ obj_update:tool('obj_update','Change fields of an object of your layer. dataJson: JSON object with only the fields to change (null removes a field). reason: why (kept in the change record).',{class:string,id:string,dataJson:string,reason:string}),
+ obj_delete:tool('obj_delete','Delete an object of your layer. reason: why (kept in the change record; obj_history with restoreVersion brings it back while its history is kept).',{class:string,id:string,reason:string}),
+ obj_history:tool('obj_history','The versions of an object: which fields changed from what to what, who, why. restoreVersion: 0 to only read; a version number puts the object back to how it was at that version (needs reason).',{class:string,id:string,restoreVersion:integer,reason:string}),
+ obj_act:tool('obj_act','Run one of a class\'s own actions (obj_class lists them): a platform operation or a job attached to the class. id: the object it acts on ("" when the action is about the whole class). argsJson: JSON object of arguments ("{}" for none).',{class:string,action:string,id:string,argsJson:string}),
 };
 const ROLE_TOOLS:Record<Role,string[]>={
  collector:['team_state','coverage','data_query','presentation','define_api','source_catalog','raw_spec','quality_check','audit_class','source_describe','source_get','source_profile','site_search','web_search','find_sources','source_status','record_sources','record_universe_check','declare_no_history','set_entity_schema','save_recipe','run_recipe','retract_observations','close_plan_items','request_access','propose_check','report_issue'],
@@ -93,7 +102,7 @@ const ENTITY_READ=['entity_search','entity_get','metric_table','metric_sensitivi
 // Curated sources only (app/raw/curated.ts): outside the source maintainer, nobody gets the raw fetching tools, the
 // legacy connector calls or the catalogue of uncurated leads; data comes in through source_get on curated sources.
 const CURATED_EXPLORE=['query_data','describe_data'],UNCURATED_TOOLS=['source_profile','find_sources'];
-const COMMON_TOOLS=['tool_get','msg_send','msg_queue','job_get','job_set','job_run'];
+const COMMON_TOOLS=['tool_get','msg_send','msg_queue','job_get','job_set','job_run','obj_class','obj_get','obj_list','obj_create','obj_update','obj_delete','obj_history','obj_act'];
 // The layers each role writes jobs in, and the layers whose jobs it may see (its own and those below).
 const ROLE_WRITES:Record<Role,string[]>={keeper:['source'],collector:['data','refine'],editor:['present'],reviewer:['audit'],manager:['work']};
 const ROLE_SEES:Record<Role,string[]>={keeper:['source'],collector:['source','data','refine'],editor:['source','data','refine','present'],reviewer:['source','data','refine','present','audit'],manager:['source','data','refine','present','audit','work']};
@@ -252,7 +261,7 @@ async function previewPage(path:string){
 export async function runTeamTool(role:Role,name:string,args:Record<string,unknown>,ctx:AgentContext,topicId:string|null,signal?:AbortSignal):Promise<{data:unknown}>{
  args=normalizeArgs(args);
  if(!teamToolDefs(role).some(t=>t.name===name))throw Error(name+' is not one of the '+role+'\'s tools.');
- const db=await entityDb(),who=role+':'+(ctx.agent?.id||'');
+ const db=await entityDb(),who=role+':'+(ctx.agent?.id||'');const caller={writes:ROLE_WRITES[role],sees:ROLE_SEES[role],by:who};
  switch(name){
   case 'list_public_sources':return {data:await listPublicSources(signal,String(args.source??''))};
   case 'call_public_source':{const data=await callPublicSource(String(args.sourceId),String(args.tool),json(args.argumentsJson||'{}','argumentsJson'),ctx,signal);
@@ -277,16 +286,27 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
    return {data:{job,queue:await m.jobQueue(db,id),runs:(await m.jobRuns(db,id,3)).map(r=>({...r,report:r.report?{...(r.report as Record<string,unknown>),log:((r.report as {log?:unknown[]}).log||[]).slice(-30)}:null}))}};}
   case 'job_set':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();const cur=await m.getJob(db,id);const layer=cur?.layer||id.split('.')[0];
    if(!ROLE_WRITES[role].includes(layer))throw Error('You write jobs of '+ROLE_WRITES[role].join(' and ')+' only ("'+ROLE_WRITES[role][0]+'.<name>"); for another layer, send it a message (msg_send).');
-   const r=await m.setJob(db,{id,layer,title:String(args.title||'')||undefined,script:String(args.script||'').trim()?String(args.script):undefined,triggers:String(args.triggersJson||'').trim()?json(args.triggersJson,'triggersJson'):undefined,
-    status:String(args.status||'')||undefined,restore:args.restore===true,by:who});
-   if(!r.ok)throw Error('The job was not saved. '+(r.problems||[]).join(' '));
-   console.log('[jobs] set',id,'by',who,String(args.reason||'').slice(0,200));return {data:{saved:id,triggers:r.job!.triggers,status:r.job!.status}};}
+   if(args.restore===true){const r=await m.setJob(db,{id,restore:true,by:who});if(!r.ok)throw Error('The job was not restored. '+(r.problems||[]).join(' '));return {data:{saved:id,triggers:r.job!.triggers,status:r.job!.status}};}
+   // A job is an object of class "job": the change goes through the object store, which keeps its history.
+   const data:Record<string,unknown>={};if(String(args.title||''))data.title=String(args.title);if(String(args.script||'').trim())data.script=String(args.script);
+   if(String(args.triggersJson||'').trim())data.triggers=json(args.triggersJson,'triggersJson');if(String(args.status||''))data.status=String(args.status);
+   await (await import('@/app/objects/store')).save(db,caller,{class:'job',id,data,reason:String(args.reason||'').trim()||'job_set by '+who});
+   const job=(await m.getJob(db,id))!;return {data:{saved:id,triggers:job.triggers,status:job.status}};}
   case 'job_run':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();const job=await m.getJob(db,id);
    if(!job||!ROLE_WRITES[role].includes(job.layer))throw Error('No job "'+id+'" of your layer (job_get with id "" lists the jobs; you run those of '+ROLE_WRITES[role].join(' and ')+').');
    const a=String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{};
    const r=await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...a},by:who});
    if(!r)return {data:{running:true,note:'The job is already running; see job_get for its report when it ends.'}};
    return {data:{...r,log:r.log.slice(-40)}};}
+  case 'obj_class':return {data:await (await import('@/app/objects/store')).describe(db,caller,{name:String(args.name||'').trim()||undefined})};
+  case 'obj_get':return {data:await (await import('@/app/objects/store')).get(db,caller,{class:String(args.class||''),id:String(args.id||'')})};
+  case 'obj_list':return {data:await (await import('@/app/objects/store')).list(db,caller,{...(String(args.queryJson||'').trim()?json(args.queryJson,'queryJson'):{}),class:String(args.class||'')})};
+  case 'obj_create':{const d=json(args.dataJson,'dataJson');return {data:await (await import('@/app/objects/store')).create(db,caller,{class:String(args.class||''),id:String(args.id||'').trim()||undefined,...(Array.isArray(d)?{items:d}:{data:d}),reason:String(args.reason||'')})};}
+  case 'obj_update':return {data:await (await import('@/app/objects/store')).update(db,caller,{class:String(args.class||''),id:String(args.id||''),data:json(args.dataJson,'dataJson'),reason:String(args.reason||'')})};
+  case 'obj_delete':return {data:await (await import('@/app/objects/store')).remove(db,caller,{class:String(args.class||''),id:String(args.id||''),reason:String(args.reason||'')})};
+  case 'obj_history':{const o=await import('@/app/objects/store');const v=Number(args.restoreVersion)||0;
+   return {data:v>0?await o.restore(db,caller,{class:String(args.class||''),id:String(args.id||''),version:v,reason:String(args.reason||'')}):await o.history(db,caller,{class:String(args.class||''),id:String(args.id||'')})};}
+  case 'obj_act':return {data:await (await import('@/app/objects/store')).act(db,caller,{class:String(args.class||''),action:String(args.action||''),id:String(args.id||'').trim()||undefined,args:String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{}})};
   case 'site_search':{const {siteSearch}=await import('@/app/search/site-index');return {data:await siteSearch(db,String(args.site||''),String(args.query||''),Number(args.count)||10)};}
   case 'web_search':{const {searchWeb}=await import('./sources');return {data:await searchWeb(String(args.query||''),Number(args.count)||8,signal)};}
   case 'source_catalog':{const {searchCatalog}=await import('@/app/framework/source-catalog');return {data:await searchCatalog(db,{what:String(args.what||''),kind:String(args.kind||''),country:String(args.country||''),curated:CURATED_ONLY&&role!=='keeper'},20)};}

@@ -113,8 +113,10 @@ test('every built-in job parses, calls only tools of its layer and below, and ha
  const used=new Set();
  for(const b of BUILTIN){const c=check(b.script,toolsFor(b.layer));assert.equal(c.ok,true,b.id+': '+c.problems.join(' '));c.tools.forEach(t=>used.add(t));
   for(const t of b.triggers)assert.ok(/^\d+(m|h|d)$/.test(t.every||'')||/^[a-z._]+$/.test(t.on||''),b.id);}
- // No operation is left outside a job, so nothing runs in the background that cannot be seen.
- assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)),[]);
+ // No background operation is left outside a job, so nothing runs in the background that cannot be seen (the general
+ // object actions, obj.*, are tools for scripts and agents, not background programs).
+ assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&!k.startsWith('obj.')),[]);
+ assert.ok(toolsFor('source').includes('obj.list')&&toolsFor('present').includes('obj.create'));
  // A layer cannot reach above itself: the data layer may not call page or audit operations.
  assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,true);
  assert.equal(check('msg.send({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);

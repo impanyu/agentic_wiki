@@ -1,6 +1,6 @@
 import type {EntityDb} from '@/app/entity-db/client';
 import {check,run,type RunResult,type Value} from './script';
-import {OPS,toolsFor,LAYERS,type Layer} from './programs';
+import {OPS,toolsFor,callerFor,LAYERS,type Layer} from './programs';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
 // (./builtin.ts) and the scripts agents write. Three ways a job starts:
 //   {every:"15m"}        a timer (m, h, d)
@@ -204,7 +204,7 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  let report:RunResult;
  try{
   report=await run(job.script,{tools,
-   call:async(tool,args)=>{const op=OPS[tool];if(!op)throw new Error('No such tool: '+tool);return clean(await op.run(db,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,Value>));},
+   call:async(tool,args)=>{const op=OPS[tool];if(!op)throw new Error('No such tool: '+tool);return clean(await op.run(db,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,Value>,callerFor(job.layer,'job:'+job.id)));},
    job:async id=>(await getJob(db,id))?.script??null},
    {args:o.args??null,budget:job.budget});
  }catch(e){report={ok:false,error:{line:0,message:String((e as Error).message)},calls:0,steps:0,ms:0,log:[],prints:[]};}

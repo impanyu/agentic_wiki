@@ -1,0 +1,109 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
+// The object model (app/objects/store.ts) against in-memory PGlite: classes are objects of class "class"; the general
+// actions on every class; layers (own layer writes, layers above read); every write leaves a change record and can be
+// restored; a job attached to a class is that class's own action.
+const out=new URL('../node_modules/.cache/objects-test/',import.meta.url);mkdirSync(out,{recursive:true});
+const map={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
+const files={script:'app/jobs/script.ts',programs:'app/jobs/programs.ts',project:'app/jobs/project.ts',builtin:'app/jobs/builtin.ts',store:'app/jobs/store.ts',objects:'app/objects/store.ts','system-classes':'app/framework/system-classes.ts'};
+for(const [f,path] of Object.entries(files)){
+ let js=ts.transpileModule(readFileSync(new URL('../'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>map[spec]?`${pre}'${map[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
+ writeFileSync(new URL(f+'.mjs',out),js);
+}
+writeFileSync(new URL('stub-issues.mjs',out),`export async function raiseIssue(){return {isNew:true};}`);
+writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
+writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(){return {id:'t',created:true};}`);
+const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
+{const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
+ for(const name of ['jobs, runs and events','job message queues','objects, classes and change records']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+  for(const s of (0,eval)(block))await db.query(s);}}
+const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
+const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
+const editor={writes:['present'],sees:['source','data','refine','present'],by:'editor:1'};
+const keeper={writes:['source'],sees:['source'],by:'keeper:1'};
+const city={name:'city',layer:'data',title:'City',means:'Cities of the world.',fields:[{key:'name',type:'text',required:true,unique:true},{key:'population',type:'number'},{key:'country',type:'text'},{key:'capital',type:'flag'},{key:'tags',type:'list'},{key:'founded',type:'date'}]};
+
+test('a class is an object of class "class"; its objects get the general actions at once',async()=>{
+ const c=await o.create(db,data,{class:'class',data:city,reason:'cities are needed'});assert.equal(c.id,'city');assert.equal(c.version,1);
+ const d=await o.describe(db,data,{name:'city'});assert.equal(d.layer,'data');assert.deepEqual(d.general.write,['create','update','delete','restore']);assert.equal(d.objects,0);assert.equal(d.fields[0].key,'id');
+ const all=await o.describe(db,data,{});assert.ok(all.classes.some(k=>k.class==='city'&&k.by==='agent'));assert.ok(all.classes.some(k=>k.class==='job'&&k.by==='platform'));
+ const r=await o.create(db,data,{class:'city',id:'paris',data:{name:'Paris',population:2100000,country:'France',capital:true,tags:['seine'],founded:'0250-01-01'},reason:'first city'});assert.equal(r.version,1);
+ const many=await o.create(db,data,{class:'city',items:[{id:'lyon',data:{name:'Lyon',population:520000,country:'France'}},{id:'berlin',data:{name:'Berlin',population:3700000,country:'Germany',capital:true}},{data:{name:'Paris'}},{id:'x',data:{population:'many'}}],reason:'more'});
+ assert.equal(many.created,2);assert.equal(many.failed.length,2);assert.match(many.failed[0].error,/unique/);assert.match(many.failed[1].error,/number/);
+ assert.equal((await o.get(db,data,{class:'city',id:'paris'})).population,2100000);assert.equal(await o.get(db,data,{class:'city',id:'nope'}),null);
+});
+test('what is written is checked against the class',async()=>{
+ await assert.rejects(o.create(db,data,{class:'city',id:'rome',data:{population:1},reason:'no name'}),/"name" is required/);
+ await assert.rejects(o.create(db,data,{class:'city',id:'rome',data:{name:'Rome',mayor:'x'},reason:'unknown field'}),/no field "mayor"/);
+ await assert.rejects(o.create(db,data,{class:'city',id:'rome',data:{name:'Rome'}}),/reason/);
+ await assert.rejects(o.create(db,data,{class:'class',data:{name:'job',layer:'data',fields:[{key:'label',type:'text'}]},reason:'clash'}),/platform's own/);
+ await assert.rejects(o.create(db,data,{class:'class',data:{name:'thing',layer:'data',fields:[{key:'label',type:'money'}]},reason:'bad type'}),/type is one of/);
+ await assert.rejects(o.create(db,data,{class:'class',data:{name:'thing',layer:'data',fields:[{key:'home',type:'ref',ref:'nowhere'}]},reason:'bad ref'}),/no class "nowhere"/);
+ await assert.rejects(o.update(db,data,{class:'class',id:'city',data:{fields:city.fields.slice(1)},reason:'drop name'}),/cannot be removed/);
+ const more=await o.update(db,data,{class:'class',id:'city',data:{fields:[...city.fields,{key:'mayor',type:'text'}]},reason:'mayors are wanted'});assert.deepEqual(more.changed,['fields']);
+ await o.update(db,data,{class:'city',id:'paris',data:{mayor:'Anne'},reason:'new field'});assert.equal((await o.get(db,data,{class:'city',id:'paris'})).mayor,'Anne');
+ await assert.rejects(o.remove(db,data,{class:'class',id:'city',reason:'not empty'}),/still has 3 objects/);
+});
+test('list: conditions, alternatives, words, sort, fields, total, statistics',async()=>{
+ const big=await o.list(db,data,{class:'city',where:{population:{gt:1000000}},sort:['-population'],fields:['name']});assert.deepEqual(big.rows.map(r=>r.name),['Berlin','Paris']);assert.equal(big.rows[0].population,undefined);
+ assert.deepEqual((await o.list(db,data,{class:'city',where:{country:'France',capital:{ne:true}}})).rows.map(r=>r.id),['lyon']);
+ assert.equal((await o.list(db,data,{class:'city',where:{or:[{id:'lyon'},{country:{prefix:'ger'}}]},count:true})).total,2);
+ assert.deepEqual((await o.list(db,data,{class:'city',where:{tags:{contains:'seine'}}})).rows.map(r=>r.id),['paris']);
+ assert.deepEqual((await o.list(db,data,{class:'city',where:{mayor:{empty:true}},sort:['name']})).rows.map(r=>r.id),['berlin','lyon']);
+ assert.deepEqual((await o.list(db,data,{class:'city',where:{founded:{lt:'1000-01-01'}}})).rows.map(r=>r.id),['paris']);
+ assert.deepEqual((await o.list(db,data,{class:'city',q:'lyo'})).rows.map(r=>r.id),['lyon']);
+ const g=await o.list(db,data,{class:'city',group:['country'],agg:{n:'count',people:'sum:population',top:'max:population'}});
+ assert.deepEqual(g.rows,[{country:'France',n:2,people:2620000,top:2100000},{country:'Germany',n:1,people:3700000,top:3700000}]);
+ await assert.rejects(o.list(db,data,{class:'city',where:{nope:1}}),/no field "nope"/);
+ await assert.rejects(o.list(db,data,{class:'city',where:{name:{like:'x'}}}),/Unknown operator/);
+ await assert.rejects(o.list(db,data,{class:'city',where:{name:"x' or 1=1 --"},sort:['name; drop table objects']}),/no field/);
+ assert.equal((await o.list(db,data,{class:'city',where:{name:"x' or 1=1 --"}})).rows.length,0);
+});
+test('a layer writes its own classes and reads those below',async()=>{
+ await assert.rejects(o.create(db,editor,{class:'city',id:'oslo',data:{name:'Oslo'},reason:'from above'}),/belongs to the data layer; you write present/);
+ assert.equal((await o.get(db,editor,{class:'city',id:'paris'})).name,'Paris');
+ await assert.rejects(o.get(db,keeper,{class:'city',id:'paris'}),/above yours/);
+ await assert.rejects(o.create(db,editor,{class:'class',data:{name:'feed',layer:'data',fields:[{key:'label',type:'text'}]},reason:'not mine'}),/you write present/);
+ await o.create(db,editor,{class:'class',data:{name:'banner',layer:'present',fields:[{key:'text',type:'text'},{key:'city',type:'ref',ref:'city'}]},reason:'banners'});
+ await assert.rejects(o.create(db,editor,{class:'banner',id:'b1',data:{text:'hi',city:'atlantis'},reason:'bad ref'}),/no city "atlantis"/);
+ await o.create(db,editor,{class:'banner',id:'b1',data:{text:'hi',city:'paris'},reason:'a banner'});
+ assert.ok(!(await o.describe(db,keeper,{})).classes.some(k=>k.class==='city'));
+ await assert.rejects(o.update(db,data,{class:'change',id:'1',data:{reason:'x'},reason:'rewrite history'}),/written by the platform/);
+});
+test('every write leaves a change record; an object goes back to an earlier version, also after deletion',async()=>{
+ await o.update(db,data,{class:'city',id:'lyon',data:{population:530000},reason:'census'});
+ await o.update(db,data,{class:'city',id:'lyon',data:{population:999,country:null},reason:'a bad source'});
+ assert.deepEqual(await o.update(db,data,{class:'city',id:'lyon',data:{population:999},reason:'same'}),{id:'lyon',unchanged:true});
+ const h=await o.history(db,data,{class:'city',id:'lyon'});assert.deepEqual(h.versions.map(v=>v.version),[3,2,1]);
+ assert.deepEqual(h.versions[0].changes,{population:{from:530000,to:999},country:{from:'France',to:null}});assert.equal(h.versions[0].by,'collector:1');assert.equal(h.versions[0].reason,'a bad source');
+ const back=await o.restore(db,data,{class:'city',id:'lyon',version:2,reason:'undo the bad source'});assert.equal(back.version,4);
+ const lyon=await o.get(db,data,{class:'city',id:'lyon'});assert.equal(lyon.population,530000);assert.equal(lyon.country,'France');
+ await o.remove(db,data,{class:'city',id:'lyon',reason:'by mistake'});assert.equal(await o.get(db,data,{class:'city',id:'lyon'}),null);
+ await o.restore(db,data,{class:'city',id:'lyon',version:4,reason:'it was a mistake'});assert.equal((await o.get(db,data,{class:'city',id:'lyon'})).name,'Lyon');
+ const log=await o.list(db,{writes:['work'],sees:['source','data','refine','present','audit','work'],by:'manager'},{class:'change',where:{kind:'city',by:'collector:1'},count:true});assert.ok(log.total>=8);
+ const sent=(await db.query(`select count(*)::int n from platform_events where name='city.changed'`)).rows[0].n;assert.ok(sent>=8);
+});
+test('a job attached to a class is that class\'s own action; a job is an object with a history too',async()=>{
+ const script='let o = args.object\nreturn obj.update({class: "city", id: args.id, data: {population: o.population * args.factor}, reason: "scaled by the action"})';
+ await o.create(db,data,{class:'job',id:'data.city_scale',data:{title:'Scale a city\'s population',script,on_kind:'city',action:'scale'},reason:'cities need scaling'});
+ const d=await o.describe(db,data,{name:'city'});assert.deepEqual(d.actions.map(a=>a.action),['scale']);assert.equal(d.actions[0].by,'job data.city_scale');
+ const r=await o.act(db,data,{class:'city',action:'scale',id:'berlin',args:{factor:2}});assert.deepEqual(r.changed,['population']);
+ assert.equal((await o.get(db,data,{class:'city',id:'berlin'})).population,7400000);
+ assert.equal((await o.history(db,data,{class:'city',id:'berlin'})).versions[0].by,'job:data.city_scale');
+ await assert.rejects(o.act(db,editor,{class:'city',action:'scale',id:'berlin',args:{factor:2}}),/run by the data layer/);
+ await assert.rejects(o.act(db,data,{class:'city',action:'fly',id:'berlin'}),/no action "fly"/);
+ await assert.rejects(o.create(db,data,{class:'job',id:'data.city_scale2',data:{script:'return 1',on_kind:'city',action:'scale'},reason:'twice'}),/already has an action "scale"/);
+ await assert.rejects(o.create(db,data,{class:'job',id:'present.x',data:{script:'return 1'},reason:'not mine'}),/you write data and refine/);
+ await assert.rejects(o.update(db,data,{class:'job',id:'data.city_scale',data:{script:'page.rebuild({})'},reason:'reach up'}),/not saved/);
+ await o.update(db,data,{class:'job',id:'data.city_scale',data:{status:'paused'},reason:'pause it'});
+ const h=await o.history(db,data,{class:'job',id:'data.city_scale'});assert.deepEqual(h.versions.map(v=>v.action),['update','create']);assert.deepEqual(Object.keys(h.versions[0].changes),['status']);
+ await o.restore(db,data,{class:'job',id:'data.city_scale',version:1,reason:'active again'});assert.equal((await jobs.getJob(db,'data.city_scale')).status,'active');
+ const mine=await o.list(db,data,{class:'job',where:{on_kind:'city'}});assert.deepEqual(mine.rows.map(j=>j.id),['data.city_scale']);
+ await o.remove(db,data,{class:'job',id:'data.city_scale',reason:'done'});assert.equal(await jobs.getJob(db,'data.city_scale'),null);
+});
+test('limited history keeps the last versions only',async()=>{
+ for(let i=0;i<25;i++)await o.update(db,data,{class:'city',id:'paris',data:{population:3000000+i},reason:'tick '+i});
+ const n=await o.pruneHistory(db);assert.ok(n>0);
+ const h=await o.history(db,data,{class:'city',id:'paris',limit:100});assert.equal(h.versions.length,20);
+ const kept=(await db.query(`select count(*)::int n from object_changes where kind='class' and object_id='city'`)).rows[0].n;assert.equal(kept,2);
+});

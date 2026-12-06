@@ -679,6 +679,21 @@ export const MIGRATIONS:Migration[]=[
  ]},
  // Second step of version 56: every process now merges into waiting tasks only, so the old index goes.
  {version:57,name:'work queue: drop the old open-task index',statements:()=>['drop index if exists work_tasks_open']},
+ // The object model (app/objects): classes agents add, their objects, and the change record of every class.
+ {version:58,name:'objects, classes and change records',statements:()=>[
+  `create table if not exists object_kinds(name text primary key, layer text not null, title text not null default '', means text not null default '',
+    fields jsonb not null default '[]'::jsonb, history text not null default 'limited' check (history in ('full','limited','none')),
+    owner text not null default '', updated_by text not null default '', created_at timestamptz not null default now(), updated_at timestamptz not null default now())`,
+  `create table if not exists objects(kind text not null, id text not null, data jsonb not null default '{}'::jsonb, version integer not null default 1,
+    created_by text not null default '', updated_by text not null default '', created_at timestamptz not null default now(), updated_at timestamptz not null default now(), primary key (kind, id))`,
+  'create index if not exists objects_recent on objects(kind, updated_at desc)',
+  `create table if not exists object_changes(n bigserial primary key, kind text not null, object_id text not null, version integer not null, action text not null,
+    changes jsonb not null default '{}'::jsonb, by text not null default '', reason text not null default '', at timestamptz not null default now())`,
+  'create index if not exists object_changes_object on object_changes(kind, object_id, version desc)',
+  'create index if not exists object_changes_at on object_changes(at)',
+  'alter table jobs add column if not exists on_kind text',
+  'alter table jobs add column if not exists action text',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
