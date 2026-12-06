@@ -314,13 +314,21 @@ return out
 - 平台操作同理：一层只跑本层的操作和对所有层开放的操作；管理层跑全部。
 - 调用别层的类的方法：只读的可以调；会写的被拒绝（运行时判定），要改别层的东西就发消息请那一层做。
 
-消息：
-- "消息"是平台原生的父类。**一类消息 = 一个继承"消息"的类**，它的字段就是这类消息带的数据：`class opened extends message { building: text, required }`。类上不再有 `emits` 声明。
-- **一条消息 = 这个类的一个对象**，在方法或作业里用 `emit opened({…})` 发出（即 `opened.emit({…})`）。只有这个消息类所在层能发；数据按字段检查。
-- 平台原生的消息：`<class>.changed`（每次写入）、`job.done` / `job.failed`、`task.done` / `task.failed`。
-- 订阅：作业 `on opened`，或 `on changed where class = city`；代理的 `listens`。任何层都能订阅任何存在的消息；订阅不存在的消息在保存时被拒绝。还有人订阅的消息类不能删除。
-- 查看：列出类时，消息类单独一栏（messages）。
+消息（当天再次简化，以此为准）：
+- **消息的种类是固定的，谁都不能新定义。** 四种：
+
+| 种类 | 带什么 | 谁发 |
+|---|---|---|
+| 已变更（`<class>.changed`） | 哪个对象、动作（新建/修改/删除）、改了哪些字段 | 平台，每次写入 |
+| 完成 / 失败（`job.done` 等） | 哪个作业或哪件工作、结果 | 平台，运行结束时 |
+| 定时 | 无 | 平台时钟 |
+| 请求 | 发给哪一层、关于哪个对象、内容 | 方法或作业里手工发：`emit request({to, about, body})` |
+
+- 订阅 = 选一种 + 对它的参数提条件：`on changed where class = city and action = create and field = population`；`every 15m`；`on job.done`。任何层都能订阅任何类的变更。订阅不存在的类在保存时被拒绝；还有人订阅的类不能删除。
+- 请求进入收件那一层的代理队列。
+- 想宣布别的事：改一个字段，或者新建一个对象把这件事记下来；关心的人订阅那个类的变更。这样事情同时留了底。
 - 路由器：消息进队列，按订阅推送；一阵消息合并成一次运行。
+- 原生的前后步骤（准备上下文、结束时发完成或失败）写在平台原生的"运行"里；没有可自定义的钩子。
 
 代理的每一步都是调用某个类或某个对象的方法；程序只存在于方法（同步）和作业（异步）里。保存时检查语法、所调用的方法是否存在、权限、消息是否存在；运行时解释执行并再查权限和数据。
 
@@ -343,13 +351,11 @@ class building {
 }
 class tower extends building { floors: number }
 
-class opened extends message { building: text, required }
-
-job data.building_watch on opened every 1d "看启用" { return args.message.items }
+job data.building_watch on changed where class = building and field = height every 1d "看高度" { return args.message.targets }
 ```
 
 - 字段：`名字: 类型[, required][, unique][, by 层][, needed_for 动作…] ["含义"]`；引用写 `ref 类名`。`@layer`、`@means`、`@title`、`@history` 是类自身的说明；不写 `@layer` 就是定义者自己那一层。
-- 消息：见上面"层权限与消息"。方法里用 `emit 名字({…})` 发出。
+- 消息：见上面"层权限与消息"。方法里用 `emit request({…})` 向别的层发请求。
 - 方法：参数直接是变量，`this` 是对象当前的字段，`self` 是被调用的那个类（所以继承来的方法作用在子类上）。`static method` 针对整个类。
 - `extends`：只能继承一个类；子类有父类的字段和方法，再加自己的，同名方法以子类为准。建类时定，之后不能改。父类的对象列表不包含子类的对象。
 - `job 层.名字 [on 消息] [every 周期] ["标题"] { 脚本 }`：作业。

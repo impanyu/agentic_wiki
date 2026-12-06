@@ -219,10 +219,8 @@ export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<un
   ...Object.entries(OPS).filter(([op])=>classOf(op)===name).map(([op,o])=>({action:actionOf(op),does:o.title,on:o.id==='required'?'one object ({id})':o.id==='optional'?'one object ({id}) or the whole class':'the whole class',by:'platform',layer:o.layer})),
   ...(methods.get(name)||[]).map(m=>({action:m.name,does:m.means,on:m.static?'the whole class':'one object ({id})',by:'method'}))];
  if(!a.name){
-  const every=(await allKinds(db)).filter(k=>k.layerField||sees(c,k.layer));const msg=new Set<string>();for(const k of every)if(await isMessage(db,k))msg.add(k.name);
-  const kinds=every.filter(k=>!msg.has(k.name));
-  return {messages:[...every.filter(k=>msg.has(k.name)).map(k=>({message:k.name,layer:k.layer,means:k.means.slice(0,160),carries:ownKind(k).fields?.map(f=>f.key)})),
-    ...Object.entries(PLATFORM_MESSAGES).map(([t,m])=>({message:t,layer:'platform',means:m.means})),{message:'<class>.changed',layer:'platform',means:'An object of that class was created, updated or deleted.'}],
+  const kinds=(await allKinds(db)).filter(k=>k.layerField||sees(c,k.layer));
+  return {messages:MESSAGE_KINDS,
    classes:kinds.map(k=>({class:k.name,layer:k.layerField?'(each object names its layer)':k.layer,is:k.title,means:k.means.slice(0,160),by:k.origin,actions:actions(k.name).map(x=>x.action)})),
    general:'On every class: get, list, history; on classes you write: create, update, delete, restore; plus each class\'s own actions. In a job script: <class>.<action>({…}), for example city.list({where: {…}}) or source.check({}). class.get({id: "<class>"}) gives a class\'s fields and actions.',
    you:{write:c.writes,read:c.sees}};
@@ -247,7 +245,7 @@ const onOf=async(db:EntityDb)=>(await db.query<{id:string;triggers:{on?:string}[
 async function listeners(db:EntityDb,k:Kind){
  const on=await onOf(db);const who=(t:string)=>on.filter(j=>j.triggers.some(x=>x.on===t)).map(j=>j.id);
  return {messages:[{message:k.name+'.changed',means:'An object was created, updated or deleted.',sent:'by the platform, on every write',listened_to_by:who(k.name+'.changed')},
-   ...(await isMessage(db,k)?[{message:k.name,means:k.means,sent:'by the '+k.layer+' layer: '+k.name+'.emit({…}), or emit '+k.name+'({…}) in a script',listened_to_by:who(k.name)}]:[])],
+   ],
   listening:'A job listens with triggers [{"on": "<message>"}]: it runs once for a burst and gets the objects in args.message.targets.'};
 }
 // The whole wiring: every message, who sends it, which jobs listen — and what does not connect.
@@ -255,7 +253,6 @@ export async function messageMap(db:EntityDb):Promise<unknown>{
  const topics=new Map<string,{sent_by:string;means:string;listeners:string[]}>();
  const at=(t:string)=>{if(!topics.has(t))topics.set(t,{sent_by:'',means:'',listeners:[]});return topics.get(t)!;};
  for(const [t,m] of Object.entries(PLATFORM_MESSAGES))Object.assign(at(t),{sent_by:m.class+' (platform)',means:m.means});
- for(const k of await allKinds(db))if(await isMessage(db,k))Object.assign(at(k.name),{sent_by:'the '+k.layer+' layer (emit)',means:k.means});
  for(const j of await onOf(db))for(const t of j.triggers)if(t.on)at(t.on).listeners.push(j.id);
  const {KINDS}=await import('@/app/work/kinds');const problems:string[]=[],unheard:string[]=[];
  for(const [t,v] of topics){
@@ -344,6 +341,7 @@ const classStore:Store={
   const pk=parent?await kindOf(db,parent):null;
   if(parent){const {callerFor}=await import('@/app/jobs/programs');
    if(!pk||pk.layerField||parent===id)throw new Error('extends: no class "'+parent+'" to extend.');
+   if(pk.origin==='platform')throw new Error('"'+parent+'" is one of the platform\'s own classes and is not extended.'+(parent==='message'?' The kinds of message are fixed: obj_class / class.list({}) lists them.':''));
    if(!callerFor(data.layer as Layer,'').sees.includes(pk.layer))throw new Error('Class "'+parent+'" belongs to the '+pk.layer+' layer, which the '+String(data.layer)+' layer cannot read: it cannot be extended from there.');}
   const all=data.fields;if(!Array.isArray(all))throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
   const fields=(all as Row[]).filter(f=>!isChecked(f));if((!fields.length&&!pk)||fields.length>150)throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
@@ -398,7 +396,7 @@ export const PLATFORM_MESSAGES:Record<string,{class:string;means:string}>={
  'task.done':{class:'task',means:'An agent finished a task.'},'task.failed':{class:'task',means:'An agent\'s task failed.'}};
 const TOPIC=/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 export async function topicKnown(db:EntityDb,topic:string):Promise<boolean>{
- if(PLATFORM_MESSAGES[topic])return true;if(NAME.test(topic))return isMessage(db,await kindOf(db,topic));
+ if(PLATFORM_MESSAGES[topic])return true;
  if(!TOPIC.test(topic))return false;const [cls,ev]=topic.split('.');return ev==='changed'&&!!await kindOf(db,cls);
 }
 // A yes/no field another layer fills in (kept as a "mark" on the object's version): its name, the layer that writes it,
@@ -459,30 +457,30 @@ async function allMethods(db:EntityDb):Promise<Map<string,Method[]>>{
 }
 
 // The messages a class names: what its objects can send besides "<class>.changed".
-// A kind of message is a class that extends "message": its fields are what the message carries. One is sent with
-// emit (in a script: emit opened({…}), which is opened.emit({…})), by the layer the class belongs to; every layer may
-// listen to it. "<class>.changed" is sent by the platform on every write of that class.
-const MESSAGE='message';
-export async function isMessage(db:EntityDb,k:Kind|null):Promise<boolean>{
- for(let i=0,p=k?.parent;p&&i<8;i++){if(p===MESSAGE)return true;p=(await kindOf(db,p))?.parent;}return false;
-}
+// The kinds of message are fixed; nobody defines new ones. Three are sent by the platform (inside its own methods):
+// changed, done/failed, and the timers. One is sent by hand: a request to another layer. Whatever else should be
+// announced is a change: set a field, or create an object that records it — its "changed" is the message.
+export const MESSAGE_KINDS=[
+ {message:'changed',sent:'by the platform, on every write of an object',listen:'triggers [{"on": "<class>.changed", "action": "create|update|delete" (optional), "field": "<a field that changed>" (optional)}]; in the language: on changed where class = city and action = create and field = population',carries:'target (the object), action, fields (the ones that changed), from'},
+ {message:'done / failed',sent:'by the platform, when a job run or an agent\'s piece of work ends',listen:'triggers [{"on": "job.done"}], "job.failed", "task.done", "task.failed"',carries:'job or task, and its result'},
+ {message:'timer',sent:'by the platform\'s clock',listen:'triggers [{"every": "15m"}]; in the language: every 15m',carries:'nothing'},
+ {message:'request',sent:'by hand, from a method or a job: emit request({to: "<layer>", kind: "<a kind of work, optional>", about: "<an object, optional>", body: {…}}) — the same as message.send',listen:'it goes into the queue of the agents of the layer it is sent to',carries:'kind, about, body'}];
 async function messageOf(db:EntityDb,t:string):Promise<Kind|null>{
- const {KINDS}=await import('@/app/work/kinds');if(KINDS[t]||PLATFORM_MESSAGES[t])return null;
- if(NAME.test(t)){const k=await kindOf(db,t);if(k&&await isMessage(db,k))return k;
-  throw new Error('There is no kind of message "'+t+'". class.list({}) lists the kinds of message; a new one is a class that extends message: class '+t+' extends message { … }.');}
+ const {KINDS}=await import('@/app/work/kinds');if(KINDS[t]||PLATFORM_MESSAGES[t]||t==='request')return null;
  const [cls,ev]=t.split('.');const k=TOPIC.test(t)?await kindOf(db,cls):null;
- if(!k)throw new Error('A message is the name of a class that extends message (for example opened), or "<class>.changed" for every write of a class'+(TOPIC.test(t)?' (there is no class "'+cls+'")':'')+'.');
- if(ev!=='changed')throw new Error('Class "'+cls+'" sends "'+cls+'.changed" on every write. Any other message is a class of its own that extends message: class '+ev+' extends message { … }, sent with emit '+ev+'({…}).');
+ const fixed='The kinds of message are fixed: "<class>.changed" (every write of a class), job.done, job.failed, task.done, task.failed, the timers, and a request to another layer (emit request({to, …})).';
+ if(!k)throw new Error('There is no message "'+t+'"'+(TOPIC.test(t)?' (there is no class "'+cls+'")':'')+'. '+fixed);
+ if(ev!=='changed')throw new Error('There is no message "'+t+'". '+fixed+' To announce something else, change a field or create an object that records it, and listen to that class\'s "changed".');
  return k;
 }
-async function emitMessage(db:EntityDb,c:Caller,k:Kind,args:Row):Promise<unknown>{
- if(!await isMessage(db,k))throw new Error('"'+k.name+'" is not a kind of message: emit sends an object of a class that extends message.');
- noWrite(c);if(c.user)throw new Error('Messages are sent by the layers of the platform, not by an outside user.');
- if(!c.writes.includes(k.layer))throw new Error('"'+k.name+'" is sent by the '+k.layer+' layer, which it belongs to; you write '+c.writes.join(' and ')+'.');
- const base=PLATFORM[MESSAGE].fields.map(f=>f.key);const own={...k,fields:k.fields.filter(f=>!base.includes(f.key))};
- const data=await merged(db,own,'',null,dataOf(args,'What a message carries'));
- const {emit}=await import('@/app/jobs/store');await emit(db,k.name,{...data,by:c.by});
- return {sent:k.name};
+// emit request({to, kind, about, body}): ask another layer (its agents) for something.
+async function sendRequest(db:EntityDb,c:Caller,a:Row):Promise<unknown>{
+ noWrite(c);if(c.user)throw new Error('Requests are sent by the layers of the platform, not by an outside user.');
+ const {OPS}=await import('@/app/jobs/programs');const {KINDS}=await import('@/app/work/kinds');const kind=a.kind?String(a.kind):'';
+ if(kind&&!KINDS[kind])throw new Error('kind: a kind of work the agents know ('+Object.keys(KINDS).slice(0,12).join(', ')+', …), or leave it out and say what you ask in body.');
+ if(!a.to&&!kind)throw new Error('A request names the layer it goes to: emit request({to: "data", about: "<an object>", body: {…}}).');
+ const m:Row={topic:kind||'request',target:a.about===undefined?'':String(a.about),body:a.body??{},from:c.by};if(a.to)m.to=String(a.to);if(a.priority!==undefined)m.priority=a.priority;
+ return OPS['message.send'].run(db,m as never,c);
 }
 // An agent object: one per agent the platform runs; what it listens to must be something its layers can hear.
 async function checkAgent(db:EntityDb,id:string,a:Row,isNew:boolean):Promise<void>{
@@ -495,8 +493,9 @@ async function checkAgent(db:EntityDb,id:string,a:Row,isNew:boolean):Promise<voi
   if(!ok)throw last;}
 }
 async function maySend(db:EntityDb,c:Caller,t:string):Promise<void>{
- const k=await messageOf(db,t);
- if(k)throw new Error(await isMessage(db,k)?'A "'+t+'" message is sent with emit: '+t+'.emit({…}).':'"'+t+'" is sent by the platform when an object of class "'+k.name+'" is written.');
+ void c;const k=await messageOf(db,t);
+ if(k)throw new Error('"'+t+'" is sent by the platform when an object of class "'+k.name+'" is written.');
+ if(PLATFORM_MESSAGES[t])throw new Error('"'+t+'" is sent by the platform.');
 }
 // Every layer reads every layer, so any layer may listen to any message that exists.
 async function mayListen(db:EntityDb,layer:string,t:string):Promise<void>{void layer;if(t.endsWith('.*'))return;await messageOf(db,t);}
@@ -592,7 +591,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  const version=await nextVersion(db,k,id,cur);
  await st.save(db,id,next,cur,c.by,version,acl);
  const action=mode==='restore'?'restore':cur?'update':'create';
- await record(db,k,id,version,action,changes,c.by,reason);await announce(db,k,id,action,c.by);
+ await record(db,k,id,version,action,changes,c.by,reason);await announce(db,k,id,action,c.by,Object.keys(changes).filter(x=>!x.startsWith('(')));
  return {id,version,[cur?'changed':'created']:cur?Object.keys(changes):true,...(acl&&acl.readers!==null?{readers:acl.readers}:{})};
 }
 // One write: the object's own fields go through put (its layer writes them); a yes/no field of another layer is set by that layer.
@@ -725,7 +724,6 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
   if(!c.writes.some(l=>toolsFor(l as Layer).includes(op[0])))throw new Error('Action "'+action+'" of class "'+k.name+'" belongs to the '+op[1].layer+' layer, above yours; ask that layer with a message (message.send).');
   return op[1].run(db,{...args,...(a.id?{id:String(a.id)}:{})} as never,c);
  }
- if(action==='emit'&&await isMessage(db,k))return emitMessage(db,c,k,args);
 // A method: its script runs at once, inside the caller's run. Called by its own layer (or the manager) it has the
 // rights of the class's layer; called from another layer it reads only.
  const m=(await methodsOf(db,k)).find(x=>x.name===action);
@@ -752,7 +750,8 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
  const cls=classOf(tool),action=actionOf(tool);
  if(c.readonly&&(op||action==='emit'))noWrite(c);
  if(tool==='message.send')await maySend(db,c,String(args.topic||''));
- if(action==='emit'&&!op)return emitMessage(db,c,await need(db,cls),args);
+ if(tool==='request.emit')return sendRequest(db,c,args);
+ if(action==='emit'&&!op)throw new Error('emit sends a request to another layer: emit request({to, kind, about, body}). The other kinds of message are sent by the platform.');
  if(op){const k=await kindOf(db,cls);if(k)args=await gated(db,k,action,args,args.id===undefined||args.id===null?undefined:String(args.id));return op.run(db,args as never,c);}
  switch(action){
   case 'get':return get(db,c,{...args,class:cls});
@@ -768,11 +767,10 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
 // Every name a job script of a layer may call: the platform's operations open to the layer, the general actions on
 // the classes it reads (the writing ones on those it writes), and the jobs attached to classes as actions.
 export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
- const {toolsFor,callerFor}=await import('@/app/jobs/programs');const c=callerFor(layer,'');const out=new Set(toolsFor(layer));
+ const {toolsFor,callerFor}=await import('@/app/jobs/programs');const c=callerFor(layer,'');const out=new Set([...toolsFor(layer),'request.emit']);
  for(const k of await allKinds(db)){
   if(!k.layerField&&!sees(c,k.layer))continue;
   for(const v of ['get','list','history'])out.add(k.name+'.'+v);
-  if(c.writes.includes(k.layer)&&await isMessage(db,k))out.add(k.name+'.emit');
   if((await checkedFields(db,k)).some(m=>c.writes.includes(m.by)))out.add(k.name+'.update');
   if(k.writable&&(k.layerField||c.writes.includes(k.layer)))for(const v of ['create','update','delete','restore'])out.add(k.name+'.'+v);
  }
@@ -793,7 +791,7 @@ export async function define(db:EntityDb,c:Caller,a:{source?:unknown;reason?:unk
 async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[]},reason:string):Promise<unknown>{const done:Row[]=[];
  for(const k of defs.classes as never[] as import('./define').Defs['classes']){const cur=await kindOf(db,k.name);
   // A class with no layer named belongs where it is already, else where the class it extends is (if the caller works there), else to the caller's layer.
-  const up=k.extends&&k.extends!==MESSAGE?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes[0];
+  const up=k.extends?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes[0];
   // In the shape the class is kept in, so that the same text again is no change.
   const fields=[...k.fields.filter(f=>!f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),...(f.type==='ref'?{ref:f.ref}:{})})),
    ...k.fields.filter(f=>f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',by:f.by,...(f.needed_for?.length?{needed_for:f.needed_for}:{})}))];

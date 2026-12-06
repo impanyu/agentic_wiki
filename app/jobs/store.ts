@@ -13,7 +13,8 @@ import {toolsFor,callerFor,LAYERS,type Layer} from './programs';
 //   merge "object"            same topic and same object → one message per object
 //   merge "none"              never: every arrival is its own message
 //   settle "30s"              deliver only this long after the last arrival, so a burst merges first
-export type Trigger={every?:string;on?:string;merge?:'object'|'topic'|'none';max?:number;settle?:string};
+// A "<class>.changed" trigger may narrow what it hears: action (create, update or delete) and field (one that changed).
+export type Trigger={every?:string;on?:string;action?:'create'|'update'|'delete';field?:string;merge?:'object'|'topic'|'none';max?:number;settle?:string};
 export type Job={id:string;layer:Layer;title:string;description:string;script:string;triggers:Trigger[];status:'active'|'paused';owner:string;
  budget:Record<string,number>;eventCursor:number;lastRunAt:string|null;lastStatus:string|null;runningUntil:string|null;edited:boolean};
 type Row=Record<string,unknown>;
@@ -33,6 +34,9 @@ export function triggerProblems(triggers:unknown):string[]{
   if(!t||typeof t!=='object'||(!t.every&&!t.on)){out.push('Each trigger is {"every":"15m"} or {"on":"event.name"}.');continue;}
   if(t.every&&everyMs(t.every)<60_000)out.push('"every" is a number and m, h or d, at least 1m: "'+t.every+'".');
   if(t.on&&!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*(\.\*)?$/.test(t.on))out.push('"on" is an event name such as data.changed or job.*: "'+t.on+'".');
+  if(t.action!==undefined&&!['create','update','delete'].includes(t.action))out.push('"action" is create, update or delete.');
+  if((t.action!==undefined||t.field!==undefined)&&!String(t.on||'').endsWith('.changed'))out.push('"action" and "field" narrow a "<class>.changed" trigger.');
+  if(t.field!==undefined&&!/^[a-z][a-z0-9_]*$/.test(String(t.field)))out.push('"field" is the name of one field.');
   if(t.merge!==undefined&&!['object','topic','none'].includes(t.merge))out.push('"merge" is "object" (same topic and object), "topic" (same topic, any object) or "none".');
   if(t.max!==undefined&&!(Number.isInteger(t.max)&&t.max>=1&&t.max<=500))out.push('"max" is how many objects one merged message may list, 1 to 500.');
   if(t.settle!==undefined&&!(settleMs(t.settle)>0&&settleMs(t.settle)<=3600_000))out.push('"settle" is a wait such as "30s" or "5m", at most 1h: "'+t.settle+'".');
@@ -52,13 +56,15 @@ export function triggerProblems(triggers:unknown):string[]{
 //   5. a message is delivered only `settle` after its last arrival.
 // The object of a message is its target (or the class, job or task it names).
 const matches=(on:string,name:string)=>on.endsWith('.*')?name.startsWith(on.slice(0,-1)):on===name;
+// restore and a yes/no field being set are updates.
+const narrow=(t:Trigger,p:Row)=>(!t.action||t.action===(['create','delete'].includes(String(p.action))?String(p.action):'update'))&&(!t.field||(Array.isArray(p.fields)&&(p.fields as unknown[]).includes(t.field)));
 export async function emit(db:EntityDb,name:string,payload:Row={},priority=50):Promise<void>{
  try{
   await db.query('insert into platform_events(name,payload) values ($1,$2::jsonb)',[name,JSON.stringify(payload)]);
   const object=String(payload.target??payload.class??payload.job??payload.task??'');
   const subs=(await db.query<{id:string;triggers:Trigger[]}>(`select id, triggers from jobs where status='active' and triggers::text like '%"on"%'`)).rows;
   for(const j of subs){
-   const t=j.triggers.find(t=>t.on&&matches(t.on,name));if(!t)continue;
+   const t=j.triggers.find(t=>t.on&&matches(t.on,name)&&narrow(t,payload));if(!t)continue;
    // A job does not listen to its own results (it would start itself for ever).
    if((name==='job.done'||name==='job.failed')&&payload.job===j.id)continue;
    const merge=t.merge||'topic';const key=merge==='topic'?'*':merge==='none'?'#'+Date.now().toString(36)+Math.random().toString(36).slice(2,8):object;

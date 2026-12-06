@@ -11,21 +11,19 @@
 //     method raise(by_m) "Make it taller" {
 //       return self.update({id: args.id, data: {height: this.height + by_m}, reason: "raised"})
 //     }
-//     method open() { emit opened({building: args.id, height: this.height}) }
+//     method ask() { emit request({to: "audit", about: args.id, body: {please: "look at it"}}) }
 //     static method tallest(n) { return self.list({sort: "-height", limit: n}).rows }
 //   }
 //   class tower extends building { floors: number }
-//   class opened extends message { building: text  height: number }     (a kind of message: what it carries)
 //
-//   job data.opening_watch on opened every 1d "Watch openings" { return args.message.items }
-//   job data.tower_watch on changed where class = tower { return args.message.targets }
+//   job data.tower_watch on changed where class = tower and field = height every 1d "Watch towers" { return args.message.targets }
 //
 // In a method: the parameters are variables, `this` is the object's fields, `self` is the class (so an inherited
 // method acts on the class it was called on). Dependency-free (tests transpile this file alone).
 export type FieldDef={key:string;type:string;means?:string;required?:boolean;unique?:boolean;ref?:string;by?:string;needed_for?:string[]};
 export type MethodDef={name:string;means:string;script:string;static?:boolean};
 export type ClassDef={name:string;extends?:string;layer?:string;title?:string;means?:string;history?:string;fields:FieldDef[];methods:MethodDef[]};
-export type JobDef={id:string;title:string;triggers:{every?:string;on?:string}[];script:string};
+export type JobDef={id:string;title:string;triggers:{every?:string;on?:string;action?:string;field?:string}[];script:string};
 export type Defs={classes:ClassDef[];jobs:JobDef[]};
 const WORD=/^[a-z][a-z0-9_]*$/,TYPES=['text','number','date','flag','list','json','ref'],DIRECTIVES=['layer','title','means','history'];
 
@@ -78,7 +76,7 @@ export function parseDefs(src:string):Defs{
     const means=str()||'';const body=block();
     // The parameters and `this` are set on the first line, so the lines of the body keep their numbers.
     c.methods.push({name:mname,means,script:params.map(p=>'let '+p+' = args.'+p+'; ').join('')+'let this = args.this; '+body,...(isStatic?{static:true}:{})});continue;}
-   if(w==='emits')fail('A message is a class of its own, not a line in another class: write "class <name> extends message { <what it carries> }" and send it in a method with "emit <name>({…})"',at);
+   if(w==='emits')fail('The kinds of message are fixed and a class does not name its own. To announce something, change a field or create an object: others listen with "on changed where class = <class>"',at);
    const key=word('a field name, "method" or }',/[A-Za-z0-9_]/);skip(true);if(src[i]!==':')fail('expected ":" after the field name "'+key+'"');i++;
    c.fields.push(field(key,restOfLine(),at));}
   out.classes.push(c);};
@@ -87,10 +85,15 @@ export function parseDefs(src:string):Defs{
   const id=word('a job id "<layer>.<name>"');const j:JobDef={id,title:'',triggers:[],script:''};
   for(;;){const w=peekWord();
    if(w==='every'){word('every');j.triggers.push({every:word('a period, for example 1h',/[0-9a-z]/)});}
-   else if(w==='on'){word('on');let on=word('a message',/[a-z0-9_.*]/);
-    // "on changed where class = city": every write of that class.
-    if(on==='changed'){if(peekWord()!=='where')fail('"changed" is sent for every class: name one with "on changed where class = <class>"');word('where');if(word('"class"',/[a-z]/)!=='class')fail('expected "class" after "where"');skip();if(src[i]!=='=')fail('expected "=" after "where class"');i++;on=word('a class name',/[a-z0-9_]/)+'.changed';}
-    j.triggers.push({on});}
+   else if(w==='on'){word('on');const on=word('a message',/[a-z0-9_.*]/);
+    // "on changed where class = city [and action = create] [and field = population]": the writes of that class.
+    const t:{on:string;action?:string;field?:string}={on};
+    if(on==='changed'){if(peekWord()!=='where')fail('"changed" is sent for every class: name one with "on changed where class = <class>"');word('where');let cls='';
+     for(;;){const key=word('class, action or field',/[a-z]/);skip();if(src[i]!=='=')fail('expected "=" after "'+key+'"');i++;const v=word('a value',/[a-z0-9_]/);
+      if(key==='class')cls=v;else if(key==='action')t.action=v;else if(key==='field')t.field=v;else fail('"'+key+'" is not understood: a changed message is narrowed by class, action (create, update, delete) and field');
+      if(peekWord()==='and')word('and');else break;}
+     if(!cls)fail('name the class: on changed where class = <class>');t.on=cls+'.changed';}
+    j.triggers.push(t);}
    else break;}
   j.title=str()||'';j.script=block();out.jobs.push(j);};
 
