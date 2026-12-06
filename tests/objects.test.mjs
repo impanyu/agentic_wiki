@@ -15,7 +15,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers','methods']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
