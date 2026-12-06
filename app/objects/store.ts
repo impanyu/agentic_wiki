@@ -72,6 +72,10 @@ Object.assign(PLATFORM,{
   table:{name:'observations',key:['entity_id','metric']},fields:[fl('entity_id','text','The entity.'),fl('metric','text','The measure.'),fl('value','number','The value.'),fl('period','text','The period it holds for.'),fl('source','text','Where it came from.'),fl('retrieved_at','date','When it was fetched.')]},
  topic:{name:'topic',layer:'present',title:'Site map node',means:'A node of the site map: a directory page and what sits under it.',origin:'platform',history:'none',writable:false,
   table:{name:'topics',key:['id']},fields:[fl('id','text','The node id.'),fl('parent_id','text','Its parent node.'),fl('slug','text','Its address.'),fl('name','text','Its name.'),fl('description','text','Its description.'),fl('status','text','Its status.')]},
+ // The agents: who works in which layer and which messages wake them. An administrative class, kept by the manager.
+ agent:{name:'agent',layer:'work',title:'Agent',means:'An agent of the platform: the layers it works in, what it is there for, and the messages it listens to. A message it listens to is put in its queue when it is sent. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
+  fields:[fl('works_in','list','The layers it works in: it writes these and reads them and the layers below.',{required:true}),fl('does','text','What it is there for.'),
+   fl('listens','list','The messages it listens to, for example ["city.changed", "page.reviewed"]: named messages of classes its layers can read.'),fl('status','text','active or paused.')]},
  job:{name:'job',layer:'work',layerField:'layer',title:'Job',means:'A stored script of tool calls with triggers (a timer, a message, by hand). Attached to a class (on_kind + action) it is that class\'s own action, called as <class>.<action>({id, …}).',origin:'platform',history:'full',writable:true,
   table:{name:'jobs',key:['id']},fields:[fl('id','text','"<layer>.<name>".',{required:true}),fl('layer','text','The layer it belongs to.'),fl('title','text','What it does.'),fl('description','text','More about it.'),
    fl('script','text','The job script.',{required:true}),fl('triggers','json','When it runs: [{"every":"1h"}], [{"on":"topic"}], [] = by hand or as an action.'),fl('status','text','active or paused.'),
@@ -426,6 +430,16 @@ async function messageOf(db:EntityDb,t:string):Promise<Kind|null>{
  if(ev!=='changed'&&!names.some(e=>e.name===ev))throw new Error('Class "'+cls+'" does not name a message "'+ev+'". Its messages: changed (every write)'+names.map(e=>', '+e.name).join('')+'. Its layer ('+(k.layerField?'the layer of each object':k.layer)+') adds one in the class: class.update({id: "'+cls+'", data: {emits: [{name: "'+ev+'", means: "…"}]}, reason: "…"}).');
  return k;
 }
+// An agent object: one per agent the platform runs; what it listens to must be something its layers can hear.
+async function checkAgent(db:EntityDb,id:string,a:Row,isNew:boolean):Promise<void>{
+ const {QUEUES}=await import('@/app/jobs/store');const ids=[...new Set(Object.values(QUEUES))];
+ if(isNew&&!ids.includes(id as never))throw new Error('The platform runs these agents: '+ids.join(', ')+'. Their objects exist; change them with update.');
+ const layers=(a.works_in as unknown[]||[]).map(String);if(!layers.length||layers.some(l=>!LAYERS.includes(l as Layer)))throw new Error('works_in is a list of layers: '+LAYERS.join(', ')+'.');
+ if(a.status!==undefined&&!['active','paused'].includes(String(a.status)))throw new Error('status is active or paused.');
+ for(const t of ((a.listens as unknown[])||[]).map(String)){let last:unknown=null,ok=false;
+  for(const l of layers){try{await mayListen(db,l,t);ok=true;break;}catch(e){last=e;}}
+  if(!ok)throw last;}
+}
 async function maySend(db:EntityDb,c:Caller,t:string):Promise<void>{
  const k=await messageOf(db,t);
  if(k&&!k.layerField&&!c.writes.includes(k.layer))throw new Error('"'+t+'" is sent by the '+k.layer+' layer, which class "'+k.name+'" belongs to; you write '+c.writes.join(' and ')+'.');
@@ -513,6 +527,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
   if(Object.keys(patch).every(x=>x==='fields')&&same(plain(patch.fields),plain(cur.fields))&&[...gone,...added].every(m=>c.writes.includes(m.by))&&sees(c,layer))own=false;}
  if(own)mayWrite(c,k,layer);
  const next=await merged(db,k,id,cur,patch);
+ if(k.name==='agent')await checkAgent(db,id,next,!cur);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null,to:next[f.key]??null}:{to:next[f.key]??null};
  const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
  if(acl){const was={readers:cur?namesOf(cur.__readers):null,writers:cur?(namesOf(cur.__writers)||[]):[]};

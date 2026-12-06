@@ -65,7 +65,7 @@ export async function finish(db:Queryable,id:string,status:'done'|'failed'|'retu
   returning kind, target, pool, requested_by, payload->>'chain' chain`,[id,status,JSON.stringify(result)])).rows[0];
  // The outcome is a message too: whoever asked, or any job, can follow up on task.done / task.failed.
  if(t&&(status==='done'||status==='failed'||status==='returned')){const {emit}=await import('@/app/jobs/store');
-  await emit(db as import('@/app/entity-db/client').EntityDb,'task.'+(status==='done'?'done':'failed'),{task:id,kind:t.kind,target:t.target,queue:t.pool,from:t.requested_by,status,chain:Number(t.chain)||0});}
+  await emit(db as import('@/app/entity-db/client').EntityDb,'task.'+(status==='done'?'done':'failed'),{task:id,kind:t.kind,target:t.target,queue:t.pool,agent:t.pool,from:t.requested_by,status,chain:Number(t.chain)||0});}
 }
 export async function comment(db:Queryable,id:string,by:string,text:string){
  await db.query(`update work_tasks set comments=comments||jsonb_build_array(jsonb_build_object('by',$2::text,'at',now(),'text',$3::text)) where id=$1::uuid`,[id,by,text.slice(0,2000)]);

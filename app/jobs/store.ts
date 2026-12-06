@@ -70,6 +70,12 @@ export async function emit(db:EntityDb,name:string,payload:Row={},priority=50):P
    // Full: sealed under a key of its own (still waiting to be delivered); the next arrival starts a new message.
    if(merge==='topic'&&r&&r.n>=(t.max||200))await db.query(`update job_messages set target='*'||id::text where id=$1::bigint and status='waiting'`,[r.id]);
   }
+  // The agents that listen to it (objects of class "agent"): the message goes into each one's queue. An agent is not
+  // woken by what it sent itself.
+  const agents=(await db.query<{id:string}>(`select id from objects where kind='agent' and data->'listens' ? $1 and coalesce(data->>'status','active') <> 'paused'`,[name])).rows;
+  if(agents.length){const {enqueue}=await import('@/app/work/queue');
+   for(const a of agents){if(String(payload.from||'').startsWith(a.id+':')||payload.queue===a.id)continue;
+    await enqueue(db,{kind:'message',pool:a.id as 'keeper',target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message')});}}
  }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
 }
 type QueueRow={id:string;topic:string;target:string;objects:Record<string,number>;items:Row[];merged:number;priority:number;attempts:number;first_at:string;last_at:string};
@@ -170,6 +176,8 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
 }
 // The platform's own jobs, written to the table at start. A job someone changed keeps the change (its default is
 // stored beside it and can be restored); an untouched one follows the code.
+const AGENTS:[string,string[],string][]=[['keeper',['source'],'Keeps the sources: studies them, repairs them, watches their health.'],['collector',['data','refine'],'Collects and refines the data of each class.'],
+ ['editor',['present'],'Builds and maintains what readers see.'],['reviewer',['audit'],'Checks the data and the pages and says what is wrong.'],['manager',['work'],'Plans the work and settles disputes.']];
 export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:string[]}>{
  const {BUILTIN}=await import('./builtin');const problems:string[]=[];
  for(const b of BUILTIN){
@@ -184,6 +192,8 @@ export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:st
    [b.id,b.layer,b.title,b.description||'',b.script,JSON.stringify(b.triggers),JSON.stringify(b.budget||{maxMs:2*3600_000}),b.project?'project':'platform']);
  }
  await db.query(`delete from jobs where owner in ('platform','project') and not (id = any($1::text[]))`,[BUILTIN.map(b=>b.id)]);
+ // The agents the platform runs, as objects of class "agent" (the manager changes what they listen to).
+ for(const [id,works_in,does] of AGENTS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('agent',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do nothing`,[id,JSON.stringify({works_in,does,listens:[],status:'active'})]);
  if(problems.length)console.error('[jobs] built-in jobs with problems:',problems.join(' | '));
  return {jobs:BUILTIN.length-problems.length,problems};
 }

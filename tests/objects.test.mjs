@@ -12,7 +12,7 @@ for(const [f,path] of Object.entries(files)){
 }
 writeFileSync(new URL('stub-issues.mjs',out),`export async function raiseIssue(){return {isNew:true};}`);
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
-writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(){return {id:'t',created:true};}`);
+writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
  for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
@@ -233,4 +233,23 @@ test('who may read and write an object is kept by the platform: checked for outs
  await jobs.runJob(db,agg.job,{trigger:'manual'});assert.deepEqual((await o.get(db,data,{class:'memo',id:'d3'})).readers,[]);
  // Going back to an earlier version does not let more people in.
  await o.update(db,data,{class:'memo',id:'d1',data:{text:'edited'},reason:'edit'});await o.restore(db,data,{class:'memo',id:'d1',version:1,reason:'undo'});assert.deepEqual((await o.get(db,data,{class:'memo',id:'d1'})).readers,['ann']);
+});
+test('an agent is an object the manager keeps: what it listens to is checked, and a message it listens to goes into its queue',async()=>{
+ const manager={writes:['work'],sees:['source','data','refine','present','audit','work'],by:'manager:1'};
+ await jobs.syncBuiltins(db);
+ assert.deepEqual((await o.list(db,manager,{class:'agent',sort:'id',fields:['works_in']})).rows.map(r=>[r.id,r.works_in.join('+')]),[['collector','data+refine'],['editor','present'],['keeper','source'],['manager','work'],['reviewer','audit']]);
+ // Only the manager changes an agent; an agent listens to named messages of classes its layers can read.
+ await assert.rejects(o.update(db,editor,{class:'agent',id:'editor',data:{listens:['city.changed']},reason:'I decide'}),/belongs to the work layer/);
+ await assert.rejects(o.update(db,manager,{class:'agent',id:'collector',data:{listens:['card.exploded']},reason:'from below'}),/cannot read/);
+ await assert.rejects(o.update(db,manager,{class:'agent',id:'editor',data:{listens:['card.vanished']},reason:'nothing sends it'}),/does not name a message "vanished"/);
+ await assert.rejects(o.create(db,manager,{class:'agent',id:'poet',data:{works_in:['present']},reason:'a new colleague'}),/The platform runs these agents/);
+ await o.update(db,manager,{class:'agent',id:'editor',data:{listens:['city.changed','card.exploded']},reason:'the editor follows cities'});
+ // Sent automatically or by hand, the message reaches the agent's queue.
+ globalThis.__queued=[];
+ await o.update(db,data,{class:'city',id:'oslo',data:{population:710000},reason:'grew'});
+ assert.deepEqual(globalThis.__queued.map(q=>[q.pool,q.kind,q.target]),[['editor','message','city.changed:oslo']]);
+ // Paused: nothing arrives. The change is in the agent's history.
+ await o.update(db,manager,{class:'agent',id:'editor',data:{status:'paused'},reason:'resting'});globalThis.__queued=[];
+ await o.update(db,data,{class:'city',id:'oslo',data:{population:720000},reason:'grew again'});assert.equal(globalThis.__queued.length,0);
+ assert.equal((await o.history(db,manager,{class:'agent',id:'editor'})).versions[0].reason,'resting');
 });
