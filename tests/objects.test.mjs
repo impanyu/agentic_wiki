@@ -109,11 +109,12 @@ test('a job attached to a class is that class\'s own action; a job is an object 
 });
 test('messages hold it together: sent on every change or by hand, a listening job runs once for a burst with the objects named',async()=>{
  const settle=async id=>{for(let i=0;i<300;i++){const j=await jobs.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('did not finish: '+id);};
- await o.create(db,editor,{class:'class',data:{name:'card',layer:'present',fields:[{key:'city',type:'ref',ref:'city'},{key:'text',type:'text'}]},reason:'cards follow cities'});
+ await o.create(db,editor,{class:'class',data:{name:'card',layer:'present',fields:[{key:'city',type:'ref',ref:'city'},{key:'text',type:'text'}],emits:[{name:'exploded',means:'A card blew up.'}]},reason:'cards follow cities'});
  // Listening is a field of the job object, nothing on the class.
  const q='present.card_build';
  await o.create(db,editor,{class:'job',id:q,data:{triggers:[{on:'city.changed'}],script:'let out = {}\nfor (id of args.message.targets) {\nlet c = city.get({id: id})\nif (c != null) {\ncard.create({id: id, data: {city: id, text: c.name}, reason: "from its city"})\nout[id] = "built" }\n}\nreturn out'},reason:'cards are built from cities'});
- const d=await o.describe(db,editor,{name:'city'});assert.equal(d.changes.announced_as,'city.changed');assert.deepEqual(d.changes.listened_to_by,[q]);assert.equal(d.emits,undefined);assert.equal(d.subscribes,undefined);
+ const d=await o.describe(db,editor,{name:'city'});assert.deepEqual(d.messages.map(m=>[m.message,m.listened_to_by]),[['city.changed',[q]]]);assert.equal(d.subscribes,undefined);
+ assert.deepEqual((await o.describe(db,editor,{name:'card'})).messages.map(m=>m.message),['card.changed','card.exploded']);
  await assert.rejects(o.update(db,editor,{class:'class',id:'card',data:{subscribes:[{on:'city.changed',do:'build'}]},reason:'the old way'}),/no field "subscribes"/);
  // Two cities are added: one run, with both.
  await o.create(db,data,{class:'city',id:'oslo',data:{name:'Oslo',population:700000,country:'Norway'},reason:'a new city'});
@@ -121,20 +122,27 @@ test('messages hold it together: sent on every change or by hand, a listening jo
  await jobs.dispatch(db);const j=await settle(q);assert.equal(j.lastStatus,'ok',JSON.stringify((await jobs.jobRuns(db,q))[0].report));
  assert.equal((await o.get(db,editor,{class:'card',id:'oslo'})).text,'Oslo');assert.equal((await o.get(db,editor,{class:'card',id:'bergen'})).text,'Bergen');
  assert.deepEqual((await jobs.jobRuns(db,q))[0].report.returned,{oslo:'built',bergen:'built'});
- // A message is also sent by hand, named after the class it is about; a job listens to it the same way.
- await jobs.setJob(db,{id:'present.card_alarm',script:'return args.message.targets',triggers:[{on:'card.exploded'}],by:'editor'});
+ // A message is also sent by hand — one its class names, by the class's layer; listening is checked the same way.
+ await o.create(db,editor,{class:'job',id:'present.card_alarm',data:{triggers:[{on:'card.exploded'}],script:'return args.message.targets'},reason:'watch for explosions'});
+ await assert.rejects(o.create(db,editor,{class:'job',id:'present.card_ghost',data:{triggers:[{on:'card.vanished'}],script:'return 1'},reason:'nothing sends this'}),/does not name a message "vanished"/);
+ await assert.rejects(o.create(db,data,{class:'job',id:'data.card_peek',data:{triggers:[{on:'card.exploded'}],script:'return 1'},reason:'from below'}),/the data layer cannot read/);
  const s3=await jobs.setJob(db,{id:'present.shout',script:'return message.send({topic: "card.exploded", target: "oslo"})',by:'editor'});assert.equal(s3.ok,true);
  assert.equal((await jobs.runJob(db,s3.job,{trigger:'manual'})).ok,true);
  await jobs.dispatch(db);await settle('present.card_alarm');assert.deepEqual((await jobs.jobRuns(db,'present.card_alarm'))[0].report.returned,['oslo']);
- const s4=await jobs.setJob(db,{id:'present.shout2',script:'return message.send({topic: "nothing.happened", target: "x"})',by:'editor'});
- assert.match((await jobs.runJob(db,s4.job,{trigger:'manual'})).error.message,/no class "nothing"/);
+ const send=async(id,topic)=>(await jobs.runJob(db,(await jobs.setJob(db,{id,script:'return message.send({topic: "'+topic+'", target: "x"})',by:'someone'})).job,{trigger:'manual'})).error.message;
+ assert.match(await send('present.shout2','nothing.happened'),/no class "nothing"/);
+ assert.match(await send('present.shout3','card.vanished'),/does not name a message "vanished"/);
+ assert.match(await send('data.shout','card.exploded'),/sent by the present layer/);
+ // Naming a message is the class's own layer's to do; its history shows it.
+ await assert.rejects(o.update(db,data,{class:'class',id:'card',data:{emits:[]},reason:'not my class'}),/you write data and refine/);
+ await o.update(db,editor,{class:'class',id:'card',data:{emits:[{name:'exploded',means:'A card blew up.'},{name:'built',means:'A card was built.'}]},reason:'cards say when they are built'});
  // The platform's own classes stay as they are.
- await assert.rejects(o.update(db,editor,{class:'class',id:'page',data:{means:'mine now'},reason:'rewrite'}),/only the yes\/no fields another layer fills in/);
+ await assert.rejects(o.update(db,editor,{class:'class',id:'page',data:{means:'mine now'},reason:'rewrite'}),/only the messages it can send \(emits\) and the yes\/no fields/);
  // The map: who listens to what, and what does not connect.
  await jobs.setJob(db,{id:'present.ghost',script:'return 1',triggers:[{on:'ghost.changed'}],by:'editor'});
  const map=await o.messageMap(db);const m=Object.fromEntries(map.messages.map(x=>[x.topic,x]));
- assert.equal(m['city.changed'].sent_by,'city (every change)');assert.deepEqual(m['city.changed'].listeners,[q]);
- assert.ok(map.problems.some(p=>/ghost\.changed.*nothing can send it/.test(p)));assert.match(m['card.exploded'].sent_by,/by hand/);
+ assert.equal(m['city.changed'].sent_by,'city (every write)');assert.deepEqual(m['city.changed'].listeners,[q]);
+ assert.ok(map.problems.some(p=>/ghost\.changed.*no class "ghost"/.test(p)));assert.equal(m['card.exploded'].sent_by,'card');assert.deepEqual(map.unheard,['card.built']);
  assert.equal(await o.get(db,editor,{class:'class',id:'nope'}).catch(()=>null),null);
 });
 test('an approval is a yes/no field another layer fills in: cleared when the object changes, and actions that need it are refused without it',async()=>{
