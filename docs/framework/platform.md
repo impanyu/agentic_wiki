@@ -107,6 +107,7 @@ job data.height_watch on changed where class = building and field = height every
 - 一个代理 = "代理"类的一个对象：在哪些层工作、做什么、订阅什么、同时做几件事、是否暂停。
 - 管理层新建一个对象就多了一个代理，它有自己的队列；暂停的不领工作、不收消息。
 - 代理只有一个工具：`call`，调用 `<类>.<方法>`。查类、读写对象、定义类和作业、运行作业（`job.run`）、发请求（`request.emit`）、看待办（`task.list`），都是它。
+- 做一个完整项目要用到的东西都是方法：找来源和读来源（`source.find`、`source.studied`、`source.spec`、`source.describe`、`source.fetch`）、查已存的数据（`entity.query`）、看呈现层能展示什么并定义页面类和数据接口（`page.offer`、`page.define_class`、`page.define_api`）。
 - 平台起步时自带五个代理（来源、数据加加工、呈现、审核、管理各一）；它们暂时还带着具体应用的专用工具，重做各应用时迁走。
 
 ## 七、还没到位的

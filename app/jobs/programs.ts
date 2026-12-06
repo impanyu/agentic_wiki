@@ -30,7 +30,23 @@ const FRAMEWORK_OPS:Record<string,Op>={
  'source.read_sites':{layer:'source',title:'Read pending pages of known source sites into our site index',
   run:async(db,a)=>process.env.SITE_INDEX_FETCH==='0'?off('SITE_INDEX_FETCH'):{fetched:await (await import('@/app/search/site-index')).fetchPending(db,{budgetMs:n(a.budgetMs,50_000,600_000)})}},
 
+ // What every layer may ask of the sources (reading them is open; changing them is the source layer's).
+ 'source.find':{layer:'source',open:true,title:'Find sources by subject ({what, kind?, country?}): the catalogue of studied sources',
+  run:async(db,a)=>(await import('@/app/framework/source-catalog')).searchCatalog(db,{what:String(a.what||''),kind:String(a.kind||''),country:String(a.country||''),curated:true},20)},
+ 'source.studied':{layer:'source',open:true,title:'The studied sources ({query?, country?}), each with its operations in short',
+  run:async(db,a)=>(await import('@/app/raw/registry')).listStudied(db,{query:String(a.query||''),country:String(a.country||''),kind:'provider'})},
+ 'source.spec':{layer:'source',open:true,id:'required',title:'The full specification of one studied source ({id}): its operations, their parameters, what they return, its licence',
+  run:async(db,a)=>(await import('@/app/raw/registry')).rawSpec(db,String(a.id||''))},
+ 'source.describe':{layer:'source',open:true,id:'required',title:'What one source offers right now ({id}): its operations and their parameters',
+  run:async(_db,a)=>{await (await import('@/app/raw/curated')).requireCurated(String(a.id||''));return (await import('@/app/sources/get')).describeSource(String(a.id||'').trim());}},
+ 'source.fetch':{layer:'source',open:true,id:'required',title:'Get data from a studied source ({id, operation, params, select?}): one of its documented operations with parameters',
+  run:async(_db,a)=>{await (await import('@/app/raw/curated')).requireCurated(String(a.id||''));
+   return (await import('@/app/sources/get')).sourceGet({source:String(a.id||'').trim(),operation:String(a.operation||'').trim(),params:(a.params&&typeof a.params==='object'&&!Array.isArray(a.params)?a.params:{}) as Record<string,unknown>,select:String(a.select||'')},
+    {userId:'rankwiki-team',ownerId:'rankwiki-team',language:'en',visibility:'public'} as never);}},
+
  // ───────────── data layer ─────────────
+ 'entity.query':{layer:'data',open:true,title:'Ask the stored data a question ({query: {…}}): the query language of the data layer (filters, sorts, aggregates over classes and their measures)',
+  run:async(db,a)=>{const {queryProblem}=await import('@/app/framework/query');const bad=queryProblem(a.query);if(bad)throw new Error(bad);return (await import('@/app/framework/data-interpreter')).answerFromStore(db,a.query as never);}},
  'recipe.run_due':{layer:'data',title:'Run the collection rules that are due',
   run:async()=>(await import('@/app/teams/schedule')).runDueRecipes()},
  'entity.merge_duplicates':{layer:'data',title:'Merge certain duplicates (same identifiers, twin measures)',
@@ -105,6 +121,13 @@ const FRAMEWORK_OPS:Record<string,Op>={
  // The one way to ask for anything: send a message. Routing decides who gets it — the agents of the layer that does
  // that kind of work (one of them takes it), and any job listening to the topic. A job that sends on a timer is how an
  // agent is woken at set times; one that sends on another message is how it is woken when something happens.
+ // ───────────── what the presentation layer is built from ─────────────
+ 'page.offer':{layer:'present',open:true,title:'What pages and programs can show: the data APIs, the page assemblies, the page classes and APIs already defined',
+  run:async db=>{const p=await import('@/app/framework/presentation');const d=await import('@/app/framework/data-api');return {dataApis:d.DATA_APIS,projectApis:await d.projectApis(db),assemblies:p.ASSEMBLIES,frameworkPages:p.FRAMEWORK_PAGES,projectPages:await p.projectPages(db)};}},
+ 'page.define_class':{layer:'present',title:'Define a class of pages ({def: {…}}): what it shows and from which data',
+  run:async(db,a,by)=>{const r=await (await import('@/app/framework/presentation')).savePageClass(db,a.def as never,by?.by||'job');if(r.problems.length)throw new Error(r.problems.join(' '));return {saved:r.name};}},
+ 'page.define_api':{layer:'present',title:'Define a data API of this project ({def: {…}}): a named, parameterized question served at /api/v1/<name>',
+  run:async(db,a,by)=>{const r=await (await import('@/app/framework/data-api')).saveProjectApi(db,a.def as never,by?.by||'job');if(r.problems.length)throw new Error(r.problems.join(' '));return {saved:r.name,address:'/api/v1/'+r.name};}},
  'job.run':{layer:'work',open:true,id:'required',title:'Run a job of your layer now ({id, args?}) and return its report',
   run:async(db,a,by)=>{const m=await import('./store');const job=await m.getJob(db,String(a.id||''));if(!job)throw new Error('No job "'+String(a.id||'')+'". job.list({}) lists the jobs.');
    if(by&&!by.writes.includes(job.layer))throw new Error('Job "'+job.id+'" belongs to the '+job.layer+' layer; you write '+by.writes.join(' and ')+'. Ask that layer with a request.');
