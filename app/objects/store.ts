@@ -6,9 +6,10 @@ import {SYSTEM_CLASSES} from '@/app/framework/system-classes';
 // Message-driven: the message queue is what holds the parts together. A message ("<class>.<event>", about an object)
 // is sent by the platform on every write ("<class>.changed") or by hand (message.send); jobs — objects too — listen
 // with their triggers. An approval is a yes/no field of the object that another layer fills in.
-// A class's own actions are programs attached to it: the platform's operations (app/jobs/programs.ts, each named
-// "<class>.<action>") and jobs an agent wrote and attached (jobs.on_kind + jobs.action) — a job is the method an agent
-// can write. An action acts on the whole class (like a static method) or on one object ({id}).
+// A class's own actions are the platform's operations (app/jobs/programs.ts, each named "<class>.<action>") and the
+// methods written in the class (its methods: scripts in the platform's language). A method is synchronous: it runs
+// at once inside the caller's run and returns its value; it acts on one object ({id}) or, static, on the whole class.
+// A job is a different thing: an asynchronous program of a layer, started by a timer, a message or by hand.
 // A job script calls every one of them the same way: <class>.<action>({…}) — city.list({where: …}), source.check({}),
 // class.create({data: …}), message.send({topic: …}).
 // Classes are objects too, of the class "class": an agent adds a class by creating one, and gets the general actions
@@ -26,7 +27,7 @@ export type Kind={name:string;layer:Layer;title:string;means:string;origin:'plat
 // Who is acting: the layers it writes, the layers it reads, and its name for the change record.
 // user: the call is made for an outside user, at the platform's exit: it reads what that user may read and changes
 // what that user may write. seen: what this run has read so far — whatever it writes is readable by no more than that.
-export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null}};
+export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number};
 type Row=Record<string,unknown>;
 // Who may read an object: a list of users, or null for everyone. What comes of several objects is readable by those
 // who may read all of them.
@@ -76,10 +77,10 @@ Object.assign(PLATFORM,{
  agent:{name:'agent',layer:'work',title:'Agent',means:'An agent of the platform: the layers it works in, what it is there for, and the messages it listens to. A message it listens to is put in its queue when it is sent. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('works_in','list','The layers it works in: it writes these and reads them and the layers below.',{required:true}),fl('does','text','What it is there for.'),
    fl('listens','list','The messages it listens to, for example ["city.changed", "page.reviewed"]: named messages of classes its layers can read.'),fl('status','text','active or paused.')]},
- job:{name:'job',layer:'work',layerField:'layer',title:'Job',means:'A stored script of tool calls with triggers (a timer, a message, by hand). Attached to a class (on_kind + action) it is that class\'s own action, called as <class>.<action>({id, …}).',origin:'platform',history:'full',writable:true,
+ job:{name:'job',layer:'work',layerField:'layer',title:'Job',means:'An asynchronous program of a layer: a stored script started by a timer, a message or by hand; each run leaves a report. (What a class\'s objects can do is a method, written in the class.)',origin:'platform',history:'full',writable:true,
   table:{name:'jobs',key:['id']},fields:[fl('id','text','"<layer>.<name>".',{required:true}),fl('layer','text','The layer it belongs to.'),fl('title','text','What it does.'),fl('description','text','More about it.'),
    fl('script','text','The job script.',{required:true}),fl('triggers','json','When it runs: [{"every":"1h"}], [{"on":"topic"}], [] = by hand or as an action.'),fl('status','text','active or paused.'),
-   fl('on_kind','text','The class it is an action of, if any.'),fl('action','text','The action\'s name on that class.'),fl('owner','text','platform, project, or the agent that wrote it.'),
+   fl('owner','text','platform, project, or the agent that wrote it.'),
    fl('last_run_at','date','Last run.'),fl('last_status','text','How the last run ended.')]},
  job_run:{name:'job_run',layer:'work',title:'Job run',means:'One run of a job, with its report.',origin:'platform',history:'none',writable:false,
   table:{name:'job_runs',key:['id']},fields:[fl('id','text','The run.'),fl('job_id','text','The job.'),fl('trigger','text','timer, message or manual.'),fl('status','text','ok, failed, stopped, interrupted, running.'),fl('report','json','The report.'),fl('started_at','date','Start.'),fl('finished_at','date','End.')]},
@@ -94,7 +95,8 @@ const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',mean
  fields:[fl('name','text','The class name (lowercase, underscores).',{required:true}),fl('layer','text','The layer that owns it: '+LAYERS.join(', ')+'.',{required:true}),fl('title','text','Its name for people.'),
   fl('means','text','What its objects are and what belongs in it (its scope).'),fl('fields','json','[{key, type: text|number|date|flag|list|json|ref, means, required, unique, ref: "<class>" for type ref}]. A yes/no field another layer fills in (an approval, say): {key: "approved", type: "flag", by: "<the layer that writes it>", means, needed_for: ["<action>", …]} — only that layer sets it (<class>.update), it is cleared when the object changes, and the platform refuses an action in needed_for on an object where it is not true. A layer may add such a field of its own to any class it reads; only that layer changes or removes it.',{required:true}),
   fl('history','text','full, limited (the last '+LIMITED_VERSIONS+' versions; default) or none.'),
-  fl('emits','json','The messages its objects can send: [{name: "imported", means: "A batch was imported."}] — sent as "<class>.imported" by this class\'s layer (message.send). "<class>.changed" is sent by the platform on every write and is not listed. Only a message its class names can be sent or listened to.')]};
+  fl('emits','json','The messages its objects can send: [{name: "imported", means: "A batch was imported."}] — sent as "<class>.imported" by this class\'s layer (message.send). "<class>.changed" is sent by the platform on every write and is not listed. Only a message its class names can be sent or listened to.'),
+  fl('methods','json','Its methods: [{name: "scale", means: "…", script: "<script>", static: false}]. Called as <class>.scale({id, …}): the script runs at once and its return value is the result. It gets args.id, args.this (the object\'s fields; null when there is no such object) and the other arguments; static: true is a method of the whole class (no id). A method runs with the rights of its class\'s layer, and every layer that can read the class may call it — it is how a class lets others act on its objects.')]};
 
 export async function kindOf(db:EntityDb,name:string):Promise<Kind|null>{
  if(name==='class')return META;if(PLATFORM[name])return PLATFORM[name];
@@ -203,10 +205,10 @@ async function readOne(db:EntityDb,k:Kind,id:string):Promise<Row|null>{
 // A class as its users see it: fields, what may be done, its own actions.
 export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<unknown>{
  const {OPS}=await import('@/app/jobs/programs');
- const jobs=(await db.query<{id:string;on_kind:string;action:string;title:string;layer:string}>(`select id, on_kind, action, title, layer from jobs where on_kind is not null and action is not null`)).rows;
+ const methods=await allMethods(db);
  const actions=(name:string)=>[
   ...Object.entries(OPS).filter(([op])=>classOf(op)===name).map(([op,o])=>({action:actionOf(op),does:o.title,on:o.id==='required'?'one object ({id})':o.id==='optional'?'one object ({id}) or the whole class':'the whole class',by:'platform',layer:o.layer})),
-  ...jobs.filter(j=>j.on_kind===name).map(j=>({action:j.action,does:j.title,on:'one object ({id}) or the whole class',by:'job '+j.id,layer:j.layer}))];
+  ...(methods.get(name)||[]).map(m=>({action:m.name,does:m.means,on:m.static?'the whole class':'one object ({id})',by:'method'}))];
  if(!a.name){
   const kinds=(await allKinds(db)).filter(k=>k.layerField||sees(c,k.layer));
   return {classes:kinds.map(k=>({class:k.name,layer:k.layerField?'(each object names its layer)':k.layer,is:k.title,means:k.means.slice(0,160),by:k.origin,actions:actions(k.name).map(x=>x.action)})),
@@ -310,7 +312,7 @@ const genericStore=(k:Kind):Store=>({
  remove:async(db,id)=>{await db.query('delete from objects where kind=$1 and id=$2',[k.name,id]);},
 });
 const classStore:Store={
- read:async(db,id)=>{const em=await readEmits(db,id);const wiring=em.length?{emits:em}:{};const extra=(await readChecked(db,id)).map(asField);
+ read:async(db,id)=>{const em=await readEmits(db,id);const ms=await readMethods(db,id);const wiring={...(em.length?{emits:em}:{}),...(ms.length?{methods:ms}:{})};const extra=(await readChecked(db,id)).map(asField);
   const p=id==='class'?META:PLATFORM[id];if(p)return {name:id,layer:p.layerField?'work':p.layer,title:p.title,means:p.means,fields:[...p.fields,...extra],history:p.history,...wiring};
   const r=(await db.query<Row>('select layer, title, means, fields, history from object_kinds where name=$1',[id])).rows[0];return r?{name:id,...r,fields:[...((r.fields as Field[])||[]),...extra],...wiring}:null;},
  layer:d=>String(d.layer||''),
@@ -319,9 +321,9 @@ const classStore:Store={
   const own=id==='class'?META:PLATFORM[id];
   if(own){ // One of the platform's own classes: only what it listens to and sends can be changed.
    const marks=checkedIn(data.fields,id,own.fields.map(f=>f.key));void by;
-   for(const f of ['layer','title','means','history'])if(!same(data[f],cur?.[f]))throw new Error('"'+id+'" is one of the platform\'s own classes: only the messages it can send (emits) and the yes/no fields another layer fills in (by) can be added or changed.');
+   for(const f of ['layer','title','means','history'])if(!same(data[f],cur?.[f]))throw new Error('"'+id+'" is one of the platform\'s own classes: only the messages it can send (emits), its methods and the yes/no fields another layer fills in (by) can be added or changed.');
    if(!same(plain(data.fields),plain(cur?.fields)))throw new Error('"'+id+'" is one of the platform\'s own classes: its own fields stay as they are; send them unchanged and add only fields with by.');
-   await saveChecked(db,id,marks,emitsIn(data.emits));return;}
+   await saveChecked(db,id,marks,emitsIn(data.emits),await methodsIn(db,own,data.methods));return;}
   if(!LAYERS.includes(data.layer as Layer))throw new Error('layer is one of '+LAYERS.join(', ')+'.');
   if(cur&&cur.layer!==data.layer)throw new Error('A class does not move to another layer.');
   const history=String(data.history||'limited');if(!['full','limited','none'].includes(history))throw new Error('history is full, limited or none.');
@@ -346,26 +348,23 @@ const classStore:Store={
   await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by) values ($1,$2,$3,$4,$5::jsonb,$6,$7,$7)
    on conflict (name) do update set title=excluded.title, means=excluded.means, fields=excluded.fields, history=excluded.history, updated_by=excluded.updated_by, updated_at=now()`,
    [id,data.layer,String(data.title||id).slice(0,120),String(data.means||'').slice(0,4000),JSON.stringify(clean),history,by]);
-  await saveChecked(db,id,checkedIn(all,id,clean.map(f=>f.key)),emitsIn(data.emits));void by;},
+  // A new class whose methods are refused is not left behind half-made.
+  try{await saveChecked(db,id,checkedIn(all,id,clean.map(f=>f.key)),emitsIn(data.emits),await methodsIn(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true},data.methods));}
+  catch(e){if(!cur)await db.query('delete from object_kinds where name=$1',[id]);throw e;}void by;},
  remove:async(db,id)=>{if(id==='class'||PLATFORM[id])throw new Error('"'+id+'" is one of the platform\'s own classes.');const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
   if(n)throw new Error('Class "'+id+'" still has '+n+' objects; delete them first.');
   await db.query('delete from object_marks where kind=$1',[id]);await db.query('delete from class_wiring where name=$1',[id]);await db.query('delete from object_kinds where name=$1',[id]);},
 };
-const JOB_FIELDS=['layer','title','description','script','triggers','status','on_kind','action'];
+const JOB_FIELDS=['layer','title','description','script','triggers','status'];
 const jobStore:Store={
- read:async(db,id)=>{const r=(await db.query<Row>('select layer, title, description, script, triggers, status, on_kind, action, owner from jobs where id=$1',[id])).rows[0];return r||null;},
+ read:async(db,id)=>{const r=(await db.query<Row>('select layer, title, description, script, triggers, status, owner from jobs where id=$1',[id])).rows[0];return r||null;},
  layer:d=>String(d.layer||''),
  save:async(db,id,data,cur,by)=>{
   for(const t of (Array.isArray(data.triggers)?data.triggers:[]) as {on?:string}[])if(t?.on)await mayListen(db,String(data.layer||''),String(t.on));
-  const onKind=data.on_kind?String(data.on_kind):null,action=data.action?String(data.action):null;
-  if(!!onKind!==!!action)throw new Error('An action job names both on_kind (the class) and action (its name on that class).');
-  if(onKind){if(!await kindOf(db,onKind))throw new Error('on_kind: no class "'+onKind+'".');if(!NAME.test(action!))throw new Error('action is a lowercase name, for example refresh.');
-   const {OPS}=await import('@/app/jobs/programs');if(GENERAL.includes(action!)||Object.keys(OPS).includes(onKind+'.'+action))throw new Error('Class "'+onKind+'" already has an action "'+action+'" of the platform.');
-   if((await db.query('select 1 from jobs where on_kind=$1 and action=$2 and id<>$3',[onKind,action,id])).rows.length)throw new Error('Class "'+onKind+'" already has an action "'+action+'".');}
   const {setJob}=await import('@/app/jobs/store');
   const r=await setJob(db,{id,layer:String(data.layer||''),title:String(data.title||''),description:String(data.description||''),script:String(data.script||''),triggers:data.triggers??[],status:String(data.status||'active'),by});
   if(!r.ok)throw new Error('The job was not saved. '+(r.problems||[]).join(' '));
-  await db.query('update jobs set on_kind=$2, action=$3 where id=$1',[id,onKind,action]);void cur;},
+  void cur;},
  remove:async(db,id)=>{const r=await db.query(`delete from jobs where id=$1 and owner not in ('platform','project') returning id`,[id]);
   if(!r.rows.length)throw new Error('"'+id+'" is one of the platform\'s own jobs: pause it (status: "paused") instead of deleting it.');},
 };
@@ -401,9 +400,29 @@ function checkedIn(fields:unknown,cls:string,taken:string[]=[]):Mark[]{
  return out;
 }
 async function checkedFields(db:EntityDb,k:Kind):Promise<Mark[]>{return k.name==='class'?[]:readChecked(db,k.name);}
-async function saveChecked(db:EntityDb,name:string,marks:Mark[],emits:Emit[]):Promise<void>{
+async function saveChecked(db:EntityDb,name:string,marks:Mark[],emits:Emit[],methods:Method[]):Promise<void>{
  await db.query('delete from object_marks where kind=$1 and not (mark = any($2::text[]))',[name,marks.map(m=>m.name)]);
- await db.query(`insert into class_wiring(name,marks,emits) values ($1,$2::jsonb,$3::jsonb) on conflict (name) do update set marks=excluded.marks, emits=excluded.emits`,[name,JSON.stringify(marks),JSON.stringify(emits)]);
+ await db.query(`insert into class_wiring(name,marks,emits,methods) values ($1,$2::jsonb,$3::jsonb,$4::jsonb) on conflict (name) do update set marks=excluded.marks, emits=excluded.emits, methods=excluded.methods`,[name,JSON.stringify(marks),JSON.stringify(emits),JSON.stringify(methods)]);
+}
+// A class's methods: scripts in the platform's language, checked like a job's script against what the class's layer may call.
+type Method={name:string;means:string;script:string;static?:boolean};
+async function methodsIn(db:EntityDb,k:Kind,v:unknown):Promise<Method[]>{
+ if(v===undefined||v===null)return [];if(!Array.isArray(v)||v.length>50)throw new Error('methods is a list of up to 50: [{name, means, script, static}].');
+ if((v as unknown[]).length&&k.layerField)throw new Error('Class "'+k.name+'" takes no methods.');
+ const {OPS}=await import('@/app/jobs/programs');const {check}=await import('@/app/jobs/script');const out:Method[]=[];
+ for(const m of v as Row[]){const name=String(m?.name||''),script=String(m?.script||'');
+  if(!NAME.test(name))throw new Error('A method name is a lowercase word, for example scale.');
+  if(GENERAL.includes(name)||OPS[k.name+'.'+name])throw new Error('Class "'+k.name+'" already has "'+name+'" from the platform.');
+  if(out.some(x=>x.name===name))throw new Error('Method "'+name+'" is named twice.');
+  if(!script.trim()||script.length>20000)throw new Error('Method "'+name+'": script is its program (up to 20,000 characters).');
+  out.push({name,means:String(m.means||'').slice(0,500),script,...(m.static===true?{static:true}:{})});}
+ if(out.length){const tools=[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g),...out.map(m=>k.name+'.'+m.name)];
+  for(const m of out){const c=check(m.script,tools);if(!c.ok)throw new Error('Method "'+m.name+'" of class "'+k.name+'": '+c.problems.join(' '));}}
+ return out;
+}
+async function readMethods(db:EntityDb,name:string):Promise<Method[]>{return (await db.query<{methods:Method[]}>('select methods from class_wiring where name=$1',[name])).rows[0]?.methods||[];}
+async function allMethods(db:EntityDb):Promise<Map<string,Method[]>>{
+ return new Map((await db.query<{name:string;methods:Method[]}>(`select name, methods from class_wiring where methods <> '[]'::jsonb`)).rows.map(r=>[r.name,r.methods]));
 }
 // The messages a class names: what its objects can send besides "<class>.changed".
 type Emit={name:string;means:string};
@@ -670,16 +689,19 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
   if(!c.writes.some(l=>toolsFor(l as Layer).includes(op[0])))throw new Error('Action "'+action+'" of class "'+k.name+'" belongs to the '+op[1].layer+' layer, above yours; ask that layer with a message (message.send).');
   return op[1].run(db,{...args,...(a.id?{id:String(a.id)}:{})} as never,c);
  }
- const j=(await db.query<{id:string}>('select id from jobs where on_kind=$1 and action=$2',[k.name,action])).rows[0];
- if(!j)throw new Error('Class "'+k.name+'" has no action "'+action+'". obj.class({name: "'+k.name+'"}) lists its actions.');
+// A method: its script runs at once, inside the caller's run, with the rights of the class's layer.
+ const m=(await readMethods(db,k.name)).find(x=>x.name===action);
+ if(!m)throw new Error('Class "'+k.name+'" has no action "'+action+'". class.get({id: "'+k.name+'"}) lists its actions.');
+ if(c.user)throw new Error('Methods are not open to outside users yet.');
  args=await gated(db,k,action,args,a.id);
- const {getJob,runJob}=await import('@/app/jobs/store');const job=(await getJob(db,j.id))!;
- if(!c.writes.includes(job.layer))throw new Error('Action "'+action+'" of class "'+k.name+'" is run by the '+job.layer+' layer; ask it with a message (message.send).');
- const object=a.id?await get(db,c,{class:k.name,id:String(a.id)}):null;
- // The object may not exist yet (an action that makes it): the script gets object: null and decides.
- const r=await runJob(db,job,{trigger:'manual',args:JSON.parse(JSON.stringify({trigger:'action',message:null,class:k.name,id:a.id?String(a.id):null,object,...args})),by:c.by});
- if(!r)return {running:true,note:'The action is already running.'};
- if(!r.ok)throw new Error('Action "'+action+'" '+(r.stopped?'stopped: '+r.stopped.reason:'failed at line '+(r.error?.line??'?')+': '+(r.error?.message??'')));
+ if(!m.static&&!a.id&&!Array.isArray(args.ids))throw new Error(k.name+'.'+action+' acts on one object: name its id.');
+ const depth=(c.depth||0)+1;if(depth>8)throw new Error('Methods call each other more than 8 deep.');
+ const {callerFor}=await import('@/app/jobs/programs');const {run}=await import('@/app/jobs/script');
+ const inner:Caller={...callerFor(k.layer,c.by+' → '+k.name+'.'+action),seen:c.seen,depth};
+ const object=a.id?await get(db,inner,{class:k.name,id:String(a.id)}):null;const json=(v:unknown)=>JSON.parse(JSON.stringify(v??null));
+ const r=await run(m.script,{tools:[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g)],call:async(tool,x)=>json(await callTool(db,inner,tool,(x&&typeof x==='object'&&!Array.isArray(x)?x:{}) as Row))},
+  {args:json({class:k.name,id:a.id?String(a.id):null,this:object,...args}),budget:{maxMs:5*60_000}});
+ if(!r.ok)throw new Error(k.name+'.'+action+' '+(r.stopped?'stopped: '+r.stopped.reason:'failed at line '+(r.error?.line??'?')+': '+(r.error?.message??'')));
  return r.returned??null;
 }
 
@@ -712,6 +734,8 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
   if((await checkedFields(db,k)).some(m=>c.writes.includes(m.by)))out.add(k.name+'.update');
   if(k.writable&&(k.layerField||c.writes.includes(k.layer)))for(const v of ['create','update','delete','restore'])out.add(k.name+'.'+v);
  }
- for(const j of (await db.query<{on_kind:string;action:string;layer:string}>('select on_kind, action, layer from jobs where on_kind is not null and action is not null')).rows)if(c.writes.includes(j.layer))out.add(j.on_kind+'.'+j.action);
+ // The methods of the classes it can read.
+ const kinds=new Map((await allKinds(db)).map(k=>[k.name,k]));
+ for(const [name,ms] of await allMethods(db)){const k=kinds.get(name);if(k&&sees(c,k.layer))for(const m of ms)out.add(name+'.'+m.name);}
  return [...out];
 }

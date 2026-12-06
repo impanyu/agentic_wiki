@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // actions on every class; layers (own layer writes, layers above read); every write leaves a change record and can be
 // restored; a job attached to a class is that class's own action.
 const out=new URL('../node_modules/.cache/objects-test/',import.meta.url);mkdirSync(out,{recursive:true});
-const map={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
+const map={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/script':'./script.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
 const files={script:'app/jobs/script.ts',programs:'app/jobs/programs.ts',project:'app/jobs/project.ts',builtin:'app/jobs/builtin.ts',store:'app/jobs/store.ts',objects:'app/objects/store.ts','system-classes':'app/framework/system-classes.ts'};
 for(const [f,path] of Object.entries(files)){
  let js=ts.transpileModule(readFileSync(new URL('../'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -15,7 +15,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers','methods']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
@@ -83,29 +83,43 @@ test('every write leaves a change record; an object goes back to an earlier vers
  const log=await o.list(db,{writes:['work'],sees:['source','data','refine','present','audit','work'],by:'manager'},{class:'change',where:{kind:'city',by:'collector:1'},count:true});assert.ok(log.total>=8);
  const sent=(await db.query(`select count(*)::int n from platform_events where name='city.changed'`)).rows[0].n;assert.ok(sent>=8);
 });
-test('a job attached to a class is that class\'s own action; a job is an object with a history too',async()=>{
- const script='let o = args.object\nreturn city.update({id: args.id, data: {population: o.population * args.factor}, reason: "scaled by the action"})';
- await o.create(db,data,{class:'job',id:'data.city_scale',data:{title:'Scale a city\'s population',script,on_kind:'city',action:'scale'},reason:'cities need scaling'});
- const d=await o.describe(db,data,{name:'city'});assert.deepEqual(d.actions.map(a=>a.action),['scale']);assert.equal(d.actions[0].by,'job data.city_scale');
+test('a method is written in the class and runs at once with the class\'s own rights; a job is another thing, an object with a history',async()=>{
+ const scale={name:'scale',means:'Scale a city\'s population',script:'return city.update({id: args.id, data: {population: args.this.population * args.factor}, reason: "scaled by the method"})'};
+ const largest={name:'largest',static:true,means:'The largest cities',script:'return city.list({sort: "-population", limit: args.n, fields: ["name"]}).rows'};
+ const up=await o.update(db,data,{class:'class',id:'city',data:{methods:[scale,largest]},reason:'cities need scaling'});assert.deepEqual(up.changed,['methods']);
+ const d=await o.describe(db,data,{name:'city'});assert.deepEqual(d.actions.map(a=>[a.action,a.by,a.on]),[['scale','method','one object ({id})'],['largest','method','the whole class']]);
+ // Called, it runs at once and returns its value: no queue, no run record.
  const r=await o.act(db,data,{class:'city',action:'scale',id:'berlin',args:{factor:2}});assert.deepEqual(r.changed,['population']);
  assert.equal((await o.get(db,data,{class:'city',id:'berlin'})).population,7400000);
- assert.equal((await o.history(db,data,{class:'city',id:'berlin'})).versions[0].by,'job:data.city_scale');
- // A script calls everything the same way: <class>.<action>({…}) — a general action, an attached job, a platform operation.
+ assert.equal((await o.history(db,data,{class:'city',id:'berlin'})).versions[0].by,'collector:1 → city.scale');
+ assert.deepEqual((await o.act(db,data,{class:'city',action:'largest',args:{n:1}})).map(c=>c.name),['Berlin']);
+ await assert.rejects(o.act(db,data,{class:'city',action:'scale',args:{factor:2}}),/name its id/);
+ assert.equal((await db.query(`select count(*)::int n from job_runs`)).rows[0].n,0);
+ // A script calls everything the same way: <class>.<action>({…}) — a general action, a method, a platform operation.
  const s2=await jobs.setJob(db,{id:'data.use_city',script:'let big = city.list({where: {population: {gt: 5000000}}, fields: ["name"]})\ncity.scale({id: "berlin", factor: 0.5})\nlet k = class.get({id: "city"})\nreturn {big: len(big.rows), now: city.get({id: "berlin"}).population, actions: len(k.actions)}',by:'collector'});assert.equal(s2.ok,true,(s2.problems||[]).join(' '));
- const run=await jobs.runJob(db,s2.job,{trigger:'manual'});assert.equal(run.ok,true,JSON.stringify(run.error));assert.deepEqual(run.returned,{big:1,now:3700000,actions:1});
+ const run=await jobs.runJob(db,s2.job,{trigger:'manual'});assert.equal(run.ok,true,JSON.stringify(run.error));assert.deepEqual(run.returned,{big:1,now:3700000,actions:2});
+ // The layer above cannot write a city, but may call the method the class offers; the layer below cannot see the class.
  assert.equal((await jobs.setJob(db,{id:'present.touch_city',script:'city.update({id: "berlin", data: {population: 1}, reason: "from above"})',by:'editor'})).ok,false);
  assert.equal((await jobs.setJob(db,{id:'present.read_city',script:'return city.list({})',by:'editor'})).ok,true);
+ assert.equal((await jobs.setJob(db,{id:'present.scale_city',script:'return city.scale({id: "berlin", factor: 2})',by:'editor'})).ok,true);
  assert.equal((await jobs.setJob(db,{id:'source.read_city',script:'return city.list({})',by:'keeper'})).ok,false);
- await assert.rejects(o.act(db,editor,{class:'city',action:'scale',id:'berlin',args:{factor:2}}),/run by the data layer/);
+ await o.act(db,editor,{class:'city',action:'scale',id:'berlin',args:{factor:2}});assert.equal((await o.get(db,data,{class:'city',id:'berlin'})).population,7400000);
+ await o.act(db,data,{class:'city',action:'scale',id:'berlin',args:{factor:0.5}});
+ await assert.rejects(o.act(db,keeper,{class:'city',action:'scale',id:'berlin',args:{factor:2}}),/above yours/);
  await assert.rejects(o.act(db,data,{class:'city',action:'fly',id:'berlin'}),/no action "fly"/);
- await assert.rejects(o.create(db,data,{class:'job',id:'data.city_scale2',data:{script:'return 1',on_kind:'city',action:'scale'},reason:'twice'}),/already has an action "scale"/);
+ // A method is checked like any script: it calls only what its class's layer may call; it cannot take a platform name.
+ await assert.rejects(o.update(db,data,{class:'class',id:'city',data:{methods:[scale,{name:'peek',script:'return page.rebuild({})'}]},reason:'reach up'}),/Method "peek" of class "city"/);
+ await assert.rejects(o.update(db,data,{class:'class',id:'city',data:{methods:[{name:'list',script:'return 1'}]},reason:'clash'}),/already has "list" from the platform/);
+ await assert.rejects(o.update(db,editor,{class:'class',id:'city',data:{methods:[]},reason:'not my class'}),/you write present/);
+ // A job is not a method: it belongs to a layer, not to a class.
+ await assert.rejects(o.create(db,data,{class:'job',id:'data.city_scale',data:{script:'return 1',on_kind:'city',action:'scale'},reason:'the old way'}),/no field "on_kind"/);
+ await o.create(db,data,{class:'job',id:'data.nightly',data:{title:'Nightly',script:'return city.largest({n: 3})',triggers:[{every:'1d'}]},reason:'a nightly look'});
  await assert.rejects(o.create(db,data,{class:'job',id:'present.x',data:{script:'return 1'},reason:'not mine'}),/you write data and refine/);
- await assert.rejects(o.update(db,data,{class:'job',id:'data.city_scale',data:{script:'page.rebuild({})'},reason:'reach up'}),/not saved/);
- await o.update(db,data,{class:'job',id:'data.city_scale',data:{status:'paused'},reason:'pause it'});
- const h=await o.history(db,data,{class:'job',id:'data.city_scale'});assert.deepEqual(h.versions.map(v=>v.action),['update','create']);assert.deepEqual(Object.keys(h.versions[0].changes),['status']);
- await o.restore(db,data,{class:'job',id:'data.city_scale',version:1,reason:'active again'});assert.equal((await jobs.getJob(db,'data.city_scale')).status,'active');
- const mine=await o.list(db,data,{class:'job',where:{on_kind:'city'}});assert.deepEqual(mine.rows.map(j=>j.id),['data.city_scale']);
- await o.remove(db,data,{class:'job',id:'data.city_scale',reason:'done'});assert.equal(await jobs.getJob(db,'data.city_scale'),null);
+ await assert.rejects(o.update(db,data,{class:'job',id:'data.nightly',data:{script:'page.rebuild({})'},reason:'reach up'}),/not saved/);
+ await o.update(db,data,{class:'job',id:'data.nightly',data:{status:'paused'},reason:'pause it'});
+ const h=await o.history(db,data,{class:'job',id:'data.nightly'});assert.deepEqual(h.versions.map(v=>v.action),['update','create']);assert.deepEqual(Object.keys(h.versions[0].changes),['status']);
+ await o.restore(db,data,{class:'job',id:'data.nightly',version:1,reason:'active again'});assert.equal((await jobs.getJob(db,'data.nightly')).status,'active');
+ await o.remove(db,data,{class:'job',id:'data.nightly',reason:'done'});assert.equal(await jobs.getJob(db,'data.nightly'),null);
 });
 test('messages hold it together: sent on every change or by hand, a listening job runs once for a burst with the objects named',async()=>{
  const settle=async id=>{for(let i=0;i<300;i++){const j=await jobs.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('did not finish: '+id);};
@@ -137,7 +151,7 @@ test('messages hold it together: sent on every change or by hand, a listening jo
  await assert.rejects(o.update(db,data,{class:'class',id:'card',data:{emits:[]},reason:'not my class'}),/you write data and refine/);
  await o.update(db,editor,{class:'class',id:'card',data:{emits:[{name:'exploded',means:'A card blew up.'},{name:'built',means:'A card was built.'}]},reason:'cards say when they are built'});
  // The platform's own classes stay as they are.
- await assert.rejects(o.update(db,editor,{class:'class',id:'page',data:{means:'mine now'},reason:'rewrite'}),/only the messages it can send \(emits\) and the yes\/no fields/);
+ await assert.rejects(o.update(db,editor,{class:'class',id:'page',data:{means:'mine now'},reason:'rewrite'}),/only the messages it can send \(emits\), its methods and the yes\/no fields/);
  // The map: who listens to what, and what does not connect.
  await jobs.setJob(db,{id:'present.ghost',script:'return 1',triggers:[{on:'ghost.changed'}],by:'editor'});
  const map=await o.messageMap(db);const m=Object.fromEntries(map.messages.map(x=>[x.topic,x]));
@@ -148,8 +162,7 @@ test('messages hold it together: sent on every change or by hand, a listening jo
 test('an approval is a yes/no field another layer fills in: cleared when the object changes, and actions that need it are refused without it',async()=>{
  const audit={writes:['audit'],sees:['source','data','refine','present','audit'],by:'reviewer:1'};
  const own=[{key:'text',type:'text'},{key:'live',type:'flag'}];const approved=(needed_for,more={})=>({key:'approved',type:'flag',by:'audit',needed_for,...more});
- await o.create(db,editor,{class:'class',data:{name:'note',layer:'present',fields:own},reason:'notes'});
- await o.create(db,editor,{class:'job',id:'present.note_publish',data:{on_kind:'note',action:'publish',script:'let ids = args.ids\nif (ids == null) { ids = [args.id] }\nlet out = []\nfor (id of ids) { push(out, note.update({id: id, data: {live: true}, reason: "published"})) }\nreturn out'},reason:'notes go live'});
+ await o.create(db,editor,{class:'class',data:{name:'note',layer:'present',fields:own,methods:[{name:'publish',script:'let ids = args.ids\nif (ids == null) { ids = [args.id] }\nlet out = []\nfor (id of ids) { push(out, note.update({id: id, data: {live: true}, reason: "published"})) }\nreturn out'}]},reason:'notes'});
  await o.create(db,editor,{class:'note',id:'n1',data:{text:'hello'},reason:'a note'});
  // The field belongs to the audit layer: the owner of the class cannot set it, remove it or weaken it.
  await o.update(db,editor,{class:'class',id:'note',data:{fields:[...own,approved(['publish'])]},reason:'ask for a review'});
@@ -194,7 +207,7 @@ test('limited history keeps the last versions only',async()=>{
  for(let i=0;i<25;i++)await o.update(db,data,{class:'city',id:'paris',data:{population:3000000+i},reason:'tick '+i});
  const n=await o.pruneHistory(db);assert.ok(n>0);
  const h=await o.history(db,data,{class:'city',id:'paris',limit:100});assert.equal(h.versions.length,20);
- const kept=(await db.query(`select count(*)::int n from object_changes where kind='class' and object_id='city'`)).rows[0].n;assert.equal(kept,2,'class history is kept in full');
+ const kept=(await db.query(`select count(*)::int n from object_changes where kind='class' and object_id='city'`)).rows[0].n;assert.equal(kept,3,'class history is kept in full');
 });
 test('who may read and write an object is kept by the platform: checked for outside users, narrowed by what a run has read, widened only by the owner',async()=>{
  const all=['source','data','refine','present','audit','work'];const as=u=>({writes:all,sees:all,by:'user:'+u,user:u});const ann=as('ann'),bob=as('bob');

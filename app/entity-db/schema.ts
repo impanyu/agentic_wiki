@@ -709,6 +709,10 @@ export const MIGRATIONS:Migration[]=[
   `alter table objects add column if not exists readers jsonb`,
   `alter table objects add column if not exists writers jsonb not null default '[]'::jsonb`,
  ]},
+ // A class's methods: scripts in the platform's language, written in the class.
+ {version:62,name:'methods',statements:()=>[
+  `alter table class_wiring add column if not exists methods jsonb not null default '[]'::jsonb`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
