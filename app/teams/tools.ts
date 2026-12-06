@@ -70,6 +70,13 @@ const teamTools={
  record_sources:tool('record_sources','Collector: record your source survey in the topic\'s source register — every candidate source you examined, chosen or not, so later runs and reviews build on it. itemsJson: JSON array string of {url, name, kind (statistics|regulator|registry|association|catalog|retail|spec_site|dataset|api|other), countries (e.g. "CN, IN" or "world"), covers (what entities and fields, how many, which years), format (api|bulk|csv|html), decision (chosen|rejected|candidate), reason}.',{itemsJson:string}),
  view_page:tool('view_page','Open a page of this site in a real browser, as a reader sees it: screenshots on a desktop (1280px) and a phone (390px) come back as images, with script errors and whether anything is wider than the screen. Look at every part a reader sees — the title and lead, the podium, the table, the charts, the year and criterion pickers, the about text — and judge it as a reader. It also returns the page\'s full text (with every table row, also those on later pages) and each chart\'s words (axes, legend): read both, the pictures for how it looks and the text for what it says. path: e.g. "/geography/countries" or "/rankings/country-rankings?rank=gdp". textFrom: 0, or where to continue a long text (24,000 characters a call).',{path:string,textFrom:integer}),
  preview_page:tool('preview_page','Open a page of this site as a reader or crawler sees it (server-rendered HTML, no scripts): returns status, title, the visible text (first 8,000 characters), the number of table rows, charts and links. path: e.g. "/rankings/country-rankings", "/rankings/country-rankings?year=2005", "/e/country/france".',{path:string}),
+ // ── Shared by every layer (app/jobs): the tool index, messages, jobs. ──
+ tool_get:tool('tool_get','The index of the tools a job script may call from your layer (your layer and the layers below; a script calls them with dotted names, e.g. data.dedup({limit: 300})). name: "" lists them by layer with one line each; a tool name returns its description; any other word searches names and descriptions.',{name:string}),
+ msg_send:tool('msg_send','Send a message — the one way to ask anything of another part of the platform. topic: what it is about (lowercase, dots or underscores: a kind of work such as page_fix, or a fact such as data.changed). to: "" publishes it (the router delivers it to whoever is subscribed to the topic: the layer that does that work, the jobs listening); or name one layer to receive it: source, data, refine, present, audit, work. target: the object it concerns (a class key, a page, a source, a job). bodyJson: JSON object with the content. You do not wait for an answer: the outcome comes back as a message.',{topic:string,to:string,target:string,bodyJson:string,priority:integer}),
+ msg_queue:tool('msg_queue','Your layer\'s message queue: what waits (highest priority first, with how many requests merged into each) and what is being processed now.',{limit:integer}),
+ job_get:tool('job_get','Jobs: the background programs of the platform and the ones agents wrote — each a script of tool calls with triggers (a timer, a message, by hand). id: "" lists the jobs of your layer and the layers below (what each does, its triggers, how its last run ended); a job id returns its script, triggers, waiting messages and the reports of its last runs (result, returned value, failing line, every tool call).',{id:string}),
+ job_set:tool('job_set','Write or change a job of your layer. id: "<layer>.<name>". script: the job script (only tool calls have effects; let, if/else, for, while, try/catch, fn, return, stop(reason, evidence), run("other.job", args); see tool_get for the tools). triggersJson: JSON array, e.g. [{"every":"1h"}] or [{"on":"data.changed"}] ([] = by hand only); a message job gets args.message = {topic, target, targets, merged, items}. status: active | paused. restore: true puts a built-in job back to its default (other fields ignored). Leave script or triggersJson empty ("") to keep what is stored. The script is checked before it is saved; problems come back as errors.',{id:string,title:string,script:string,triggersJson:string,status:string,restore:boolean,reason:string}),
+ job_run:tool('job_run','Run a job of your layer now and get its report: ok, returned value, the failing line and message, stop reason and evidence, every tool call. argsJson: JSON object passed to the script as args ("{}" for none).',{id:string,argsJson:string}),
 };
 const ROLE_TOOLS:Record<Role,string[]>={
  collector:['team_state','coverage','data_query','presentation','define_api','source_catalog','raw_spec','quality_check','audit_class','source_describe','source_get','source_profile','site_search','web_search','find_sources','source_status','record_sources','record_universe_check','declare_no_history','set_entity_schema','save_recipe','run_recipe','retract_observations','close_plan_items','request_access','propose_check','report_issue'],
@@ -86,11 +93,15 @@ const ENTITY_READ=['entity_search','entity_get','metric_table','metric_sensitivi
 // Curated sources only (app/raw/curated.ts): outside the source maintainer, nobody gets the raw fetching tools, the
 // legacy connector calls or the catalogue of uncurated leads; data comes in through source_get on curated sources.
 const CURATED_EXPLORE=['query_data','describe_data'],UNCURATED_TOOLS=['source_profile','find_sources'];
+const COMMON_TOOLS=['tool_get','msg_send','msg_queue','job_get','job_set','job_run'];
+// The layers each role writes jobs in, and the layers whose jobs it may see (its own and those below).
+const ROLE_WRITES:Record<Role,string[]>={keeper:['source'],collector:['data','refine'],editor:['present'],reviewer:['audit'],manager:['work']};
+const ROLE_SEES:Record<Role,string[]>={keeper:['source'],collector:['source','data','refine'],editor:['source','data','refine','present'],reviewer:['source','data','refine','present','audit'],manager:['source','data','refine','present','audit','work']};
 export function teamToolDefs(role:Role){
  const explore=CURATED_ONLY&&role!=='keeper'?EXPLORE.filter(t=>CURATED_EXPLORE.includes(t.name)):EXPLORE;
  const own=CURATED_ONLY&&role!=='keeper'?ROLE_TOOLS[role].filter(n=>!UNCURATED_TOOLS.includes(n)):ROLE_TOOLS[role];
  const entity=entityTools.filter(t=>role==='reviewer'||role==='manager'?ENTITY_READ.includes(t.name):role==='editor'?ENTITY_READ.includes(t.name):true);
- return [...explore,...entity,...own.map(n=>teamTools[n as keyof typeof teamTools])];
+ return [...explore,...entity,...[...own,...(process.env.JOBS!=='0'?COMMON_TOOLS:[])].map(n=>teamTools[n as keyof typeof teamTools])];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -248,6 +259,34 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
    if(topicId&&(role==='collector'||role==='editor')){const src=(data as {source?:string})?.source;void autoRecordSource(db,topicId,'call_public_source',{url:typeof src==='string'&&/^https?:/.test(src)?src.split(/[\s;]/)[0]:'https://rankwiki.aisoup.net/sources/'+encodeURIComponent(String(args.sourceId))}).catch(()=>{});}
    return {data};}
   case 'team_state':return {data:await teamState(String(args.type||''),topicId)};
+  case 'tool_get':{const {OPS,toolsFor,isProjectOp}=await import('@/app/jobs/programs');const q=String(args.name||'').trim().toLowerCase();
+   const mine=[...new Set(ROLE_WRITES[role].flatMap(l=>toolsFor(l as 'data')))].sort();const line=(k:string)=>({tool:k,layer:OPS[k].layer,does:OPS[k].title,...(isProjectOp(k)?{project:true}:{})});
+   if(OPS[q]&&mine.includes(q))return {data:{...line(q),call:q+'({…}) inside a job script; arguments in braces are named in the description',usedBy:(await (await import('@/app/jobs/store')).listJobs(db)).filter(j=>j.script.includes(q+'(')).map(j=>j.id)}};
+   const found=mine.filter(k=>!q||k.includes(q)||OPS[k].title.toLowerCase().includes(q)).map(line);
+   return {data:{tools:found,note:found.length?undefined:'Nothing matches "'+q+'"; call tool_get with name "" for the whole list.'}};}
+  case 'msg_send':{const {send}=await import('@/app/jobs/store');const body=String(args.bodyJson||'').trim()?json(args.bodyJson,'bodyJson'):{};
+   return {data:await send(db,{topic:String(args.topic||''),to:String(args.to||'').trim()||undefined,target:String(args.target||''),body,priority:Number(args.priority)||undefined,from:who})};}
+  case 'msg_queue':{const pool=role;const lim=Math.min(100,Math.max(1,Number(args.limit)||30));
+   const rows=(await db.query(`select kind topic, target, status, priority, requested_by "from", jsonb_array_length(coalesce(payload->'requests','[]'::jsonb)) merged, created_at, started_at
+    from work_tasks where pool=$1 and status in ('queued','running') order by (status='running') desc, priority desc, created_at limit $2`,[pool,lim])).rows;
+   const n=(await db.query<{status:string;n:number}>(`select status, count(*)::int n from work_tasks where pool=$1 and status in ('queued','running') group by 1`,[pool])).rows;
+   return {data:{waiting:n.find(x=>x.status==='queued')?.n||0,processing:n.find(x=>x.status==='running')?.n||0,messages:rows}};}
+  case 'job_get':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();
+   if(!id)return {data:{jobs:(await m.jobBoard(db)).filter(j=>ROLE_SEES[role].includes(j.layer)),yours:ROLE_WRITES[role]}};
+   const job=await m.getJob(db,id);if(!job||!ROLE_SEES[role].includes(job.layer))throw Error('No job "'+id+'" in your layer or below (job_get with id "" lists them).');
+   return {data:{job,queue:await m.jobQueue(db,id),runs:(await m.jobRuns(db,id,3)).map(r=>({...r,report:r.report?{...(r.report as Record<string,unknown>),log:((r.report as {log?:unknown[]}).log||[]).slice(-30)}:null}))}};}
+  case 'job_set':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();const cur=await m.getJob(db,id);const layer=cur?.layer||id.split('.')[0];
+   if(!ROLE_WRITES[role].includes(layer))throw Error('You write jobs of '+ROLE_WRITES[role].join(' and ')+' only ("'+ROLE_WRITES[role][0]+'.<name>"); for another layer, send it a message (msg_send).');
+   const r=await m.setJob(db,{id,layer,title:String(args.title||'')||undefined,script:String(args.script||'').trim()?String(args.script):undefined,triggers:String(args.triggersJson||'').trim()?json(args.triggersJson,'triggersJson'):undefined,
+    status:String(args.status||'')||undefined,restore:args.restore===true,by:who});
+   if(!r.ok)throw Error('The job was not saved. '+(r.problems||[]).join(' '));
+   console.log('[jobs] set',id,'by',who,String(args.reason||'').slice(0,200));return {data:{saved:id,triggers:r.job!.triggers,status:r.job!.status}};}
+  case 'job_run':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();const job=await m.getJob(db,id);
+   if(!job||!ROLE_WRITES[role].includes(job.layer))throw Error('No job "'+id+'" of your layer (job_get with id "" lists the jobs; you run those of '+ROLE_WRITES[role].join(' and ')+').');
+   const a=String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{};
+   const r=await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...a},by:who});
+   if(!r)return {data:{running:true,note:'The job is already running; see job_get for its report when it ends.'}};
+   return {data:{...r,log:r.log.slice(-40)}};}
   case 'site_search':{const {siteSearch}=await import('@/app/search/site-index');return {data:await siteSearch(db,String(args.site||''),String(args.query||''),Number(args.count)||10)};}
   case 'web_search':{const {searchWeb}=await import('./sources');return {data:await searchWeb(String(args.query||''),Number(args.count)||8,signal)};}
   case 'source_catalog':{const {searchCatalog}=await import('@/app/framework/source-catalog');return {data:await searchCatalog(db,{what:String(args.what||''),kind:String(args.kind||''),country:String(args.country||''),curated:CURATED_ONLY&&role!=='keeper'},20)};}

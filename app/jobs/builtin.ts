@@ -3,12 +3,13 @@ import type {Trigger} from './store';
 // The platform's own background programs, as job scripts. Each says what runs, in what order, with what parameters
 // and when; the work itself is the operation each line calls (./programs.ts). They are stored in the jobs table at
 // start, shown on each layer's board, and can be run by hand, rescheduled, changed or paused like any other job.
-export type Builtin={id:string;layer:Layer;title:string;description?:string;triggers:Trigger[];script:string;budget?:Record<string,number>};
+// project: a job of this project (./project.ts), not of the framework.
+export type Builtin={project?:boolean;id:string;layer:Layer;title:string;description?:string;triggers:Trigger[];script:string;budget?:Record<string,number>};
 const mins=(env:string,d:number)=>{const v=Number(process.env[env]??d);return v>0?[{every:Math.max(1,Math.round(v))+'m'}]:[];};
 // Several steps where one failing must not stop the rest: each is tried, and the run stops at the end with the failures.
 const steps=(lines:[string,string][])=>'let out = {}\nlet failed = []\n'+lines.map(([k,call])=>`try { out.${k} = ${call} } catch (e) { push(failed, {step: "${k}", error: e}) }`).join('\n')+'\nif (len(failed) > 0) { stop("some steps failed", {failed: failed, done: out}) }\nreturn out\n';
 
-export const BUILTIN:Builtin[]=[
+const FRAMEWORK_JOBS:Builtin[]=[
  // ───────────── source layer ─────────────
  {id:'source.daily_check',layer:'source',title:'Daily: sync the specifications, check every source live, map stored source names',triggers:[{every:'1d'}],
   script:`source.sync({})
@@ -23,24 +24,15 @@ return {checked: checked.checked, failed: len(checked.failed), names: names}
 
  // ───────────── data layer ─────────────
  {id:'data.collect',layer:'data',title:'Run the collection rules that are due',triggers:[{every:'1m'}],script:'return data.rules({})\n'},
- {id:'data.starter',layer:'data',title:'First data for classes that wait',triggers:[{every:'1m'}],script:'return data.starter({})\n'},
  {id:'data.search_vectors',layer:'data',title:'Search vectors for new entities and rankings',triggers:[{every:'1m'}],script:'return data.embed({})\n'},
  {id:'data.duplicates',layer:'data',title:'Hourly: merge certain duplicates, find likely ones, judge them',triggers:[{every:'1h'}],
   script:steps([['merged','data.dedup({limit: 300})'],['found','data.dedup_find({limit: 2000})'],['judged','data.dedup_judge({})']])},
- {id:'data.cleaning',layer:'data',title:'Hourly: countries, names, units and unit scales',triggers:[{every:'1h'}],
-  script:steps([['countries','data.countries({})'],['names','data.names({})'],['wikidata_units','data.wd_units({})'],['unit_scale','data.unit_scale({limit: 5000})']])},
+ {id:'data.unit_scale',layer:'data',title:'Hourly: values recorded in the wrong unit scale',triggers:[{every:'1h'}],script:'return data.unit_scale({limit: 5000})\n'},
  {id:'data.scale_review',layer:'data',title:'Daily: whole sources in another scale, isolated extremes',triggers:[{every:'1d'}],script:'return data.source_scale({})\n'},
  {id:'data.template_fields',layer:'data',title:'Every six hours: allowed fields per class, realign writes outside the template',triggers:[{every:'6h'}],script:'return data.fields({limit: 10})\n'},
  {id:'data.counts',layer:'data',title:'Members and pages per class',triggers:[{every:'20m'}],script:'return data.counts({})\n'},
  {id:'data.health',layer:'data',title:'Hourly: measure summaries and build progress per class',triggers:[{every:'1h'}],
   script:steps([['measures','data.measures({})'],['progress','data.progress({})']])},
- {id:'data.planning',layer:'data',title:'Hourly: what readers want, then templates for classes without one',triggers:[{every:'1h'}],
-  script:`let demand = data.demand({})
-let templates = data.templates({limit: 300, concurrency: 12})
-return {demand: demand, templates: templates}
-`},
- {id:'data.social',layer:'data',title:'Hourly: follower counts',triggers:[{every:'1h'}],script:'return data.social({})\n'},
-
  // ───────────── refinery ─────────────
  // A message job: everything that changed within the burst arrives as one message listing the classes (20 at most).
  {id:'refine.on_new_data',layer:'refine',title:'When a class gets new data: recompute its derived measures',triggers:[{on:'data.changed',merge:'topic',max:20,settle:'30s'}],
@@ -57,11 +49,6 @@ return done
  {id:'page.landing_translation',layer:'present',title:'Hourly: landing pages translated ahead of readers',triggers:[{every:'1h'}],script:'return page.translate_landing({})\n'},
  {id:'page.introductions',layer:'present',title:'Introductions and pictures of entities',triggers:[{every:'1m'}],script:'return page.intros({})\n'},
  {id:'page.directory_text',layer:'present',title:'Hourly: descriptions of directory nodes',triggers:[{every:'1h'}],script:'return page.topic_text({limit: 60})\n'},
- {id:'page.site_map',layer:'present',title:'Hourly: classes and rankings under their own nodes, placement review, per-country rankings',triggers:[{every:'1h'}],
-  script:steps([['rehome','page.rehome({})'],['placement','page.placement({parents: 12})'],['countries','page.country_subsets({})']])},
- {id:'page.tree_division',layer:'present',title:'How the next nodes of the tree divide; refresh membership',triggers:[{every:'15m'}],
-  script:steps([['split','page.split({})'],['members','data.members({})']])},
-
  // ───────────── audit ─────────────
  {id:'audit.links',layer:'audit',title:'Every link readers can click must open',triggers:mins('LINK_CHECK_MINUTES',60),script:'return audit.links({})\n'},
  {id:'audit.reader_review',layer:'audit',title:'Read one topic as a reader',triggers:mins('SITE_REVIEW_MINUTES',20),script:'return audit.site_review({})\n'},
@@ -77,3 +64,5 @@ return msg.send({topic: "manager_plan", target: "build", priority: 85, body: {di
 `},
  {id:'work.cleanup',layer:'work',title:'Daily: drop old run reports and events',triggers:[{every:'1d'}],script:'return work.cleanup({days: 14})\n'},
 ];
+import {PROJECT_JOBS} from './project';
+export const BUILTIN:Builtin[]=[...FRAMEWORK_JOBS,...PROJECT_JOBS.map(j=>({...j,project:true}))];

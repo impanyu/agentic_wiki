@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // run reports, failures coming back, and the platform's own jobs keeping an operator's or agent's change.
 const out=new URL('../node_modules/.cache/job-store-test/',import.meta.url);mkdirSync(out,{recursive:true});
 const stubs={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs'};
-for(const f of ['script','programs','builtin','store']){
+for(const f of ['script','programs','project','builtin','store']){
  let js=ts.transpileModule(readFileSync(new URL(`../app/jobs/${f}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
@@ -20,12 +20,13 @@ const settle=async id=>{for(let i=0;i<200;i++){const j=await m.getJob(db,id);if(
 
 test('the built-in jobs are stored; a change survives the next start and can be restored',async()=>{
  const s=await m.syncBuiltins(db);assert.deepEqual(s.problems,[]);assert.ok(s.jobs>=30);
- await db.query(`update jobs set status='paused' where owner='platform'`);
+ assert.equal((await m.getJob(db,'data.social')).owner,'project');assert.equal((await m.getJob(db,'data.duplicates')).owner,'platform');
+ await db.query(`update jobs set status='paused' where owner in ('platform','project')`);
  const before=await m.getJob(db,'data.counts');assert.deepEqual(before.triggers,[{every:'20m'}]);assert.equal(before.edited,false);
  const r=await m.setJob(db,{id:'data.counts',triggers:[{every:'5m'}],status:'paused',by:'collector'});assert.equal(r.ok,true);
  await m.syncBuiltins(db);const kept=await m.getJob(db,'data.counts');assert.deepEqual(kept.triggers,[{every:'5m'}]);assert.equal(kept.edited,true);assert.equal(kept.owner,'platform');
  await m.setJob(db,{id:'data.counts',restore:true,by:'operator'});const back=await m.getJob(db,'data.counts');assert.deepEqual(back.triggers,[{every:'20m'}]);assert.equal(back.edited,false);
- await db.query(`update jobs set status='paused' where owner='platform'`);
+ await db.query(`update jobs set status='paused' where owner in ('platform','project')`);
  const board=await m.jobBoard(db,'data');assert.ok(board.length>=10);assert.ok(board.every(j=>j.layer==='data'));
 });
 test('a job is checked before it is saved',async()=>{

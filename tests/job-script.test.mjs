@@ -107,7 +107,7 @@ test('a job runs another job with arguments, sharing the budget',async()=>{
 // The platform's own programs (app/jobs/builtin.ts) are job scripts over the operations in app/jobs/programs.ts.
 test('every built-in job parses, calls only tools of its layer and below, and has valid triggers',async()=>{
  const tr=f=>ts.transpileModule(readFileSync(new URL('../app/jobs/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from '\.\/(\w+)'/g,"from './$1.mjs'");
- for(const f of ['programs','builtin'])writeFileSync(new URL(f+'.mjs',out),tr(f));
+ for(const f of ['programs','project','builtin'])writeFileSync(new URL(f+'.mjs',out),tr(f));
  const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const {toolsFor,OPS}=await import(new URL('programs.mjs',out).href);
  assert.ok(BUILTIN.length>=30);assert.equal(new Set(BUILTIN.map(b=>b.id)).size,BUILTIN.length);
  const used=new Set();

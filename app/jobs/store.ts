@@ -176,14 +176,14 @@ export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:st
   const c=check(b.script,toolsFor(b.layer));const tp=triggerProblems(b.triggers);
   if(!c.ok||tp.length){problems.push(b.id+': '+[...c.problems,...tp].join(' '));continue;}
   await db.query(`insert into jobs(id,layer,title,description,script,default_script,triggers,default_triggers,owner,budget,event_cursor)
-   values ($1,$2,$3,$4,$5,$5,$6::jsonb,$6::jsonb,'platform',$7::jsonb,(select coalesce(max(id),0) from platform_events))
+   values ($1,$2,$3,$4,$5,$5,$6::jsonb,$6::jsonb,$8,$7::jsonb,(select coalesce(max(id),0) from platform_events))
    on conflict (id) do update set layer=excluded.layer, title=excluded.title, description=excluded.description, budget=excluded.budget,
     script=case when jobs.default_script is null or jobs.script=jobs.default_script then excluded.script else jobs.script end,
     triggers=case when jobs.default_triggers is null or jobs.triggers=jobs.default_triggers then excluded.triggers else jobs.triggers end,
-    default_script=excluded.default_script, default_triggers=excluded.default_triggers, owner='platform'`,
-   [b.id,b.layer,b.title,b.description||'',b.script,JSON.stringify(b.triggers),JSON.stringify(b.budget||{maxMs:2*3600_000})]);
+    default_script=excluded.default_script, default_triggers=excluded.default_triggers, owner=excluded.owner`,
+   [b.id,b.layer,b.title,b.description||'',b.script,JSON.stringify(b.triggers),JSON.stringify(b.budget||{maxMs:2*3600_000}),b.project?'project':'platform']);
  }
- await db.query(`delete from jobs where owner='platform' and not (id = any($1::text[]))`,[BUILTIN.map(b=>b.id)]);
+ await db.query(`delete from jobs where owner in ('platform','project') and not (id = any($1::text[]))`,[BUILTIN.map(b=>b.id)]);
  if(problems.length)console.error('[jobs] built-in jobs with problems:',problems.join(' | '));
  return {jobs:BUILTIN.length-problems.length,problems};
 }
@@ -229,7 +229,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  const failedCalls=r.log.filter(l=>!l.ok).slice(-5).map(l=>'line '+l.line+' '+l.tool+': '+(l.error||'')).join('\n');
  const detail=why+'\n'+(r.stopped?.evidence!==undefined?'Evidence: '+JSON.stringify(r.stopped.evidence).slice(0,1500)+'\n':'')+(failedCalls?'Failed calls:\n'+failedCalls+'\n':'')+'Run '+runId+' ('+r.calls+' tool calls, '+Math.round(r.ms/1000)+' s).';
  const {raiseIssue}=await import('@/app/ops/issues');
- await raiseIssue(db,{source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
+ await raiseIssue(db,{source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
 }
 
 // ───────────── the dispatcher (every heartbeat) ─────────────

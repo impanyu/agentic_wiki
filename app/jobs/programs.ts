@@ -5,11 +5,13 @@ import type {Value} from './script';
 // order, with what parameters). Nothing runs in the background outside a job, so every program can be seen, run by
 // hand, rescheduled or paused with the same three job tools the agents use for their own scripts.
 export type Layer='source'|'data'|'refine'|'present'|'audit'|'work';
-export type Op={layer:Layer;title:string;run:(db:EntityDb,args:Record<string,Value>)=>Promise<unknown>};
-const n=(v:Value|undefined,d:number,max=1e9)=>{const x=Number(v);return Number.isFinite(x)&&x>0?Math.min(max,x):d;};
-const off=(name:string)=>({skipped:'switched off ('+name+')'});
+// args: the arguments the operation reads, for the tool index ("" = none).
+export type Op={layer:Layer;title:string;args?:string;run:(db:EntityDb,args:Record<string,Value>)=>Promise<unknown>};
+export const n=(v:Value|undefined,d:number,max=1e9)=>{const x=Number(v);return Number.isFinite(x)&&x>0?Math.min(max,x):d;};
+export const off=(name:string)=>({skipped:'switched off ('+name+')'});
 
-export const OPS:Record<string,Op>={
+// The framework's operations: what any project on the platform has.
+const FRAMEWORK_OPS:Record<string,Op>={
  // ───────────── source layer ─────────────
  'source.sync':{layer:'source',title:'Sync the source specifications from code into the registry',
   run:async db=>(await import('@/app/raw/registry')).syncRawSources(db)},
@@ -44,28 +46,14 @@ export const OPS:Record<string,Op>={
   run:async(db,a)=>(await import('@/app/framework/unit-scale')).resolveScaleConflicts(db,{limit:n(a.limit,5000,20000)})},
  'data.source_scale':{layer:'data',title:'Find whole sources in another scale and isolated extreme values',
   run:async db=>{const m=await import('@/app/framework/unit-scale');const r=await m.resolveSourceScales(db);const x=await m.resolveIsolatedExtremes(db);return {sources:r.found.length,extremes:x.found.length};}},
- 'data.countries':{layer:'data',title:'Normalize country values to the country entities',
-  run:async db=>({normalized:await (await import('@/app/entity-db/country-subsets')).normalizeCountries(db)})},
- 'data.names':{layer:'data',title:'Name values and entities still written as identifiers',
-  run:async db=>{const m=await import('@/app/sources/wikidata-labels');let values=0;
-   for(let i=0;i<20;i++){const r=await m.resolveIdAttributeValues(db,{limit:400});if(!r.values)break;values+=Number(r.values)||0;}
-   await m.resolveIdNames(db);await m.resolveImdbNames(db);await m.resolveOpenAlexNames(db);await m.resolveEnglishNames(db);return {values};}},
- 'data.wd_units':{layer:'data',title:'Fix units of values that came from Wikidata',
-  run:async db=>(await import('@/app/sources/wikidata-units')).fixWikidataUnits(db)},
  'data.embed':{layer:'data',title:'Prepare search vectors for new entities and rankings',
   run:async()=>{await (await import('@/app/teams/schedule')).fillVectors();return {done:true};}},
  'data.progress':{layer:'data',title:'Refresh each class\'s build progress',
   run:async db=>({classes:await (await import('@/app/work/progress')).refreshClassProgress(db)})},
  'data.members':{layer:'data',title:'Refresh class membership after the tree changed',
   run:async db=>(await import('@/app/entity-db/members')).refreshMembers(db)},
- 'data.demand':{layer:'data',title:'Score how much readers want each class',
-  run:async db=>(await import('@/app/work/demand')).assessDemand(db)},
  'data.templates':{layer:'data',title:'Write the field template of classes that have none',
   run:async(db,a)=>(await import('@/app/work/template-init')).initTemplatesLocked(db,{limit:n(a.limit,300,2000),concurrency:n(a.concurrency,12,24)})},
- 'data.social':{layer:'data',title:'Refresh follower counts from the official platform interfaces',
-  run:async db=>(await import('@/app/sources/social')).refreshSocial(db).catch(e=>{if(/quota|rate.?limit|\b429\b/i.test(String((e as Error).message)))return {waiting:'the platform\'s daily quota is used up'};throw e;})},
- 'data.starter':{layer:'data',title:'Keep the starter loader running (first data for classes that wait)',
-  run:async()=>({workers:await (await import('@/app/teams/schedule')).startFastLaneOnce()})},
 
  // ───────────── refinery ─────────────
  'refine.recompute':{layer:'refine',title:'Recompute the derived measures over a class ({class})',
@@ -86,15 +74,6 @@ export const OPS:Record<string,Op>={
   run:async()=>({entities:await (await import('@/app/teams/schedule')).enrichEntities()})},
  'page.topic_text':{layer:'present',title:'Write reader descriptions for directory nodes that lack one',
   run:async(db,a)=>{const m=await import('@/app/entity-db/topic-text');return {moved:await m.separateBriefs(db),written:await m.describeTopics(db,{limit:n(a.limit,60,500)})};}},
- 'page.rehome':{layer:'present',title:'Put each class and ranking under the directory node named for it',
-  run:async db=>{const m=await import('@/app/work/placement');const r=await m.rehomeClasses(db);return {classes:r.length,rankings:await m.rehomeRankings(db)};}},
- 'page.placement':{layer:'present',title:'Review where pages sit in the site map (when switched on)',
-  run:async(db,a)=>{if(!(await db.query(`select 1 from platform_state where key='placement.auto' and value = 'true'::jsonb`)).rows.length)return off('placement.auto');
-   const out=await (await import('@/app/work/placement')).auditPlacement(db,{parents:n(a.parents,12,400)});return {moved:out.moved.length,failed:out.failed.length};}},
- 'page.split':{layer:'present',title:'Judge how the next nodes of the tree divide (proposals only)',
-  run:async(db,a)=>process.env.SPLIT_SWEEP!=='1'?off('SPLIT_SWEEP'):(await import('@/app/teams/trunk')).splitSweep(db,n(a.nodes,Number(process.env.SPLIT_SWEEP_NODES||12),100))},
- 'page.country_subsets':{layer:'present',title:'Create per-country rankings where a class has enough members',
-  run:async db=>(await import('@/app/entity-db/country-subsets')).countrySubsets(db)},
 
  // ───────────── audit ─────────────
  'audit.links':{layer:'audit',title:'Open a sample of pages and every link on them',
@@ -123,6 +102,10 @@ export const OPS:Record<string,Op>={
   run:async(db,a)=>(await import('./store')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
    body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0})},
 };
+// With this project's own operations (./project.ts): same mechanism, owned by the project.
+import {PROJECT_OPS} from './project';
+export const OPS:Record<string,Op>={...FRAMEWORK_OPS,...PROJECT_OPS};
+export const isProjectOp=(name:string)=>name in PROJECT_OPS;
 
 // Who may call what. The four layers are ordered: a job uses its own layer's tools and the layers below. Audit and
 // orchestration are modules beside the layers and reach all of them. Sending a message is open to every layer.
