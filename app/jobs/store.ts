@@ -7,7 +7,12 @@ import {OPS,toolsFor,LAYERS,type Layer} from './programs';
 //   {on:"data.changed"}  an event (exact name, or a prefix ending in ".*"); the run gets args.events
 //   by hand              job.run / the admin interface, with any args
 // Every run leaves a report in job_runs and emits job.done or job.failed, which other jobs may be triggered by.
-export type Trigger={every?:string;on?:string};
+// A message trigger says how arriving messages merge in the job's queue:
+//   merge "object" (default)  same topic and same object → one message
+//   merge "topic"             same topic, any object → one message listing the objects, up to `max` (default 50)
+//   merge "none"              never: every arrival is its own message
+//   settle "30s"              deliver only this long after the last arrival, so a burst merges first
+export type Trigger={every?:string;on?:string;merge?:'object'|'topic'|'none';max?:number;settle?:string};
 export type Job={id:string;layer:Layer;title:string;description:string;script:string;triggers:Trigger[];status:'active'|'paused';owner:string;
  budget:Record<string,number>;eventCursor:number;lastRunAt:string|null;lastStatus:string|null;runningUntil:string|null;edited:boolean};
 type Row=Record<string,unknown>;
@@ -19,6 +24,7 @@ const toJob=(r:Row):Job=>({id:String(r.id),layer:r.layer as Layer,title:String(r
 
 export const jobsOn=()=>process.env.JOBS!=='0';
 export function everyMs(s:string|undefined):number{const m=/^(\d+(?:\.\d+)?)\s*(m|h|d)$/.exec(String(s||'').trim());return m?Number(m[1])*{m:60_000,h:3600_000,d:86400_000}[m[2] as 'm'|'h'|'d']:0;}
+export function settleMs(v:string|undefined):number{const m=/^(\d+)\s*(s|m|h)$/.exec(String(v||'').trim());return m?Number(m[1])*{s:1000,m:60_000,h:3600_000}[m[2] as 's'|'m'|'h']:0;}
 export function triggerProblems(triggers:unknown):string[]{
  if(!Array.isArray(triggers))return ['triggers must be a list, for example [{"every":"1h"}] or [{"on":"data.changed"}]; an empty list means by hand only.'];
  const out:string[]=[];
@@ -26,13 +32,69 @@ export function triggerProblems(triggers:unknown):string[]{
   if(!t||typeof t!=='object'||(!t.every&&!t.on)){out.push('Each trigger is {"every":"15m"} or {"on":"event.name"}.');continue;}
   if(t.every&&everyMs(t.every)<60_000)out.push('"every" is a number and m, h or d, at least 1m: "'+t.every+'".');
   if(t.on&&!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*(\.\*)?$/.test(t.on))out.push('"on" is an event name such as data.changed or job.*: "'+t.on+'".');
+  if(t.merge!==undefined&&!['object','topic','none'].includes(t.merge))out.push('"merge" is "object" (same topic and object), "topic" (same topic, any object) or "none".');
+  if(t.max!==undefined&&!(Number.isInteger(t.max)&&t.max>=1&&t.max<=500))out.push('"max" is how many objects one merged message may list, 1 to 500.');
+  if(t.settle!==undefined&&!(settleMs(t.settle)>0&&settleMs(t.settle)<=3600_000))out.push('"settle" is a wait such as "30s" or "5m", at most 1h: "'+t.settle+'".');
  }
  return out;
 }
 
-// ───────────── events ─────────────
-export async function emit(db:EntityDb,name:string,payload:Row={}):Promise<void>{
- await db.query('insert into platform_events(name,payload) values ($1,$2::jsonb)',[name,JSON.stringify(payload)]).catch(e=>console.error('[jobs] emit failed',name,(e as Error).message));
+// ───────────── publishing ─────────────
+// Publish a message: it is logged, and the router puts it into the queue of every job subscribed to its topic. All
+// merging happens here, on arrival — the consumer only ever takes one finished message:
+//   1. the router looks in the queue for a waiting message the new one can join (the subscription's merge rule: same
+//      topic and object by default; the whole topic; or never). If there is one, the new one joins it: its object is
+//      added to `objects`, its content to `items`, the priority becomes the higher, `merged` counts the arrivals;
+//   2. otherwise it waits as a new message;
+//   3. a message being processed is never joined: what arrives meanwhile waits as a new message, so nothing is missed;
+//   4. a topic-wide message that reached `max` objects is sealed, and the next arrival starts a new one;
+//   5. a message is delivered only `settle` after its last arrival.
+// The object of a message is its target (or the class, job or task it names).
+const matches=(on:string,name:string)=>on.endsWith('.*')?name.startsWith(on.slice(0,-1)):on===name;
+export async function emit(db:EntityDb,name:string,payload:Row={},priority=50):Promise<void>{
+ try{
+  await db.query('insert into platform_events(name,payload) values ($1,$2::jsonb)',[name,JSON.stringify(payload)]);
+  const object=String(payload.target??payload.class??payload.job??payload.task??'');
+  const subs=(await db.query<{id:string;triggers:Trigger[]}>(`select id, triggers from jobs where status='active' and triggers::text like '%"on"%'`)).rows;
+  for(const j of subs){
+   const t=j.triggers.find(t=>t.on&&matches(t.on,name));if(!t)continue;
+   // A job does not listen to its own results (it would start itself for ever).
+   if((name==='job.done'||name==='job.failed')&&payload.job===j.id)continue;
+   const merge=t.merge||'object';const key=merge==='topic'?'*':merge==='none'?'#'+Date.now().toString(36)+Math.random().toString(36).slice(2,8):object;
+   const r=(await db.query<{id:string;n:number}>(`insert into job_messages(job_id,topic,target,objects,items,priority) values ($1,$2,$3,jsonb_build_object($6::text,1),jsonb_build_array($4::jsonb),$5)
+    on conflict (job_id, topic, target) where status='waiting' do update set merged=job_messages.merged+1, last_at=now(), priority=greatest(job_messages.priority,excluded.priority),
+     objects=jsonb_set(job_messages.objects, array[$6::text], to_jsonb(coalesce((job_messages.objects->>$6::text)::int,0)+1)),
+     items=case when jsonb_array_length(job_messages.items) < 200 then job_messages.items||excluded.items else job_messages.items end
+    returning id, (select count(*)::int from jsonb_object_keys(objects)) n`,[j.id,name,key,JSON.stringify({target:object,...payload,at:new Date().toISOString()}),priority,object])).rows[0];
+   // Full: sealed under a key of its own (still waiting to be delivered); the next arrival starts a new message.
+   if(merge==='topic'&&r&&r.n>=(t.max||50))await db.query(`update job_messages set target='*'||id::text where id=$1::bigint and status='waiting'`,[r.id]);
+  }
+ }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
+}
+type QueueRow={id:string;topic:string;target:string;objects:Record<string,number>;items:Row[];merged:number;priority:number;attempts:number;first_at:string;last_at:string};
+// The next message of a job's queue: the first settled waiting one (highest priority, oldest). Marked as being processed.
+async function takeMessages(db:EntityDb,job:Job):Promise<QueueRow[]>{
+ const on=job.triggers.filter(t=>t.on);if(!on.length)return [];
+ // Messages a restart cut off go back to waiting (or are covered by what arrived since).
+ await db.query(`delete from job_messages r where r.job_id=$1 and r.status='running' and exists (select 1 from job_messages w where w.job_id=r.job_id and w.topic=r.topic and w.target=r.target and w.status='waiting')`,[job.id]);
+ await db.query(`update job_messages set status='waiting' where job_id=$1 and status='running'`,[job.id]);
+ const waiting=(await db.query<QueueRow>(`select id, topic, target, objects, items, merged, priority, attempts, first_at, last_at from job_messages where job_id=$1 and status='waiting' order by priority desc, first_at limit 200`,[job.id])).rows;
+ const now=Date.now();const first=waiting.find(m=>{const t=on.find(t=>matches(t.on!,m.topic));return !!t&&now-new Date(m.last_at).getTime()>=settleMs(t.settle);});
+ if(!first)return [];
+ await db.query(`update job_messages set status='running', attempts=attempts+1 where id=$1::bigint`,[first.id]);
+ return [first];
+}
+// After the run: processed messages leave the queue; after a failure they wait again, and after three failures they
+// are set aside (dead) so the ones behind them are not held up.
+async function settleMessages(db:EntityDb,job:Job,ids:string[],ok:boolean,error:string){
+ if(!ids.length)return;
+ if(ok){await db.query('delete from job_messages where id = any($1::bigint[])',[ids]);return;}
+ await db.query(`update job_messages set status='dead', error=$2 where id = any($1::bigint[]) and attempts >= 3`,[ids,error.slice(0,1000)]);
+ await db.query(`delete from job_messages r where r.id = any($1::bigint[]) and r.status='running' and exists (select 1 from job_messages w where w.job_id=r.job_id and w.topic=r.topic and w.target=r.target and w.status='waiting')`,[ids]);
+ await db.query(`update job_messages set status='waiting', error=$2, last_at=now() where id = any($1::bigint[]) and status='running'`,[ids,error.slice(0,1000)]);
+}
+export async function jobQueue(db:EntityDb,id:string){
+ return (await db.query(`select topic, objects, status, merged, attempts, priority, first_at, last_at, error from job_messages where job_id=$1 order by status, priority desc, first_at limit 100`,[id])).rows;
 }
 // ───────────── messages ─────────────
 // The one way anything asks for anything. A message has a topic; routing decides who gets it, the sender does not:
@@ -72,7 +134,6 @@ export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string
  await emit(db,topic,{...body,target,from:m.from||'',chain});
  return out;
 }
-const matches=(on:string,name:string)=>on.endsWith('.*')?name.startsWith(on.slice(0,-1)):on===name;
 
 // ───────────── reading and writing jobs ─────────────
 export async function getJob(db:EntityDb,id:string):Promise<Job|null>{const r=(await db.query(`select ${COLS} from jobs where id=$1`,[id])).rows[0];return r?toJob(r):null;}
@@ -133,7 +194,7 @@ export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:st
 const active=new Set<string>();
 const clean=(v:unknown):Value=>v===undefined?null:JSON.parse(JSON.stringify(v??null)) as Value;
 // Run a job now and store its report. Returns the report (and null when the job is already running).
-export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'event'|'manual';detail?:Row;args?:Value;by?:string}):Promise<(RunResult&{runId:string})|null>{
+export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'manual';detail?:Row;args?:Value;by?:string;messages?:string[]}):Promise<(RunResult&{runId:string})|null>{
  const got=(await db.query(`update jobs set running_until=now()+interval '10 minutes', last_run_at=now() where id=$1 and (running_until is null or running_until < now()) returning id`,[job.id])).rows[0];
  if(!got){active.delete(job.id);return null;}
  active.add(job.id);
@@ -154,7 +215,10 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'event'|'man
  const stored={...report,log:report.log.slice(-200),prints:report.prints.slice(-100)};
  await db.query(`update job_runs set status=$2, report=$3::jsonb, finished_at=now() where id=$1::uuid`,[runId,status,JSON.stringify(stored)]);
  await db.query(`update jobs set running_until=null, last_status=$2 where id=$1`,[job.id,status]);
+ await settleMessages(db,job,o.messages||[],report.ok,report.stopped?.reason||report.error?.message||'failed').catch(e=>console.error('[jobs] queue update failed',(e as Error).message));
  await emit(db,report.ok?'job.done':'job.failed',{job:job.id,layer:job.layer,status,run:runId});
+ // What is still waiting in its queue does not wait for the next heartbeat.
+ if(o.messages?.length&&report.ok)setTimeout(()=>{void dispatch(db).catch(()=>{});},0);
  if(!report.ok)await reportFailure(db,job,status,report,runId).catch(e=>console.error('[jobs] report failed',(e as Error).message));
  else if(job.lastStatus&&job.lastStatus!=='ok')console.log('[jobs]',job.id,'ok again');
  return {...report,runId};
@@ -180,19 +244,17 @@ export async function dispatch(db:EntityDb,limit=Math.max(1,Number(process.env.J
   const now=Date.now();
   for(const job of jobs){
    if(active.size>=limit)break;if(active.has(job.id))continue;
-   let trigger:'timer'|'event'|null=null;let detail:Row={};let args:Value=null;
-   const on=job.triggers.filter(t=>t.on).map(t=>t.on!);
-   if(on.length){
-    const ev=(await db.query<{id:string;name:string;payload:Row;at:string}>(`select id, name, payload, at from platform_events where id > $1 order by id limit 500`,[job.eventCursor])).rows;
-    const mine=ev.filter(e=>on.some(o=>matches(o,e.name)));
-    if(ev.length)await db.query('update jobs set event_cursor=$2 where id=$1',[job.id,ev[ev.length-1].id]);
-    if(mine.length){trigger='event';detail={events:mine.length,first:mine[0].name};args=clean({trigger:'event',events:mine.map(e=>({name:e.name,at:e.at,...e.payload}))});}
-   }
+   let trigger:'timer'|'message'|null=null;let detail:Row={};let args:Value=null;let messages:string[]=[];
+   const taken=await takeMessages(db,job);
+   if(taken.length){trigger='message';messages=taken.map(m=>m.id);detail={topic:taken[0].topic,merged:taken[0].merged,objects:Object.keys(taken[0].objects||{}).slice(0,20)};
+    // The consumer gets one message, already merged: `targets` are the objects it covers, `items` what each arrival said.
+    const m=taken[0],targets=Object.keys(m.objects||{});
+    args=clean({trigger:'message',message:{topic:m.topic,target:targets[0]??'',targets,merged:m.merged,items:m.items,first_at:m.first_at,last_at:m.last_at}});}
    if(!trigger){const every=Math.min(...job.triggers.filter(t=>t.every).map(t=>everyMs(t.every)).filter(Boolean),Infinity);
-    if(Number.isFinite(every)&&(!job.lastRunAt||now-Date.parse(job.lastRunAt)>=every-5_000)){trigger='timer';args={trigger:'timer'};}}
+    if(Number.isFinite(every)&&(!job.lastRunAt||now-Date.parse(job.lastRunAt)>=every-5_000)){trigger='timer';args={trigger:'timer',message:null};}}
    if(!trigger)continue;
    started.push(job.id);active.add(job.id);
-   void runJob(db,job,{trigger,detail,args}).catch(e=>console.error('[jobs]',job.id,'crashed',(e as Error).message));
+   void runJob(db,job,{trigger,detail,args,messages}).catch(e=>console.error('[jobs]',job.id,'crashed',(e as Error).message));
   }
   return {started};
  }finally{dispatching=false;}

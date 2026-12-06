@@ -112,7 +112,7 @@ test('every built-in job parses, calls only tools of its layer and below, and ha
  assert.ok(BUILTIN.length>=30);assert.equal(new Set(BUILTIN.map(b=>b.id)).size,BUILTIN.length);
  const used=new Set();
  for(const b of BUILTIN){const c=check(b.script,toolsFor(b.layer));assert.equal(c.ok,true,b.id+': '+c.problems.join(' '));c.tools.forEach(t=>used.add(t));
-  for(const t of b.triggers)assert.ok(/^\d+(m|h|d)$/.test(t.every||'')||/^[a-z.]+$/.test(t.on||''),b.id);}
+  for(const t of b.triggers)assert.ok(/^\d+(m|h|d)$/.test(t.every||'')||/^[a-z._]+$/.test(t.on||''),b.id);}
  // No operation is left outside a job, so nothing runs in the background that cannot be seen.
  assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)),[]);
  // A layer cannot reach above itself: the data layer may not call page or audit operations.
@@ -125,6 +125,6 @@ test('a built-in pipeline goes on after a failing step and stops with the failur
  const r=await run(by('data.duplicates'),h);
  assert.equal(r.ok,false);assert.equal(r.stopped.reason,'some steps failed');assert.equal(calls.length,3);
  assert.equal(r.stopped.evidence.failed[0].step,'found');assert.deepEqual(r.stopped.evidence.done.merged,{merged:3});
- const e=await run(by('refine.on_new_data'),h,{args:{trigger:'event',events:[{name:'data.changed',class:'country'},{name:'data.changed',class:'city'},{name:'data.changed',class:'country'}]}});
+ const e=await run(by('refine.on_new_data'),h,{args:{trigger:'message',message:{topic:'data.changed',target:'country',targets:['country','city'],merged:3,items:[]}}});
  assert.equal(e.ok,true);assert.deepEqual(e.returned,{country:['country_index'],city:['city_index']});
 });

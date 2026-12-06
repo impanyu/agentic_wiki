@@ -42,11 +42,10 @@ return {demand: demand, templates: templates}
  {id:'data.social',layer:'data',title:'Hourly: follower counts',triggers:[{every:'1h'}],script:'return data.social({})\n'},
 
  // ───────────── refinery ─────────────
- {id:'refine.on_new_data',layer:'refine',title:'When a class gets new data: recompute its derived measures',triggers:[{on:'data.changed'}],
-  script:`let classes = []
-for (e of args.events) { if (e.class != null) { push(classes, e.class) } }
-let done = {}
-for (c of unique(classes)) { done[c] = refine.recompute({class: c}).recomputed }
+ // A message job: everything that changed within the burst arrives as one message listing the classes (20 at most).
+ {id:'refine.on_new_data',layer:'refine',title:'When a class gets new data: recompute its derived measures',triggers:[{on:'data.changed',merge:'topic',max:20,settle:'30s'}],
+  script:`let done = {}
+for (c of args.message.targets) { done[c] = refine.recompute({class: c}).recomputed }
 return done
 `},
  {id:'refine.composites',layer:'refine',title:'Hourly: composite scores on a 0–100 scale',triggers:[{every:'1h'}],script:'return refine.rescale({})\n'},

@@ -658,6 +658,16 @@ export const MIGRATIONS:Migration[]=[
   `create table if not exists platform_events(id bigserial primary key, name text not null, payload jsonb not null default '{}'::jsonb, at timestamptz not null default now())`,
   'create index if not exists platform_events_name on platform_events(name, id)',
  ]},
+ // A job's own message queue. Merging happens on arrival: `target` is the merge key (the object; '*' when a whole
+ // topic merges; a sealed or never-merged message has a key of its own), `objects` the objects merged and how often.
+ {version:55,name:'job message queues',statements:()=>[
+  `create table if not exists job_messages(id bigserial primary key, job_id text not null, topic text not null, target text not null default '',
+    objects jsonb not null default '{}'::jsonb, items jsonb not null default '[]'::jsonb, merged integer not null default 1, priority integer not null default 50,
+    status text not null default 'waiting' check (status in ('waiting','running','dead')), attempts integer not null default 0,
+    first_at timestamptz not null default now(), last_at timestamptz not null default now(), error text)`,
+  "create unique index if not exists job_messages_waiting on job_messages(job_id, topic, target) where status = 'waiting'",
+  'create index if not exists job_messages_job on job_messages(job_id, status, priority desc, first_at)',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

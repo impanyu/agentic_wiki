@@ -24,7 +24,7 @@ for(const f of ['client','scope','schema','metrics','embeddings','units','reserv
  writeFileSync(new URL('stub-llm.mjs',out),`export async function respond(a){if(globalThis.__llm)return globalThis.__llm(a);throw Error('no model in tests');}`);}
 {let js=ts.transpileModule(readFileSync(new URL('../app/teams/trunk.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`);writeFileSync(new URL('trunk.mjs',out),js);}
-{let js=ts.transpileModule(readFileSync(new URL('../app/work/queue.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;writeFileSync(new URL('work-queue.mjs',out),js);}
+{let js=ts.transpileModule(readFileSync(new URL('../app/work/queue.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;js=js.replace(/(['"])@\/app\/jobs\/store\1/g,"'./stub-jobs-store.mjs'");writeFileSync(new URL('work-queue.mjs',out),js);writeFileSync(new URL('stub-jobs-store.mjs',out),'export const sent=[];export async function emit(db,name,payload){sent.push({name,...payload});}');}
 {let js=ts.transpileModule(readFileSync(new URL('../app/work/checks.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(['"])\.\/queue\1/g,"'./work-queue.mjs'").replace(/(['"])\.\/kinds\1/g,"'./stub-kinds.mjs'").replace(/(['"])@\/app\/entity-db\/inherit\1/g,"'./inherit.mjs'").replace(/(['"])@\/app\/ops\/issues\1/g,"'./stub-issues.mjs'");
  writeFileSync(new URL('work-checks.mjs',out),js);

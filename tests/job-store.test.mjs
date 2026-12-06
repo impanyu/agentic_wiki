@@ -12,8 +12,9 @@ writeFileSync(new URL('stub-issues.mjs',out),`export const raised=[];export asyn
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{pool:'reviewer'},page_fix:{pool:'editor'}};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
-{const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');const block=/\{version:54,name:'jobs, runs and events',statements:\(\)=>(\[[\s\S]*?\n \])\},/.exec(src)[1];
- for(const s of (0,eval)(block))await db.query(s);}
+{const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
+ for(const name of ['jobs, runs and events','job message queues']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+  for(const s of (0,eval)(block))await db.query(s);}}
 const m=await import(new URL('store.mjs',out).href);const {raised}=await import(new URL('stub-issues.mjs',out).href);const {tasks}=await import(new URL('stub-queue.mjs',out).href);
 const settle=async id=>{for(let i=0;i<200;i++){const j=await m.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('job did not finish: '+id);};
 
@@ -43,17 +44,46 @@ test('a timer starts a job; the run leaves a report; a timer can wake an agent',
  const run=(await m.jobRuns(db,'work.wake_reviewer'))[0];assert.equal(run.status,'ok');assert.equal(run.trigger,'timer');assert.equal(run.report.returned,true);assert.deepEqual(run.report.prints,['asked']);assert.equal(run.report.log[0].tool,'msg.send');
  assert.deepEqual((await m.dispatch(db)).started,[]);
 });
-test('an event starts a job with the events as its arguments; past events are not replayed',async()=>{
- await m.emit(db,'thing.happened',{n:0});
- await m.setJob(db,{id:'work.listener',script:'let ns = []\nfor (e of args.events) { push(ns, e.n) }\nreturn ns',triggers:[{on:'thing.*'}],by:'manager'});
+test('a message starts the jobs subscribed to its topic; the same thing merges; nothing sent before subscribing is delivered',async()=>{
+ await m.emit(db,'thing.happened',{target:'a',n:0});
+ await m.setJob(db,{id:'work.listener',script:'let x = args.message\nreturn x.target + ":" + str(x.merged) + ":" + str(len(x.items))',triggers:[{on:'thing.*'}],by:'manager'});
  assert.deepEqual((await m.dispatch(db)).started,[]);
- await m.emit(db,'thing.happened',{n:1});await m.emit(db,'other.event',{n:9});await m.emit(db,'thing.changed',{n:2});
- assert.deepEqual((await m.dispatch(db)).started,['work.listener']);await settle('work.listener');
- const run=(await m.jobRuns(db,'work.listener'))[0];assert.equal(run.trigger,'event');assert.deepEqual(run.report.returned,[1,2]);
+ // Rule 1: the same topic and object, three times, is one waiting message that remembers all three.
+ await m.emit(db,'thing.happened',{target:'a',n:1});await m.emit(db,'thing.happened',{target:'a',n:2});await m.emit(db,'thing.happened',{target:'a',n:3},80);
+ await m.emit(db,'other.event',{target:'a'});await m.emit(db,'thing.happened',{target:'b',n:4});
+ const q=await m.jobQueue(db,'work.listener');assert.equal(q.length,2);assert.deepEqual(q[0].objects,{a:3});assert.equal(q[0].merged,3);assert.equal(q[0].priority,80);
+ // A run takes one message; the rest follows at once, without waiting for the next heartbeat.
+ assert.deepEqual((await m.dispatch(db)).started,['work.listener']);
+ for(let i=0;i<300&&(await m.jobQueue(db,'work.listener')).length;i++)await new Promise(r=>setTimeout(r,10));
+ await settle('work.listener');
+ const runs=await m.jobRuns(db,'work.listener');assert.equal(runs.length,2);assert.equal(runs[0].trigger,'message');
+ assert.deepEqual(runs.map(r=>r.report.returned).reverse(),['a:3:3','b:1:1']);
  assert.deepEqual((await m.dispatch(db)).started,[]);
- // Every run emits its own event, which another job can listen to.
  const names=(await db.query(`select name, payload->>'job' job from platform_events where name like 'job.%' order by id`)).rows;
  assert.ok(names.some(e=>e.name==='job.done'&&e.job==='work.listener'));
+});
+test('a whole topic can merge into one message listing its objects, sealed when full; a settle time lets a burst merge first; a message that keeps failing is set aside',async()=>{
+ await m.setJob(db,{id:'work.batcher',script:'return args.message.targets',triggers:[{on:'batch.topic',merge:'topic',max:3}],by:'manager'});
+ for(const t of ['a','b','a','c','d'])await m.emit(db,'batch.topic',{target:t});
+ {const bq=await m.jobQueue(db,'work.batcher');assert.equal(bq.length,2);assert.deepEqual(bq.map(x=>x.objects),[{a:2,b:1,c:1},{d:1}]);}
+ await m.dispatch(db);for(let i=0;i<300&&(await m.jobQueue(db,'work.batcher')).length;i++)await new Promise(r=>setTimeout(r,10));await settle('work.batcher');
+ assert.deepEqual((await m.jobRuns(db,'work.batcher')).map(r=>r.report.returned).reverse(),[['a','b','c'],['d']]);
+ // Settle: not delivered until the burst has been quiet for the set time.
+ await m.setJob(db,{id:'work.patient',script:'return args.message.merged',triggers:[{on:'burst.topic',settle:'1h'}],by:'manager'});
+ await m.emit(db,'burst.topic',{target:'x'});await m.emit(db,'burst.topic',{target:'x'});
+ assert.deepEqual((await m.dispatch(db)).started,[]);
+ await db.query(`update job_messages set last_at=now()-interval '2 hours' where job_id='work.patient'`);
+ assert.deepEqual((await m.dispatch(db)).started,['work.patient']);await settle('work.patient');assert.equal((await m.jobRuns(db,'work.patient'))[0].report.returned,2);
+ // Rule 2 and failures: what arrives while a message is being processed waits as a new one; three failures set a message aside.
+ await m.setJob(db,{id:'work.fragile',script:'if (args.message.target == "bad") { stop("cannot do this one") }\nreturn "ok"',triggers:[{on:'fragile.topic'}],by:'manager'});
+ await m.emit(db,'fragile.topic',{target:'bad'});await m.emit(db,'fragile.topic',{target:'good'});
+ for(let i=0;i<8;i++){await m.dispatch(db);await settle('work.fragile');await new Promise(r=>setTimeout(r,30));}
+ const fq=await m.jobQueue(db,'work.fragile');assert.equal(fq.length,1);assert.equal(fq[0].status,'dead');assert.deepEqual(fq[0].objects,{bad:1});assert.equal(fq[0].attempts,3);assert.match(fq[0].error,/cannot do this one/);
+ assert.ok((await m.jobRuns(db,'work.fragile',20)).some(r=>r.report.returned==='ok'));
+ // merge "none": every arrival is its own message.
+ await m.setJob(db,{id:'work.each',script:'return args.message.merged',triggers:[{on:'each.topic',merge:'none',settle:'1h'}],by:'manager'});
+ await m.emit(db,'each.topic',{target:'x'});await m.emit(db,'each.topic',{target:'x'});assert.equal((await m.jobQueue(db,'work.each')).length,2);
+ assert.equal((await m.setJob(db,{id:'work.badtrigger',script:'return 1',triggers:[{on:'x.y',merge:'sometimes'}],by:'manager'})).ok,false);
 });
 test('by hand: the report comes straight back; a stop or failure returns to its keeper with the evidence',async()=>{
  await m.setJob(db,{id:'work.guarded',script:'let rows = args.rows\nif (rows < 10) { stop("too few rows", {rows: rows, usual: 200}) }\nreturn rows',by:'collector'});
@@ -66,7 +96,7 @@ test('by hand: the report comes straight back; a stop or failure returns to its 
  assert.equal((await m.jobRuns(db,'work.guarded')).length,2);
 });
 test('a message is routed by its topic: to the agents of the layer that does the work, and to every job listening; loops are refused',async()=>{
- await m.setJob(db,{id:'work.on_page_fix',script:'return args.events[0].target',triggers:[{on:'page_fix'}],by:'manager'});
+ await m.setJob(db,{id:'work.on_page_fix',script:'return args.message.target',triggers:[{on:'page_fix'}],by:'manager'});
  const n=tasks.length;
  const a=await m.send(db,{topic:'page_fix',target:'cities',body:{issue:'broken link'},from:'collector',priority:70});
  assert.equal(a.queued.agents,'editor');assert.equal(tasks.length,n+1);assert.equal(tasks.at(-1).pool,'editor');assert.equal(tasks.at(-1).payload.issue,'broken link');assert.equal(tasks.at(-1).payload.chain,1);
