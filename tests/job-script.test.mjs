@@ -1,0 +1,105 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
+// Job script (app/jobs/script.ts): the language agents program the platform with. Only tool calls have effects;
+// control flow is general; runs are bounded by budgets.
+const out=new URL('../node_modules/.cache/job-script-test/',import.meta.url);mkdirSync(out,{recursive:true});
+writeFileSync(new URL('script.mjs',out),ts.transpileModule(readFileSync(new URL('../app/jobs/script.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+const {run,check,parse}=await import(new URL('script.mjs',out).href);
+const TOOLS=['source.call','data.read','data.write','refine.transform'];
+const host=(impl={},jobs={})=>{const calls=[];return {calls,tools:TOOLS,job:async id=>jobs[id]??null,call:async(tool,args)=>{calls.push({tool,args});if(impl[tool])return impl[tool](args);return {ok:true};}};};
+
+test('a script calls tools in order and passes results on',async()=>{
+ const h=host({'source.call':a=>({dataset:'ds1',count:217,id:a.id}),'refine.transform':a=>({dataset:'ds2',count:200,from:a.input})});
+ const r=await run(`let rows = source.call({id: "worldbank", operation: "population"})
+let clean = refine.transform({input: rows.dataset, keep: "countries"})
+data.write({class: "country", dataset: clean.dataset, field: "population"})
+return clean.count`,h);
+ assert.equal(r.ok,true);assert.equal(r.returned,200);assert.equal(r.calls,3);
+ assert.deepEqual(h.calls.map(c=>c.tool),['source.call','refine.transform','data.write']);
+ assert.equal(h.calls[1].args.input,'ds1');assert.equal(h.calls[2].args.dataset,'ds2');
+ assert.deepEqual(r.log.map(l=>l.line),[1,2,3]);
+});
+
+test('loops, branches, continue and fallback on failure',async()=>{
+ const h=host({'data.read':()=>({rows:[{iso3:'FRA'},{iso3:'XXX'},{iso3:'DEU'},{iso3:'EMP'}]}),
+  'source.call':a=>{if(a.id==='main'&&a.country==='XXX')throw Error('HTTP 500');if(a.country==='EMP')return {count:0};return {count:60,dataset:a.id+':'+a.country};}});
+ const r=await run(`let countries = data.read({class: "country"})
+let written = []
+for (c of countries.rows) {
+  let rows = null
+  try { rows = source.call({id: "main", country: c.iso3}) }
+  catch (e) { print("fallback for", c.iso3, e.message); rows = source.call({id: "backup", country: c.iso3}) }
+  if (rows.count == 0) { continue }
+  data.write({dataset: rows.dataset})
+  push(written, rows.dataset)
+}
+return written`,h);
+ assert.equal(r.ok,true,JSON.stringify(r.error));
+ assert.deepEqual(r.returned,['main:FRA','backup:XXX','main:DEU']);
+ assert.match(r.prints[0],/fallback for XXX .*HTTP 500/);
+ assert.equal(r.log.filter(l=>!l.ok).length,1);
+});
+
+test('while, functions, arithmetic and built-ins',async()=>{
+ const r=await run(`fn fact(n) { if (n <= 1) { return 1 } return n * fact(n - 1) }
+let i = 0
+let total = 0
+while (true) { i = i + 1; if (i > 10) { break } if (i % 2 == 0) { continue } total = total + i }
+let o = {a: 1, "b c": [1,2,3]}
+o.d = len(o["b c"]) + max([4, 9, 2])
+return {fact: fact(5), total, d: o.d, keys: keys(o), s: upper("ab") + "-" + join(range(3), ""), t: 5 > 3 ? "yes" : "no", n: null ?? 7, sorted: sort([{v:3},{v:1}], "v")}`,host());
+ assert.equal(r.ok,true,JSON.stringify(r.error));
+ assert.deepEqual(r.returned,{fact:120,total:25,d:12,keys:['a','b c','d'],s:'AB-012',t:'yes',n:7,sorted:[{v:1},{v:3}]});
+});
+
+test('stop() ends the run without failing silently, and is not caught by try',async()=>{
+ const h=host({'source.call':()=>({count:3})});
+ const r=await run(`let rows = source.call({id: "x"})
+try { if (rows.count < 10) { stop("too few rows", rows) } } catch (e) { print("caught") }
+data.write({dataset: "never"})`,h);
+ assert.equal(r.ok,false);assert.deepEqual(r.stopped,{reason:'too few rows',evidence:{count:3}});
+ assert.equal(h.calls.length,1);assert.equal(r.prints.length,0);
+});
+
+test('budgets bound a run: steps, tool calls',async()=>{
+ const a=await run('while (true) { }',host(),{budget:{maxSteps:5000}});
+ assert.equal(a.ok,false);assert.match(a.error.message,/budget of 5000 steps/);
+ const b=await run('for (i of range(100)) { try { data.read({}) } catch (e) { } }',host(),{budget:{maxCalls:10}});
+ assert.equal(b.ok,false);assert.match(b.error.message,/budget of 10 tool calls/);assert.equal(b.log.length,10);
+});
+
+test('errors name the line; a failed tool fails the run unless caught',async()=>{
+ const r=await run('let a = 1\nlet b = a.x\nlet c = 1 / 0',host());
+ assert.equal(r.ok,false);assert.equal(r.error.line,2);
+ const f=await run('let x = 1\n\nsource.call({id: "down"})',host({'source.call':()=>{throw Error('refused');}}));
+ assert.equal(f.ok,false);assert.equal(f.error.line,3);assert.match(f.error.message,/source\.call failed: refused/);
+ const s=await run('let x = (1 + ',host());assert.equal(s.ok,false);assert.match(s.error.message,/ends where a value was expected/);
+});
+
+test('only the agent\'s tools can be called; nothing of the host is reachable',async()=>{
+ const c=check('view.set({id: "x"})\nlet r = data.read({})\nfoo(1)\nprint(y)',TOOLS);
+ assert.equal(c.ok,false);
+ assert.ok(c.problems.some(p=>/Line 1: "view.set" is not one of your tools/.test(p)));
+ assert.ok(c.problems.some(p=>/Line 3: "foo" is not a function/.test(p)));
+ assert.ok(c.problems.some(p=>/Line 4: "y" is used before it is set/.test(p)));
+ assert.deepEqual(c.tools,['data.read']);
+ const r=await run('view.set({})',host());assert.equal(r.ok,false);assert.match(r.error.message,/not one of your tools/);
+ for(const src of ['let o = {}\nreturn o.constructor','let o = {}\nreturn o["__proto__"]','let s = "a"\nreturn s.constructor','return process','return globalThis','let o = {}\no.__proto__ = 1','let f = len\nreturn f']){
+  const x=await run(src,host());assert.equal(x.ok,false,src);}
+ const m=await run('let s = "abc"\nreturn s.toUpperCase()',host());assert.equal(m.ok,false);
+});
+
+test('check accepts a correct script and reports what it uses',()=>{
+ const c=check(`fn load(c) { let r = source.call({id: "wb", country: c}); return r }
+for (c of args.countries) { let r = load(c); if (r.count > 0) { data.write({dataset: r.dataset}) } }
+run("refresh-pages", {class: "country"})`,TOOLS);
+ assert.deepEqual(c.problems,[]);assert.equal(c.ok,true);assert.deepEqual(c.tools.sort(),['data.write','source.call']);assert.deepEqual(c.jobs,['refresh-pages']);
+ assert.ok(parse('let a = [1, 2,]\nlet b = {x: 1,}').length===2);
+});
+
+test('a job runs another job with arguments, sharing the budget',async()=>{
+ const h=host({'data.write':a=>({wrote:a.n})},{child:'data.write({n: args.n})\nreturn args.n * 2'});
+ const r=await run('let a = run("child", {n: 4})\nlet b = run("child", {n: 5})\nreturn a + b',h);
+ assert.equal(r.ok,true,JSON.stringify(r.error));assert.equal(r.returned,18);assert.equal(r.calls,2);
+ const missing=await run('run("nope")',h);assert.equal(missing.ok,false);assert.match(missing.error.message,/No job "nope"/);
+ const loop=await run('run("self")',host({}, {self:'run("self")'}));assert.equal(loop.ok,false);assert.match(loop.error.message,/more than 5 deep/);
+});
