@@ -2,9 +2,9 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // Jobs (app/jobs/store.ts) against in-memory PGlite: saving with checks, the three triggers (timer, event, by hand),
 // run reports, failures coming back, and the platform's own jobs keeping an operator's or agent's change.
 const out=new URL('../node_modules/.cache/job-store-test/',import.meta.url);mkdirSync(out,{recursive:true});
-const stubs={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs'};
-for(const f of ['script','programs','project','builtin','store']){
- let js=ts.transpileModule(readFileSync(new URL(`../app/jobs/${f}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const stubs={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
+for(const [f,path] of Object.entries({script:'jobs/script',programs:'jobs/programs',project:'jobs/project',builtin:'jobs/builtin',store:'jobs/store',objects:'objects/store','system-classes':'framework/system-classes'})){
+ let js=ts.transpileModule(readFileSync(new URL(`../app/${path}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
 }
@@ -13,7 +13,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['jobs, runs and events','job message queues']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['jobs, runs and events','job message queues','objects, classes and change records']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const m=await import(new URL('store.mjs',out).href);const {raised}=await import(new URL('stub-issues.mjs',out).href);const {tasks}=await import(new URL('stub-queue.mjs',out).href);
 const settle=async id=>{for(let i=0;i<200;i++){const j=await m.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('job did not finish: '+id);};
@@ -37,12 +37,12 @@ test('a job is checked before it is saved',async()=>{
  assert.equal(await m.getJob(db,'data.reach_up'),null);
 });
 test('a timer starts a job; the run leaves a report; a timer can wake an agent',async()=>{
- const r=await m.setJob(db,{id:'work.wake_reviewer',title:'Wake the reviewer',script:'let t = msg.send({topic: "weekly_review", target: "site", body: {why: "weekly"}})\nprint("asked")\nreturn t.queued.created',triggers:[{every:'1m'}],by:'manager'});
+ const r=await m.setJob(db,{id:'work.wake_reviewer',title:'Wake the reviewer',script:'let t = message.send({topic: "weekly_review", target: "site", body: {why: "weekly"}})\nprint("asked")\nreturn t.queued.created',triggers:[{every:'1m'}],by:'manager'});
  assert.equal(r.ok,true);
  const d=await m.dispatch(db);assert.deepEqual(d.started,['work.wake_reviewer']);
  const j=await settle('work.wake_reviewer');assert.equal(j.lastStatus,'ok');
  assert.equal(tasks.at(-1).pool,'reviewer');assert.equal(tasks.at(-1).kind,'weekly_review');
- const run=(await m.jobRuns(db,'work.wake_reviewer'))[0];assert.equal(run.status,'ok');assert.equal(run.trigger,'timer');assert.equal(run.report.returned,true);assert.deepEqual(run.report.prints,['asked']);assert.equal(run.report.log[0].tool,'msg.send');
+ const run=(await m.jobRuns(db,'work.wake_reviewer'))[0];assert.equal(run.status,'ok');assert.equal(run.trigger,'timer');assert.equal(run.report.returned,true);assert.deepEqual(run.report.prints,['asked']);assert.equal(run.report.log[0].tool,'message.send');
  assert.deepEqual((await m.dispatch(db)).started,[]);
 });
 test('a message starts the jobs subscribed to its topic; the same thing merges; nothing sent before subscribing is delivered',async()=>{

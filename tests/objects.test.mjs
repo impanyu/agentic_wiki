@@ -84,12 +84,18 @@ test('every write leaves a change record; an object goes back to an earlier vers
  const sent=(await db.query(`select count(*)::int n from platform_events where name='city.changed'`)).rows[0].n;assert.ok(sent>=8);
 });
 test('a job attached to a class is that class\'s own action; a job is an object with a history too',async()=>{
- const script='let o = args.object\nreturn obj.update({class: "city", id: args.id, data: {population: o.population * args.factor}, reason: "scaled by the action"})';
+ const script='let o = args.object\nreturn city.update({id: args.id, data: {population: o.population * args.factor}, reason: "scaled by the action"})';
  await o.create(db,data,{class:'job',id:'data.city_scale',data:{title:'Scale a city\'s population',script,on_kind:'city',action:'scale'},reason:'cities need scaling'});
  const d=await o.describe(db,data,{name:'city'});assert.deepEqual(d.actions.map(a=>a.action),['scale']);assert.equal(d.actions[0].by,'job data.city_scale');
  const r=await o.act(db,data,{class:'city',action:'scale',id:'berlin',args:{factor:2}});assert.deepEqual(r.changed,['population']);
  assert.equal((await o.get(db,data,{class:'city',id:'berlin'})).population,7400000);
  assert.equal((await o.history(db,data,{class:'city',id:'berlin'})).versions[0].by,'job:data.city_scale');
+ // A script calls everything the same way: <class>.<action>({…}) — a general action, an attached job, a platform operation.
+ const s2=await jobs.setJob(db,{id:'data.use_city',script:'let big = city.list({where: {population: {gt: 5000000}}, fields: ["name"]})\ncity.scale({id: "berlin", factor: 0.5})\nlet k = class.get({id: "city"})\nreturn {big: len(big.rows), now: city.get({id: "berlin"}).population, actions: len(k.actions)}',by:'collector'});assert.equal(s2.ok,true,(s2.problems||[]).join(' '));
+ const run=await jobs.runJob(db,s2.job,{trigger:'manual'});assert.equal(run.ok,true,JSON.stringify(run.error));assert.deepEqual(run.returned,{big:1,now:3700000,actions:1});
+ assert.equal((await jobs.setJob(db,{id:'present.touch_city',script:'city.update({id: "berlin", data: {population: 1}, reason: "from above"})',by:'editor'})).ok,false);
+ assert.equal((await jobs.setJob(db,{id:'present.read_city',script:'return city.list({})',by:'editor'})).ok,true);
+ assert.equal((await jobs.setJob(db,{id:'source.read_city',script:'return city.list({})',by:'keeper'})).ok,false);
  await assert.rejects(o.act(db,editor,{class:'city',action:'scale',id:'berlin',args:{factor:2}}),/run by the data layer/);
  await assert.rejects(o.act(db,data,{class:'city',action:'fly',id:'berlin'}),/no action "fly"/);
  await assert.rejects(o.create(db,data,{class:'job',id:'data.city_scale2',data:{script:'return 1',on_kind:'city',action:'scale'},reason:'twice'}),/already has an action "scale"/);

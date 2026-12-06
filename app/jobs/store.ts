@@ -1,6 +1,6 @@
 import type {EntityDb} from '@/app/entity-db/client';
 import {check,run,type RunResult,type Value} from './script';
-import {OPS,toolsFor,callerFor,LAYERS,type Layer} from './programs';
+import {toolsFor,callerFor,LAYERS,type Layer} from './programs';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
 // (./builtin.ts) and the scripts agents write. Three ways a job starts:
 //   {every:"15m"}        a timer (m, h, d)
@@ -153,7 +153,7 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
  if(!LAYERS.includes(layer))return {ok:false,problems:['layer is one of '+LAYERS.join(', ')+'.']};
  const script=input.script??cur?.script;if(!script)return {ok:false,problems:['A new job needs a script.']};
  const problems:string[]=[];
- const c=check(script,toolsFor(layer));if(!c.ok)problems.push(...c.problems);
+ const c=check(script,await (await import('@/app/objects/store')).scriptTools(db,layer));if(!c.ok)problems.push(...c.problems);
  for(const j of c.jobs)if(!await getJob(db,j))problems.push('run("'+j+'"): no such job.');
  const triggers=input.triggers??cur?.triggers??[];problems.push(...triggerProblems(triggers));
  if(input.status&&!['active','paused'].includes(input.status))problems.push('status is active or paused.');
@@ -173,7 +173,7 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
 export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:string[]}>{
  const {BUILTIN}=await import('./builtin');const problems:string[]=[];
  for(const b of BUILTIN){
-  const c=check(b.script,toolsFor(b.layer));const tp=triggerProblems(b.triggers);
+  const c=check(b.script,toolsFor(b.layer));const tp=triggerProblems(b.triggers); // built-in jobs call the platform's operations only
   if(!c.ok||tp.length){problems.push(b.id+': '+[...c.problems,...tp].join(' '));continue;}
   await db.query(`insert into jobs(id,layer,title,description,script,default_script,triggers,default_triggers,owner,budget,event_cursor)
    values ($1,$2,$3,$4,$5,$5,$6::jsonb,$6::jsonb,$8,$7::jsonb,(select coalesce(max(id),0) from platform_events))
@@ -200,11 +200,11 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  await db.query(`update job_runs set status='interrupted', finished_at=now() where job_id=$1 and status='running'`,[job.id]);
  const runId=String((await db.query(`insert into job_runs(job_id,trigger,trigger_detail) values ($1,$2,$3::jsonb) returning id`,[job.id,o.trigger,JSON.stringify({...(o.detail||{}),...(o.by?{by:o.by}:{})})])).rows[0].id);
  const lease=setInterval(()=>{void db.query(`update jobs set running_until=now()+interval '10 minutes' where id=$1`,[job.id]).catch(()=>{});},120_000);
- const tools=toolsFor(job.layer);
+ const {callTool,scriptTools}=await import('@/app/objects/store');const tools=await scriptTools(db,job.layer);
  let report:RunResult;
  try{
   report=await run(job.script,{tools,
-   call:async(tool,args)=>{const op=OPS[tool];if(!op)throw new Error('No such tool: '+tool);return clean(await op.run(db,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,Value>,callerFor(job.layer,'job:'+job.id)));},
+   call:async(tool,args)=>clean(await callTool(db,callerFor(job.layer,'job:'+job.id),tool,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,unknown>)),
    job:async id=>(await getJob(db,id))?.script??null},
    {args:o.args??null,budget:job.budget});
  }catch(e){report={ok:false,error:{line:0,message:String((e as Error).message)},calls:0,steps:0,ms:0,log:[],prints:[]};}

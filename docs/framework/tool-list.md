@@ -211,9 +211,9 @@
 ```
 let out = {}
 let failed = []
-try { out.merged = data.dedup({limit: 300}) } catch (e) { push(failed, {step: "merged", error: e}) }
-try { out.found = data.dedup_find({limit: 2000}) } catch (e) { push(failed, {step: "found", error: e}) }
-try { out.judged = data.dedup_judge({}) } catch (e) { push(failed, {step: "judged", error: e}) }
+try { out.merged = entity.merge_duplicates({limit: 300}) } catch (e) { push(failed, {step: "merged", error: e}) }
+try { out.found = entity.find_duplicates({limit: 2000}) } catch (e) { push(failed, {step: "found", error: e}) }
+try { out.judged = entity.judge_duplicates({}) } catch (e) { push(failed, {step: "judged", error: e}) }
 if (len(failed) > 0) { stop("some steps failed", {failed: failed, done: out}) }
 return out
 ```
@@ -224,7 +224,7 @@ return out
 
 | | 说明 |
 |---|---|
-| 发 | `msg.send({topic, target, body, priority})`。发的人只写主题，不用知道谁处理 |
+| 发 | `message.send({topic, target, body, priority})`。发的人只写主题，不用知道谁处理 |
 | 路由 | 主题是某一层代理的工作 → 进那一层代理的队列；有作业订阅了这个主题（`{on: "主题"}`）→ 进那个作业的队列 |
 | 领取 | 同一层的代理是同质的，共用一个队列，谁空谁领，可并行处理多条。一条消息在一个队列里只被领取一次 |
 | 保证 | 队列只保证消息被处理：处理结束才离开队列；消费者中途被重启打断就重新投递。没有"确认"这个动作 |
@@ -295,21 +295,17 @@ return out
 - 动作：通用动作（所有类都有）和专有动作（只有这个类有）。
 - 消息：对象每次变化，发一条主题为"类名.changed"的消息，目标是对象编号。作业可以订阅它。
 
-**通用动作（脚本里的名字；代理用下划线形式 obj_class 等）**
+**一种叫法：`类.动作({…})`**。脚本里所有调用都是这个形式，没有别的工具：
 
-| 动作 | 作用 |
+| 种类 | 例子 |
 |---|---|
-| `obj.class` | 列出所有类；或一个类的字段、可做的事、专有动作 |
-| `obj.get` | 取一个对象 |
-| `obj.list` | 按条件筛选、关键词、排序、翻页、只取部分字段、计数；或分组统计 |
-| `obj.create` | 新建一个或一批（最多 500） |
-| `obj.update` | 修改部分字段 |
-| `obj.delete` | 删除 |
-| `obj.history` | 版本记录：改了哪些字段、原值、新值、谁、原因 |
-| `obj.restore` | 回退到某个版本（删除后也能找回） |
-| `obj.act` | 执行类的专有动作 |
+| 通用动作（每个类都有） | `city.get({id})`、`city.list({where, q, sort, fields, limit, count})`、`city.list({group, agg})`、`city.create({id, data, reason})`、`city.update({id, data, reason})`、`city.delete({id, reason})`、`city.history({id})`、`city.restore({id, version, reason})` |
+| 类动作（静态，针对整个类） | `source.check({})`、`entity.merge_duplicates({limit})`、`page.rebuild({})`、`message.send({topic, …})` |
+| 对象动作（针对一个对象） | `city.scale({id, factor})`（代理挂在 city 上的作业） |
 
-**类也是对象**：属于"class"这个类。代理新建一个类，就是对 class 执行 `obj.create`；给类加字段就是 `obj.update`。新类马上能用全部通用动作，不需要新增任何工具。
+平台原来按层命名的操作（data.dedup、work.triggers、msg.send 等）已全部改成类的动作，旧名字不再存在。代理用的函数工具是同一套：obj_class、obj_get、obj_list、obj_create、obj_update、obj_delete、obj_history、obj_act（类名作为参数）。
+
+**类也是对象**：属于"class"这个类。代理新建一个类，就是 `class.create`；给类加字段就是 `class.update`；看一个类的字段和动作是 `class.get`。新类马上能用全部通用动作，不需要新增任何工具。
 
 **专有动作 = 挂在类上的程序**：平台的操作（`app/jobs/programs.ts` 里标了 `on`）和代理写的作业（作业记录上写明 `on_kind` 和 `action`）。作业就是代理能写的"方法"；不挂在任何类上的作业是独立的后台程序。作业本身也是 job 类的对象。
 

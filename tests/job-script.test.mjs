@@ -113,17 +113,17 @@ test('every built-in job parses, calls only tools of its layer and below, and ha
  const used=new Set();
  for(const b of BUILTIN){const c=check(b.script,toolsFor(b.layer));assert.equal(c.ok,true,b.id+': '+c.problems.join(' '));c.tools.forEach(t=>used.add(t));
   for(const t of b.triggers)assert.ok(/^\d+(m|h|d)$/.test(t.every||'')||/^[a-z._]+$/.test(t.on||''),b.id);}
- // No background operation is left outside a job, so nothing runs in the background that cannot be seen (the general
- // object actions, obj.*, are tools for scripts and agents, not background programs).
- assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&!k.startsWith('obj.')),[]);
- assert.ok(toolsFor('source').includes('obj.list')&&toolsFor('present').includes('obj.create'));
+ // No operation is left outside a job, so nothing runs in the background that cannot be seen.
+ assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)),[]);
+ // Every operation is an action of a class, named "<class>.<action>": no layer names as prefixes.
+ for(const k of Object.keys(OPS)){assert.match(k,/^[a-z][a-z_]*\.[a-z][a-z_]*$/);assert.ok(!['data','refine','audit','work','msg','obj'].includes(k.split('.')[0]),k);}
  // A layer cannot reach above itself: the data layer may not call page or audit operations.
  assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,true);
- assert.equal(check('msg.send({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);
+ assert.equal(check('message.send({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);
 });
 test('a built-in pipeline goes on after a failing step and stops with the failures; an event job reads its events',async()=>{
  const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const by=id=>BUILTIN.find(b=>b.id===id).script;
- const calls=[];const h={tools:['data.dedup','data.dedup_find','data.dedup_judge','refine.recompute'],call:async(t,a)=>{calls.push([t,a]);if(t==='data.dedup_find')throw new Error('database busy');return t==='refine.recompute'?{recomputed:[a.class+'_index']}:{merged:3};}};
+ const calls=[];const h={tools:['entity.merge_duplicates','entity.find_duplicates','entity.judge_duplicates','measure.recompute'],call:async(t,a)=>{calls.push([t,a]);if(t==='entity.find_duplicates')throw new Error('database busy');return t==='measure.recompute'?{recomputed:[a.class+'_index']}:{merged:3};}};
  const r=await run(by('data.duplicates'),h);
  assert.equal(r.ok,false);assert.equal(r.stopped.reason,'some steps failed');assert.equal(calls.length,3);
  assert.equal(r.stopped.evidence.failed[0].step,'found');assert.deepEqual(r.stopped.evidence.done.merged,{merged:3});
