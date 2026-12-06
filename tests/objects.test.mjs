@@ -268,7 +268,19 @@ test('an agent is an object the manager keeps: what it listens to is checked, an
  // Only the manager changes an agent; an agent listens to named messages of classes its layers can read.
  await assert.rejects(o.update(db,editor,{class:'agent',id:'editor',data:{listens:['city.changed']},reason:'I decide'}),/belongs to the work layer/);
  await assert.rejects(o.update(db,manager,{class:'agent',id:'editor',data:{listens:['vanished']},reason:'nothing sends it'}),/There is no message "vanished"/);
- await assert.rejects(o.create(db,manager,{class:'agent',id:'poet',data:{works_in:['present']},reason:'a new colleague'}),/The platform runs these agents/);
+ // The manager adds an agent: it has its own queue, gets what it listens to and what is asked of it by name.
+ await assert.rejects(o.create(db,manager,{class:'agent',id:'poet',data:{works_in:['present'],workers:9},reason:'a new colleague'}),/workers is 1 to 4/);
+ await assert.rejects(o.create(db,manager,{class:'agent',id:'poet',data:{works_in:['poetry']},reason:'a new colleague'}),/works_in is a list of layers/);
+ await o.create(db,manager,{class:'agent',id:'poet',data:{works_in:['present'],does:'Writes verse about cities.',listens:['city.changed'],workers:2},reason:'a new colleague'});
+ globalThis.__queued=[];
+ await o.callTool(db,data,'request.emit',{to:'poet',about:'oslo',body:{please:'a verse'}});
+ await o.update(db,data,{class:'city',id:'oslo',data:{population:705000},reason:'grew a little'});
+ assert.deepEqual(globalThis.__queued.map(q=>[q.pool,q.target]),[['poet','request:oslo'],['poet','city.changed:oslo']]);
+ await assert.rejects(o.callTool(db,data,'request.emit',{to:'nobody',body:{}}),/a layer .* or the id of an agent/);
+ await o.remove(db,manager,{class:'agent',id:'poet',reason:'the poet leaves'});
+ // The layers are objects too.
+ assert.deepEqual((await o.list(db,data,{class:'layer',sort:'id',fields:['writes']})).rows.map(r=>r.id),['audit','data','present','refine','source','work']);
+ await assert.rejects(o.update(db,manager,{class:'layer',id:'data',data:{does:'mine'},reason:'rewrite the layer'}),/written by the platform/);
  await o.update(db,manager,{class:'agent',id:'editor',data:{listens:['city.changed']},reason:'the editor follows cities'});
  // Sent automatically or by hand, the message reaches the agent's queue.
  globalThis.__queued=[];
@@ -344,6 +356,10 @@ job data.tower_watch on changed where class = tower { return args.message.target
  assert.equal(await o.kindOf(db,'shed'),null);
  await assert.rejects(o.define(db,data,{source:'class shed {\n emits rang: "It rang"\n width: number\n}',reason:'the old way'}),/Line 2: The kinds of message are fixed/);
  await assert.rejects(o.define(db,data,{source:'class shed {\n method ring() { emit nothing_rang({}) }\n width: number\n}',reason:'no such message'}),/Method "ring" of class "shed"/);
+ // The order things are written in does not matter.
+ {const r=await o.define(db,data,{source:'class annex extends wing {\n rooms: number\n}\nclass wing {\n width: number\n method biggest() { return yard.list({sort: "-area", limit: 1}).rows }\n}\nclass yard {\n area: number\n}',reason:'any order'});
+  assert.deepEqual(r.defined.map(d=>[d.class,d.created]).sort(),[['annex',true],['wing',true],['yard',true]]);assert.deepEqual((await o.describe(db,data,{name:'annex'})).actions.map(a=>a.action),['biggest']);
+  assert.deepEqual((await o.define(db,data,{source:'class annex extends wing {\n rooms: number\n}\nclass wing {\n width: number\n method biggest() { return yard.list({sort: "-area", limit: 1}).rows }\n}\nclass yard {\n area: number\n}',reason:'again'})).defined.map(d=>d.unchanged),[true,true,true]);}
  await assert.rejects(o.define(db,data,{source:'class rang extends message {\n bell: text\n}',reason:'my own message'}),/is not extended/);
  await assert.rejects(o.define(db,data,{source:'job data.x on changed where class = building and colour = red { return 1 }',reason:'what'}),/narrowed by class, action/);
  await assert.rejects(o.define(db,data,{source:'job data.x on changed { return 1 }',reason:'which class'}),/name one with "on changed where class = <class>"/);

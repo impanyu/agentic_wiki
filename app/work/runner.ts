@@ -12,11 +12,21 @@ const RESULT={type:'object',additionalProperties:false,required:['summary','requ
  requests:{type:'array',items:{type:'object',additionalProperties:false,required:['kind','target','why','details'],properties:{kind:{type:'string'},target:{type:'string'},why:{type:'string'},details:{type:'string'}}}},
  verdict:{type:'object',additionalProperties:false,required:['approved','issues'],properties:{approved:{type:'boolean'},
   issues:{type:'array',items:{type:'object',additionalProperties:false,required:['owner','target','problem','fix'],properties:{owner:{type:'string',enum:['editor','collector']},target:{type:'string'},problem:{type:'string'},fix:{type:'string'}}}}}}}};
-const sizes=():Record<Pool,number>=>{const out:Record<Pool,number>={collector:2,editor:1,reviewer:1,manager:1,keeper:1};
+// The agents are objects of class "agent" (kept by the manager): the five the platform starts with, and any other the
+// manager adds. Each has its own queue (its id); a paused one takes no work.
+const BUILT_IN=['collector','editor','reviewer','manager','keeper'];
+type AgentRow={id:string;works_in:string[];does:string;status:string;workers:number};
+async function agentsOf(db:Queryable):Promise<AgentRow[]>{
+ try{return (await db.query<{id:string;data:Row}>(`select id, data from objects where kind='agent'`)).rows.map(r=>({id:r.id,works_in:((r.data.works_in as unknown[])||[]).map(String),does:String(r.data.does||''),status:String(r.data.status||'active'),workers:Number(r.data.workers)||1}));}
+ catch{return [];}
+}
+const sizes=(agents:AgentRow[]):Record<Pool,number>=>{const out:Record<Pool,number>={collector:2,editor:1,reviewer:1,manager:1,keeper:1};
+ for(const a of agents)if(!BUILT_IN.includes(a.id))out[a.id]=Math.min(4,Math.max(1,a.workers));
  for(const p of String(process.env.WORK_POOLS||'').split(',')){const [k,v]=p.split(':');if(k in out&&Number.isFinite(Number(v)))out[k as Pool]=Math.max(0,Number(v));}
  // The pools are shared by WORK_INSTANCES worker processes (rankwiki-teams@1..N): each runs its share, so one process
  // failing (out of memory) interrupts a fraction of the running work, not all of it.
  const n=Math.max(1,Number(process.env.WORK_INSTANCES||1));if(n>1)for(const k of Object.keys(out) as Pool[])out[k]=out[k]?Math.max(1,Math.ceil(out[k]/n)):0;
+ for(const a of agents)if(a.status==='paused')out[a.id]=0;
  return out;};
 
 // A deploy does not cut running tasks short (an agent's hours of work would start over): it leaves a drain mark
@@ -56,7 +66,7 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
   for(const l of lost)l.interrupted=Math.max(0,(l.interrupted||1)-1);
  }
  for(const l of lost)if(l.interrupted>=6){await finish(db,l.id,'failed',{error:'interrupted 6 times'});await enqueue(db,{kind:'arbitrate',pool:'manager',target:'task:'+l.id,priority:60,payload:{why:'stuck',task:l}});}
- const started:string[]=[];const size=sizes();
+ const started:string[]=[];const size=sizes(await agentsOf(db));
  for(const pool of Object.keys(size) as Pool[]){
   // No model available a moment ago for this pool: it waits before claiming again (a task claimed now would fail the same way).
   if((pause.get(pool)?.until||0)>Date.now())continue;
@@ -76,7 +86,13 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  {const p=(t.payload||{}) as Row;const specific=(Array.isArray(p.requests)?p.requests as Row[]:[]).some(r=>r&&(r.report||r.issue||r.auditIssues||r.details||r.why));
   if(p.duringRun&&def.gate&&!specific&&!(await def.gate(db,t).catch(()=>'unknown'))){await finish(db,t.id,'done',{note:'covered by the run that was in progress'});log({event:'task_covered',id:t.id,kind:t.kind,target:t.target});return;}}
  const {RULES,COLLECTOR,EDITOR_BUILD,REVIEWER,MANAGER,KEEPER}=await import('@/app/teams/charter');
- const base={collector:COLLECTOR,editor:EDITOR_BUILD,reviewer:REVIEWER,manager:MANAGER,keeper:KEEPER}[def.pool];
+ // An agent the manager added: it works with the tools of the layer it works in, as itself, for what its object says.
+ const me=BUILT_IN.includes(def.pool)?null:(await agentsOf(db)).find(a=>a.id===def.pool)||null;
+ if(!BUILT_IN.includes(def.pool)&&!me){await finish(db,t.id,'failed',{error:'no agent "'+def.pool+'"'});return;}
+ const {QUEUES}=await import('@/app/jobs/store');
+ const role=(me?QUEUES[me.works_in[0]]||'manager':def.pool) as 'collector'|'editor'|'reviewer'|'manager'|'keeper';
+ const base=me?'You are "'+me.id+'", an agent of this platform. What you are there for: '+(me.does||'(not said)')+' You work in the '+me.works_in.join(' and ')+' layer'+(me.works_in.length>1?'s':'')+': you read every layer and write only '+(me.works_in.length>1?'those':'that one')+'. Do what the task asks with your tools; what belongs to another layer, ask of it.'
+  :{collector:COLLECTOR,editor:EDITOR_BUILD,reviewer:REVIEWER,manager:MANAGER,keeper:KEEPER}[role];
  // The target's context, and the page the tools work on.
  const cls=t.target.startsWith('class:')?t.target.slice(6):def.target==='class'?t.target:'';
  const klass=cls?await classInfo(db,cls):null;
@@ -85,10 +101,10 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  const general=(await db.query<{id:string}>(`select id from topics where slug='general'`)).rows[0]?.id||'';
  const topicId=page?.topicId||klass?.topicId||general;
  const task={kind:t.kind,title:def.title,target:t.target,payload:t.payload,...(klass?{class:klass}:{}),...(page?{page}:{}),
-  mayRequest:MAY_REQUEST[def.pool].map(k=>({kind:k,what:KINDS[k]?.title}))};
+  mayRequest:MAY_REQUEST[role].map(k=>({kind:k,what:KINDS[k]?.title}))};
  // Curated sources only: this overrides every mention of raw fetching tools (fetch_data, crawl_pages, call_public_source…) above.
  const {CURATED_ONLY}=await import('@/app/raw/curated');
- const curatedNote=CURATED_ONLY&&def.pool!=='keeper'?'\n\nCURATED SOURCES ONLY (overrides anything above): data comes in only through source_get on curated sources — the sources studied one by one with a full spec (raw_spec with an empty id lists them; source_catalog finds them by subject). Raw fetching tools (fetch_data, extract_tables, crawl_pages, browse_page, extract_fields, llm_extract, call_public_source, from_source), open data portals and catalogue leads are not yours, and collection rules may use only source_get, query_data, describe_data, entity_upsert, bulk_import of a curated source\'s own file, define_metric and compute_metric. When no curated source holds what is wanted, leave it and say so in your summary (with the source that would hold it): it waits until that source is curated. Use web_search and site_search only to check, never to collect.':'';
+ const curatedNote=CURATED_ONLY&&role!=='keeper'?'\n\nCURATED SOURCES ONLY (overrides anything above): data comes in only through source_get on curated sources — the sources studied one by one with a full spec (raw_spec with an empty id lists them; source_catalog finds them by subject). Raw fetching tools (fetch_data, extract_tables, crawl_pages, browse_page, extract_fields, llm_extract, call_public_source, from_source), open data portals and catalogue leads are not yours, and collection rules may use only source_get, query_data, describe_data, entity_upsert, bulk_import of a curated source\'s own file, define_metric and compute_metric. When no curated source holds what is wanted, leave it and say so in your summary (with the source that would hold it): it waits until that source is curated. Use web_search and site_search only to check, never to collect.':'';
  // Two ways to use the platform's operations: call tools one by one now, or write a job (a script of tool calls with
  // a timer or a message as its trigger) that the platform runs without you.
  const jobsNote=process.env.JOBS==='0'?'':'\n\nPROGRAMS AND MESSAGES: whatever repeats or runs in bulk belongs in a job, not in your own tool calls: job_get lists the platform\'s background programs and their last results; job_set writes or reschedules one of your layer (tool_get lists the tools a script may call); job_run runs one now and returns its report. To ask anything of another layer, msg_send (a topic, optionally the layer to receive it); msg_queue shows what waits for your layer.\n\nOBJECTS: everything the platform holds is an object of a class. obj_class lists the classes (and each one\'s fields and own actions); obj_get and obj_list read the classes of every layer; obj_create, obj_update and obj_delete write the classes of your own layer only (the manager writes every layer; to have another layer change something of its own, send it a message), each with a reason (obj_history shows the versions and restores one); obj_act runs a class\'s own action. You may add a class of your layer (obj_create on class "class") and write its methods in it ("methods": scripts that run at once when called); a job is a separate thing, a background program of your layer started by a timer or a message. Classes and jobs are best written in the platform\'s language, as one text: obj_act on class "class", action "define", argsJson {"source": "class building {\\n  height: number, required \\"Metres\\"\\n  method raise(by_m) { return self.update({id: args.id, data: {height: this.height + by_m}, reason: \\"raised\\"}) }\\n  method ask() { emit request({to: \\"audit\\", about: args.id, body: {please: \\"look at it\\"}}) }\\n}\\njob data.follow on changed where class = building and field = height { return args.message.targets }", "reason": "…"}. The kinds of message are fixed (obj_class with name "" lists them): changed (every write of a class; listen with on changed where class = <class>, optionally and action = create|update|delete, and field = <a field>), done and failed (jobs and agents\' work), the timers, and a request to another layer (emit request({to, about, body})). Nobody defines new kinds: to announce something, change a field or create an object that records it. A method of another layer\'s class can be called when it only reads; one that writes is refused — send a request instead.';
@@ -100,7 +116,7 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  try{
   // A task is judged by its own gate; a collector's task with none (a proposal) or a check's trial is not held to the
   // role's topic-wide default; page reviews keep the reviewer's evidence rule (a broken recipe elsewhere in the topic used to fail unrelated tasks).
-  result=await ask(def.pool,agent,topicId,instructions,task,RESULT,e=>log({task:t.id,...e}),def.budget,def.gate?async()=>def.gate!(db,t):def.pool==='collector'||t.kind==='check_trial'?async()=>undefined:undefined) as Row;
+  result=await ask(role,agent,topicId,instructions,task,RESULT,e=>log({task:t.id,...e}),def.budget,def.gate?async()=>def.gate!(db,t):me||role==='collector'||t.kind==='check_trial'?async()=>undefined:undefined,undefined,me?{actor:me.id,layers:me.works_in}:undefined) as Row;
   pause.delete(def.pool);
  }catch(e){
   const {transientModelError}=await import('@/app/teams/run');
@@ -129,7 +145,7 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  // Requests to other pools (only what this pool may ask), at most 8.
  for(const r of ((result.requests as Row[])||[]).slice(0,t.kind==='manager_plan'?25:8)){
   const k=String(r.kind),target=String(r.target||'').trim();
-  if(!MAY_REQUEST[def.pool].includes(k)||!KINDS[k]||!target)continue;
+  if(!MAY_REQUEST[role].includes(k)||!KINDS[k]||!target)continue;
   await enqueue(db,{kind:k,pool:KINDS[k].pool,target,priority:t.priority,parentId:t.id,requestedBy:def.pool+':'+t.kind,payload:{why:String(r.why||''),details:String(r.details||''),fromTask:t.id,...(def.pool==='editor'&&page?{page:page.slug}:{})}});
  }
  let status:'done'|'returned'='done';

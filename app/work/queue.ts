@@ -3,7 +3,8 @@ import type {Queryable} from '@/app/entity-db/client';
 // page — a topic slug of the site map), a pool (who does it), a priority. One waiting task per kind and target: asking
 // again adds the request to the waiting task (its payload's requests). Work being processed is never joined: what is
 // asked meanwhile waits as a new task, taken only after the one in progress ends (one agent per object at a time).
-export type Pool='collector'|'editor'|'reviewer'|'manager'|'keeper';
+// A pool is the queue of one agent: its id (the five the platform starts with, and any agent object the manager adds).
+export type Pool=string;
 export type Task={id:string;kind:string;pool:Pool;target:string;priority:number;status:string;payload:Record<string,unknown>;parent_id:string|null;requested_by:string;attempts:number;result:Record<string,unknown>|null;created_at:string};
 export const INSTANCE=process.env.RANKWIKI_INSTANCE||(process.env.RANKWIKI_ROLE||'app')+':'+(process.env.PORT||'');
 

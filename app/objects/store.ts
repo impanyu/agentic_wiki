@@ -75,9 +75,11 @@ Object.assign(PLATFORM,{
  topic:{name:'topic',layer:'present',title:'Site map node',means:'A node of the site map: a directory page and what sits under it.',origin:'platform',history:'none',writable:false,
   table:{name:'topics',key:['id']},fields:[fl('id','text','The node id.'),fl('parent_id','text','Its parent node.'),fl('slug','text','Its address.'),fl('name','text','Its name.'),fl('description','text','Its description.'),fl('status','text','Its status.')]},
  // The agents: who works in which layer and which messages wake them. An administrative class, kept by the manager.
+ layer:{name:'layer',layer:'work',title:'Layer',means:'A layer of the platform: what it is for, what it writes, the agent that works in it. Every layer reads every layer. Kept by the platform.',origin:'platform',history:'none',writable:false,
+  fields:[fl('does','text','What the layer is for.'),fl('writes','text','What it may write: its own layer, or every layer.'),fl('agent','text','The agent that works in it.')]},
  agent:{name:'agent',layer:'work',title:'Agent',means:'An agent of the platform: the layers it works in, what it is there for, and the messages it listens to. A message it listens to is put in its queue when it is sent. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
-  fields:[fl('works_in','list','The layers it works in: it writes these and reads them and the layers below.',{required:true}),fl('does','text','What it is there for.'),
-   fl('listens','list','The messages it listens to, for example ["city.changed", "page.reviewed"]: named messages of classes its layers can read.'),fl('status','text','active or paused.')]},
+  fields:[fl('works_in','list','The layers it works in: it writes these and reads every layer.',{required:true}),fl('does','text','What it is there for.'),
+   fl('listens','list','The messages it listens to, for example ["city.changed", "page.reviewed"]: named messages of classes its layers can read.'),fl('status','text','active or paused: a paused agent takes no work and gets no messages.'),fl('workers','number','How many pieces of work it does at the same time (1 to 4; default 1).')]},
  job:{name:'job',layer:'work',layerField:'layer',title:'Job',means:'An asynchronous program of a layer: a stored script started by a timer, a message or by hand; each run leaves a report. (What a class\'s objects can do is a method, written in the class.)',origin:'platform',history:'full',writable:true,
   table:{name:'jobs',key:['id']},fields:[fl('id','text','"<layer>.<name>".',{required:true}),fl('layer','text','The layer it belongs to.'),fl('title','text','What it does.'),fl('description','text','More about it.'),
    fl('script','text','The job script.',{required:true}),fl('triggers','json','When it runs: [{"every":"1h"}], [{"on":"topic"}], [] = by hand or as an action.'),fl('status','text','active or paused.'),
@@ -485,7 +487,8 @@ async function sendRequest(db:EntityDb,c:Caller,a:Row):Promise<unknown>{
 // An agent object: one per agent the platform runs; what it listens to must be something its layers can hear.
 async function checkAgent(db:EntityDb,id:string,a:Row,isNew:boolean):Promise<void>{
  const {QUEUES}=await import('@/app/jobs/store');const ids=[...new Set(Object.values(QUEUES))];
- if(isNew&&!ids.includes(id as never))throw new Error('The platform runs these agents: '+ids.join(', ')+'. Their objects exist; change them with update.');
+ void ids;void isNew;if(!NAME.test(id))throw new Error('An agent\'s id is a lowercase word, for example translator.');
+ if(a.workers!==undefined&&a.workers!==null&&!(Number.isInteger(a.workers)&&Number(a.workers)>=1&&Number(a.workers)<=4))throw new Error('workers is 1 to 4.');
  const layers=(a.works_in as unknown[]||[]).map(String);if(!layers.length||layers.some(l=>!LAYERS.includes(l as Layer)))throw new Error('works_in is a list of layers: '+LAYERS.join(', ')+'.');
  if(a.status!==undefined&&!['active','paused'].includes(String(a.status)))throw new Error('status is active or paused.');
  for(const t of ((a.listens as unknown[])||[]).map(String)){let last:unknown=null,ok=false;
@@ -789,7 +792,13 @@ export async function define(db:EntityDb,c:Caller,a:{source?:unknown;reason?:unk
  return await db.tx(async t=>defineAll({...db,query:t.query} as EntityDb,c,defs,reason));
 }
 async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[]},reason:string):Promise<unknown>{const done:Row[]=[];
- for(const k of defs.classes as never[] as import('./define').Defs['classes']){const cur=await kindOf(db,k.name);
+ // The order things are written in does not matter: a class comes after the class it extends, and a new class exists
+ // (without its methods) before any method is checked, so methods may call classes written further down.
+ const all=defs.classes as never[] as import('./define').Defs['classes'];const sorted:typeof all=[];
+ const place=(k:typeof all[number],seen:string[]=[])=>{if(sorted.includes(k)||seen.includes(k.name))return;const up=all.find(x=>x.name===k.extends);if(up)place(up,[...seen,k.name]);sorted.push(k);};
+ for(const k of all)place(k);
+ const made=new Set<string>();
+ for(const k of sorted){const cur=await kindOf(db,k.name);
   // A class with no layer named belongs where it is already, else where the class it extends is (if the caller works there), else to the caller's layer.
   const up=k.extends?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes[0];
   // In the shape the class is kept in, so that the same text again is no change.
@@ -797,7 +806,10 @@ async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[]},re
    ...k.fields.filter(f=>f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',by:f.by,...(f.needed_for?.length?{needed_for:f.needed_for}:{})}))];
   const data:Row={name:k.name,layer:k.layer||home,fields,methods:k.methods.length?k.methods:null,
    ...(k.title?{title:k.title}:{}),...(k.means?{means:k.means}:{}),...(k.history?{history:k.history}:{}),extends:k.extends||null};
-  done.push({class:k.name,...await put(db,c,META,k.name,data,reason,'save')});}
+  if(!cur&&k.methods.length&&sorted.length>1){await put(db,c,META,k.name,{...data,methods:null},reason,'save');made.add(k.name);}
+  else done.push({class:k.name,...await put(db,c,META,k.name,data,reason,'save'),data});
+  if(made.has(k.name))done.push({class:k.name,created:true,data});}
+ for(const d of done)if(made.has(String(d.class)))await put(db,c,META,String(d.class),d.data as Row,reason,'save');
  const jobKind=await need(db,'job');
  for(const j of defs.jobs as never[] as import('./define').Defs['jobs'])done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});
  return {defined:done.map(d=>({...(d.class?{class:d.class}:{job:d.job}),...(d.unchanged?{unchanged:true}:d.created?{created:true}:{changed:d.changed})}))};

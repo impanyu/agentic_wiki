@@ -13,26 +13,26 @@ export type Log=(e:Record<string,unknown>)=>void;
 // A builder step that fails or never passes its checks on the open chain is redone once on the commercial model,
 // so an open model can never lower the quality floor.
 export type Accept=()=>Promise<string|undefined>;
-export async function ask(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},accept?:Accept,tools?:string[]){
+export async function ask(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},accept?:Accept,tools?:string[],as?:{actor:string;layers:string[]}){
  const builder=role==='editor'||role==='collector';
  // The team's reviewer judges on open models too (a different family from the builders', so it is an independent
  // check), with the commercial model as its fallback; the manager's rulings stay on the commercial model.
  // REVIEWER_CLASS=premium puts reviews back on the commercial model.
  if(role==='reviewer'&&process.env.REVIEWER_CLASS!=='premium'){
-  try{return await askOnce(role,agent,topicId,instructions,task,schema,log,budget,'review',accept,tools);}
-  catch(e){log({event:'escalated',role,from:'review',to:'premium',reason:(e as Error).message.slice(0,300)});return askOnce(role,agent,topicId,instructions,task,schema,log,budget,'premium',accept,tools);}
+  try{return await askOnce(role,agent,topicId,instructions,task,schema,log,budget,'review',accept,tools,as);}
+  catch(e){log({event:'escalated',role,from:'review',to:'premium',reason:(e as Error).message.slice(0,300)});return askOnce(role,agent,topicId,instructions,task,schema,log,budget,'premium',accept,tools,as);}
  }
- if(!builder)return askOnce(role,agent,topicId,instructions,task,schema,log,budget,'premium',accept,tools);
- try{return await askOnce(role,agent,topicId,instructions,task,schema,log,budget,'agent',accept,tools);}
+ if(!builder)return askOnce(role,agent,topicId,instructions,task,schema,log,budget,'premium',accept,tools,as);
+ try{return await askOnce(role,agent,topicId,instructions,task,schema,log,budget,'agent',accept,tools,as);}
  catch(e){
   // A stage's acceptance check not met is the work's state, not the model's failing: no second, costlier run.
   if(accept&&/AGENT_INVALID_FINAL/.test((e as Error).message))throw e;
-  log({event:'escalated',role,from:'agent',to:'premium',reason:(e as Error).message.slice(0,300)});return askOnce(role,agent,topicId,instructions,task,schema,log,budget,'premium',accept,tools);}
+  log({event:'escalated',role,from:'agent',to:'premium',reason:(e as Error).message.slice(0,300)});return askOnce(role,agent,topicId,instructions,task,schema,log,budget,'premium',accept,tools,as);}
 }
-async function askOnce(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},llmClass:'agent'|'premium'|'review',accept?:Accept,tools?:string[]){
+async function askOnce(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},llmClass:'agent'|'premium'|'review',accept?:Accept,tools?:string[],as?:{actor:string;layers:string[]}){
  const db=await entityDb();
  const runId=await startTeamRun(db,{topicId,role,task:typeof task==='string'?task:JSON.stringify(task)});
- const ctx={userId:OWNER,ownerId:OWNER,language:'en',visibility:'public',agent:{id:agent.id}} as unknown as AgentContext;
+ const ctx={userId:OWNER,ownerId:OWNER,language:'en',visibility:'public',agent:{id:agent.id},...(as?{actor:as.actor,layers:as.layers}:{})} as unknown as AgentContext;
  log({event:'agent_started',role,runId,llmClass});
  let calls=0;const used:{tool:string;args:string}[]=[];
  try{

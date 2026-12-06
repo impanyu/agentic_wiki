@@ -129,7 +129,9 @@ export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string
  const target=String(m.target||'');const body=m.body||{};const out:Sent={topic,queued:{},jobs:true};
  const {KINDS}=await import('@/app/work/kinds');const kind=KINDS[topic];
  if(m.to){
-  const pool=QUEUES[String(m.to)];if(!pool)throw new Error('to: one of source, data, refine, present, audit, work.');
+  // to: a layer (its agent), or one agent by its id.
+  const pool:string|undefined=QUEUES[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
+  if(!pool)throw new Error('to: a layer (source, data, refine, present, audit, work) or the id of an agent (agent.list({}) lists them).');
   const {enqueue}=await import('@/app/work/queue');const own=kind&&kind.pool===pool;
   const r=await enqueue(db,own?{kind:topic,pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message'}
    :{kind:'message',pool,target:topic+(target?':'+target:''),priority:m.priority,payload:{...body,topic,about:target,chain},requestedBy:m.from||'message'});
@@ -184,6 +186,9 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
 // stored beside it and can be restored); an untouched one follows the code.
 const AGENTS:[string,string[],string][]=[['keeper',['source'],'Keeps the sources: studies them, repairs them, watches their health.'],['collector',['data','refine'],'Collects and refines the data of each class.'],
  ['editor',['present'],'Builds and maintains what readers see.'],['reviewer',['audit'],'Checks the data and the pages and says what is wrong.'],['manager',['work'],'Plans the work and settles disputes.']];
+const LAYER_ROWS:[string,string,string][]=[['source','Where data comes from: the studied sources and their operations.','its own layer'],['data','The classes and their objects, collected from the sources.','its own layer'],
+ ['refine','What is worked out from the data: measures, indexes, cleaned and merged data.','its own layer'],['present','What users see: pages, programs and the query service.','its own layer'],
+ ['audit','Checks the other layers and says what is wrong; fills in its own yes/no fields on their objects.','its own layer, and its yes/no fields on other layers\' objects'],['work','The manager: agents, jobs, classes and the order of work.','every layer']];
 export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:string[]}>{
  const {BUILTIN}=await import('./builtin');const problems:string[]=[];
  for(const b of BUILTIN){
@@ -200,6 +205,8 @@ export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:st
  await db.query(`delete from jobs where owner in ('platform','project') and not (id = any($1::text[]))`,[BUILTIN.map(b=>b.id)]);
  // The agents the platform runs, as objects of class "agent" (the manager changes what they listen to).
  for(const [id,works_in,does] of AGENTS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('agent',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do nothing`,[id,JSON.stringify({works_in,does,listens:[],status:'active'})]);
+ // The layers, as objects of class "layer".
+ for(const [id,does,writes] of LAYER_ROWS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('layer',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do update set data=excluded.data`,[id,JSON.stringify({does,writes,agent:QUEUES[id]})]);
  if(problems.length)console.error('[jobs] built-in jobs with problems:',problems.join(' | '));
  return {jobs:BUILTIN.length-problems.length,problems};
 }
