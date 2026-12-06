@@ -307,6 +307,36 @@ return out
 
 **类也是对象**：属于"class"这个类。代理新建一个类，就是 `class.create`；给类加字段就是 `class.update`；看一个类的字段和动作是 `class.get`。新类马上能用全部通用动作，不需要新增任何工具。
 
+**平台的语言**（2026-12-06）
+
+代理用一门小语言编程，由平台解释执行。它只能用平台的原生类和代理自己建的类，没有外部库、文件、网络或宿主语言。类和作业可以写成一段文本，用 `class.define({source, reason})` 提交：
+
+```
+class building {
+  @means "城市里的一座建筑"
+  height:    number, required "米"
+  architect: text
+  city_id:   ref city
+  approved:  flag, by audit, needed_for demolish "审核看过"
+  emits opened: "一座建筑启用了"
+
+  method raise(by_m) "加高" {
+    return self.update({id: args.id, data: {height: this.height + by_m}, reason: "raised"})
+  }
+  static method tallest(n) { return self.list({sort: "-height", limit: n}).rows }
+}
+class tower extends building { floors: number }
+
+job data.building_watch on building.opened every 1d "看启用" { return args.message.targets }
+```
+
+- 字段：`名字: 类型[, required][, unique][, by 层][, needed_for 动作…] ["含义"]`；引用写 `ref 类名`。`@layer`、`@means`、`@title`、`@history` 是类自身的说明；不写 `@layer` 就是定义者自己那一层。
+- `emits 名字: "含义"`：这个类的对象能发的消息。
+- 方法：参数直接是变量，`this` 是对象当前的字段，`self` 是被调用的那个类（所以继承来的方法作用在子类上）。`static method` 针对整个类。
+- `extends`：只能继承一个类；子类有父类的字段和方法，再加自己的，同名方法以子类为准。建类时定，之后不能改。父类的对象列表不包含子类的对象。
+- `job 层.名字 [on 消息] [every 周期] ["标题"] { 脚本 }`：作业。
+- 同一段文本再提交一次不产生变更；改了文本再提交，类和作业被更新到文本的样子。出错时指出行号。权限和其他写入完全一样。
+
 **方法和作业是两个东西**（2026-12-06）
 
 | | 方法 | 作业 |

@@ -4,7 +4,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // restored; a job attached to a class is that class's own action.
 const out=new URL('../node_modules/.cache/objects-test/',import.meta.url);mkdirSync(out,{recursive:true});
 const map={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/script':'./script.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
-const files={script:'app/jobs/script.ts',programs:'app/jobs/programs.ts',project:'app/jobs/project.ts',builtin:'app/jobs/builtin.ts',store:'app/jobs/store.ts',objects:'app/objects/store.ts','system-classes':'app/framework/system-classes.ts'};
+const files={script:'app/jobs/script.ts',programs:'app/jobs/programs.ts',project:'app/jobs/project.ts',builtin:'app/jobs/builtin.ts',store:'app/jobs/store.ts',objects:'app/objects/store.ts',define:'app/objects/define.ts','system-classes':'app/framework/system-classes.ts'};
 for(const [f,path] of Object.entries(files)){
  let js=ts.transpileModule(readFileSync(new URL('../'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>map[spec]?`${pre}'${map[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
@@ -265,4 +265,66 @@ test('an agent is an object the manager keeps: what it listens to is checked, an
  await o.update(db,manager,{class:'agent',id:'editor',data:{status:'paused'},reason:'resting'});globalThis.__queued=[];
  await o.update(db,data,{class:'city',id:'oslo',data:{population:720000},reason:'grew again'});assert.equal(globalThis.__queued.length,0);
  assert.equal((await o.history(db,manager,{class:'agent',id:'editor'})).versions[0].reason,'resting');
+});
+test('the language: classes (fields, messages, methods, extends) and jobs are defined in one text; self is the class the method was called on',async()=>{
+ const source=`
+// A base class and one that extends it.
+class building {
+  @means "A building of the city"
+  height:    number, required "Metres"
+  architect: text
+  city_id:   ref city
+  approved:  flag, by audit, needed_for demolish "Seen by a reviewer"
+  emits opened: "A building opened"
+
+  method raise(by_m) "Make it taller" {
+    return self.update({id: args.id, data: {height: this.height + by_m}, reason: "raised"})
+  }
+  method demolish() { return self.delete({id: args.id, reason: "demolished"}) }
+  static method tallest(n) {
+    // braces in a text do not end the method: "}"
+    return self.list({sort: "-height", limit: n, fields: ["height"]}).rows
+  }
+}
+class tower extends building {
+  floors: number
+  method raise(by_m) { return self.update({id: args.id, data: {height: this.height + by_m, floors: this.floors + 1}, reason: "a floor more"}) }
+}
+job data.building_watch on building.opened every 1d "Watch openings" {
+  return args.message.targets
+}
+`;
+ const made=await o.callTool(db,data,'class.define',{source,reason:'buildings'});
+ assert.deepEqual(made.defined,[{class:'building',created:true},{class:'tower',created:true},{job:'data.building_watch',created:true}]);
+ const b=await o.describe(db,data,{name:'building'});assert.equal(b.means,'A building of the city');assert.equal(b.layer,'data');
+ assert.deepEqual(b.fields.map(f=>f.key),['id','height','architect','city_id','approved']);assert.equal(b.fields[1].means,'Metres');assert.equal(b.fields[1].required,true);assert.equal(b.fields[3].ref,'city');
+ assert.deepEqual(b.fields[4].needed_for,['demolish']);assert.deepEqual(b.messages.map(m=>m.message),['building.changed','building.opened']);
+ assert.deepEqual(b.actions.map(a=>[a.action,a.on,a.does]),[['raise','one object ({id})','Make it taller'],['demolish','one object ({id})',''],['tallest','the whole class','']]);
+ const j=await jobs.getJob(db,'data.building_watch');assert.deepEqual(j.triggers,[{on:'building.opened'},{every:'1d'}]);assert.equal(j.title,'Watch openings');
+ // The parameters are variables, this is the object, self the class.
+ await o.create(db,data,{class:'building',id:'hall',data:{height:30},reason:'a hall'});
+ await o.act(db,data,{class:'building',action:'raise',id:'hall',args:{by_m:5}});assert.equal((await o.get(db,data,{class:'building',id:'hall'})).height,35);
+ // The tower has the building's fields and methods, and its own; a method of the same name replaces the inherited one.
+ const t=await o.describe(db,data,{name:'tower'});assert.deepEqual(t.fields.map(f=>f.key),['id','height','architect','city_id','floors']);
+ assert.deepEqual(t.actions.map(a=>a.action),['raise','demolish','tallest']);
+ await assert.rejects(o.create(db,data,{class:'tower',id:'t1',data:{floors:10},reason:'no height'}),/"height" is required/);
+ await o.create(db,data,{class:'tower',items:[{id:'t1',data:{height:100,floors:10}},{id:'t2',data:{height:200,floors:20}}],reason:'two towers'});
+ await o.act(db,data,{class:'tower',action:'raise',id:'t1',args:{by_m:4}});assert.deepEqual([(await o.get(db,data,{class:'tower',id:'t1'})).height,(await o.get(db,data,{class:'tower',id:'t1'})).floors],[104,11]);
+ // An inherited method acts on the class it was called on.
+ assert.deepEqual((await o.act(db,data,{class:'tower',action:'tallest',args:{n:1}})).map(r=>r.id),['t2']);
+ assert.deepEqual((await o.act(db,data,{class:'building',action:'tallest',args:{n:5}})).map(r=>r.id),['hall']);
+ await o.act(db,data,{class:'tower',action:'demolish',id:'t2'});assert.equal(await o.get(db,data,{class:'tower',id:'t2'}),null);
+ await assert.rejects(o.act(db,data,{class:'building',action:'demolish',id:'hall'}),/"approved" is not true/);
+ // The same text again changes nothing; an edited text brings the class up to it.
+ {const again=await o.define(db,data,{source,reason:'again'});assert.deepEqual(again.defined.map(d=>d.unchanged),[true,true,true],JSON.stringify(again)+JSON.stringify((await o.history(db,data,{class:'class',id:'building'})).versions[0]));}
+ const more=await o.define(db,data,{source:'class tower extends building {\n floors: number\n lift: flag\n}',reason:'towers get lifts'});assert.deepEqual(more.defined[0].changed.sort(),['fields','methods']);
+ assert.deepEqual((await o.describe(db,data,{name:'tower'})).actions.map(a=>a.action),['raise','demolish','tallest']);
+ // What is wrong is said with its line; rights are those of every other write.
+ await assert.rejects(o.define(db,data,{source:'class shed {\n width: metres\n}',reason:'bad type'}),/Line 2: field "width": type is one of/);
+ await assert.rejects(o.define(db,data,{source:'class shed {\n method peek() { return page.rebuild({}) }\n width: number\n}',reason:'reach up'}),/Method "peek" of class "shed"/);
+ assert.equal(await o.kindOf(db,'shed'),null);
+ await assert.rejects(o.define(db,keeper,{source:'class hut extends building {\n door: flag\n}',reason:'from below'}),/cannot be extended from there/);
+ await assert.rejects(o.define(db,editor,{source:'class tower extends building {\n floors: number\n}',reason:'not mine'}),/you write present/);
+ await assert.rejects(o.define(db,data,{source:'class tower {\n floors: number\n}',reason:'no parent'}),/does not change/);
+ await assert.rejects(o.remove(db,data,{class:'class',id:'building',reason:'gone'}),/is extended by tower/);
 });

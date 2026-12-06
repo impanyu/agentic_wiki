@@ -23,7 +23,7 @@ const TYPES:FieldType[]=['text','number','date','flag','list','json','ref'];
 export type Field={key:string;type:FieldType;means?:string;required?:boolean;unique?:boolean;ref?:string;column?:string;by?:string;needed_for?:string[]};
 export type History='full'|'limited'|'none';
 export type Kind={name:string;layer:Layer;title:string;means:string;origin:'platform'|'agent';fields:Field[];history:History;
- table?:{name:string;key:string[];filter?:Record<string,string>};layerField?:string;writable:boolean};
+ table?:{name:string;key:string[];filter?:Record<string,string>};layerField?:string;writable:boolean;parent?:string};
 // Who is acting: the layers it writes, the layers it reads, and its name for the change record.
 // user: the call is made for an outside user, at the platform's exit: it reads what that user may read and changes
 // what that user may write. seen: what this run has read so far — whatever it writes is readable by no more than that.
@@ -95,18 +95,23 @@ const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',mean
  fields:[fl('name','text','The class name (lowercase, underscores).',{required:true}),fl('layer','text','The layer that owns it: '+LAYERS.join(', ')+'.',{required:true}),fl('title','text','Its name for people.'),
   fl('means','text','What its objects are and what belongs in it (its scope).'),fl('fields','json','[{key, type: text|number|date|flag|list|json|ref, means, required, unique, ref: "<class>" for type ref}]. A yes/no field another layer fills in (an approval, say): {key: "approved", type: "flag", by: "<the layer that writes it>", means, needed_for: ["<action>", …]} — only that layer sets it (<class>.update), it is cleared when the object changes, and the platform refuses an action in needed_for on an object where it is not true. A layer may add such a field of its own to any class it reads; only that layer changes or removes it.',{required:true}),
   fl('history','text','full, limited (the last '+LIMITED_VERSIONS+' versions; default) or none.'),
+  fl('extends','text','The class it extends, if any: it has that class\'s fields and methods too, and adds its own (a method of the same name replaces the inherited one). Set when the class is made.'),
   fl('emits','json','The messages its objects can send: [{name: "imported", means: "A batch was imported."}] — sent as "<class>.imported" by this class\'s layer (message.send). "<class>.changed" is sent by the platform on every write and is not listed. Only a message its class names can be sent or listened to.'),
   fl('methods','json','Its methods: [{name: "scale", means: "…", script: "<script>", static: false}]. Called as <class>.scale({id, …}): the script runs at once and its return value is the result. It gets args.id, args.this (the object\'s fields; null when there is no such object) and the other arguments; static: true is a method of the whole class (no id). A method runs with the rights of its class\'s layer, and every layer that can read the class may call it — it is how a class lets others act on its objects.')]};
 
-export async function kindOf(db:EntityDb,name:string):Promise<Kind|null>{
+const ownKind=(r:Row):Kind=>({name:String(r.name),layer:r.layer as Layer,title:String(r.title),means:String(r.means),origin:'agent',fields:(r.fields as Field[])||[],history:r.history as History,writable:true,...(r.parent?{parent:String(r.parent)}:{})});
+// A class that extends another has the other's fields too (its own come after; a class extends one class).
+const withParent=(k:Kind,p:Kind|null|undefined):Kind=>p?{...k,fields:[...p.fields.filter(f=>!k.fields.some(x=>x.key===f.key)),...k.fields]}:k;
+export async function kindOf(db:EntityDb,name:string,depth=0):Promise<Kind|null>{
  if(name==='class')return META;if(PLATFORM[name])return PLATFORM[name];
- const r=(await db.query<Row>('select name, layer, title, means, fields, history from object_kinds where name=$1',[name])).rows[0];
- return r?{name:String(r.name),layer:r.layer as Layer,title:String(r.title),means:String(r.means),origin:'agent',fields:(r.fields as Field[])||[],history:r.history as History,writable:true}:null;
+ const r=(await db.query<Row>('select name, layer, title, means, fields, history, parent from object_kinds where name=$1',[name])).rows[0];if(!r)return null;
+ const k=ownKind(r);return k.parent&&depth<5?withParent(k,await kindOf(db,k.parent,depth+1)):k;
 }
 export async function allKinds(db:EntityDb):Promise<Kind[]>{
- const own=(await db.query<Row>('select name, layer, title, means, fields, history from object_kinds order by name')).rows
-  .map(r=>({name:String(r.name),layer:r.layer as Layer,title:String(r.title),means:String(r.means),origin:'agent' as const,fields:(r.fields as Field[])||[],history:r.history as History,writable:true}));
- return [META,...Object.values(PLATFORM),...own];
+ const own=(await db.query<Row>('select name, layer, title, means, fields, history, parent from object_kinds order by name')).rows.map(ownKind);
+ const by=new Map<string,Kind>([...Object.values(PLATFORM),...own].map(k=>[k.name,k]));
+ const full=(k:Kind,d=0):Kind=>k.parent&&d<5&&by.get(k.parent)?withParent(k,full(by.get(k.parent)!,d+1)):k;
+ return [META,...Object.values(PLATFORM),...own.map(k=>full(k))];
 }
 const classOf=(tool:string)=>tool.split('.')[0],actionOf=(tool:string)=>tool.split('.').slice(1).join('.');
 async function need(db:EntityDb,name:unknown):Promise<Kind>{
@@ -314,7 +319,7 @@ const genericStore=(k:Kind):Store=>({
 const classStore:Store={
  read:async(db,id)=>{const em=await readEmits(db,id);const ms=await readMethods(db,id);const wiring={...(em.length?{emits:em}:{}),...(ms.length?{methods:ms}:{})};const extra=(await readChecked(db,id)).map(asField);
   const p=id==='class'?META:PLATFORM[id];if(p)return {name:id,layer:p.layerField?'work':p.layer,title:p.title,means:p.means,fields:[...p.fields,...extra],history:p.history,...wiring};
-  const r=(await db.query<Row>('select layer, title, means, fields, history from object_kinds where name=$1',[id])).rows[0];return r?{name:id,...r,fields:[...((r.fields as Field[])||[]),...extra],...wiring}:null;},
+  const r=(await db.query<Row>('select layer, title, means, fields, history, parent as "extends" from object_kinds where name=$1',[id])).rows[0];if(r&&!r.extends)delete r.extends;return r?{name:id,...r,fields:[...((r.fields as Field[])||[]),...extra],...wiring}:null;},
  layer:d=>String(d.layer||''),
  save:async(db,id,data,cur,by)=>{
   if(!NAME.test(id))throw new Error('A class name is 2 to 40 lowercase letters, digits or underscores, starting with a letter.');
@@ -327,14 +332,21 @@ const classStore:Store={
   if(!LAYERS.includes(data.layer as Layer))throw new Error('layer is one of '+LAYERS.join(', ')+'.');
   if(cur&&cur.layer!==data.layer)throw new Error('A class does not move to another layer.');
   const history=String(data.history||'limited');if(!['full','limited','none'].includes(history))throw new Error('history is full, limited or none.');
+  const parent=data.extends?String(data.extends):null;
+  if(cur&&String(cur.extends||'')!==String(parent||''))throw new Error('What a class extends is set when it is made and does not change.');
+  const pk=parent?await kindOf(db,parent):null;
+  if(parent){const {callerFor}=await import('@/app/jobs/programs');
+   if(!pk||pk.layerField||parent===id)throw new Error('extends: no class "'+parent+'" to extend.');
+   if(!callerFor(data.layer as Layer,'').sees.includes(pk.layer))throw new Error('Class "'+parent+'" belongs to the '+pk.layer+' layer, which the '+String(data.layer)+' layer cannot read: it cannot be extended from there.');}
   const all=data.fields;if(!Array.isArray(all))throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
-  const fields=(all as Row[]).filter(f=>!isChecked(f));if(!fields.length||fields.length>150)throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
+  const fields=(all as Row[]).filter(f=>!isChecked(f));if((!fields.length&&!pk)||fields.length>150)throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
   const seen=new Set<string>();const clean:Field[]=[];
   for(const raw of fields as Row[]){
    if(raw?.needed_for!==undefined&&raw?.needed_for!==null)throw new Error('Field "'+String(raw?.key||'')+'": needed_for belongs to a yes/no field that names who fills it in (by: "<layer>").');
    const key=String(raw?.key||''),type=String(raw?.type||'text') as FieldType;
    if(!NAME.test(key)||OWN.some(o=>o.key===key))throw new Error('Field key "'+key+'": 2 to 40 lowercase letters, digits or underscores, and not one of id, version, created_at, updated_at, updated_by.');
    if(seen.has(key))throw new Error('Field "'+key+'" is named twice.');seen.add(key);
+   if(pk?.fields.some(f=>f.key===key))throw new Error('Field "'+key+'" comes from "'+parent+'", the class this one extends; leave it out.');
    if(!TYPES.includes(type))throw new Error('Field "'+key+'": type is one of '+TYPES.join(', ')+'.');
    if(type==='ref'){const to=String(raw.ref||'');if(to!==id&&!await kindOf(db,to))throw new Error('Field "'+key+'" is a ref: name the class it points to with ref (no class "'+to+'").');}
    if(raw.unique&&(type==='json'||type==='list'))throw new Error('Field "'+key+'": a '+type+' cannot be unique.');
@@ -345,13 +357,14 @@ const classStore:Store={
     if(!now)throw new Error('Field "'+old.key+'" cannot be removed while the class has objects ('+n+').');
     if(now.type!==old.type)throw new Error('Field "'+old.key+'" cannot change type while the class has objects ('+n+').');}
    if(n)for(const f of clean)if(f.required&&!((cur.fields as Field[])||[]).some(o=>o.key===f.key&&o.required))throw new Error('Field "'+f.key+'" cannot become required while the class has objects ('+n+'): add it as optional and fill it first.');}
-  await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by) values ($1,$2,$3,$4,$5::jsonb,$6,$7,$7)
+  await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by,parent) values ($1,$2,$3,$4,$5::jsonb,$6,$7,$7,$8)
    on conflict (name) do update set title=excluded.title, means=excluded.means, fields=excluded.fields, history=excluded.history, updated_by=excluded.updated_by, updated_at=now()`,
-   [id,data.layer,String(data.title||id).slice(0,120),String(data.means||'').slice(0,4000),JSON.stringify(clean),history,by]);
+   [id,data.layer,String(data.title||id).slice(0,120),String(data.means||'').slice(0,4000),JSON.stringify(clean),history,by,parent]);
   // A new class whose methods are refused is not left behind half-made.
-  try{await saveChecked(db,id,checkedIn(all,id,clean.map(f=>f.key)),emitsIn(data.emits),await methodsIn(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true},data.methods));}
+  try{await saveChecked(db,id,checkedIn(all,id,clean.map(f=>f.key)),emitsIn(data.emits),await methodsIn(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true,...(parent?{parent}:{})},data.methods));}
   catch(e){if(!cur)await db.query('delete from object_kinds where name=$1',[id]);throw e;}void by;},
- remove:async(db,id)=>{if(id==='class'||PLATFORM[id])throw new Error('"'+id+'" is one of the platform\'s own classes.');const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
+ remove:async(db,id)=>{if(id==='class'||PLATFORM[id])throw new Error('"'+id+'" is one of the platform\'s own classes.');
+  const kids=(await db.query<{name:string}>('select name from object_kinds where parent=$1',[id])).rows;if(kids.length)throw new Error('Class "'+id+'" is extended by '+kids.map(k=>k.name).join(', ')+'; delete those first.');const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
   if(n)throw new Error('Class "'+id+'" still has '+n+' objects; delete them first.');
   await db.query('delete from object_marks where kind=$1',[id]);await db.query('delete from class_wiring where name=$1',[id]);await db.query('delete from object_kinds where name=$1',[id]);},
 };
@@ -416,14 +429,27 @@ async function methodsIn(db:EntityDb,k:Kind,v:unknown):Promise<Method[]>{
   if(out.some(x=>x.name===name))throw new Error('Method "'+name+'" is named twice.');
   if(!script.trim()||script.length>20000)throw new Error('Method "'+name+'": script is its program (up to 20,000 characters).');
   out.push({name,means:String(m.means||'').slice(0,500),script,...(m.static===true?{static:true}:{})});}
- if(out.length){const tools=[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g),...out.map(m=>k.name+'.'+m.name)];
-  for(const m of out){const c=check(m.script,tools);if(!c.ok)throw new Error('Method "'+m.name+'" of class "'+k.name+'": '+c.problems.join(' '));}}
+ if(out.length){const pk=k.parent?await kindOf(db,k.parent):null;
+  const tools=[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g),...out.map(m=>k.name+'.'+m.name),...(pk?(await methodsOf(db,pk)).map(m=>k.name+'.'+m.name):[])];
+  for(const m of out){const c=check(selfIs(m.script,k.name),tools);if(!c.ok)throw new Error('Method "'+m.name+'" of class "'+k.name+'": '+c.problems.join(' '));}}
  return out;
 }
 async function readMethods(db:EntityDb,name:string):Promise<Method[]>{return (await db.query<{methods:Method[]}>('select methods from class_wiring where name=$1',[name])).rows[0]?.methods||[];}
-async function allMethods(db:EntityDb):Promise<Map<string,Method[]>>{
- return new Map((await db.query<{name:string;methods:Method[]}>(`select name, methods from class_wiring where methods <> '[]'::jsonb`)).rows.map(r=>[r.name,r.methods]));
+// In a method, self is the class it was called on (so an inherited method acts on the inheriting class).
+const selfIs=(script:string,cls:string)=>script.replace(/\bself\./g,cls+'.');
+// A class's methods: its own, then those of the class it extends that it does not replace.
+async function methodsOf(db:EntityDb,k:Kind,depth=0):Promise<Method[]>{
+ const own=await readMethods(db,k.name);const p=k.parent&&depth<5?await kindOf(db,k.parent):null;
+ return p?[...own,...(await methodsOf(db,p,depth+1)).filter(m=>!own.some(x=>x.name===m.name))]:own;
 }
+async function allMethods(db:EntityDb):Promise<Map<string,Method[]>>{
+ const own=new Map((await db.query<{name:string;methods:Method[]}>(`select name, methods from class_wiring where methods <> '[]'::jsonb`)).rows.map(r=>[r.name,r.methods]));
+ const kinds=await allKinds(db);const by=new Map(kinds.map(k=>[k.name,k]));const out=new Map<string,Method[]>();
+ const of=(name:string,d=0):Method[]=>{const mine=own.get(name)||[];const p=by.get(name)?.parent;return p&&d<5?[...mine,...of(p,d+1).filter(m=>!mine.some(x=>x.name===m.name))]:mine;};
+ for(const k of kinds){const ms=of(k.name);if(ms.length)out.set(k.name,ms);}
+ return out;
+}
+
 // The messages a class names: what its objects can send besides "<class>.changed".
 type Emit={name:string;means:string};
 function emitsIn(v:unknown):Emit[]{
@@ -487,7 +513,9 @@ async function value(db:EntityDb,k:Kind,f:Field,v:unknown):Promise<unknown>{
    if(!to||!(to.name==='class'?await kindOf(db,v):await readOne(db,to,v)))throw new Error('"'+f.key+'": no '+f.ref+' "'+v+'".');return v;}
  }
 }
-const same=(a:unknown,b:unknown)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+// Equal whatever the order of the keys (stored values come back with their keys in another order).
+const canon=(v:unknown):unknown=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'&&!(v instanceof Date)?Object.fromEntries(Object.keys(v as Row).sort().map(k=>[k,canon((v as Row)[k])])):v;
+const same=(a:unknown,b:unknown)=>JSON.stringify(canon(a??null))===JSON.stringify(canon(b??null));
 async function record(db:EntityDb,k:Kind,id:string,version:number,action:string,changes:Row,by:string,reason:string){
  if(k.history==='none')return;
  await db.query(`insert into object_changes(kind,object_id,version,action,changes,by,reason) values ($1,$2,$3,$4,$5::jsonb,$6,$7)`,[k.name,id,version,action,JSON.stringify(changes),by,reason.slice(0,1000)]);
@@ -690,7 +718,7 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
   return op[1].run(db,{...args,...(a.id?{id:String(a.id)}:{})} as never,c);
  }
 // A method: its script runs at once, inside the caller's run, with the rights of the class's layer.
- const m=(await readMethods(db,k.name)).find(x=>x.name===action);
+ const m=(await methodsOf(db,k)).find(x=>x.name===action);
  if(!m)throw new Error('Class "'+k.name+'" has no action "'+action+'". class.get({id: "'+k.name+'"}) lists its actions.');
  if(c.user)throw new Error('Methods are not open to outside users yet.');
  args=await gated(db,k,action,args,a.id);
@@ -699,7 +727,7 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
  const {callerFor}=await import('@/app/jobs/programs');const {run}=await import('@/app/jobs/script');
  const inner:Caller={...callerFor(k.layer,c.by+' → '+k.name+'.'+action),seen:c.seen,depth};
  const object=a.id?await get(db,inner,{class:k.name,id:String(a.id)}):null;const json=(v:unknown)=>JSON.parse(JSON.stringify(v??null));
- const r=await run(m.script,{tools:[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g)],call:async(tool,x)=>json(await callTool(db,inner,tool,(x&&typeof x==='object'&&!Array.isArray(x)?x:{}) as Row))},
+ const r=await run(selfIs(m.script,k.name),{tools:[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g)],call:async(tool,x)=>json(await callTool(db,inner,tool,(x&&typeof x==='object'&&!Array.isArray(x)?x:{}) as Row))},
   {args:json({class:k.name,id:a.id?String(a.id):null,this:object,...args}),budget:{maxMs:5*60_000}});
  if(!r.ok)throw new Error(k.name+'.'+action+' '+(r.stopped?'stopped: '+r.stopped.reason:'failed at line '+(r.error?.line??'?')+': '+(r.error?.message??'')));
  return r.returned??null;
@@ -738,4 +766,21 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
  const kinds=new Map((await allKinds(db)).map(k=>[k.name,k]));
  for(const [name,ms] of await allMethods(db)){const k=kinds.get(name);if(k&&sees(c,k.layer))for(const m of ms)out.add(name+'.'+m.name);}
  return [...out];
+}
+
+// ───────────── definitions written in the platform's language ─────────────
+// class <name> [extends <class>] { fields, messages, methods } and job <layer>.<name> [on <message>] [every <period>] { script }
+// (app/objects/define.ts): each is made or brought up to what the text says, through the same writes as everything else.
+export async function define(db:EntityDb,c:Caller,a:{source?:unknown;reason?:unknown}):Promise<unknown>{
+ const {parseDefs}=await import('./define');const defs=parseDefs(String(a.source||''));const reason=reasonOf(a.reason);const done:Row[]=[];
+ for(const k of defs.classes){const cur=await kindOf(db,k.name);
+  // In the shape the class is kept in, so that the same text again is no change.
+  const fields=[...k.fields.filter(f=>!f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),...(f.type==='ref'?{ref:f.ref}:{})})),
+   ...k.fields.filter(f=>f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',by:f.by,...(f.needed_for?.length?{needed_for:f.needed_for}:{})}))];
+  const data:Row={name:k.name,layer:k.layer||(cur?cur.layer:c.writes[0]),fields,emits:k.emits.length?k.emits:null,methods:k.methods.length?k.methods:null,
+   ...(k.title?{title:k.title}:{}),...(k.means?{means:k.means}:{}),...(k.history?{history:k.history}:{}),extends:k.extends||null};
+  done.push({class:k.name,...await put(db,c,META,k.name,data,reason,'save')});}
+ const jobKind=await need(db,'job');
+ for(const j of defs.jobs)done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});
+ return {defined:done.map(d=>({...(d.class?{class:d.class}:{job:d.job}),...(d.unchanged?{unchanged:true}:d.created?{created:true}:{changed:d.changed})}))};
 }
