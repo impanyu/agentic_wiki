@@ -76,4 +76,10 @@ test('a message is routed by its topic: to the agents of the layer that does the
  const b=await m.send(db,{topic:'data.changed',body:{class:'city'}});assert.deepEqual(b.queued,{});assert.equal(tasks.length,n+1);
  const loop=await m.send(db,{topic:'page_fix',target:'cities',chain:m.MAX_CHAIN});assert.match(loop.refused,/chain/);assert.equal(tasks.length,n+1);
  await assert.rejects(()=>m.send(db,{topic:'Bad Topic'}));
+ // Addressed to one layer: only that layer's agents get it, whatever the topic; jobs listening to the topic do not.
+ const c=await m.send(db,{topic:'class.ready',to:'present',target:'city',body:{fields:40},from:'collector'});
+ assert.equal(c.queued.agents,'editor');assert.equal(c.jobs,false);assert.equal(tasks.at(-1).kind,'message');assert.equal(tasks.at(-1).target,'class.ready:city');assert.equal(tasks.at(-1).payload.topic,'class.ready');
+ const d=await m.send(db,{topic:'page_fix',to:'present',target:'cities'});assert.equal(tasks.at(-1).kind,'page_fix');assert.equal(d.jobs,false);
+ assert.deepEqual((await m.dispatch(db)).started,[]);
+ await assert.rejects(()=>m.send(db,{topic:'x.y',to:'nobody'}));
 });

@@ -140,6 +140,11 @@ export const KINDS:Record<string,Kind>={
  arbitrate:{pool:'manager',title:'rule on a dispute or a stuck piece of work',target:'none',budget:{rounds:30,calls:50},
   instructions:'You are the manager. task.payload holds the dispute or the stuck work (the tasks, their results, the reviewer\'s issues, a class change proposal). Look at the evidence (team_state, coverage, preview_page), rule, and record it (record_decision). Return requests for the work your ruling needs (any pool) — or none when the work is acceptable as it is.'},
 };
+// A message addressed to a layer by name (app/jobs/store.ts send {to}) whose topic is not one of the kinds above: any
+// layer's agents can receive it; the pool is the one it was addressed to.
+export const MESSAGE_KIND:Kind={pool:'manager',title:'a message addressed to your layer',target:'none',budget:{rounds:30,calls:50},
+ instructions:'Another part of the platform (an agent of another layer, or a job) sent your layer a message. task.payload.topic says what it is about, task.payload.about the object it concerns, the rest of task.payload is its content and who sent it. Work out what it asks of your layer and do it with your tools. If it is not your layer\'s to do, do nothing yourself: say so in the summary and request the right kind of work from the layer it belongs to.'};
+export const kindOf=(t:{kind:string;pool:Pool}):Kind|undefined=>t.kind==='message'?{...MESSAGE_KIND,pool:t.pool}:KINDS[t.kind];
 // Which kinds each pool may ask of others (an agent's requests are checked against this).
 export const MAY_REQUEST:Record<Pool,string[]>={
  editor:['class_attribute','class_index','class_members','class_fields','data_verify','arbitrate','page_fix','page_view','page_retire','page_review'],

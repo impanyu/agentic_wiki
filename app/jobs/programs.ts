@@ -119,8 +119,8 @@ export const OPS:Record<string,Op>={
  // The one way to ask for anything: send a message. Routing decides who gets it — the agents of the layer that does
  // that kind of work (one of them takes it), and any job listening to the topic. A job that sends on a timer is how an
  // agent is woken at set times; one that sends on another message is how it is woken when something happens.
- 'msg.send':{layer:'work',title:'Send a message ({topic, target, body, priority, notWithinDays}); routing delivers it',
-  run:async(db,a)=>(await import('./store')).send(db,{topic:String(a.topic||''),target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
+ 'msg.send':{layer:'work',title:'Send a message ({topic, to?, target, body, priority}): published to every subscriber of the topic, or to one layer when {to} names it',
+  run:async(db,a)=>(await import('./store')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
    body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0})},
 };
 

@@ -44,11 +44,25 @@ export async function emit(db:EntityDb,name:string,payload:Row={}):Promise<void>
 // A message carries the chain that caused it; a chain longer than MAX_CHAIN is refused (a loop).
 export const MAX_CHAIN=8;
 export type Sent={topic:string;queued:{agents?:string;task?:string;created?:boolean};jobs:boolean;refused?:string};
-export async function send(db:EntityDb,m:{topic:string;target?:string;body?:Row;priority?:number;from?:string;chain?:number;notWithinDays?:number}):Promise<Sent>{
+// The layer names and the agent queue of each.
+export const QUEUES:Record<string,'keeper'|'collector'|'editor'|'reviewer'|'manager'>={source:'keeper',data:'collector',refine:'collector',present:'editor',audit:'reviewer',work:'manager',
+ keeper:'keeper',collector:'collector',editor:'editor',reviewer:'reviewer',manager:'manager'};
+// Two ways to send, one message either way:
+//   · no receiver: the message is published; the router delivers a copy to every queue subscribed to its topic
+//     (the agents of the layer that does that kind of work, every job listening) — one to many, by the subscriptions;
+//   · {to: "present"}: the message goes to that layer's agents only.
+export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string;body?:Row;priority?:number;from?:string;chain?:number;notWithinDays?:number}):Promise<Sent>{
  const topic=String(m.topic||'').trim();if(!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/.test(topic))throw new Error('A message topic is lowercase words joined by dots or underscores, for example data.changed or class_fields.');
  const chain=Number(m.chain||0)+1;if(chain>MAX_CHAIN)return {topic,queued:{},jobs:false,refused:'this message is the '+chain+'th in a chain of messages causing each other (a loop?)'};
  const target=String(m.target||'');const body=m.body||{};const out:Sent={topic,queued:{},jobs:true};
  const {KINDS}=await import('@/app/work/kinds');const kind=KINDS[topic];
+ if(m.to){
+  const pool=QUEUES[String(m.to)];if(!pool)throw new Error('to: one of source, data, refine, present, audit, work.');
+  const {enqueue}=await import('@/app/work/queue');const own=kind&&kind.pool===pool;
+  const r=await enqueue(db,own?{kind:topic,pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message'}
+   :{kind:'message',pool,target:topic+(target?':'+target:''),priority:m.priority,payload:{...body,topic,about:target,chain},requestedBy:m.from||'message'});
+  return {topic,queued:{agents:pool,task:r.id,created:r.created},jobs:false};
+ }
  if(kind){
   if(m.notWithinDays&&(await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - $3::float8 * interval '1 day' limit 1`,[topic,target,m.notWithinDays])).rows.length)return {topic,queued:{},jobs:false,refused:'already sent within the last '+m.notWithinDays+' days'};
   const {enqueue}=await import('@/app/work/queue');

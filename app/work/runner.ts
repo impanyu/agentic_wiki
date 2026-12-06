@@ -1,6 +1,6 @@
 import {entityDb,type Queryable} from '@/app/entity-db/client';
 import {claim,enqueue,finish,renew,INSTANCE,type Pool,type Task} from './queue';
-import {KINDS,MAY_REQUEST,classInfo,pageInfo} from './kinds';
+import {KINDS,MAY_REQUEST,classInfo,pageInfo,kindOf} from './kinds';
 // The pools: each takes the next task of its kind of work, by priority, as long as it has free workers
 // (WORK_POOLS="collector:2,editor:1,reviewer:1,manager:1"). A task runs one agent call with the kind's instructions and
 // tools; it is done only when the kind's acceptance check passes. What the agent asks of other pools (requests) and
@@ -67,7 +67,7 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
 }
 
 async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
- const def=KINDS[t.kind];if(!def){await finish(db,t.id,'failed',{error:'unknown kind'});return;}
+ const def=kindOf(t);if(!def){await finish(db,t.id,'failed',{error:'unknown kind'});return;}
  const {RULES,COLLECTOR,EDITOR_BUILD,REVIEWER,MANAGER,KEEPER}=await import('@/app/teams/charter');
  const base={collector:COLLECTOR,editor:EDITOR_BUILD,reviewer:REVIEWER,manager:MANAGER,keeper:KEEPER}[def.pool];
  // The target's context, and the page the tools work on.
