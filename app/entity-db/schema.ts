@@ -677,6 +677,8 @@ export const MIGRATIONS:Migration[]=[
   "create unique index if not exists work_tasks_waiting on work_tasks(kind, target) where status = 'queued'",
   "create index if not exists work_tasks_running on work_tasks(kind, target) where status = 'running'",
  ]},
+ // Second step of version 56: every process now merges into waiting tasks only, so the old index goes.
+ {version:57,name:'work queue: drop the old open-task index',statements:()=>['drop index if exists work_tasks_open']},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

@@ -614,9 +614,6 @@ test('the work queue: one waiting task per kind and target (a second request joi
  await q.finish(db,t.id,'done',{summary:'ok'});
  assert.equal((await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film'})).created,true,'a finished task does not block a new one');
  await q.finish(db,t2.id,'queued',{requeued:'model busy'});const again=await q.claim(db,'collector');assert.equal(again.kind,'class_members');
- // With the previous index still in place, a request during processing joins the task in progress, as before.
- const legacy=await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film',payload:{why:'legacy'}});assert.equal(legacy.created,false);assert.equal(legacy.id,again.id);
- await db.query('drop index if exists work_tasks_open');
  // Asked again while it is being processed: a new waiting task (marked), not taken until the one in progress ends.
  const during=await q.enqueue(db,{kind:'class_members',pool:'collector',target:'w_film',payload:{why:'new source'},requestedBy:'editor'});
  assert.equal(during.created,true);assert.notEqual(during.id,again.id);

@@ -85,17 +85,14 @@ async function takeMessages(db:EntityDb,job:Job):Promise<QueueRow[]>{
  await db.query(`update job_messages set status='running', attempts=attempts+1 where id=$1::bigint`,[first.id]);
  return [first];
 }
-// After the run: processed messages leave the queue; after a failure they wait again, and after three failures they
-// are set aside (dead) so the ones behind them are not held up.
-async function settleMessages(db:EntityDb,job:Job,ids:string[],ok:boolean,error:string){
- if(!ids.length)return;
- if(ok){await db.query('delete from job_messages where id = any($1::bigint[])',[ids]);return;}
- await db.query(`update job_messages set status='dead', error=$2 where id = any($1::bigint[]) and attempts >= 3`,[ids,error.slice(0,1000)]);
- await db.query(`delete from job_messages r where r.id = any($1::bigint[]) and r.status='running' and exists (select 1 from job_messages w where w.job_id=r.job_id and w.topic=r.topic and w.target=r.target and w.status='waiting')`,[ids]);
- await db.query(`update job_messages set status='waiting', error=$2, last_at=now() where id = any($1::bigint[]) and status='running'`,[ids,error.slice(0,1000)]);
+// The queue's one promise is that a message gets processed: it leaves the queue when its run ends, not when it is
+// taken, so a run cut off by a restart is delivered again. How the run went is not the queue's business: the run
+// reports it (job.done / job.failed, and the failure goes to the job's keeper), and whoever is concerned acts on that.
+async function settleMessages(db:EntityDb,ids:string[]){
+ if(ids.length)await db.query('delete from job_messages where id = any($1::bigint[])',[ids]);
 }
 export async function jobQueue(db:EntityDb,id:string){
- return (await db.query(`select topic, objects, status, merged, attempts, priority, first_at, last_at, error from job_messages where job_id=$1 order by status, priority desc, first_at limit 100`,[id])).rows;
+ return (await db.query(`select topic, objects, status, merged, priority, first_at, last_at from job_messages where job_id=$1 order by status, priority desc, first_at limit 100`,[id])).rows;
 }
 // ───────────── messages ─────────────
 // The one way anything asks for anything. A message has a topic; routing decides who gets it, the sender does not:
@@ -216,10 +213,10 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  const stored={...report,log:report.log.slice(-200),prints:report.prints.slice(-100)};
  await db.query(`update job_runs set status=$2, report=$3::jsonb, finished_at=now() where id=$1::uuid`,[runId,status,JSON.stringify(stored)]);
  await db.query(`update jobs set running_until=null, last_status=$2 where id=$1`,[job.id,status]);
- await settleMessages(db,job,o.messages||[],report.ok,report.stopped?.reason||report.error?.message||'failed').catch(e=>console.error('[jobs] queue update failed',(e as Error).message));
+ await settleMessages(db,o.messages||[]).catch(e=>console.error('[jobs] queue update failed',(e as Error).message));
  await emit(db,report.ok?'job.done':'job.failed',{job:job.id,layer:job.layer,status,run:runId});
  // What is still waiting in its queue does not wait for the next heartbeat.
- if(o.messages?.length&&report.ok)setTimeout(()=>{void dispatch(db).catch(()=>{});},0);
+ if(o.messages?.length)setTimeout(()=>{void dispatch(db).catch(()=>{});},0);
  if(!report.ok)await reportFailure(db,job,status,report,runId).catch(e=>console.error('[jobs] report failed',(e as Error).message));
  else if(job.lastStatus&&job.lastStatus!=='ok')console.log('[jobs]',job.id,'ok again');
  return {...report,runId};
