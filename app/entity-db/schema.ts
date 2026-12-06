@@ -698,6 +698,12 @@ export const MIGRATIONS:Migration[]=[
  {version:59,name:'class wiring',statements:()=>[
   `create table if not exists class_wiring(name text primary key, emits jsonb not null default '[]'::jsonb, subscribes jsonb not null default '[]'::jsonb)`,
  ]},
+ // Marks: what an object's version was given (an approval, say), and the marks each class names.
+ {version:60,name:'marks',statements:()=>[
+  `alter table class_wiring add column if not exists marks jsonb not null default '[]'::jsonb`,
+  `create table if not exists object_marks(kind text not null, object_id text not null, mark text not null, version integer not null default 0, by text not null default '',
+    reason text not null default '', at timestamptz not null default now(), primary key (kind, object_id, mark))`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

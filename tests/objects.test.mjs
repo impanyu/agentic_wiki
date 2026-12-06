@@ -15,7 +15,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(){return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
@@ -143,6 +143,37 @@ test('a class says what it sends and what it listens to; a message runs the clas
  const h=await o.history(db,editor,{class:'class',id:'card'});assert.equal(h.versions[0].reason,'no longer');assert.deepEqual(Object.keys(h.versions[0].changes),['subscribes']);
  assert.equal(await o.get(db,editor,{class:'class',id:'nope'}).catch(()=>null),null);
  await o.restore(db,editor,{class:'class',id:'card',version:h.versions.find(v=>v.reason==='a card follows its city').version,reason:'listen again'});assert.equal((await jobs.getJob(db,q)).status,'active');
+});
+test('a mark is what an action needs: given to one version by its layer, void when the object changes, refused without it',async()=>{
+ const audit={writes:['audit'],sees:['source','data','refine','present','audit'],by:'reviewer:1'};
+ await o.create(db,editor,{class:'class',data:{name:'note',layer:'present',fields:[{key:'text',type:'text'},{key:'live',type:'flag'}]},reason:'notes'});
+ await o.create(db,editor,{class:'job',id:'present.note_publish',data:{on_kind:'note',action:'publish',script:'return note.update({id: args.id, data: {live: true}, reason: "published"})'},reason:'notes go live'});
+ await o.create(db,editor,{class:'note',id:'n1',data:{text:'hello'},reason:'a note'});
+ // The audit layer puts its mark on a class of another layer; the owner cannot give it, nor take it out of the class.
+ await assert.rejects(o.update(db,editor,{class:'class',id:'note',data:{marks:[{name:'approved',by:'audit',needed_for:['publish']}]},reason:'self-imposed'}).then(()=>o.mark(db,editor,{class:'note',id:'n1',mark:'approved',reason:'I say so'})),/given by the audit layer/);
+ await assert.rejects(o.update(db,editor,{class:'class',id:'note',data:{marks:null},reason:'drop the gate'}),/only that layer changes or removes it/);
+ await assert.rejects(o.update(db,editor,{class:'class',id:'note',data:{marks:[{name:'approved',by:'audit',needed_for:[]}]},reason:'weaken the gate'}),/only that layer/);
+ await o.update(db,audit,{class:'class',id:'note',data:{marks:[{name:'approved',by:'audit',means:'read by a reviewer',needed_for:['publish','delete']}]},reason:'deleting needs a look too'});
+ await assert.rejects(o.update(db,audit,{class:'class',id:'note',data:{means:'mine'},reason:'not my class'}),/you write audit/);
+ assert.deepEqual((await o.describe(db,editor,{name:'note'})).marks[0].needed_for,['publish','delete']);
+ // Without the mark the platform refuses the action, however it is called.
+ await assert.rejects(o.act(db,editor,{class:'note',action:'publish',id:'n1'}),/refused: note "n1" does not have the mark "approved"/);
+ const viaScript=await jobs.setJob(db,{id:'present.try_publish',script:'return note.publish({id: "n1"})',by:'editor'});
+ assert.match((await jobs.runJob(db,viaScript.job,{trigger:'manual'})).error.message,/does not have the mark/);
+ await assert.rejects(o.act(db,editor,{class:'note',action:'publish'}),/name its id/);
+ await assert.rejects(o.remove(db,editor,{class:'note',id:'n1',reason:'unseen'}),/does not have the mark/);
+ // Given: the action runs. The object changed (it went live), so the mark no longer counts.
+ const g=await o.mark(db,audit,{class:'note',id:'n1',mark:'approved',reason:'reads well'});assert.equal(g.given,true);
+ assert.equal((await o.get(db,editor,{class:'note',id:'n1'})).marks.approved.counts,true);
+ assert.deepEqual((await o.act(db,editor,{class:'note',action:'publish',id:'n1'})).changed,['live']);
+ assert.equal((await o.get(db,editor,{class:'note',id:'n1'})).marks.approved.counts,false);
+ await assert.rejects(o.act(db,editor,{class:'note',action:'publish',id:'n1'}),/changed since it was given the mark/);
+ await assert.rejects(o.mark(db,audit,{class:'note',id:'n1',mark:'blessed',reason:'because'}),/no mark "blessed"/);
+ // The mark is in the object's history and is announced, so whoever waits for it can listen.
+ const h=await o.history(db,editor,{class:'note',id:'n1'});assert.ok(h.versions.some(v=>v.action==='mark'&&v.by==='reviewer:1'&&v.reason==='reads well'));
+ assert.equal((await db.query(`select payload->>'mark' m from platform_events where name='note.marked'`)).rows[0].m,'approved');
+ await o.update(db,editor,{class:'class',id:'note',data:{subscribes:[{on:'note.marked',do:'publish'}]},reason:'publish when approved'});
+ assert.ok((await o.messageMap(db)).messages.some(x=>x.topic==='note.marked'&&x.sent_by==='note (automatic)'));
 });
 test('limited history keeps the last versions only',async()=>{
  for(let i=0;i<25;i++)await o.update(db,data,{class:'city',id:'paris',data:{population:3000000+i},reason:'tick '+i});
