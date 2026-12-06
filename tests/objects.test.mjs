@@ -107,6 +107,41 @@ test('a job attached to a class is that class\'s own action; a job is an object 
  const mine=await o.list(db,data,{class:'job',where:{on_kind:'city'}});assert.deepEqual(mine.rows.map(j=>j.id),['data.city_scale']);
  await o.remove(db,data,{class:'job',id:'data.city_scale',reason:'done'});assert.equal(await jobs.getJob(db,'data.city_scale'),null);
 });
+test('what a class listens to and what it sends are objects: a message runs the class\'s action on the objects it names',async()=>{
+ const settle=async id=>{for(let i=0;i<300;i++){const j=await jobs.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('did not finish: '+id);};
+ // A class created with its wiring: a declared message and a subscription, each an object of its own.
+ const made=await o.create(db,editor,{class:'class',data:{name:'card',layer:'present',fields:[{key:'city',type:'ref',ref:'city'},{key:'text',type:'text'},{key:'built',type:'number'}],
+  emits:[{topic:'card.built',means:'A card was rebuilt.'}],subscribes:[{on:'city.changed',do:'build'}]},reason:'cards follow cities'}).catch(e=>e);
+ assert.match(String(made.message),/card\.build/);   // the action does not exist yet: the subscription is refused
+ assert.equal((await o.get(db,editor,{class:'message_type',id:'card.built'})).means,'A card was rebuilt.');   // the class and its message were made
+ await assert.rejects(o.create(db,editor,{class:'message_type',id:'city.grew',data:{means:'x'},reason:'not my class'}),/you write present/);
+ await assert.rejects(o.create(db,editor,{class:'message_type',id:'card.changed',data:{means:'x'},reason:'automatic'}),/platform's own/);
+ await o.create(db,editor,{class:'job',id:'present.card_build',data:{on_kind:'card',action:'build',script:'let c = city.get({id: args.id})\nif (c == null) { return "gone" }\ncard.create({id: args.id, data: {city: args.id, text: c.name, built: 1}, reason: "from its city"})\nmessage.send({topic: "card.built", target: args.id})\nreturn "built"'},reason:'cards are built from cities'});
+ const sub=await o.create(db,editor,{class:'subscription',data:{class:'card',on:'city.changed',do:'build'},reason:'a card follows its city'});assert.equal(sub.id,'card_on_city_changed');
+ await assert.rejects(o.create(db,editor,{class:'subscription',data:{class:'city',on:'card.built',do:'scale'},reason:'not my class'}),/you write present/);
+ await assert.rejects(o.create(db,editor,{class:'subscription',id:'bad_one',data:{class:'card',on:'city.changed',do:'fly'},reason:'no such action'}),/not saved/);
+ const d=await o.describe(db,editor,{name:'card'});assert.deepEqual(d.emits.map(e=>e.topic),['card.changed','card.built']);assert.deepEqual(d.subscribes,[{subscription:'card_on_city_changed',on:'city.changed',do:'build'}]);
+ // A city is added: the message arrives in the subscription's queue and the action runs on that city.
+ await o.create(db,data,{class:'city',id:'oslo',data:{name:'Oslo',population:700000,country:'Norway'},reason:'a new city'});
+ await o.create(db,data,{class:'city',id:'bergen',data:{name:'Bergen',population:290000,country:'Norway'},reason:'a new city'});
+ await jobs.dispatch(db);const j=await settle('present.on_card_on_city_changed');assert.equal(j.lastStatus,'ok',JSON.stringify((await jobs.jobRuns(db,'present.on_card_on_city_changed'))[0].report.stopped));
+ assert.equal((await o.get(db,editor,{class:'card',id:'oslo'})).text,'Oslo');assert.equal((await o.get(db,editor,{class:'card',id:'bergen'})).text,'Bergen');
+ const run=(await jobs.jobRuns(db,'present.on_card_on_city_changed'))[0];assert.deepEqual(run.report.returned,{oslo:'built',bergen:'built'});
+ assert.ok((await db.query(`select count(*)::int n from platform_events where name='card.built'`)).rows[0].n>=2);
+ // A job may not send a message nobody declared.
+ const s3=await jobs.setJob(db,{id:'present.shout',script:'return message.send({topic: "card.exploded", target: "x"})',by:'editor'});assert.equal(s3.ok,true);
+ const r3=await jobs.runJob(db,s3.job,{trigger:'manual'});assert.equal(r3.ok,false);assert.match(r3.error.message,/not a declared message/);
+ // To the agents instead of an action; paused; the map of the whole wiring; removal takes the queue with it.
+ await o.create(db,editor,{class:'subscription',id:'card_review',data:{class:'card',on:'card.built',agent:true,status:'paused'},reason:'a person looks at new cards'});
+ assert.equal((await jobs.getJob(db,'present.on_card_review')).status,'paused');
+ const map=await o.messageMap(db);const m=Object.fromEntries(map.messages.map(x=>[x.topic,x]));
+ assert.equal(m['city.changed'].sent_by,'city (automatic)');assert.deepEqual(m['city.changed'].listeners,[{class:'card',do:'build',subscription:'card_on_city_changed'}]);
+ assert.equal(m['card.built'].sent_by,'card');assert.equal(m['card.built'].listeners[0].agent,'present');
+ await o.create(db,editor,{class:'subscription',id:'card_lost',data:{class:'card',on:'city.vanished',do:'build'},reason:'nobody sends this'});
+ assert.ok((await o.messageMap(db)).problems.some(p=>/city\.vanished.*no class sends/.test(p)));
+ await o.remove(db,editor,{class:'subscription',id:'card_on_city_changed',reason:'no longer'});assert.equal(await jobs.getJob(db,'present.on_card_on_city_changed'),null);
+ assert.deepEqual((await o.history(db,editor,{class:'subscription',id:'card_on_city_changed'})).versions.map(v=>v.action),['delete','create']);
+});
 test('limited history keeps the last versions only',async()=>{
  for(let i=0;i<25;i++)await o.update(db,data,{class:'city',id:'paris',data:{population:3000000+i},reason:'tick '+i});
  const n=await o.pruneHistory(db);assert.ok(n>0);

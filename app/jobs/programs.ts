@@ -98,6 +98,8 @@ const FRAMEWORK_OPS:Record<string,Op>={
    const r=await db.query<{n:number}>(`with d as (delete from job_runs where started_at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[days]);
    const e=await db.query<{n:number}>(`with d as (delete from platform_events where at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[Math.min(days,7)]);
    return {runs:r.rows[0]?.n??0,events:e.rows[0]?.n??0,changes:await (await import('@/app/objects/store')).pruneHistory(db)};}},
+ 'subscription.map':{layer:'work',open:true,title:'The whole wiring: every message, which class sends it, who listens (classes, agents, jobs), and what does not connect',
+  run:async db=>(await import('@/app/objects/store')).messageMap(db)},
  // The one way to ask for anything: send a message. Routing decides who gets it — the agents of the layer that does
  // that kind of work (one of them takes it), and any job listening to the topic. A job that sends on a timer is how an
  // agent is woken at set times; one that sends on another message is how it is woken when something happens.
