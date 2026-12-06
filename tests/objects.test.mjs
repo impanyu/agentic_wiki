@@ -59,15 +59,15 @@ test('list: conditions, alternatives, words, sort, fields, total, statistics',as
  await assert.rejects(o.list(db,data,{class:'city',where:{name:"x' or 1=1 --"},sort:['name; drop table objects']}),/no field/);
  assert.equal((await o.list(db,data,{class:'city',where:{name:"x' or 1=1 --"}})).rows.length,0);
 });
-test('a layer writes its own classes and reads those below',async()=>{
+test('a layer writes its own classes and reads every layer',async()=>{
  await assert.rejects(o.create(db,editor,{class:'city',id:'oslo',data:{name:'Oslo'},reason:'from above'}),/belongs to the data layer; you write present/);
  assert.equal((await o.get(db,editor,{class:'city',id:'paris'})).name,'Paris');
- await assert.rejects(o.get(db,keeper,{class:'city',id:'paris'}),/above yours/);
+ assert.equal((await o.get(db,keeper,{class:'city',id:'paris'})).name,'Paris');
  await assert.rejects(o.create(db,editor,{class:'class',data:{name:'feed',layer:'data',fields:[{key:'label',type:'text'}]},reason:'not mine'}),/you write present/);
  await o.create(db,editor,{class:'class',data:{name:'banner',layer:'present',fields:[{key:'text',type:'text'},{key:'city',type:'ref',ref:'city'}]},reason:'banners'});
  await assert.rejects(o.create(db,editor,{class:'banner',id:'b1',data:{text:'hi',city:'atlantis'},reason:'bad ref'}),/no city "atlantis"/);
  await o.create(db,editor,{class:'banner',id:'b1',data:{text:'hi',city:'paris'},reason:'a banner'});
- assert.ok(!(await o.describe(db,keeper,{})).classes.some(k=>k.class==='city'));
+ assert.ok((await o.describe(db,keeper,{})).classes.some(k=>k.class==='city'));
  await assert.rejects(o.update(db,data,{class:'change',id:'1',data:{reason:'x'},reason:'rewrite history'}),/written by the platform/);
 });
 test('every write leaves a change record; an object goes back to an earlier version, also after deletion',async()=>{
@@ -83,7 +83,7 @@ test('every write leaves a change record; an object goes back to an earlier vers
  const log=await o.list(db,{writes:['work'],sees:['source','data','refine','present','audit','work'],by:'manager'},{class:'change',where:{kind:'city',by:'collector:1'},count:true});assert.ok(log.total>=8);
  const sent=(await db.query(`select count(*)::int n from platform_events where name='city.changed'`)).rows[0].n;assert.ok(sent>=8);
 });
-test('a method is written in the class and runs at once with the class\'s own rights; a job is another thing, an object with a history',async()=>{
+test('a method is written in the class and runs at once; called from another layer it only reads; a job is another thing, an object with a history',async()=>{
  const scale={name:'scale',means:'Scale a city\'s population',script:'return city.update({id: args.id, data: {population: args.this.population * args.factor}, reason: "scaled by the method"})'};
  const largest={name:'largest',static:true,means:'The largest cities',script:'return city.list({sort: "-population", limit: args.n, fields: ["name"]}).rows'};
  const up=await o.update(db,data,{class:'class',id:'city',data:{methods:[scale,largest]},reason:'cities need scaling'});assert.deepEqual(up.changed,['methods']);
@@ -98,14 +98,16 @@ test('a method is written in the class and runs at once with the class\'s own ri
  // A script calls everything the same way: <class>.<action>({…}) — a general action, a method, a platform operation.
  const s2=await jobs.setJob(db,{id:'data.use_city',script:'let big = city.list({where: {population: {gt: 5000000}}, fields: ["name"]})\ncity.scale({id: "berlin", factor: 0.5})\nlet k = class.get({id: "city"})\nreturn {big: len(big.rows), now: city.get({id: "berlin"}).population, actions: len(k.actions)}',by:'collector'});assert.equal(s2.ok,true,(s2.problems||[]).join(' '));
  const run=await jobs.runJob(db,s2.job,{trigger:'manual'});assert.equal(run.ok,true,JSON.stringify(run.error));assert.deepEqual(run.returned,{big:1,now:3700000,actions:2});
- // The layer above cannot write a city, but may call the method the class offers; the layer below cannot see the class.
+ // Another layer reads a city and cannot write it — neither directly nor through a method that writes.
  assert.equal((await jobs.setJob(db,{id:'present.touch_city',script:'city.update({id: "berlin", data: {population: 1}, reason: "from above"})',by:'editor'})).ok,false);
  assert.equal((await jobs.setJob(db,{id:'present.read_city',script:'return city.list({})',by:'editor'})).ok,true);
  assert.equal((await jobs.setJob(db,{id:'present.scale_city',script:'return city.scale({id: "berlin", factor: 2})',by:'editor'})).ok,true);
- assert.equal((await jobs.setJob(db,{id:'source.read_city',script:'return city.list({})',by:'keeper'})).ok,false);
- await o.act(db,editor,{class:'city',action:'scale',id:'berlin',args:{factor:2}});assert.equal((await o.get(db,data,{class:'city',id:'berlin'})).population,7400000);
- await o.act(db,data,{class:'city',action:'scale',id:'berlin',args:{factor:0.5}});
- await assert.rejects(o.act(db,keeper,{class:'city',action:'scale',id:'berlin',args:{factor:2}}),/above yours/);
+ assert.equal((await jobs.setJob(db,{id:'source.read_city',script:'return city.list({})',by:'keeper'})).ok,true);
+ await assert.rejects(o.act(db,editor,{class:'city',action:'scale',id:'berlin',args:{factor:2}}),/called from the present layer, which reads this layer and does not write it/);
+ assert.deepEqual((await o.act(db,editor,{class:'city',action:'largest',args:{n:1}})).map(c=>c.name),['Berlin']);
+ assert.equal((await o.get(db,data,{class:'city',id:'berlin'})).population,3700000);
+ // The manager writes every layer.
+ await o.act(db,{writes:['source','data','refine','present','audit','work'],sees:[],by:'manager'},{class:'city',action:'scale',id:'berlin',args:{factor:1}});
  await assert.rejects(o.act(db,data,{class:'city',action:'fly',id:'berlin'}),/no action "fly"/);
  // A method is checked like any script: it calls only what its class's layer may call; it cannot take a platform name.
  await assert.rejects(o.update(db,data,{class:'class',id:'city',data:{methods:[scale,{name:'peek',script:'return page.rebuild({})'}]},reason:'reach up'}),/Method "peek" of class "city"/);
@@ -121,14 +123,14 @@ test('a method is written in the class and runs at once with the class\'s own ri
  await o.restore(db,data,{class:'job',id:'data.nightly',version:1,reason:'active again'});assert.equal((await jobs.getJob(db,'data.nightly')).status,'active');
  await o.remove(db,data,{class:'job',id:'data.nightly',reason:'done'});assert.equal(await jobs.getJob(db,'data.nightly'),null);
 });
-test('messages hold it together: sent on every change or by hand, a listening job runs once for a burst with the objects named',async()=>{
+test('messages hold it together: a kind of message is a class; sent on every change or with emit, a listening job runs once for a burst',async()=>{
  const settle=async id=>{for(let i=0;i<300;i++){const j=await jobs.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('did not finish: '+id);};
- await o.create(db,editor,{class:'class',data:{name:'card',layer:'present',fields:[{key:'city',type:'ref',ref:'city'},{key:'text',type:'text'}],emits:[{name:'exploded',means:'A card blew up.'}]},reason:'cards follow cities'});
+ await o.create(db,editor,{class:'class',data:{name:'card',layer:'present',fields:[{key:'city',type:'ref',ref:'city'},{key:'text',type:'text'}]},reason:'cards follow cities'});
  // Listening is a field of the job object, nothing on the class.
  const q='present.card_build';
  await o.create(db,editor,{class:'job',id:q,data:{triggers:[{on:'city.changed'}],script:'let out = {}\nfor (id of args.message.targets) {\nlet c = city.get({id: id})\nif (c != null) {\ncard.create({id: id, data: {city: id, text: c.name}, reason: "from its city"})\nout[id] = "built" }\n}\nreturn out'},reason:'cards are built from cities'});
  const d=await o.describe(db,editor,{name:'city'});assert.deepEqual(d.messages.map(m=>[m.message,m.listened_to_by]),[['city.changed',[q]]]);assert.equal(d.subscribes,undefined);
- assert.deepEqual((await o.describe(db,editor,{name:'card'})).messages.map(m=>m.message),['card.changed','card.exploded']);
+ assert.deepEqual((await o.describe(db,editor,{name:'card'})).messages.map(m=>m.message),['card.changed']);
  await assert.rejects(o.update(db,editor,{class:'class',id:'card',data:{subscribes:[{on:'city.changed',do:'build'}]},reason:'the old way'}),/no field "subscribes"/);
  // Two cities are added: one run, with both.
  await o.create(db,data,{class:'city',id:'oslo',data:{name:'Oslo',population:700000,country:'Norway'},reason:'a new city'});
@@ -136,27 +138,37 @@ test('messages hold it together: sent on every change or by hand, a listening jo
  await jobs.dispatch(db);const j=await settle(q);assert.equal(j.lastStatus,'ok',JSON.stringify((await jobs.jobRuns(db,q))[0].report));
  assert.equal((await o.get(db,editor,{class:'card',id:'oslo'})).text,'Oslo');assert.equal((await o.get(db,editor,{class:'card',id:'bergen'})).text,'Bergen');
  assert.deepEqual((await jobs.jobRuns(db,q))[0].report.returned,{oslo:'built',bergen:'built'});
- // A message is also sent by hand — one its class names, by the class's layer; listening is checked the same way.
- await o.create(db,editor,{class:'job',id:'present.card_alarm',data:{triggers:[{on:'card.exploded'}],script:'return args.message.targets'},reason:'watch for explosions'});
- await assert.rejects(o.create(db,editor,{class:'job',id:'present.card_ghost',data:{triggers:[{on:'card.vanished'}],script:'return 1'},reason:'nothing sends this'}),/does not name a message "vanished"/);
- await assert.rejects(o.create(db,data,{class:'job',id:'data.card_peek',data:{triggers:[{on:'card.exploded'}],script:'return 1'},reason:'from below'}),/the data layer cannot read/);
- const s3=await jobs.setJob(db,{id:'present.shout',script:'return message.send({topic: "card.exploded", target: "oslo"})',by:'editor'});assert.equal(s3.ok,true);
+ // A kind of message is a class that extends message: its fields are what it carries. It is sent with emit, by its layer.
+ await assert.rejects(o.create(db,editor,{class:'class',data:{name:'card2',layer:'present',fields:[{key:'text',type:'text'}],emits:[{name:'x'}]},reason:'the old way'}),/no field "emits"/);
+ await o.create(db,editor,{class:'class',data:{name:'exploded',layer:'present',extends:'message',means:'A card blew up.',fields:[{key:'card',type:'text',required:true},{key:'force',type:'number'}]},reason:'cards may blow up'});
+ await o.create(db,editor,{class:'class',data:{name:'built',layer:'present',extends:'message',means:'A card was built.',fields:[{key:'card',type:'text'}]},reason:'cards say when they are built'});
+ const all=await o.describe(db,data,{});assert.ok(all.messages.some(m=>m.message==='exploded'&&m.layer==='present'));assert.ok(!all.classes.some(k=>k.class==='exploded'));assert.ok(all.messages.some(m=>m.message==='job.done'));
+ await o.create(db,editor,{class:'job',id:'present.card_alarm',data:{triggers:[{on:'exploded'}],script:'let out = []\nfor (m of args.message.items) { push(out, m.card) }\nreturn out'},reason:'watch for explosions'});
+ await assert.rejects(o.create(db,editor,{class:'job',id:'present.card_ghost',data:{triggers:[{on:'vanished'}],script:'return 1'},reason:'nothing sends this'}),/no kind of message "vanished"/);
+ await assert.rejects(o.create(db,editor,{class:'job',id:'present.card_ghost',data:{triggers:[{on:'card.vanished'}],script:'return 1'},reason:'nothing sends this'}),/a class of its own that extends message/);
+ // Any layer listens; only the message's layer sends.
+ await o.create(db,data,{class:'job',id:'data.card_peek',data:{triggers:[{on:'exploded'}],script:'return 1'},reason:'the data layer listens too'});
+ const s3=await jobs.setJob(db,{id:'present.shout',script:'emit exploded({card: "oslo", force: 3})\nreturn 1',by:'editor'});assert.equal(s3.ok,true,(s3.problems||[]).join(' '));
  assert.equal((await jobs.runJob(db,s3.job,{trigger:'manual'})).ok,true);
  await jobs.dispatch(db);await settle('present.card_alarm');assert.deepEqual((await jobs.jobRuns(db,'present.card_alarm'))[0].report.returned,['oslo']);
+ assert.equal((await jobs.setJob(db,{id:'data.shout',script:'emit exploded({card: "x"})',by:'collector'})).ok,false);
+ await assert.rejects(o.callTool(db,data,'exploded.emit',{card:'x'}),/sent by the present layer/);
+ await assert.rejects(o.callTool(db,editor,'exploded.emit',{force:1}),/"card" is required/);
+ await assert.rejects(o.callTool(db,editor,'exploded.emit',{card:'x',noise:1}),/no field "noise"/);
+ await assert.rejects(o.callTool(db,editor,'card.emit',{}),/not a kind of message/);
+ assert.deepEqual(await o.callTool(db,editor,'exploded.emit',{card:'bergen'}),{sent:'exploded'});
  const send=async(id,topic)=>(await jobs.runJob(db,(await jobs.setJob(db,{id,script:'return message.send({topic: "'+topic+'", target: "x"})',by:'someone'})).job,{trigger:'manual'})).error.message;
  assert.match(await send('present.shout2','nothing.happened'),/no class "nothing"/);
- assert.match(await send('present.shout3','card.vanished'),/does not name a message "vanished"/);
- assert.match(await send('data.shout','card.exploded'),/sent by the present layer/);
- // Naming a message is the class's own layer's to do; its history shows it.
- await assert.rejects(o.update(db,data,{class:'class',id:'card',data:{emits:[]},reason:'not my class'}),/you write data and refine/);
- await o.update(db,editor,{class:'class',id:'card',data:{emits:[{name:'exploded',means:'A card blew up.'},{name:'built',means:'A card was built.'}]},reason:'cards say when they are built'});
+ assert.match(await send('present.shout3','exploded'),/sent with emit/);
+ // A kind of message that is listened to stays.
+ await assert.rejects(o.remove(db,editor,{class:'class',id:'exploded',reason:'gone'}),/is listened to by job data.card_peek, job present.card_alarm/);
  // The platform's own classes stay as they are.
- await assert.rejects(o.update(db,editor,{class:'class',id:'page',data:{means:'mine now'},reason:'rewrite'}),/only the messages it can send \(emits\), its methods and the yes\/no fields/);
+ await assert.rejects(o.update(db,editor,{class:'class',id:'page',data:{means:'mine now'},reason:'rewrite'}),/only its methods and the yes\/no fields/);
  // The map: who listens to what, and what does not connect.
  await jobs.setJob(db,{id:'present.ghost',script:'return 1',triggers:[{on:'ghost.changed'}],by:'editor'});
  const map=await o.messageMap(db);const m=Object.fromEntries(map.messages.map(x=>[x.topic,x]));
  assert.equal(m['city.changed'].sent_by,'city (every write)');assert.deepEqual(m['city.changed'].listeners,[q]);
- assert.ok(map.problems.some(p=>/ghost\.changed.*no class "ghost"/.test(p)));assert.equal(m['card.exploded'].sent_by,'card');assert.deepEqual(map.unheard,['card.built']);
+ assert.ok(map.problems.some(p=>/ghost\.changed.*no such kind of message/.test(p)));assert.equal(m['exploded'].sent_by,'the present layer (emit)');assert.deepEqual(map.unheard,['built']);
  assert.equal(await o.get(db,editor,{class:'class',id:'nope'}).catch(()=>null),null);
 });
 test('an approval is a yes/no field another layer fills in: cleared when the object changes, and actions that need it are refused without it',async()=>{
@@ -248,15 +260,14 @@ test('who may read and write an object is kept by the platform: checked for outs
  await o.update(db,data,{class:'memo',id:'d1',data:{text:'edited'},reason:'edit'});await o.restore(db,data,{class:'memo',id:'d1',version:1,reason:'undo'});assert.deepEqual((await o.get(db,data,{class:'memo',id:'d1'})).readers,['ann']);
 });
 test('an agent is an object the manager keeps: what it listens to is checked, and a message it listens to goes into its queue',async()=>{
- const manager={writes:['work'],sees:['source','data','refine','present','audit','work'],by:'manager:1'};
+ const manager={writes:['source','data','refine','present','audit','work'],sees:['source','data','refine','present','audit','work'],by:'manager:1'};
  await jobs.syncBuiltins(db);
  assert.deepEqual((await o.list(db,manager,{class:'agent',sort:'id',fields:['works_in']})).rows.map(r=>[r.id,r.works_in.join('+')]),[['collector','data+refine'],['editor','present'],['keeper','source'],['manager','work'],['reviewer','audit']]);
  // Only the manager changes an agent; an agent listens to named messages of classes its layers can read.
  await assert.rejects(o.update(db,editor,{class:'agent',id:'editor',data:{listens:['city.changed']},reason:'I decide'}),/belongs to the work layer/);
- await assert.rejects(o.update(db,manager,{class:'agent',id:'collector',data:{listens:['card.exploded']},reason:'from below'}),/cannot read/);
- await assert.rejects(o.update(db,manager,{class:'agent',id:'editor',data:{listens:['card.vanished']},reason:'nothing sends it'}),/does not name a message "vanished"/);
+ await assert.rejects(o.update(db,manager,{class:'agent',id:'editor',data:{listens:['vanished']},reason:'nothing sends it'}),/no kind of message "vanished"/);
  await assert.rejects(o.create(db,manager,{class:'agent',id:'poet',data:{works_in:['present']},reason:'a new colleague'}),/The platform runs these agents/);
- await o.update(db,manager,{class:'agent',id:'editor',data:{listens:['city.changed','card.exploded']},reason:'the editor follows cities'});
+ await o.update(db,manager,{class:'agent',id:'editor',data:{listens:['city.changed','exploded']},reason:'the editor follows cities'});
  // Sent automatically or by hand, the message reaches the agent's queue.
  globalThis.__queued=[];
  await o.update(db,data,{class:'city',id:'oslo',data:{population:710000},reason:'grew'});
@@ -268,19 +279,24 @@ test('an agent is an object the manager keeps: what it listens to is checked, an
 });
 test('the language: classes (fields, messages, methods, extends) and jobs are defined in one text; self is the class the method was called on',async()=>{
  const source=`
-// A base class and one that extends it.
+// A kind of message, a base class and one that extends it.
+class opened extends message {
+  @means "A building opened"
+  building: text, required
+  height: number
+}
 class building {
   @means "A building of the city"
   height:    number, required "Metres"
   architect: text
   city_id:   ref city
   approved:  flag, by audit, needed_for demolish "Seen by a reviewer"
-  emits opened: "A building opened"
 
   method raise(by_m) "Make it taller" {
     return self.update({id: args.id, data: {height: this.height + by_m}, reason: "raised"})
   }
   method demolish() { return self.delete({id: args.id, reason: "demolished"}) }
+  method open() { emit opened({building: args.id, height: this.height}) }
   static method tallest(n) {
     // braces in a text do not end the method: "}"
     return self.list({sort: "-height", limit: n, fields: ["height"]}).rows
@@ -290,23 +306,27 @@ class tower extends building {
   floors: number
   method raise(by_m) { return self.update({id: args.id, data: {height: this.height + by_m, floors: this.floors + 1}, reason: "a floor more"}) }
 }
-job data.building_watch on building.opened every 1d "Watch openings" {
-  return args.message.targets
+job data.building_watch on opened every 1d "Watch openings" {
+  return args.message.items
 }
+job data.tower_watch on changed where class = tower { return args.message.targets }
 `;
  const made=await o.callTool(db,data,'class.define',{source,reason:'buildings'});
- assert.deepEqual(made.defined,[{class:'building',created:true},{class:'tower',created:true},{job:'data.building_watch',created:true}]);
+ assert.deepEqual(made.defined,[{class:'opened',created:true},{class:'building',created:true},{class:'tower',created:true},{job:'data.building_watch',created:true},{job:'data.tower_watch',created:true}]);
  const b=await o.describe(db,data,{name:'building'});assert.equal(b.means,'A building of the city');assert.equal(b.layer,'data');
  assert.deepEqual(b.fields.map(f=>f.key),['id','height','architect','city_id','approved']);assert.equal(b.fields[1].means,'Metres');assert.equal(b.fields[1].required,true);assert.equal(b.fields[3].ref,'city');
- assert.deepEqual(b.fields[4].needed_for,['demolish']);assert.deepEqual(b.messages.map(m=>m.message),['building.changed','building.opened']);
- assert.deepEqual(b.actions.map(a=>[a.action,a.on,a.does]),[['raise','one object ({id})','Make it taller'],['demolish','one object ({id})',''],['tallest','the whole class','']]);
- const j=await jobs.getJob(db,'data.building_watch');assert.deepEqual(j.triggers,[{on:'building.opened'},{every:'1d'}]);assert.equal(j.title,'Watch openings');
+ assert.deepEqual(b.fields[4].needed_for,['demolish']);assert.deepEqual(b.messages.map(m=>m.message),['building.changed']);assert.equal((await o.describe(db,data,{name:'opened'})).layer,'data');
+ assert.deepEqual(b.actions.map(a=>[a.action,a.on,a.does]),[['raise','one object ({id})','Make it taller'],['demolish','one object ({id})',''],['open','one object ({id})',''],['tallest','the whole class','']]);
+ const j=await jobs.getJob(db,'data.building_watch');assert.deepEqual(j.triggers,[{on:'opened'},{every:'1d'}]);assert.equal(j.title,'Watch openings');assert.deepEqual((await jobs.getJob(db,'data.tower_watch')).triggers,[{on:'tower.changed'}]);
  // The parameters are variables, this is the object, self the class.
  await o.create(db,data,{class:'building',id:'hall',data:{height:30},reason:'a hall'});
  await o.act(db,data,{class:'building',action:'raise',id:'hall',args:{by_m:5}});assert.equal((await o.get(db,data,{class:'building',id:'hall'})).height,35);
+ // A method sends a message with emit: an object of the message class, with what it carries.
+ assert.deepEqual(await o.act(db,data,{class:'building',action:'open',id:'hall'}),null);
+ {const p=(await db.query(`select payload from platform_events where name='opened' order by id desc limit 1`)).rows[0].payload;assert.equal(p.building,'hall');assert.equal(p.height,35);}
  // The tower has the building's fields and methods, and its own; a method of the same name replaces the inherited one.
  const t=await o.describe(db,data,{name:'tower'});assert.deepEqual(t.fields.map(f=>f.key),['id','height','architect','city_id','floors']);
- assert.deepEqual(t.actions.map(a=>a.action),['raise','demolish','tallest']);
+ assert.deepEqual(t.actions.map(a=>a.action),['raise','demolish','open','tallest']);
  await assert.rejects(o.create(db,data,{class:'tower',id:'t1',data:{floors:10},reason:'no height'}),/"height" is required/);
  await o.create(db,data,{class:'tower',items:[{id:'t1',data:{height:100,floors:10}},{id:'t2',data:{height:200,floors:20}}],reason:'two towers'});
  await o.act(db,data,{class:'tower',action:'raise',id:'t1',args:{by_m:4}});assert.deepEqual([(await o.get(db,data,{class:'tower',id:'t1'})).height,(await o.get(db,data,{class:'tower',id:'t1'})).floors],[104,11]);
@@ -316,17 +336,21 @@ job data.building_watch on building.opened every 1d "Watch openings" {
  await o.act(db,data,{class:'tower',action:'demolish',id:'t2'});assert.equal(await o.get(db,data,{class:'tower',id:'t2'}),null);
  await assert.rejects(o.act(db,data,{class:'building',action:'demolish',id:'hall'}),/"approved" is not true/);
  // The same text again changes nothing; an edited text brings the class up to it.
- {const again=await o.define(db,data,{source,reason:'again'});assert.deepEqual(again.defined.map(d=>d.unchanged),[true,true,true],JSON.stringify(again)+JSON.stringify((await o.history(db,data,{class:'class',id:'building'})).versions[0]));}
+ {const again=await o.define(db,data,{source,reason:'again'});assert.deepEqual(again.defined.map(d=>d.unchanged),[true,true,true,true,true],JSON.stringify(again)+JSON.stringify((await o.history(db,data,{class:'class',id:'building'})).versions[0]));}
  await assert.rejects(o.define(db,data,{source:'class half_a {\n size: number\n}\nclass half_b extends nothing_there {\n size: number\n}',reason:'half'}),/no class "nothing_there"/);
  await assert.rejects(o.list(db,data,{class:'half_a'}),/No class/);
  const more=await o.define(db,data,{source:'class tower extends building {\n floors: number\n lift: flag\n}',reason:'towers get lifts'});assert.deepEqual(more.defined[0].changed.sort(),['fields','methods']);
- assert.deepEqual((await o.describe(db,data,{name:'tower'})).actions.map(a=>a.action),['raise','demolish','tallest']);
+ assert.deepEqual((await o.describe(db,data,{name:'tower'})).actions.map(a=>a.action),['raise','demolish','open','tallest']);
  // What is wrong is said with its line; rights are those of every other write.
  await assert.rejects(o.define(db,data,{source:'class shed {\n width: metres\n}',reason:'bad type'}),/Line 2: field "width": type is one of/);
  await assert.rejects(o.define(db,data,{source:'class shed {\n method peek() { return page.rebuild({}) }\n width: number\n}',reason:'reach up'}),/Method "peek" of class "shed"/);
  assert.equal(await o.kindOf(db,'shed'),null);
- await assert.rejects(o.define(db,keeper,{source:'class hut extends building {\n door: flag\n}',reason:'from below'}),/cannot be extended from there/);
+ await assert.rejects(o.define(db,data,{source:'class shed {\n emits rang: "It rang"\n width: number\n}',reason:'the old way'}),/Line 2: A message is a class of its own/);
+ await assert.rejects(o.define(db,data,{source:'class shed {\n method ring() { emit nothing_rang({}) }\n width: number\n}',reason:'no such message'}),/Method "ring" of class "shed"/);
+ await assert.rejects(o.define(db,data,{source:'job data.x on changed { return 1 }',reason:'which class'}),/name one with "on changed where class = <class>"/);
+ // Any layer may extend a class it reads; the new class is its own.
+ await o.define(db,keeper,{source:'class hut extends building {\n door: flag\n}',reason:'huts'});assert.equal((await o.describe(db,keeper,{name:'hut'})).layer,'source');
  await assert.rejects(o.define(db,editor,{source:'class tower extends building {\n floors: number\n}',reason:'not mine'}),/you write present/);
  await assert.rejects(o.define(db,data,{source:'class tower {\n floors: number\n}',reason:'no parent'}),/does not change/);
- await assert.rejects(o.remove(db,data,{class:'class',id:'building',reason:'gone'}),/is extended by tower/);
+ await assert.rejects(o.remove(db,data,{class:'class',id:'building',reason:'gone'}),/is extended by /);
 });

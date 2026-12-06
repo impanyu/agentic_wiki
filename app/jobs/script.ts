@@ -80,6 +80,9 @@ export function parse(src:string):Node[]{
   else if(isKw('return')){p++;const has=!isOp('}')&&!isOp(';')&&peek().t!=='eof'&&peek().line===line;s={k:'return',line,value:has?expr():null};}
   else if(isKw('try')){p++;const body=block();eat('catch');let err='';if(isOp('(')){p++;err=name();eat(')');}s={k:'try',line,body,err,handler:block()};}
   else if(isKw('fn')){p++;const n=name();eat('(');const params:string[]=[];while(!isOp(')')){params.push(name());if(!isOp(')'))eat(',');}eat(')');s={k:'fn',line,name:n,params,body:block()};}
+  // emit opened({…}) sends a message: it is opened.emit({…}).
+  else if(isKw('emit')&&toks[p+1]?.t==='id'&&!KEYWORDS.has(toks[p+1].v)){p++;const n=name();eat('(');const args:Node[]=[];while(!isOp(')')){args.push(expr());if(!isOp(')'))eat(',');}eat(')');
+   s={k:'expr',line,value:{k:'call',line,callee:{k:'member',line,object:{k:'var',line,name:n},name:'emit'},args}};}
   else{const e=expr();
    if(isOp('=')){p++;if(e.k!=='var'&&e.k!=='member'&&e.k!=='index')throw new ScriptError('Only a name, a field or an item can be assigned to.',line);s={k:'assign',line,target:e,value:expr()};}
    else s={k:'expr',line,value:e};}

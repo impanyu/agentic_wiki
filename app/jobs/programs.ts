@@ -6,7 +6,7 @@ import type {Value} from './script';
 // hand, rescheduled or paused with the same three job tools the agents use for their own scripts.
 export type Layer='source'|'data'|'refine'|'present'|'audit'|'work';
 // Who is calling: the layers it writes, the layers it reads, its name (app/objects/store.ts).
-export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number};
+export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number;readonly?:string};
 // An operation is an action of a class: its name is "<class>.<action>" (app/objects). Most act on the whole class (like
 // a static method); id says it acts on one object ('required') or on one or all ('optional'). open: callable from every layer.
 export type Op={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;run:(db:EntityDb,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};
@@ -115,13 +115,11 @@ import {PROJECT_OPS} from './project';
 export const OPS:Record<string,Op>={...FRAMEWORK_OPS,...PROJECT_OPS};
 export const isProjectOp=(name:string)=>name in PROJECT_OPS;
 
-// Who may call what. The four layers are ordered: a job uses its own layer's tools and the layers below. Audit and
-// orchestration are modules beside the layers and reach all of them. Sending a message is open to every layer.
-const ORDER:Layer[]=['source','data','refine','present'];
+// Who may call what: a layer runs its own operations and the ones open to all; the manager (work) runs every one.
+// To have another layer do something, send a message.
 export function toolsFor(layer:Layer):string[]{
- const i=ORDER.indexOf(layer);
- return Object.keys(OPS).filter(k=>OPS[k].open||i<0||ORDER.indexOf(OPS[k].layer)>=0&&ORDER.indexOf(OPS[k].layer)<=i);
+ return Object.keys(OPS).filter(k=>OPS[k].open||layer==='work'||OPS[k].layer===layer);
 }
 export const LAYERS:Layer[]=['source','data','refine','present','audit','work'];
-// What a job of a layer may touch: it writes its own layer and reads the layers below (audit and work read all).
-export function callerFor(layer:Layer,by:string):Caller{const i=ORDER.indexOf(layer);return {writes:[layer],sees:i<0?[...LAYERS]:ORDER.slice(0,i+1),by};}
+// What a job of a layer may touch: it reads every layer and writes its own; the manager (work) writes every layer.
+export function callerFor(layer:Layer,by:string):Caller{return {writes:layer==='work'?[...LAYERS]:[layer],sees:[...LAYERS],by};}

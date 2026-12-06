@@ -45,5 +45,6 @@ return {demand: demand, templates: templates}
  {id:'page.site_map',layer:'present',title:'Hourly: classes and rankings under their own nodes, placement review, per-country rankings',triggers:[{every:'1h'}],
   script:steps([['rehome','topic.rehome({})'],['placement','topic.review_placement({parents: 12})'],['countries','page.country_subsets({})']])},
  {id:'page.tree_division',layer:'present',title:'How the next nodes of the tree divide; refresh membership',triggers:[{every:'15m'}],
-  script:steps([['split','topic.judge_split({})'],['members','domain_class.refresh_members({})']])},
+  script:steps([['split','topic.judge_split({})']])},
+ {id:'data.class_members',layer:'data',title:'Refresh which entities belong to each class',triggers:[{every:'15m'}],script:'return domain_class.refresh_members({})\n'},
 ];

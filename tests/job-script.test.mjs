@@ -105,7 +105,7 @@ test('a job runs another job with arguments, sharing the budget',async()=>{
 });
 
 // The platform's own programs (app/jobs/builtin.ts) are job scripts over the operations in app/jobs/programs.ts.
-test('every built-in job parses, calls only tools of its layer and below, and has valid triggers',async()=>{
+test('every built-in job parses, calls only operations of its own layer, and has valid triggers',async()=>{
  const tr=f=>ts.transpileModule(readFileSync(new URL('../app/jobs/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from '\.\/(\w+)'/g,"from './$1.mjs'");
  for(const f of ['programs','project','builtin'])writeFileSync(new URL(f+'.mjs',out),tr(f));
  const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const {toolsFor,OPS}=await import(new URL('programs.mjs',out).href);
@@ -117,8 +117,8 @@ test('every built-in job parses, calls only tools of its layer and below, and ha
  assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&k!=='message.map'&&k!=='class.define'),[]); // the map of the wiring is read on demand
  // Every operation is an action of a class, named "<class>.<action>": no layer names as prefixes.
  for(const k of Object.keys(OPS)){assert.match(k,/^[a-z][a-z_]*\.[a-z][a-z_]*$/);assert.ok(!['data','refine','audit','work','msg','obj'].includes(k.split('.')[0]),k);}
- // A layer cannot reach above itself: the data layer may not call page or audit operations.
- assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,true);
+ // A layer runs its own operations; the manager runs every one.
+ assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('source')).ok,true);assert.equal(check('page.rebuild({})\nsource.check({})',toolsFor('work')).ok,true);
  assert.equal(check('message.send({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);
 });
 test('a built-in pipeline goes on after a failing step and stops with the failures; an event job reads its events',async()=>{

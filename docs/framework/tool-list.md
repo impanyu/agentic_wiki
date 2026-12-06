@@ -307,6 +307,23 @@ return out
 
 **类也是对象**：属于"class"这个类。代理新建一个类，就是 `class.create`；给类加字段就是 `class.update`；看一个类的字段和动作是 `class.get`。新类马上能用全部通用动作，不需要新增任何工具。
 
+**层权限与消息（2026-12-06 定稿，以此为准，前文与此不一致处作废）**
+
+层权限：
+- 每一层读所有层，只写本层。管理层写所有层。审核层只写本层，外加在别层对象上填自己的"是否通过"字段。
+- 平台操作同理：一层只跑本层的操作和对所有层开放的操作；管理层跑全部。
+- 调用别层的类的方法：只读的可以调；会写的被拒绝（运行时判定），要改别层的东西就发消息请那一层做。
+
+消息：
+- "消息"是平台原生的父类。**一类消息 = 一个继承"消息"的类**，它的字段就是这类消息带的数据：`class opened extends message { building: text, required }`。类上不再有 `emits` 声明。
+- **一条消息 = 这个类的一个对象**，在方法或作业里用 `emit opened({…})` 发出（即 `opened.emit({…})`）。只有这个消息类所在层能发；数据按字段检查。
+- 平台原生的消息：`<class>.changed`（每次写入）、`job.done` / `job.failed`、`task.done` / `task.failed`。
+- 订阅：作业 `on opened`，或 `on changed where class = city`；代理的 `listens`。任何层都能订阅任何存在的消息；订阅不存在的消息在保存时被拒绝。还有人订阅的消息类不能删除。
+- 查看：列出类时，消息类单独一栏（messages）。
+- 路由器：消息进队列，按订阅推送；一阵消息合并成一次运行。
+
+代理的每一步都是调用某个类或某个对象的方法；程序只存在于方法（同步）和作业（异步）里。保存时检查语法、所调用的方法是否存在、权限、消息是否存在；运行时解释执行并再查权限和数据。
+
 **平台的语言**（2026-12-06）
 
 代理用一门小语言编程，由平台解释执行。它只能用平台的原生类和代理自己建的类，没有外部库、文件、网络或宿主语言。类和作业可以写成一段文本，用 `class.define({source, reason})` 提交：
@@ -318,7 +335,6 @@ class building {
   architect: text
   city_id:   ref city
   approved:  flag, by audit, needed_for demolish "审核看过"
-  emits opened: "一座建筑启用了"
 
   method raise(by_m) "加高" {
     return self.update({id: args.id, data: {height: this.height + by_m}, reason: "raised"})
@@ -327,11 +343,13 @@ class building {
 }
 class tower extends building { floors: number }
 
-job data.building_watch on building.opened every 1d "看启用" { return args.message.targets }
+class opened extends message { building: text, required }
+
+job data.building_watch on opened every 1d "看启用" { return args.message.items }
 ```
 
 - 字段：`名字: 类型[, required][, unique][, by 层][, needed_for 动作…] ["含义"]`；引用写 `ref 类名`。`@layer`、`@means`、`@title`、`@history` 是类自身的说明；不写 `@layer` 就是定义者自己那一层。
-- `emits 名字: "含义"`：这个类的对象能发的消息。
+- 消息：见上面"层权限与消息"。方法里用 `emit 名字({…})` 发出。
 - 方法：参数直接是变量，`this` 是对象当前的字段，`self` 是被调用的那个类（所以继承来的方法作用在子类上）。`static method` 针对整个类。
 - `extends`：只能继承一个类；子类有父类的字段和方法，再加自己的，同名方法以子类为准。建类时定，之后不能改。父类的对象列表不包含子类的对象。
 - `job 层.名字 [on 消息] [every 周期] ["标题"] { 脚本 }`：作业。

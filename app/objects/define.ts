@@ -7,22 +7,24 @@
 //     architect: text
 //     city_id:   ref city
 //     approved:  flag, by audit, needed_for demolish "Seen by a reviewer"
-//     emits opened: "A building opened"
 //
 //     method raise(by_m) "Make it taller" {
 //       return self.update({id: args.id, data: {height: this.height + by_m}, reason: "raised"})
 //     }
+//     method open() { emit opened({building: args.id, height: this.height}) }
 //     static method tallest(n) { return self.list({sort: "-height", limit: n}).rows }
 //   }
 //   class tower extends building { floors: number }
+//   class opened extends message { building: text  height: number }     (a kind of message: what it carries)
 //
-//   job data.tower_watch on tower.opened every 1d "Watch openings" { return args.message.targets }
+//   job data.opening_watch on opened every 1d "Watch openings" { return args.message.items }
+//   job data.tower_watch on changed where class = tower { return args.message.targets }
 //
 // In a method: the parameters are variables, `this` is the object's fields, `self` is the class (so an inherited
 // method acts on the class it was called on). Dependency-free (tests transpile this file alone).
 export type FieldDef={key:string;type:string;means?:string;required?:boolean;unique?:boolean;ref?:string;by?:string;needed_for?:string[]};
 export type MethodDef={name:string;means:string;script:string;static?:boolean};
-export type ClassDef={name:string;extends?:string;layer?:string;title?:string;means?:string;history?:string;fields:FieldDef[];emits:{name:string;means:string}[];methods:MethodDef[]};
+export type ClassDef={name:string;extends?:string;layer?:string;title?:string;means?:string;history?:string;fields:FieldDef[];methods:MethodDef[]};
 export type JobDef={id:string;title:string;triggers:{every?:string;on?:string}[];script:string};
 export type Defs={classes:ClassDef[];jobs:JobDef[]};
 const WORD=/^[a-z][a-z0-9_]*$/,TYPES=['text','number','date','flag','list','json','ref'],DIRECTIVES=['layer','title','means','history'];
@@ -60,7 +62,7 @@ export function parseDefs(src:string):Defs{
 
  const klass=()=>{
   const name=word('a class name');if(!WORD.test(name))fail('a class name is lowercase letters, digits and underscores');
-  const c:ClassDef={name,fields:[],emits:[],methods:[]};
+  const c:ClassDef={name,fields:[],methods:[]};
   if(peekWord()==='extends'){word('extends');c.extends=word('the class it extends');}
   skip();if(src[i]!=='{')fail('expected { after the class name');i++;
   for(;;){skip();if(i>=src.length)fail('class "'+name+'" is not closed');if(src[i]==='}'){i++;break;}
@@ -76,8 +78,8 @@ export function parseDefs(src:string):Defs{
     const means=str()||'';const body=block();
     // The parameters and `this` are set on the first line, so the lines of the body keep their numbers.
     c.methods.push({name:mname,means,script:params.map(p=>'let '+p+' = args.'+p+'; ').join('')+'let this = args.this; '+body,...(isStatic?{static:true}:{})});continue;}
-   if(w==='emits'){word('emits');const ev=word('a message name',/[a-z0-9_]/);skip(true);if(src[i]===':')i++;c.emits.push({name:ev,means:str()||''});restOfLine();continue;}
-   const key=word('a field name, "method", "emits" or }',/[A-Za-z0-9_]/);skip(true);if(src[i]!==':')fail('expected ":" after the field name "'+key+'"');i++;
+   if(w==='emits')fail('A message is a class of its own, not a line in another class: write "class <name> extends message { <what it carries> }" and send it in a method with "emit <name>({…})"',at);
+   const key=word('a field name, "method" or }',/[A-Za-z0-9_]/);skip(true);if(src[i]!==':')fail('expected ":" after the field name "'+key+'"');i++;
    c.fields.push(field(key,restOfLine(),at));}
   out.classes.push(c);};
 
@@ -85,7 +87,10 @@ export function parseDefs(src:string):Defs{
   const id=word('a job id "<layer>.<name>"');const j:JobDef={id,title:'',triggers:[],script:''};
   for(;;){const w=peekWord();
    if(w==='every'){word('every');j.triggers.push({every:word('a period, for example 1h',/[0-9a-z]/)});}
-   else if(w==='on'){word('on');j.triggers.push({on:word('a message "<class>.<event>"',/[a-z0-9_.*]/)});}
+   else if(w==='on'){word('on');let on=word('a message',/[a-z0-9_.*]/);
+    // "on changed where class = city": every write of that class.
+    if(on==='changed'){if(peekWord()!=='where')fail('"changed" is sent for every class: name one with "on changed where class = <class>"');word('where');if(word('"class"',/[a-z]/)!=='class')fail('expected "class" after "where"');skip();if(src[i]!=='=')fail('expected "=" after "where class"');i++;on=word('a class name',/[a-z0-9_]/)+'.changed';}
+    j.triggers.push({on});}
    else break;}
   j.title=str()||'';j.script=block();out.jobs.push(j);};
 
