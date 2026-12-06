@@ -3,6 +3,8 @@ import {SYSTEM_CLASSES} from '@/app/framework/system-classes';
 // The object model. Everything the platform holds is an object of a class; a class is its fields (data), its actions
 // (what can be done to its objects) and the messages its changes send. One set of general actions serves every class:
 //   get · list · create · update · delete · history · restore
+// A class is its fields and its actions, nothing else: what it sends and listens to are fields of the class object,
+// and an approval is a yes/no field of the object that another layer fills in.
 // A class's own actions are programs attached to it: the platform's operations (app/jobs/programs.ts, each named
 // "<class>.<action>") and jobs an agent wrote and attached (jobs.on_kind + jobs.action) — a job is the method an agent
 // can write. An action acts on the whole class (like a static method) or on one object ({id}).
@@ -16,7 +18,7 @@ export type Layer='source'|'data'|'refine'|'present'|'audit'|'work';
 export const LAYERS:Layer[]=['source','data','refine','present','audit','work'];
 export type FieldType='text'|'number'|'date'|'flag'|'list'|'json'|'ref';
 const TYPES:FieldType[]=['text','number','date','flag','list','json','ref'];
-export type Field={key:string;type:FieldType;means?:string;required?:boolean;unique?:boolean;ref?:string;column?:string};
+export type Field={key:string;type:FieldType;means?:string;required?:boolean;unique?:boolean;ref?:string;column?:string;by?:string;needed_for?:string[]};
 export type History='full'|'limited'|'none';
 export type Kind={name:string;layer:Layer;title:string;means:string;origin:'platform'|'agent';fields:Field[];history:History;
  table?:{name:string;key:string[];filter?:Record<string,string>};layerField?:string;writable:boolean};
@@ -70,10 +72,9 @@ Object.assign(PLATFORM,{
 // The class of classes.
 const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',means:'A class of objects: its layer, its fields, how much history it keeps. Create one to add a class; its objects get the general actions at once.',origin:'platform',history:'full',writable:true,
  fields:[fl('name','text','The class name (lowercase, underscores).',{required:true}),fl('layer','text','The layer that owns it: '+LAYERS.join(', ')+'.',{required:true}),fl('title','text','Its name for people.'),
-  fl('means','text','What its objects are and what belongs in it (its scope).'),fl('fields','json','[{key, type: text|number|date|flag|list|json|ref, means, required, unique, ref: "<class>" for type ref}].',{required:true}),
+  fl('means','text','What its objects are and what belongs in it (its scope).'),fl('fields','json','[{key, type: text|number|date|flag|list|json|ref, means, required, unique, ref: "<class>" for type ref}]. A yes/no field another layer fills in (an approval, say): {key: "approved", type: "flag", by: "<the layer that writes it>", means, needed_for: ["<action>", …]} — only that layer sets it (<class>.update), it is cleared when the object changes, and the platform refuses an action in needed_for on an object where it is not true. A layer may add such a field of its own to any class it reads; only that layer changes or removes it.',{required:true}),
   fl('history','text','full, limited (the last '+LIMITED_VERSIONS+' versions; default) or none.'),
   fl('emits','json','The messages it sends besides the automatic <class>.changed: [{topic: "<class>.<event>", means}]. A job may only send declared messages.'),
-  fl('marks','json','Marks its objects can carry and what needs them: [{name: "approved", by: "<layer that may give it>", means, needed_for: ["<action>", …]}]. A mark is given to one version of an object (<class>.mark); when the object changes it no longer counts. The platform refuses an action in needed_for on an object without the mark. Only the mark\'s layer may take a mark out of the class.'),
   fl('subscribes','json','The messages it listens to: [{on: "<topic>", do: "<action of this class>"}] runs the action on each object the message names ({each: "class"}: once, with the whole message; {arg}: the argument that gets the object, default "id"; {settle: "30s"}; {paused: true}); [{on, agent: true}] hands the message to the agents of its layer.')]};
 
 export async function kindOf(db:EntityDb,name:string):Promise<Kind|null>{
@@ -108,9 +109,15 @@ async function columns(db:EntityDb,table:string){
 const CASTS=new Set(['text','uuid','int2','int4','int8','float4','float8','numeric','bool','timestamptz','timestamp','date']);
 // The fields of a generic object that are columns of their own.
 const OWN:Field[]=[fl('id','text','The object id.'),fl('version','number','Its version.'),fl('created_at','date','When created.'),fl('updated_at','date','Last change.'),fl('updated_by','text','Who changed it last.')];
-type Ctx={k:Kind;cols:Map<string,string>|null;params:unknown[]};
+type Ctx={k:Kind;cols:Map<string,string>|null;params:unknown[];checked?:Mark[]};
 function fieldOf(x:Ctx,key:string):{f:Field;sql:string;cast:string}{
  const k=x.k;
+ // A yes/no field another layer fills in: true while it was set on the object as it is now.
+ const m=x.checked?.find(m=>m.name===key);
+ if(m){const t=k.table?qi(k.table.name):'objects';
+  const id=k.table?(k.table.key.length>1?`concat_ws('|', ${k.table.key.map(c=>t+'.'+qi(c)+'::text').join(', ')})`:`${t}.${qi(k.table.key[0])}::text`):'objects.id';
+  const fresh=k.table?(x.cols?.has('updated_at')?` and m.at >= ${t}."updated_at"`:''):' and m.version = objects.version';
+  return {f:asField(m),sql:`exists(select 1 from object_marks m where m.kind = '${k.name}' and m.object_id = ${id} and m.mark = '${key}'${fresh})`,cast:'bool'};}
  if(k.table){
   const f=k.fields.find(f=>f.key===key);const col=f&&(f.column||f.key);const t=col&&x.cols?.get(col);
   if(!f||!t)throw new Error('Class "'+k.name+'" has no field "'+key+'". Its fields: '+k.fields.filter(f=>x.cols?.has(f.column||f.key)).map(f=>f.key).join(', ')+'.');
@@ -122,7 +129,7 @@ function fieldOf(x:Ctx,key:string):{f:Field;sql:string;cast:string}{
  return f.type==='number'?{f,sql:`(case when jsonb_typeof(${j})='number' then (${t})::float8 end)`,cast:'float8'}:f.type==='flag'?{f,sql:`(case when jsonb_typeof(${j})='boolean' then (${t})::boolean end)`,cast:'bool'}
   :f.type==='list'||f.type==='json'?{f,sql:j,cast:''}:{f,sql:t,cast:'text'};
 }
-export const GENERAL=['get','list','create','update','delete','history','restore','mark','unmark'];
+export const GENERAL=['get','list','create','update','delete','history','restore'];
 const OPS_=['eq','ne','gt','gte','lt','lte','in','contains','prefix','empty'];
 function cond(x:Ctx,where:unknown):string{
  if(where===undefined||where===null)return 'true';
@@ -149,10 +156,11 @@ function cond(x:Ctx,where:unknown):string{
 }
 function isoDate(v:unknown,key:string):string{const d=new Date(String(v));if(!v||Number.isNaN(d.getTime()))throw new Error('"'+key+'" is a date (for example 2026-01-31 or 2026-01-31T12:00:00Z).');return d.toISOString();}
 async function ctxOf(db:EntityDb,k:Kind):Promise<Ctx&{from:string;base:string}>{
+ const checked=await checkedFields(db,k);
  if(k.table){const cols=await columns(db,k.table.name);const params:unknown[]=[];
   const base=Object.entries(k.table.filter||{}).map(([c,v])=>{params.push(v);return `${qi(c)} = $${params.length}`;}).join(' and ')||'true';
-  return {k,cols,params,from:qi(k.table.name),base};}
- return {k,cols:null,params:[k.name],from:'objects',base:'kind = $1'};
+  return {k,cols,params,checked,from:qi(k.table.name),base};}
+ return {k,cols:null,params:[k.name],checked,from:'objects',base:'kind = $1'};
 }
 const idOf=(k:Kind,r:Row)=>k.table?k.table.key.map(c=>String(r[c]??'')).join('|'):String(r.id);
 const iso=(v:unknown)=>v instanceof Date?v.toISOString():v;
@@ -189,7 +197,7 @@ export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<un
  const k=await need(db,a.name);mayRead(c,k);
  const n=k.table?null:k.name==='class'?null:Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[k.name])).rows[0]?.n||0);
  return {class:k.name,layer:k.layerField?'each object names its layer ('+k.layerField+')':k.layer,is:k.title,means:k.means,by:k.origin,
-  fields:[...(k.table||k.name==='class'?[]:[{key:'id',type:'text',means:'The object id (given at create, or assigned).'}]),...k.fields.map(f=>({key:f.key,type:f.type,...(f.ref?{ref:f.ref}:{}),...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),means:f.means||''}))],
+  fields:[...(k.table||k.name==='class'?[]:[{key:'id',type:'text',means:'The object id (given at create, or assigned).'}]),...k.fields.map(f=>({key:f.key,type:f.type,...(f.ref?{ref:f.ref}:{}),...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),means:f.means||''})),...(await checkedFields(db,k)).map(asField)],
   general:{read:['get','list','history'],write:k.writable?(k.layerField||c.writes.includes(k.layer)?['create','update','delete','restore']:[]):[]},
   history:k.history,...(n===null?{}:{objects:n}),...(await wiring(db,k)),actions:actions(k.name).map(x=>({...x,call:k.name+'.'+x.action+'({…})'})),
   call:'In a job script: '+k.name+'.list({where: {…}}), '+k.name+'.get({id: "…"})'+(k.writable?', '+k.name+'.create({id: "…", data: {…}, reason: "…"}), '+k.name+'.update({id, data, reason}), '+k.name+'.delete({id, reason}), '+k.name+'.restore({id, version, reason})':'')+', '+k.name+'.history({id}).'};
@@ -198,14 +206,14 @@ export async function get(db:EntityDb,c:Caller,a:{class?:string;id?:string}):Pro
  const k=await need(db,a.class);mayRead(c,k);const id=String(a.id??'');
  if(k.name==='class')return describe(db,c,{name:id});
  const r=await readOne(db,k,id);if(!r||(k.layerField&&!sees(c,String((k.table?r:(r.data as Row)||{})[k.layerField]))))return null;
- const marks=await marksOf(db,k,id,r);return {...shape(k,r),...(Object.keys(marks).length?{marks}:{})};
+ return {...shape(k,r),...((await checkedOf(db,k,[r])).get(idOf(k,r))||{})};
 }
 // What a class sends and what it listens to.
 async function wiring(db:EntityDb,k:Kind){
  const w=await readWiring(db,k.name);
  return {emits:[...(k.writable?[{topic:k.name+'.changed',means:'An object was created, updated or deleted (target: its id).',by:'platform'}]:[]),
-  ...(w.marks.length?[{topic:k.name+'.marked',means:'An object was given a mark (target: its id; the mark is in the message).',by:'platform'}]:[]),
-  ...Object.entries(PLATFORM_MESSAGES).filter(([,m])=>m.class===k.name).map(([topic,m])=>({topic,means:m.means,by:'platform'})),...w.emits.map(e=>({...e,by:'declared'}))],subscribes:w.subscribes,...(w.marks.length?{marks:w.marks}:{})};
+  ...(w.marks.length?[{topic:k.name+'.marked',means:'A field another layer fills in was set on an object (target: its id; the field and its value are in the message).',by:'platform'}]:[]),
+  ...Object.entries(PLATFORM_MESSAGES).filter(([,m])=>m.class===k.name).map(([topic,m])=>({topic,means:m.means,by:'platform'})),...w.emits.map(e=>({...e,by:'declared'}))],subscribes:w.subscribes};
 }
 // The whole wiring: every message, who sends it, who listens — and what does not connect.
 export async function messageMap(db:EntityDb):Promise<unknown>{
@@ -219,7 +227,7 @@ export async function messageMap(db:EntityDb):Promise<unknown>{
  for(const j of jobs)for(const t of j.triggers)if(t.on)at(t.on).listeners.push({job:j.id});
  const problems:string[]=[];
  for(const [t,v] of topics){
-  if(!v.sent_by&&t.endsWith('.marked')&&await kindOf(db,t.slice(0,-7)))Object.assign(v,{sent_by:t.slice(0,-7)+' (automatic)',means:'An object was given a mark.'});
+  if(!v.sent_by&&t.endsWith('.marked')&&await kindOf(db,t.slice(0,-7)))Object.assign(v,{sent_by:t.slice(0,-7)+' (automatic)',means:'A field another layer fills in was set on an object.'});
   if(!v.sent_by){if(t.endsWith('.changed')&&await kindOf(db,t.slice(0,-8)))Object.assign(v,{sent_by:t.slice(0,-8)+' (automatic)',means:'An object was created, updated or deleted.'});
    else if(!t.endsWith('.*'))problems.push('"'+t+'" is listened to but no class sends it.');}
   if(!v.listeners.length&&!PLATFORM_MESSAGES[t])problems.push('"'+t+'" is declared but nothing listens to it.');
@@ -260,7 +268,8 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  const order=sort.length?sort.join(', '):k.table?k.table.key.map(qi).join(', '):'updated_at desc';
  const only=names(a.fields,'fields');for(const f of only)if(f!=='id')fieldOf(x,f);
  const lim=Math.min(500,Math.max(1,Number(a.limit)||50)),offs=Math.max(0,Math.floor(Number(a.offset)||0));
- const rows=(await db.query<Row>(`select * from ${x.from} where ${where} order by ${order} limit ${lim} offset ${offs}`,x.params)).rows.map(r=>shape(k,r,only.length?only:undefined));
+ const raw=(await db.query<Row>(`select * from ${x.from} where ${where} order by ${order} limit ${lim} offset ${offs}`,x.params)).rows;const set=await checkedOf(db,k,raw);
+ const rows=raw.map(r=>({...shape(k,r,only.length?only:undefined),...Object.fromEntries(Object.entries(set.get(idOf(k,r))||{}).filter(([f])=>!only.length||only.includes(f)))}));
  const out:Row={rows};if(rows.length===lim)out.more='offset: '+(offs+lim);
  if(a.count)out.total=Number((await db.query<{n:number}>(`select count(*)::int n from ${x.from} where ${where}`,x.params)).rows[0]?.n||0);
  return out;
@@ -279,22 +288,26 @@ const genericStore=(k:Kind):Store=>({
  remove:async(db,id)=>{await db.query('delete from objects where kind=$1 and id=$2',[k.name,id]);},
 });
 const classStore:Store={
- read:async(db,id)=>{const w=await readWiring(db,id);const wiring={...(w.emits.length?{emits:w.emits}:{}),...(w.subscribes.length?{subscribes:w.subscribes}:{}),...(w.marks.length?{marks:w.marks}:{})};
-  const p=id==='class'?META:PLATFORM[id];if(p)return {name:id,layer:p.layerField?'work':p.layer,title:p.title,means:p.means,fields:p.fields,history:p.history,...wiring};
-  const r=(await db.query<Row>('select layer, title, means, fields, history from object_kinds where name=$1',[id])).rows[0];return r?{name:id,...r,...wiring}:null;},
+ read:async(db,id)=>{const w=await readWiring(db,id);const wiring={...(w.emits.length?{emits:w.emits}:{}),...(w.subscribes.length?{subscribes:w.subscribes}:{})};const extra=w.marks.map(asField);
+  const p=id==='class'?META:PLATFORM[id];if(p)return {name:id,layer:p.layerField?'work':p.layer,title:p.title,means:p.means,fields:[...p.fields,...extra],history:p.history,...wiring};
+  const r=(await db.query<Row>('select layer, title, means, fields, history from object_kinds where name=$1',[id])).rows[0];return r?{name:id,...r,fields:[...((r.fields as Field[])||[]),...extra],...wiring}:null;},
  layer:d=>String(d.layer||''),
  save:async(db,id,data,cur,by)=>{
   if(!NAME.test(id))throw new Error('A class name is 2 to 40 lowercase letters, digits or underscores, starting with a letter.');
   const own=id==='class'?META:PLATFORM[id];
   if(own){ // One of the platform's own classes: only what it listens to and sends can be changed.
-   for(const f of ['layer','title','means','fields','history'])if(!same(data[f],cur?.[f]))throw new Error('"'+id+'" is one of the platform\'s own classes: only what it listens to and sends (subscribes, emits) and its marks can be changed.');
-   await saveWiring(db,own,data.emits,data.subscribes,by,data.marks);return;}
+   const marks=checkedIn(data.fields,id,own.fields.map(f=>f.key));
+   for(const f of ['layer','title','means','history'])if(!same(data[f],cur?.[f]))throw new Error('"'+id+'" is one of the platform\'s own classes: only what it listens to and sends (subscribes, emits) and the fields another layer fills in (by) can be changed.');
+   if(!same(plain(data.fields),plain(cur?.fields)))throw new Error('"'+id+'" is one of the platform\'s own classes: its own fields stay as they are; send them unchanged and add only fields with by.');
+   await saveWiring(db,own,data.emits,data.subscribes,by,marks);return;}
   if(!LAYERS.includes(data.layer as Layer))throw new Error('layer is one of '+LAYERS.join(', ')+'.');
   if(cur&&cur.layer!==data.layer)throw new Error('A class does not move to another layer.');
   const history=String(data.history||'limited');if(!['full','limited','none'].includes(history))throw new Error('history is full, limited or none.');
-  const fields=data.fields;if(!Array.isArray(fields)||!fields.length||fields.length>150)throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
+  const all=data.fields;if(!Array.isArray(all))throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
+  const fields=(all as Row[]).filter(f=>!isChecked(f));if(!fields.length||fields.length>150)throw new Error('fields is a list of 1 to 150 fields: [{key, type, means}].');
   const seen=new Set<string>();const clean:Field[]=[];
   for(const raw of fields as Row[]){
+   if(raw?.needed_for!==undefined&&raw?.needed_for!==null)throw new Error('Field "'+String(raw?.key||'')+'": needed_for belongs to a yes/no field that names who fills it in (by: "<layer>").');
    const key=String(raw?.key||''),type=String(raw?.type||'text') as FieldType;
    if(!NAME.test(key)||OWN.some(o=>o.key===key))throw new Error('Field key "'+key+'": 2 to 40 lowercase letters, digits or underscores, and not one of id, version, created_at, updated_at, updated_by.');
    if(seen.has(key))throw new Error('Field "'+key+'" is named twice.');seen.add(key);
@@ -304,7 +317,7 @@ const classStore:Store={
    clean.push({key,type,means:String(raw.means||'').slice(0,500),...(raw.required?{required:true}:{}),...(raw.unique?{unique:true}:{}),...(type==='ref'?{ref:String(raw.ref)}:{})});
   }
   if(cur){const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
-   if(n)for(const old of (cur.fields as Field[])||[]){const now=clean.find(f=>f.key===old.key);
+   if(n)for(const old of ((cur.fields as Field[])||[]).filter(f=>!f.by)){const now=clean.find(f=>f.key===old.key);
     if(!now)throw new Error('Field "'+old.key+'" cannot be removed while the class has objects ('+n+').');
     if(now.type!==old.type)throw new Error('Field "'+old.key+'" cannot change type while the class has objects ('+n+').');}
    if(n)for(const f of clean)if(f.required&&!((cur.fields as Field[])||[]).some(o=>o.key===f.key&&o.required))throw new Error('Field "'+f.key+'" cannot become required while the class has objects ('+n+'): add it as optional and fill it first.');}
@@ -312,7 +325,7 @@ const classStore:Store={
    on conflict (name) do update set title=excluded.title, means=excluded.means, fields=excluded.fields, history=excluded.history, updated_by=excluded.updated_by, updated_at=now()`,
    [id,data.layer,String(data.title||id).slice(0,120),String(data.means||'').slice(0,4000),JSON.stringify(clean),history,by]);
   // A new class whose wiring is refused is not left behind half-made.
-  try{await saveWiring(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true},data.emits,data.subscribes,by,data.marks);}
+  try{await saveWiring(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true},data.emits,data.subscribes,by,checkedIn(all,id,clean.map(f=>f.key)));}
   catch(e){if(!cur)await db.query('delete from object_kinds where name=$1',[id]);throw e;}},
  remove:async(db,id)=>{if(id==='class'||PLATFORM[id])throw new Error('"'+id+'" is one of the platform\'s own classes.');const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
   if(n)throw new Error('Class "'+id+'" still has '+n+' objects; delete them first.');
@@ -347,22 +360,31 @@ export async function topicKnown(db:EntityDb,topic:string):Promise<boolean>{
  if(topic.endsWith('.marked')&&await kindOf(db,topic.slice(0,-7)))return true;
  return !!(await db.query(`select 1 from class_wiring where emits @> $1::jsonb limit 1`,[JSON.stringify([{topic}])])).rows.length;
 }
+// A yes/no field another layer fills in (kept as a "mark" on the object's version): its name, the layer that writes it,
+// the actions that need it to be true.
 export type Mark={name:string;by:string;means:string;needed_for:string[]};
-function normMarks(v:unknown,cls:string):Mark[]{
- if(v===undefined||v===null)return [];if(!Array.isArray(v)||v.length>20)throw new Error('marks is a list of up to 20: [{name, by: "<layer>", means, needed_for: ["<action>"]}].');
- const out:Mark[]=[];
- for(const m of v as Row[]){const name=String(m?.name||''),by=String(m?.by||'');
-  if(!NAME.test(name))throw new Error('A mark\'s name is a lowercase word, for example approved.');if(!LAYERS.includes(by as Layer))throw new Error('Mark "'+name+'": by is the layer that may give it ('+LAYERS.join(', ')+').');
-  if(out.some(x=>x.name===name))throw new Error('Mark "'+name+'" is named twice.');
-  const nf=m.needed_for===undefined||m.needed_for===null?[]:m.needed_for;if(!Array.isArray(nf)||nf.some(a=>typeof a!=='string'||!NAME.test(a)))throw new Error('Mark "'+name+'": needed_for is a list of action names of class "'+cls+'".');
+const isChecked=(f:Row|Field|null|undefined)=>!!f&&(f as Row).by!==undefined&&(f as Row).by!==null&&(f as Row).by!=='';
+const asField=(m:Mark):Field=>({key:m.name,type:'flag',means:m.means,by:m.by,...(m.needed_for?.length?{needed_for:m.needed_for}:{})});
+// The fields of a class that are its own, as comparable text.
+const plain=(v:unknown)=>Array.isArray(v)?(v as Row[]).filter(f=>!isChecked(f)).map(f=>[f?.key,f?.type||'text',f?.means||'',!!f?.required,!!f?.unique,f?.ref||''].join('|')):[];
+function checkedIn(fields:unknown,cls:string,taken:string[]=[]):Mark[]{
+ if(!Array.isArray(fields))return [];const out:Mark[]=[];
+ for(const m of (fields as Row[]).filter(isChecked)){const name=String(m.key||''),by=String(m.by);
+  if(!NAME.test(name)||OWN.some(o=>o.key===name))throw new Error('Field key "'+name+'": 2 to 40 lowercase letters, digits or underscores, for example approved.');
+  if(!LAYERS.includes(by as Layer))throw new Error('Field "'+name+'": by is the layer that fills it in ('+LAYERS.join(', ')+').');
+  if(String(m.type||'flag')!=='flag')throw new Error('Field "'+name+'" is filled in by another layer (by): it is a yes/no field (type: "flag").');
+  if(out.some(x=>x.name===name)||taken.includes(name))throw new Error('Field "'+name+'" is named twice.');
+  const nf=m.needed_for===undefined||m.needed_for===null?[]:m.needed_for;if(!Array.isArray(nf)||nf.some(a=>typeof a!=='string'||!NAME.test(a)))throw new Error('Field "'+name+'": needed_for is a list of action names of class "'+cls+'".');
   out.push({name,by,means:String(m.means||'').slice(0,500),needed_for:nf as string[]});}
+ if(out.length>20)throw new Error('A class has at most 20 fields filled in by other layers.');
  return out;
 }
+async function checkedFields(db:EntityDb,k:Kind):Promise<Mark[]>{return k.name==='class'?[]:(await readWiring(db,k.name)).marks;}
 type Emit={topic:string;means:string};type Sub={on:string;do?:string;agent?:boolean;each?:string;arg?:string;settle?:string;paused?:boolean};
 const keptBy=(cls:string)=>'Kept by class "'+cls+'": change what the class listens to (class.update, subscribes), not this job.';
 // What a class sends and listens to, checked; each thing it listens to gets a queue (a job the platform keeps).
-async function saveWiring(db:EntityDb,cls:Kind,emitsIn:unknown,subsIn:unknown,by:string,marksIn?:unknown):Promise<void>{
- const emits:Emit[]=[],subs:Sub[]=[];const marks=normMarks(marksIn,cls.name);
+async function saveWiring(db:EntityDb,cls:Kind,emitsIn:unknown,subsIn:unknown,by:string,marks:Mark[]=[]):Promise<void>{
+ const emits:Emit[]=[],subs:Sub[]=[];
  if(emitsIn!==undefined&&emitsIn!==null){if(!Array.isArray(emitsIn)||emitsIn.length>50)throw new Error('emits is a list of up to 50 messages: [{topic: "'+cls.name+'.<event>", means}].');
   for(const e of emitsIn as Row[]){const topic=String(e?.topic||'');
    if(!TOPIC.test(topic)||topic.split('.')[0]!==cls.name)throw new Error('A message of class "'+cls.name+'" has a topic "'+cls.name+'.<event>" (got "'+topic+'").');
@@ -387,6 +409,7 @@ async function saveWiring(db:EntityDb,cls:Kind,emitsIn:unknown,subsIn:unknown,by
   if(!r.ok)throw new Error('Listening to "'+x.on+'" was not saved. '+(r.problems||[]).join(' '));
  }
  await db.query('delete from jobs where description=$1 and not (id = any($2::text[]))',[keptBy(cls.name),ids]);
+ await db.query('delete from object_marks where kind=$1 and not (mark = any($2::text[]))',[cls.name,marks.map(m=>m.name)]);
  await db.query(`insert into class_wiring(name,emits,subscribes,marks) values ($1,$2::jsonb,$3::jsonb,$4::jsonb) on conflict (name) do update set emits=excluded.emits, subscribes=excluded.subscribes, marks=excluded.marks`,[cls.name,JSON.stringify(emits),JSON.stringify(subs),JSON.stringify(marks)]);
 }
 async function readWiring(db:EntityDb,name:string):Promise<{emits:Emit[];subscribes:Sub[];marks:Mark[]}>{
@@ -446,12 +469,12 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  if(mode==='update'&&!cur)throw new Error('No '+k.name+' "'+id+'"; use create to add it.');
  if(k.name==='job'&&!cur&&!patch.layer)patch={...patch,layer:id.split('.')[0]};
  const layer=st.layer?String((cur?st.layer(cur):'')||st.layer(patch)):k.layer;
- // Marks: a layer may put its own mark on any class it reads, and only that layer takes it out again.
+ // A layer may add its own yes/no field to any class it reads, and only that layer changes or removes it.
  let own=true;
- if(k.name==='class'&&cur&&'marks' in patch){const old=normMarks(cur.marks,id),now=normMarks(patch.marks,id);patch={...patch,marks:now.length?now:null};
+ if(k.name==='class'&&cur&&'fields' in patch){const old=checkedIn(cur.fields,id),now=checkedIn(patch.fields,id);
   const gone=old.filter(o=>!now.some(n=>same(n,o))),added=now.filter(n=>!old.some(o=>same(n,o)));
-  for(const m of gone)if(!c.writes.includes(m.by))throw new Error('Mark "'+m.name+'" of class "'+id+'" belongs to the '+m.by+' layer: only that layer changes or removes it.');
-  if(Object.keys(patch).every(x=>x==='marks')&&[...gone,...added].every(m=>c.writes.includes(m.by))&&sees(c,layer))own=false;}
+  for(const m of gone)if(!c.writes.includes(m.by))throw new Error('Field "'+m.name+'" of class "'+id+'" belongs to the '+m.by+' layer: only that layer changes or removes it.');
+  if(Object.keys(patch).every(x=>x==='fields')&&same(plain(patch.fields),plain(cur.fields))&&[...gone,...added].every(m=>c.writes.includes(m.by))&&sees(c,layer))own=false;}
  if(own)mayWrite(c,k,layer);
  const next=await merged(db,k,id,cur,patch);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null,to:next[f.key]??null}:{to:next[f.key]??null};
@@ -462,6 +485,17 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  await record(db,k,id,version,action,changes,c.by,reason);await announce(db,k,id,action,c.by);
  return {id,version,[cur?'changed':'created']:cur?Object.keys(changes):true};
 }
+// One write: the object's own fields go through put (its layer writes them); a yes/no field of another layer is set by that layer.
+async function write(db:EntityDb,c:Caller,k:Kind,id:string,d:Row,reason:string,mode:'create'|'update'|'save'):Promise<Row>{
+ const defs=await checkedFields(db,k);const mine=Object.keys(d).filter(x=>defs.some(m=>m.name===x));
+ if(!mine.length){if(mode==='update')await gate(db,k,'update',id);return put(db,c,k,id,d,reason,mode);}
+ mayRead(c,k);
+ for(const x of mine){const def=defs.find(m=>m.name===x)!;if(typeof d[x]!=='boolean'&&d[x]!==null)throw new Error('"'+x+'" of class "'+k.name+'" is true or false.');
+  if(!c.writes.includes(def.by))throw new Error('"'+x+'" of class "'+k.name+'" is filled in by the '+def.by+' layer; you write '+c.writes.join(' and ')+'.');}
+ const rest=Object.fromEntries(Object.entries(d).filter(([x])=>!mine.includes(x)));let out:Row={id};
+ if(Object.keys(rest).length||mode==='create'){if(mode==='update')await gate(db,k,'update',id);out=await put(db,c,k,id,rest,reason,mode);}
+ return {...out,...await setChecked(db,c,k,id,Object.fromEntries(mine.map(x=>[x,d[x]===true])),reason)};
+}
 const dataOf=(v:unknown,what='data'):Row=>{if(!v||typeof v!=='object'||Array.isArray(v))throw new Error(what+' is an object of field values: {name: "…", population: 5}.');return v as Row;};
 const newId=()=>globalThis.crypto.randomUUID();
 const checkId=(k:Kind,id:string)=>{if(k.name!=='class'&&k.name!=='job'&&!ID.test(id))throw new Error('An id is up to 120 letters, digits, and . _ : - characters.');return id;};
@@ -469,20 +503,20 @@ export async function create(db:EntityDb,c:Caller,a:{class?:string;id?:string;da
  const k=await need(db,a.class);const reason=reasonOf(a.reason);
  if(Array.isArray(a.items)){
   if(a.items.length>500)throw new Error('At most 500 items in one call.');const done:Row[]=[],failed:Row[]=[];
-  for(const [i,it] of (a.items as Row[]).entries()){try{const d=dataOf(it?.data??it,'each item');const id=checkId(k,String(it?.id||d.id||d.name||newId()));done.push(await put(db,c,k,id,d,reason,'create'));}
+  for(const [i,it] of (a.items as Row[]).entries()){try{const d=dataOf(it?.data??it,'each item');const id=checkId(k,String(it?.id||d.id||d.name||newId()));done.push(await write(db,c,k,id,d,reason,'create'));}
    catch(e){failed.push({item:i,error:String((e as Error).message)});}}
   return {created:done.length,ids:done.map(d=>d.id).slice(0,100),failed};
  }
  const d=dataOf(a.data);const id=checkId(k,String(a.id||d.id||(k.name==='class'?d.name:'')||(k.table?'':newId())));
  if(!id)throw new Error('Name the id of the new '+k.name+'.');
- return put(db,c,k,id,d,reason,'create');
+ return write(db,c,k,id,d,reason,'create');
 }
 export async function update(db:EntityDb,c:Caller,a:{class?:string;id?:string;data?:unknown;reason?:string}):Promise<unknown>{
- const k=await need(db,a.class);await gate(db,k,'update',String(a.id||''));return put(db,c,k,String(a.id||''),dataOf(a.data),reasonOf(a.reason),'update');
+ const k=await need(db,a.class);return write(db,c,k,String(a.id||''),dataOf(a.data),reasonOf(a.reason),'update');
 }
 // Create or change, whichever applies.
 export async function save(db:EntityDb,c:Caller,a:{class?:string;id?:string;data?:unknown;reason?:string}):Promise<Row>{
- const k=await need(db,a.class);return put(db,c,k,checkId(k,String(a.id||'')),dataOf(a.data),reasonOf(a.reason),'save');
+ const k=await need(db,a.class);return write(db,c,k,checkId(k,String(a.id||'')),dataOf(a.data),reasonOf(a.reason),'save');
 }
 export async function remove(db:EntityDb,c:Caller,a:{class?:string;id?:string;reason?:string}):Promise<unknown>{
  const k=await need(db,a.class);const reason=reasonOf(a.reason);const id=String(a.id||'');const st=storeOf(k);
@@ -510,7 +544,7 @@ export async function restore(db:EntityDb,c:Caller,a:{class?:string;id?:string;v
  if(k.history==='none')throw new Error('Class "'+k.name+'" keeps no history to restore from.');
  if(!(to>=1))throw new Error('version: the version to go back to (history lists them).');
  const st=storeOf(k);if(!k.writable)mayWrite(c,k,k.layer);const cur=await st.read(db,id);
- const later=(await db.query<Row>(`select version, changes from object_changes where kind=$1 and object_id=$2 and version > $3 and action not in ('mark','unmark') order by version desc`,[k.name,id,to])).rows;
+ const later=(await db.query<Row>(`select version, changes from object_changes where kind=$1 and object_id=$2 and version > $3 and action <> 'mark' order by version desc`,[k.name,id,to])).rows;
  const at=(await db.query('select 1 from object_changes where kind=$1 and object_id=$2 and version=$3',[k.name,id,to])).rows.length;
  if(!at)throw new Error('Version '+to+' of '+k.name+' "'+id+'" is not kept (history lists the versions kept).');
  if(!later.length)return {id,unchanged:true,note:'Version '+to+' is the current one.'};
@@ -526,35 +560,36 @@ export async function pruneHistory(db:EntityDb):Promise<number>{
  return Number(r.rows[0]?.n||0);
 }
 
-// ───────────── marks: what an action needs before it may run ─────────────
-// A mark is given to one version of an object by the layer the class names (an approval by the audit layer, say).
-// It stops counting when the object changes. An action the class lists in the mark's needed_for is refused by the
-// platform on an object that does not carry the mark — there is no way round it short of changing the class, which
-// only the mark's own layer may do.
-async function marksOf(db:EntityDb,k:Kind,id:string,row?:Row|null):Promise<Record<string,{by:string;at:unknown;reason:string;counts:boolean}>>{
- const rows=(await db.query<Row>('select mark, version, by, reason, at from object_marks where kind=$1 and object_id=$2',[k.name,id])).rows;if(!rows.length)return {};
- const r=row===undefined?await readOne(db,k,id):row;const out:Record<string,{by:string;at:unknown;reason:string;counts:boolean}>={};
- for(const m of rows){const counts=!!r&&(k.table?!(r.updated_at instanceof Date)||r.updated_at.getTime()<=new Date(String(m.at)).getTime():Number(r.version)===Number(m.version));
-  out[String(m.mark)]={by:String(m.by),at:iso(m.at),reason:String(m.reason),counts};}
+// ───────────── what an action needs before it may run ─────────────
+// A class may have yes/no fields that another layer fills in (an approval by the audit layer, say). Such a field is
+// set on the object as it is at that moment: when the object changes it is no longer true. An action the field lists
+// in needed_for is refused by the platform on an object where it is not true — there is no way round it short of
+// changing the class, which only the field's own layer may do.
+async function checkedOf(db:EntityDb,k:Kind,rows:Row[]):Promise<Map<string,Record<string,boolean>>>{
+ const out=new Map<string,Record<string,boolean>>();const defs=await checkedFields(db,k);if(!defs.length||!rows.length)return out;
+ const by=new Map(rows.map(r=>[idOf(k,r),r]));for(const id of by.keys())out.set(id,Object.fromEntries(defs.map(m=>[m.name,false])));
+ const set=(await db.query<Row>('select object_id, mark, version, at from object_marks where kind=$1 and object_id = any($2::text[])',[k.name,[...by.keys()]])).rows;
+ for(const m of set){const r=by.get(String(m.object_id))!;const o=out.get(String(m.object_id))!;if(!(String(m.mark) in o))continue;
+  o[String(m.mark)]=k.table?!(r.updated_at instanceof Date)||r.updated_at.getTime()<=new Date(String(m.at)).getTime():Number(r.version)===Number(m.version);}
  return out;
 }
 async function gate(db:EntityDb,k:Kind,action:string,id?:string):Promise<void>{
- const needed=(await readWiring(db,k.name)).marks.filter(m=>m.needed_for.includes(action));if(!needed.length)return;
- if(!id)throw new Error(k.name+'.'+action+' needs the mark "'+needed[0].name+'" on the object it acts on: name its id.');
- const has=await marksOf(db,k,id);
- for(const m of needed)if(!has[m.name]?.counts)throw new Error(k.name+'.'+action+' is refused: '+k.name+' "'+id+'" '+(has[m.name]?'changed since it was given':'does not have')+' the mark "'+m.name+'"'+(m.means?' ('+m.means+')':'')+'. The '+m.by+' layer gives it: '+k.name+'.mark({id, mark: "'+m.name+'", reason}).');
+ const needed=(await checkedFields(db,k)).filter(m=>m.needed_for.includes(action));if(!needed.length)return;
+ if(!id)throw new Error(k.name+'.'+action+' needs "'+needed[0].name+'" to be true on the object it acts on: name its id.');
+ const r=await readOne(db,k,id);const has=r?(await checkedOf(db,k,[r])).get(idOf(k,r))||{}:{};
+ for(const m of needed)if(!has[m.name])throw new Error(k.name+'.'+action+' is refused: "'+m.name+'" is not true on '+k.name+' "'+id+'"'+(m.means?' ('+m.means+')':'')+' — it is cleared whenever the object changes. The '+m.by+' layer sets it: '+k.name+'.update({id, data: {'+m.name+': true}, reason}).');
 }
-export async function mark(db:EntityDb,c:Caller,a:{class?:string;id?:string;mark?:string;reason?:string;remove?:boolean}):Promise<unknown>{
- const k=await need(db,a.class);mayRead(c,k);const reason=reasonOf(a.reason);const id=String(a.id||''),name=String(a.mark||'');
- const defs=(await readWiring(db,k.name)).marks;const def=defs.find(m=>m.name===name);
- if(!def)throw new Error('Class "'+k.name+'" has no mark "'+name+'"'+(defs.length?' (its marks: '+defs.map(m=>m.name).join(', ')+')':'; a class names its marks in its definition (class.update, marks)')+'.');
- if(!c.writes.includes(def.by))throw new Error('The mark "'+name+'" of class "'+k.name+'" is given by the '+def.by+' layer; you write '+c.writes.join(' and ')+'.');
- const r=await readOne(db,k,id);if(!r)throw new Error('No '+k.name+' "'+id+'".');const version=k.table?0:Number(r.version)||0;
- if(a.remove)await db.query('delete from object_marks where kind=$1 and object_id=$2 and mark=$3',[k.name,id,name]);
- else await db.query(`insert into object_marks(kind,object_id,mark,version,by,reason) values ($1,$2,$3,$4,$5,$6) on conflict (kind,object_id,mark) do update set version=excluded.version, by=excluded.by, reason=excluded.reason, at=now()`,[k.name,id,name,version,c.by,reason.slice(0,1000)]);
- await record(db,k,id,version,a.remove?'unmark':'mark',{['mark:'+name]:a.remove?{from:true,to:null}:{to:true}},c.by,reason);
- try{const {emit}=await import('@/app/jobs/store');await emit(db,k.name+'.marked',{target:id,mark:name,given:!a.remove,from:c.by},50);}catch{}
- return {id,mark:name,...(a.remove?{removed:true}:{given:true,version})};
+async function setChecked(db:EntityDb,c:Caller,k:Kind,id:string,values:Record<string,boolean>,reason:string):Promise<Row>{
+ const r=await readOne(db,k,id);if(!r)throw new Error('No '+k.name+' "'+id+'".');const oid=idOf(k,r);const version=k.table?0:Number(r.version)||0;
+ const before=(await checkedOf(db,k,[r])).get(oid)||{};const changes:Row={};
+ for(const [name,v] of Object.entries(values)){
+  if(v)await db.query(`insert into object_marks(kind,object_id,mark,version,by,reason) values ($1,$2,$3,$4,$5,$6) on conflict (kind,object_id,mark) do update set version=excluded.version, by=excluded.by, reason=excluded.reason, at=now()`,[k.name,oid,name,version,c.by,reason.slice(0,1000)]);
+  else await db.query('delete from object_marks where kind=$1 and object_id=$2 and mark=$3',[k.name,oid,name]);
+  changes[name]={from:!!before[name],to:v};
+  try{const {emit}=await import('@/app/jobs/store');await emit(db,k.name+'.marked',{target:oid,field:name,value:v,from:c.by},50);}catch(e){console.error('[objects] message not sent',(e as Error).message);}
+ }
+ await record(db,k,oid,version,'mark',changes,c.by,reason);
+ return {id:oid,set:Object.keys(values)};
 }
 
 // ───────────── a class's own actions ─────────────
@@ -598,8 +633,6 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
   case 'delete':return remove(db,c,{...args,class:cls});
   case 'history':return history(db,c,{...args,class:cls});
   case 'restore':return restore(db,c,{...args,class:cls});
-  case 'mark':return mark(db,c,{...args,class:cls});
-  case 'unmark':return mark(db,c,{...args,class:cls,remove:true});
  }
  const {id,...rest}=args;return act(db,c,{class:cls,action,id:id===undefined||id===null?undefined:String(id),args:rest});
 }
@@ -609,7 +642,8 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
  const {toolsFor,callerFor}=await import('@/app/jobs/programs');const c=callerFor(layer,'');const out=new Set(toolsFor(layer));
  for(const k of await allKinds(db)){
   if(!k.layerField&&!sees(c,k.layer))continue;
-  for(const v of ['get','list','history','mark','unmark'])out.add(k.name+'.'+v);
+  for(const v of ['get','list','history'])out.add(k.name+'.'+v);
+  if((await checkedFields(db,k)).some(m=>c.writes.includes(m.by)))out.add(k.name+'.update');
   if(k.writable&&(k.layerField||c.writes.includes(k.layer)))for(const v of ['create','update','delete','restore'])out.add(k.name+'.'+v);
  }
  for(const j of (await db.query<{on_kind:string;action:string;layer:string}>('select on_kind, action, layer from jobs where on_kind is not null and action is not null')).rows)if(c.writes.includes(j.layer))out.add(j.on_kind+'.'+j.action);
