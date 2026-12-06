@@ -77,7 +77,9 @@ export function parseDefs(src:string):Defs{
     // The parameters and `this` are set on the first line, so the lines of the body keep their numbers.
     c.methods.push({name:mname,means,script:params.map(p=>'let '+p+' = args.'+p+'; ').join('')+'let this = args.this; '+body,...(isStatic?{static:true}:{})});continue;}
    if(w==='emits')fail('The kinds of message are fixed and a class does not name its own. To announce something, change a field or create an object: others listen with "on changed where class = <class>"',at);
-   const key=word('a field name, "method" or }',/[A-Za-z0-9_]/);skip(true);if(src[i]!==':')fail('expected ":" after the field name "'+key+'"');i++;
+   const key=word('a field name, "method" or }',/[A-Za-z0-9_]/);skip(true);
+   if(src[i]==='(')fail('a method starts with the word method: "method '+key+'(<parameters>) { … }" (or "static method" for one about the whole class)',at);
+   if(src[i]!==':')fail('a field is written "<name>: <type>", for example "'+key+': text" (types: '+TYPES.join(', ')+'); a method is written "method <name>(<parameters>) { … }"',at);i++;
    c.fields.push(field(key,restOfLine(),at));}
   out.classes.push(c);};
 

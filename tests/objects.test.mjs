@@ -357,6 +357,8 @@ job data.tower_watch on changed where class = tower { return args.message.target
  assert.deepEqual((await o.describe(db,data,{name:'tower'})).actions.map(a=>a.action),['raise','demolish','ask','tallest']);
  // What is wrong is said with its line; rights are those of every other write.
  await assert.rejects(o.define(db,data,{source:'class shed {\n width: metres\n}',reason:'bad type'}),/Line 2: field "width": type is one of/);
+ await assert.rejects(o.define(db,data,{source:'class shed {\n width number\n}',reason:'no colon'}),/Line 2: a field is written "<name>: <type>", for example "width: text"/);
+ await assert.rejects(o.define(db,data,{source:'class shed {\n width: number\n shout() { return 1 }\n}',reason:'no method word'}),/Line 3: a method starts with the word method: "method shout\(/);
  await assert.rejects(o.define(db,data,{source:'class shed {\n method peek() { return page.rebuild({}) }\n width: number\n}',reason:'reach up'}),/Method "peek" of class "shed"/);
  assert.equal(await o.kindOf(db,'shed'),null);
  await assert.rejects(o.define(db,data,{source:'class shed {\n emits rang: "It rang"\n width: number\n}',reason:'the old way'}),/Line 2: The kinds of message are fixed/);
