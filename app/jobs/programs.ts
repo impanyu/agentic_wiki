@@ -105,6 +105,11 @@ const FRAMEWORK_OPS:Record<string,Op>={
  // The one way to ask for anything: send a message. Routing decides who gets it — the agents of the layer that does
  // that kind of work (one of them takes it), and any job listening to the topic. A job that sends on a timer is how an
  // agent is woken at set times; one that sends on another message is how it is woken when something happens.
+ 'job.run':{layer:'work',open:true,id:'required',title:'Run a job of your layer now ({id, args?}) and return its report',
+  run:async(db,a,by)=>{const m=await import('./store');const job=await m.getJob(db,String(a.id||''));if(!job)throw new Error('No job "'+String(a.id||'')+'". job.list({}) lists the jobs.');
+   if(by&&!by.writes.includes(job.layer))throw new Error('Job "'+job.id+'" belongs to the '+job.layer+' layer; you write '+by.writes.join(' and ')+'. Ask that layer with a request.');
+   const args=(a.args&&typeof a.args==='object'&&!Array.isArray(a.args)?a.args:{}) as Record<string,Value>;
+   return (await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...args},by:by?.by||'job'}))||{running:true,note:'The job is already running; job_run.list({where: {job_id: "'+job.id+'"}}) shows its reports.'};}},
  'message.send':{layer:'work',open:true,title:'Send a message ({topic, to?, target, body, priority}): published to every subscriber of the topic, or to one layer when {to} names it',
   run:async(db,a)=>(await import('./store')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
    body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0})},

@@ -278,6 +278,11 @@ test('an agent is an object the manager keeps: what it listens to is checked, an
  assert.deepEqual(globalThis.__queued.map(q=>[q.pool,q.target]),[['poet','request:oslo'],['poet','city.changed:oslo']]);
  await assert.rejects(o.callTool(db,data,'request.emit',{to:'nobody',body:{}}),/a layer .* or the id of an agent/);
  await o.remove(db,manager,{class:'agent',id:'poet',reason:'the poet leaves'});
+ // What waits for an agent is a list of objects of class task; a job of one's own layer is run with job.run.
+ assert.ok((await o.describe(db,data,{name:'task'})).fields.some(f=>f.key==='pool'));
+ await assert.rejects(o.callTool(db,data,'page.rebuild',{}),/operation of the present layer; you write data and refine/);
+ await jobs.setJob(db,{id:'data.one',script:'return 1',by:'collector'});assert.equal((await o.callTool(db,data,'job.run',{id:'data.one'})).returned,1);
+ await assert.rejects(o.callTool(db,editor,'job.run',{id:'data.one'}),/belongs to the data layer; you write present/);
  // The layers are objects too.
  assert.deepEqual((await o.list(db,data,{class:'layer',sort:'id',fields:['writes']})).rows.map(r=>r.id),['audit','data','present','refine','source','work']);
  await assert.rejects(o.update(db,manager,{class:'layer',id:'data',data:{does:'mine'},reason:'rewrite the layer'}),/written by the platform/);

@@ -87,6 +87,9 @@ Object.assign(PLATFORM,{
    fl('last_run_at','date','Last run.'),fl('last_status','text','How the last run ended.')]},
  job_run:{name:'job_run',layer:'work',title:'Job run',means:'One run of a job, with its report.',origin:'platform',history:'none',writable:false,
   table:{name:'job_runs',key:['id']},fields:[fl('id','text','The run.'),fl('job_id','text','The job.'),fl('trigger','text','timer, message or manual.'),fl('status','text','ok, failed, stopped, interrupted, running.'),fl('report','json','The report.'),fl('started_at','date','Start.'),fl('finished_at','date','End.')]},
+ task:{name:'task',layer:'work',title:'Piece of work',means:'One piece of work in an agent\'s queue: what it is, about which object, who asked, how it ended. A request or a message an agent listens to becomes one. Written by the platform.',origin:'platform',history:'none',writable:false,
+  table:{name:'work_tasks',key:['id']},fields:[fl('id','text','The piece of work.'),fl('kind','text','What kind of work (message: a request or a message listened to).'),fl('pool','text','The agent whose queue it is in.'),fl('target','text','The object it is about.'),fl('priority','number','0 to 100.'),
+   fl('status','text','queued, running, done, failed, returned or cancelled.'),fl('payload','json','What was asked.'),fl('requested_by','text','Who asked.'),fl('result','json','What the agent returned.'),fl('created_at','date','Asked.'),fl('started_at','date','Started.'),fl('finished_at','date','Ended.')]},
  message:{name:'message',layer:'work',title:'Message',means:'A message that was published (the log of the router).',origin:'platform',history:'none',writable:false,
   table:{name:'platform_events',key:['id']},fields:[fl('id','number','Its number.'),fl('name','text','Its topic.'),fl('payload','json','Its content.'),fl('at','date','When.')]},
  change:{name:'change',layer:'work',title:'Change record',means:'One change to one object: which fields, from what to what, who, why. Written by the platform only.',origin:'platform',history:'none',writable:false,
@@ -752,6 +755,8 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
  const {OPS}=await import('@/app/jobs/programs');const op=OPS[tool];
  const cls=classOf(tool),action=actionOf(tool);
  if(c.readonly&&(op||action==='emit'))noWrite(c);
+ // Rights are checked when the call is made, whoever makes it: an operation belongs to a layer.
+ if(op&&!op.open&&!c.writes.includes('work')&&!c.writes.includes(op.layer))throw new Error('"'+tool+'" is an operation of the '+op.layer+' layer; you write '+c.writes.join(' and ')+'. Ask that layer with a request (emit request({to: "'+op.layer+'", …})).');
  if(tool==='message.send')await maySend(db,c,String(args.topic||''));
  if(tool==='request.emit')return sendRequest(db,c,args);
  if(action==='emit'&&!op)throw new Error('emit sends a request to another layer: emit request({to, kind, about, body}). The other kinds of message are sent by the platform.');
