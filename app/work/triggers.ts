@@ -14,7 +14,7 @@ export async function pageOfPath(db:Queryable,path:string):Promise<string>{
  if(!n)return '';if(n.kind!=='ranking')return n.slug;
  return (await db.query<{slug:string}>('select t.slug from rankings r join topics t on t.id=r.topic_id where r.slug=$1::text',[n.slug])).rows[0]?.slug||'';
 }
-export async function runTriggers(db:Queryable,log:(e:Row)=>void=e=>console.log('[work:triggers]',JSON.stringify(e))):Promise<Row>{
+export async function runTriggers(db:Queryable,log:(e:Row)=>void=e=>console.log('[work:triggers]',JSON.stringify(e)),{plan=true}:{plan?:boolean}={}):Promise<Row>{
  const made:Record<string,number>={};const add=(k:string)=>{made[k]=(made[k]||0)+1;};
  // 1. Broken links and site-review findings (open issues) → the page's editor.
  {const rows=(await db.query<{id:string;topic:string|null;title:string;detail:string;source:string}>(`select id, topic, title, detail, source from issues
@@ -50,7 +50,8 @@ export async function runTriggers(db:Queryable,log:(e:Row)=>void=e=>console.log(
  {const {llmSpend}=await import('@/app/llm');const s=await llmSpend().catch(()=>null);const cap=Number(process.env.TEAM_MONTHLY_BUDGET_USD||200);
   if(s&&s.spentUsd>=cap*0.9&&!await recently(db,'arbitrate','budget',7)){await enqueue(db,{kind:'arbitrate',pool:'manager',target:'budget',priority:80,payload:{why:`model spending ${s.spentUsd.toFixed(0)} of ${cap} USD this month: decide what waits`}});add('budget');}}
  // 7. The manager's planning cycle: every 6 hours, with the digest of the whole build.
- if(!await recently(db,'manager_plan','build',0.25)){const {planDigest}=await import('./plan');const digest=await planDigest(db).catch(()=>null);
+ // (With jobs on, this is the job work.manager_plan: a timer that wakes the manager.)
+ if(plan&&!await recently(db,'manager_plan','build',0.25)){const {planDigest}=await import('./plan');const digest=await planDigest(db).catch(()=>null);
   if(digest&&(await enqueue(db,{kind:'manager_plan',pool:'manager',target:'build',priority:85,payload:{digest}})).created)add('manager_plan');}
  if(Object.keys(made).length)log({event:'triggered',...made});
  const {runChecks}=await import('./checks');const checked=await runChecks(db).catch(e=>{log({event:'checks_failed',error:String((e as Error).message).slice(0,300)});return {};});

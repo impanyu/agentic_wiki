@@ -103,3 +103,28 @@ test('a job runs another job with arguments, sharing the budget',async()=>{
  const missing=await run('run("nope")',h);assert.equal(missing.ok,false);assert.match(missing.error.message,/No job "nope"/);
  const loop=await run('run("self")',host({}, {self:'run("self")'}));assert.equal(loop.ok,false);assert.match(loop.error.message,/more than 5 deep/);
 });
+
+// The platform's own programs (app/jobs/builtin.ts) are job scripts over the operations in app/jobs/programs.ts.
+test('every built-in job parses, calls only tools of its layer and below, and has valid triggers',async()=>{
+ const tr=f=>ts.transpileModule(readFileSync(new URL('../app/jobs/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from '\.\/(\w+)'/g,"from './$1.mjs'");
+ for(const f of ['programs','builtin'])writeFileSync(new URL(f+'.mjs',out),tr(f));
+ const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const {toolsFor,OPS}=await import(new URL('programs.mjs',out).href);
+ assert.ok(BUILTIN.length>=30);assert.equal(new Set(BUILTIN.map(b=>b.id)).size,BUILTIN.length);
+ const used=new Set();
+ for(const b of BUILTIN){const c=check(b.script,toolsFor(b.layer));assert.equal(c.ok,true,b.id+': '+c.problems.join(' '));c.tools.forEach(t=>used.add(t));
+  for(const t of b.triggers)assert.ok(/^\d+(m|h|d)$/.test(t.every||'')||/^[a-z.]+$/.test(t.on||''),b.id);}
+ // No operation is left outside a job, so nothing runs in the background that cannot be seen.
+ assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)),[]);
+ // A layer cannot reach above itself: the data layer may not call page or audit operations.
+ assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,true);
+ assert.equal(check('task.set({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);
+});
+test('a built-in pipeline goes on after a failing step and stops with the failures; an event job reads its events',async()=>{
+ const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const by=id=>BUILTIN.find(b=>b.id===id).script;
+ const calls=[];const h={tools:['data.dedup','data.dedup_find','data.dedup_judge','refine.recompute'],call:async(t,a)=>{calls.push([t,a]);if(t==='data.dedup_find')throw new Error('database busy');return t==='refine.recompute'?{recomputed:[a.class+'_index']}:{merged:3};}};
+ const r=await run(by('data.duplicates'),h);
+ assert.equal(r.ok,false);assert.equal(r.stopped.reason,'some steps failed');assert.equal(calls.length,3);
+ assert.equal(r.stopped.evidence.failed[0].step,'found');assert.deepEqual(r.stopped.evidence.done.merged,{merged:3});
+ const e=await run(by('refine.on_new_data'),h,{args:{trigger:'event',events:[{name:'data.changed',class:'country'},{name:'data.changed',class:'city'},{name:'data.changed',class:'country'}]}});
+ assert.equal(e.ok,true);assert.deepEqual(e.returned,{country:['country_index'],city:['city_index']});
+});

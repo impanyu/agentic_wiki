@@ -12,6 +12,20 @@ async function handlePost(request:Request){
  const b=await request.json().catch(()=>({})) as {action?:string;slugs?:string[];slug?:string};
  const db=await entityDb();const log:Record<string,unknown>[]=[];
  try{
+  // Jobs (app/jobs): {action:"jobs", layer?} the board; {action:"job", id} one job with its last runs;
+  // {action:"job_run", id, args?, wait?} run it by hand; {action:"job_set", id, script?, triggers?, status?, restore?};
+  // {action:"event", name, payload?} emit an event.
+  if(b.action==='jobs'||b.action==='job'||b.action==='job_run'||b.action==='job_set'||b.action==='event'){
+   const m=await import('@/app/jobs/store');const x=b as {id?:string;layer?:string;args?:unknown;wait?:boolean;script?:string;triggers?:unknown;status?:string;restore?:boolean;title?:string;name?:string;payload?:Record<string,unknown>;runs?:number};
+   if(b.action==='jobs'){await m.syncBuiltins(db);return Response.json({jobs:await m.jobBoard(db,x.layer)});}
+   if(b.action==='event'){if(!x.name)return Response.json({error:'name'},{status:400});await m.emit(db,String(x.name),x.payload||{});return Response.json({emitted:x.name});}
+   if(b.action==='job_set')return Response.json(await m.setJob(db,{id:String(x.id||''),layer:x.layer,title:x.title,script:x.script,triggers:x.triggers,status:x.status,restore:x.restore,by:'operator'}));
+   const job=await m.getJob(db,String(x.id||''));if(!job)return Response.json({error:'No such job.'},{status:404});
+   if(b.action==='job')return Response.json({job,runs:await m.jobRuns(db,job.id,Number(x.runs)||5)});
+   const args=(x.args??{trigger:'manual'}) as import('@/app/jobs/script').Value;
+   if(x.wait===false){void m.runJob(db,job,{trigger:'manual',args,by:'operator'}).catch(()=>{});return Response.json({started:job.id});}
+   const r=await m.runJob(db,job,{trigger:'manual',args,by:'operator'});return Response.json(r??{error:'The job is already running.'});
+  }
   if(b.action==='split'){
    const slugs=(b.slugs||[]).map(String).slice(0,40);
    await db.query(`update topics set scope=scope-'split' where slug = any($1::text[])`,[slugs]);

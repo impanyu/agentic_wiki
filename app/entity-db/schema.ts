@@ -643,6 +643,21 @@ export const MIGRATIONS:Migration[]=[
     updated_at timestamptz not null default now())`,
   'create index if not exists raw_source_aliases_raw on raw_source_aliases(raw_id)',
  ]},
+ // Jobs: every background program of the platform and every program an agent writes is a job — a script of tool calls
+ // (app/jobs/script.ts) with triggers (a timer, an event, by hand). job_runs keeps each run's report; platform_events is
+ // the event log the triggers read.
+ {version:54,name:'jobs, runs and events',statements:()=>[
+  `create table if not exists jobs(id text primary key, layer text not null, title text not null default '', description text not null default '',
+    script text not null, default_script text, triggers jsonb not null default '[]'::jsonb, default_triggers jsonb,
+    status text not null default 'active' check (status in ('active','paused')), owner text not null default 'platform',
+    budget jsonb not null default '{}'::jsonb, event_cursor bigint not null default 0, last_run_at timestamptz, last_status text,
+    running_until timestamptz, updated_by text not null default '', created_at timestamptz not null default now(), updated_at timestamptz not null default now())`,
+  `create table if not exists job_runs(id uuid primary key default gen_random_uuid(), job_id text not null, trigger text not null default 'manual',
+    trigger_detail jsonb, status text not null default 'running', report jsonb, started_at timestamptz not null default now(), finished_at timestamptz)`,
+  'create index if not exists job_runs_job on job_runs(job_id, started_at desc)',
+  `create table if not exists platform_events(id bigserial primary key, name text not null, payload jsonb not null default '{}'::jsonb, at timestamptz not null default now())`,
+  'create index if not exists platform_events_name on platform_events(name, id)',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
