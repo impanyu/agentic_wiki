@@ -6,6 +6,7 @@ import {DbShell} from '@/app/rankings/view';
 import {isAdmin,overview,traffic,costs,teams,config,listIssues,services,modelLayer} from '@/app/ops/admin';
 import {entityDb} from '@/app/entity-db/client';
 import {IssueActions} from './issue-actions';
+import {adminTabs,adminPage} from '@/app/framework/admin-pages';
 // /admin: the operators' view of the site and its agents (administrators only: ADMIN_EMAILS). Overview, problems
 // the agents could not solve, traffic and searches, model costs, teams and data collection, configuration.
 export const dynamic='force-dynamic';
@@ -37,7 +38,17 @@ export default async function AdminPage({searchParams}:Props){
  const ui=await serverUi();
  const tab=String((await searchParams).tab||'overview');
  const account={name:user!.displayName};
+ // The manager's pages: tabs after the built-in ones, each drawn from its blocks (read as this administrator).
+ const db=await entityDb();const mine=await adminTabs(db,user!.userId);
  let body:React.ReactNode=null;
+ if(tab.startsWith('p:')){
+  const p=await adminPage(db,tab.slice(2),user!.userId);
+  body=p?<>
+   <p className="adm-note">{p.means}{p.means?' · ':''}A page kept by the manager agent{p.by?` (last changed by ${p.by})`:''}.</p>
+   {p.blocks.map((b,i)=><section key={i}><h2>{b.title}</h2>{b.error?<p className="adm-note">This part could not be read: {b.error}</p>
+    :<><Table rows={b.rows} cols={b.cols.map(c=>[c,c.replace(/_/g,' ')] as [string,string])}/>{b.more&&<p className="adm-note">More rows exist than are shown.</p>}</>}</section>)}
+  </>:<p className="adm-empty">This page no longer exists.</p>;
+ }else
  if(tab==='overview'){
   const o=await overview();const open=(o.issues.blocker||0)+(o.issues.major||0)+(o.issues.minor||0);
   body=<>
@@ -223,7 +234,7 @@ export default async function AdminPage({searchParams}:Props){
  }
  return <DbShell locale={ui.locale} dictionary={ui.dict} askTargets={{}} className="answer template-admin-v1" account={account}>
   <header className="wiki-heading db-hero"><span className="db-kicker">Admin</span><h1>System</h1></header>
-  <nav className="adm-tabs">{TABS.map(([k,l])=><a key={k} href={'/admin?tab='+k} aria-current={k===tab?'page':undefined}>{l}</a>)}</nav>
+  <nav className="adm-tabs">{TABS.map(([k,l])=><a key={k} href={'/admin?tab='+k} aria-current={k===tab?'page':undefined}>{l}</a>)}{mine.map(p=><a key={p.id} href={'/admin?tab='+encodeURIComponent('p:'+p.id)} aria-current={'p:'+p.id===tab?'page':undefined}>{p.title}</a>)}</nav>
   {body}
  </DbShell>;
 }

@@ -80,6 +80,10 @@ Object.assign(PLATFORM,{
  agent:{name:'agent',layer:'work',title:'Agent',means:'An agent of the platform: the layers it works in, what it is there for, and the messages it listens to. A message it listens to is put in its queue when it is sent. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('works_in','list','The layers it works in: it writes these and reads every layer.',{required:true}),fl('does','text','What it is there for.'),
    fl('listens','list','The messages it listens to, for example ["city.changed", "page.reviewed"]: named messages of classes its layers can read.'),fl('status','text','active or paused: a paused agent takes no work and gets no messages.'),fl('workers','number','How many pieces of work it does at the same time (1 to 4; default 1).')]},
+ // The administrators' pages the manager keeps: each is a tab of the admin page, drawn by the platform from its blocks.
+ admin_page:{name:'admin_page',layer:'work',title:'Administrators\' page',means:'A page for the site\'s administrators only, kept by the manager: a title and blocks, each block one read of a class (a list, or counts by group) shown as a table. The platform draws it as a tab of the admin page, reading as the administrator who opens it; nobody else can open it. Readers\' pages are the presentation layer\'s, not this.',origin:'platform',history:'full',writable:true,
+  fields:[fl('title','text','The tab\'s name, a few words.',{required:true}),fl('means','text','What an administrator learns here, one sentence shown under the title.'),fl('order','number','Where the tab sits among the manager\'s pages (smaller first).'),
+   fl('blocks','json','The page\'s parts, 1 to 12: [{"title":"Queued more than a day","class":"task","where":{"status":"queued","created_at":{"lt":"-1d"}},"fields":["kind","pool","target","created_at"],"sort":"created_at","limit":50}] or with counts: {"title":"Finished this week by agent","class":"task","where":{"status":"done","created_at":{"gt":"-7d"}},"group":["pool"],"agg":{"n":"count"}}. where, fields, sort, limit, group and agg are those of list; a date may be given as "-1d", "-6h", "-30m" (that long ago). Each block is tried when the page is saved.',{required:true})]},
  job:{name:'job',layer:'work',layerField:'layer',title:'Job',means:'An asynchronous program of a layer: a stored script started by a timer, a message or by hand; each run leaves a report. (What a class\'s objects can do is a method, written in the class.)',origin:'platform',history:'full',writable:true,
   table:{name:'jobs',key:['id']},fields:[fl('id','text','"<layer>.<name>".',{required:true}),fl('layer','text','The layer it belongs to.'),fl('title','text','What it does.'),fl('description','text','More about it.'),
    fl('script','text','The job script.',{required:true}),fl('triggers','json','When it runs: [{"every":"1h"}], [{"on":"topic"}], [] = by hand or as an action.'),fl('status','text','active or paused.'),
@@ -179,7 +183,7 @@ function cond(x:Ctx,where:unknown):string{
    if(op==='empty'){const e=complex&&!x.k.table?`(${sql} is null or ${sql} in ('null'::jsonb,'[]'::jsonb,'{}'::jsonb))`:cast==='text'||!cast?`(${sql} is null or ${sql}::text = '')`:`${sql} is null`;parts.push(v?e:'not '+e);continue;}
    if(op==='contains'&&f.type==='list'&&!x.k.table){parts.push(`${sql} @> ${p(JSON.stringify([v]))}::jsonb`);continue;}
    if(complex)throw new Error('Field "'+key+'" is a '+f.type+': it can be tested with empty'+(f.type==='list'&&!x.k.table?' and contains':'')+' only.');
-   const val=(v:unknown)=>cast?`${p(f.type==='date'&&!x.k.table?isoDate(v,key):v)}::${cast}`:`${p(String(v))}::text`;const lhs=cast?sql:sql+'::text';
+   const val=(v:unknown)=>cast?`${p(f.type==='date'?ago(v)??(x.k.table?v:isoDate(v,key)):v)}::${cast}`:`${p(String(v))}::text`;const lhs=cast?sql:sql+'::text';
    if(op==='eq'||op==='ne'){parts.push(v===null?`${sql} is ${op==='eq'?'':'not '}null`:op==='eq'?`${lhs} = ${val(v)}`:`${lhs} is distinct from ${val(v)}`);continue;}
    if(op==='in'){if(!Array.isArray(v)||!v.length||v.length>500)throw new Error('in takes a list of 1 to 500 values.');parts.push(`${lhs} in (${v.map(val).join(', ')})`);continue;}
    if(op==='gt'||op==='gte'||op==='lt'||op==='lte'){parts.push(`${lhs} ${({gt:'>',gte:'>=',lt:'<',lte:'<='})[op]} ${val(v)}`);continue;}
@@ -189,6 +193,8 @@ function cond(x:Ctx,where:unknown):string{
  }
  return parts.length?parts.join(' and '):'true';
 }
+// A date may be said as a time ago: "-1d", "-6h", "-30m".
+function ago(v:unknown):string|null{const m=/^-(\d{1,4})(m|h|d)$/.exec(String(v??''));return m?new Date(Date.now()-Number(m[1])*({m:60_000,h:3600_000,d:86400_000})[m[2] as 'm'|'h'|'d']).toISOString():null;}
 function isoDate(v:unknown,key:string):string{const d=new Date(String(v));if(!v||Number.isNaN(d.getTime()))throw new Error('"'+key+'" is a date (for example 2026-01-31 or 2026-01-31T12:00:00Z).');return d.toISOString();}
 async function ctxOf(db:EntityDb,k:Kind):Promise<Ctx&{from:string;base:string}>{
  const checked=await checkedFields(db,k);
@@ -488,6 +494,18 @@ async function sendRequest(db:EntityDb,c:Caller,a:Row):Promise<unknown>{
  return OPS['message.send'].run(db,m as never,c);
 }
 // An agent object: one per agent the platform runs; what it listens to must be something its layers can hear.
+// An administrators' page: its blocks are reads of classes, each tried once before the page is kept.
+const BLOCK_KEYS=['title','class','where','fields','sort','limit','group','agg'];
+export type AdminBlock={title:string;class:string;where?:unknown;fields?:string[];sort?:unknown;limit?:number;group?:string[];agg?:unknown};
+async function checkAdminPage(db:EntityDb,a:Row):Promise<void>{
+ const bs=a.blocks;if(!Array.isArray(bs)||!bs.length||bs.length>12)throw new Error('blocks is a list of 1 to 12 parts: [{"title": …, "class": …, "where": …, "fields": […], "sort": …, "limit": …}].');
+ for(const [i,b] of bs.entries()){const at='blocks['+i+']';
+  if(!b||typeof b!=='object'||Array.isArray(b))throw new Error(at+' is an object.');
+  const bad=Object.keys(b).filter(k=>!BLOCK_KEYS.includes(k));if(bad.length)throw new Error(at+': unknown '+bad.join(', ')+'. A block has: '+BLOCK_KEYS.join(', ')+'.');
+  const r=b as Row;if(!String(r.title||'').trim()||!String(r.class||'').trim())throw new Error(at+' needs a title and a class.');
+  try{await list(db,{writes:[],sees:LAYERS,by:'check'},{...(r as ListArgs),limit:1});}catch(e){throw new Error(at+' ("'+String(r.title)+'") cannot be read: '+(e as Error).message);}
+ }
+}
 async function checkAgent(db:EntityDb,id:string,a:Row,isNew:boolean):Promise<void>{
  const {QUEUES}=await import('@/app/jobs/store');const ids=[...new Set(Object.values(QUEUES))];
  void ids;void isNew;if(!NAME.test(id))throw new Error('An agent\'s id is a lowercase word, for example translator.');
@@ -588,6 +606,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  if(own)mayWrite(c,k,layer);
  const next=await merged(db,k,id,cur,patch);
  if(k.name==='agent')await checkAgent(db,id,next,!cur);
+ if(k.name==='admin_page')await checkAdminPage(db,next);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null,to:next[f.key]??null}:{to:next[f.key]??null};
  const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
  if(acl){const was={readers:cur?namesOf(cur.__readers):null,writers:cur?(namesOf(cur.__writers)||[]):[]};
