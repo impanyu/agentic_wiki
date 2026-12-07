@@ -789,7 +789,7 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
 }
 
 // ───────────── definitions written in the platform's language ─────────────
-// class <name> [extends <class>] { fields, messages, methods } and job <layer>.<name> [on <message>] [every <period>] { script }
+// class <name> [extends <class>] { fields, methods } and job <layer>.<name> [on <message>] [every <period>] { script }
 // (app/objects/define.ts): each is made or brought up to what the text says, through the same writes as everything else.
 export async function define(db:EntityDb,c:Caller,a:{source?:unknown;reason?:unknown}):Promise<unknown>{
  const {parseDefs}=await import('./define');const defs=parseDefs(String(a.source||''));const reason=reasonOf(a.reason);

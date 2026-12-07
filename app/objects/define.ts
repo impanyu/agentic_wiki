@@ -1,4 +1,4 @@
-// The platform's language, the part that defines things: classes (fields, messages, methods) and jobs. The bodies of
+// The platform's language, the part that defines things: classes (fields, methods) and jobs. The bodies of
 // methods and jobs are scripts (app/jobs/script.ts); this file reads the definitions around them.
 //
 //   class building {
