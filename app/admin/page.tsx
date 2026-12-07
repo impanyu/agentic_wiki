@@ -175,6 +175,9 @@ export default async function AdminPage({searchParams}:Props){
    {!box.open.length?<p className="adm-empty">Nothing is waiting for you.</p>:<ul className="adm-issues">{box.open.map(m=><li key={m.id} className={String(m.body.severity||'major')}>
     <header>{m.body.severity?<span className={'adm-sev '+String(m.body.severity)}>{String(m.body.severity)}</span>:null}<b>{m.title}</b></header>
     <p className="adm-meta">{m.from}{m.about&&' · '+m.about} · {m.at.slice(0,16).replace('T',' ')}</p>
+    {m.body.needed?<p className="adm-resolution"><b>What you are asked to do:</b> {String(m.body.needed)}</p>:null}
+    {m.body.cannot?<p className="adm-meta"><b>Why no agent can:</b> {String(m.body.cannot)}</p>:null}
+    {m.body.tried?<p className="adm-meta"><b>What was tried:</b> {String(m.body.tried)}</p>:null}
     {m.detail&&<pre>{m.detail}</pre>}
     <InboxActions id={m.id}/>
    </li>)}</ul>}
