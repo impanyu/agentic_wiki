@@ -264,7 +264,7 @@ test('who may read and write an object is kept by the platform: checked for outs
 test('an agent is an object the manager keeps: what it listens to is checked, and a message it listens to goes into its queue',async()=>{
  const manager={writes:['source','data','refine','present','audit','work'],sees:['source','data','refine','present','audit','work'],by:'manager:1'};
  await jobs.syncBuiltins(db);
- assert.deepEqual((await o.list(db,manager,{class:'agent',sort:'id',fields:['works_in']})).rows.map(r=>[r.id,r.works_in.join('+')]),[['collector','data+refine'],['editor','present'],['guide','present'],['manager','work'],['reviewer','audit']]);
+ assert.deepEqual((await o.list(db,manager,{class:'agent',sort:'id',fields:['works_in']})).rows.map(r=>[r.id,r.works_in.join('+')]),[['collector','data+refine'],['editor','present'],['guide','present'],['keeper','source'],['manager','work'],['reviewer','audit']]);
  // Only the manager changes an agent; an agent listens to named messages of classes its layers can read.
  await assert.rejects(o.update(db,editor,{class:'agent',id:'editor',data:{listens:['city.changed']},reason:'I decide'}),/belongs to the work layer/);
  await assert.rejects(o.update(db,manager,{class:'agent',id:'editor',data:{listens:['vanished']},reason:'nothing sends it'}),/There is no message "vanished"/);

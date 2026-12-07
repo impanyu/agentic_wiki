@@ -81,7 +81,7 @@ export async function emit(db:EntityDb,name:string,payload:Row={},priority=50):P
   const agents=(await db.query<{id:string}>(`select id from objects where kind='agent' and data->'listens' ? $1 and coalesce(data->>'status','active') <> 'paused'`,[name])).rows;
   if(agents.length){const {enqueue}=await import('@/app/work/queue');
    for(const a of agents){if(String(payload.from||'').startsWith(a.id+':')||payload.queue===a.id)continue;
-    await enqueue(db,{kind:'message',pool:a.id,target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message')});}}
+    await enqueue(db,{kind:'message',pool:a.id as 'keeper',target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message')});}}
  }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
 }
 type QueueRow={id:string;topic:string;target:string;objects:Record<string,number>;items:Row[];merged:number;priority:number;attempts:number;first_at:string;last_at:string};
@@ -117,9 +117,8 @@ export async function jobQueue(db:EntityDb,id:string){
 export const MAX_CHAIN=8;
 export type Sent={topic:string;queued:{agents?:string;task?:string;created?:boolean};jobs:boolean;refused?:string};
 // The layer names and the agent queue of each.
-// The source layer has no agent: its sources are fixed classes with their operations, changed only outside the platform.
-export const QUEUES:Record<string,'collector'|'editor'|'reviewer'|'manager'>={data:'collector',refine:'collector',present:'editor',audit:'reviewer',work:'manager',
- collector:'collector',editor:'editor',reviewer:'reviewer',manager:'manager'};
+export const QUEUES:Record<string,'keeper'|'collector'|'editor'|'reviewer'|'manager'>={source:'keeper',data:'collector',refine:'collector',present:'editor',audit:'reviewer',work:'manager',
+ keeper:'keeper',collector:'collector',editor:'editor',reviewer:'reviewer',manager:'manager'};
 // Two ways to send, one message either way:
 //   · no receiver: the message is published; the router delivers a copy to every queue subscribed to its topic
 //     (the agents of the layer that does that kind of work, every job listening) — one to many, by the subscriptions;
@@ -132,8 +131,7 @@ export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string
  if(m.to){
   // to: a layer (its agent), or one agent by its id.
   const pool:string|undefined=QUEUES[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
-  if(!pool&&String(m.to)==='source')throw new Error('The source layer has no agent: its sources are fixed. What is wrong with a source is reported as an issue (issue.report).');
-  if(!pool)throw new Error('to: a layer with an agent (data, refine, present, audit, work) or the id of an agent (agent.list({}) lists them).');
+  if(!pool)throw new Error('to: a layer (source, data, refine, present, audit, work) or the id of an agent (agent.list({}) lists them).');
   const {enqueue}=await import('@/app/work/queue');const own=kind&&kind.pool===pool;
   const r=await enqueue(db,own?{kind:topic,pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message'}
    :{kind:'message',pool,target:topic+(target?':'+target:''),priority:m.priority,payload:{...body,topic,about:target,chain},requestedBy:m.from||'message'});
@@ -186,7 +184,7 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
 }
 // The platform's own jobs, written to the table at start. A job someone changed keeps the change (its default is
 // stored beside it and can be restored); an untouched one follows the code.
-const AGENTS:[string,string[],string][]=[['guide',['present'],'Receives what readers type: leads them to the page that answers it (with the parameters its page class declares), asks the editors for a page that is missing, passes a reported problem to the manager. It answers readers while they wait; it has no queue.'],['collector',['data','refine'],'Collects and refines the data of each class.'],
+const AGENTS:[string,string[],string][]=[['guide',['present'],'Receives what readers type: leads them to the page that answers it (with the parameters its page class declares), asks the editors for a page that is missing, passes a reported problem to the manager. It answers readers while they wait; it has no queue.'],['keeper',['source'],'Keeps the sources: studies them, repairs them, watches their health.'],['collector',['data','refine'],'Collects and refines the data of each class.'],
  ['editor',['present'],'Builds and maintains what readers see.'],['reviewer',['audit'],'Checks the data and the pages and says what is wrong.'],['manager',['work'],'Plans the work and settles disputes.']];
 const LAYER_ROWS:[string,string,string][]=[['source','Where data comes from: the studied sources and their operations.','its own layer'],['data','The classes and their objects, collected from the sources.','its own layer'],
  ['refine','What is worked out from the data: measures, indexes, cleaned and merged data.','its own layer'],['present','What users see: pages, programs and the query service.','its own layer'],
@@ -207,9 +205,6 @@ export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:st
  await db.query(`delete from jobs where owner in ('platform','project') and not (id = any($1::text[]))`,[BUILTIN.map(b=>b.id)]);
  // The agents the platform runs, as objects of class "agent" (the manager changes what they listen to).
  for(const [id,works_in,does] of AGENTS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('agent',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do nothing`,[id,JSON.stringify({works_in,does,listens:[],status:'active'})]);
- // The source layer no longer has an agent: the one it had, and what waited for it, are closed.
- await db.query(`delete from objects where kind='agent' and id='keeper' and created_by='platform'`);
- await db.query(`update work_tasks set status='cancelled', finished_at=now(), result='{"note":"the source layer has no agent"}'::jsonb where pool='keeper' and status='queued'`).catch(()=>{});
  // The layers, as objects of class "layer".
  for(const [id,does,writes] of LAYER_ROWS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('layer',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do update set data=excluded.data`,[id,JSON.stringify({does,writes,agent:QUEUES[id]})]);
  if(problems.length)console.error('[jobs] built-in jobs with problems:',problems.join(' | '));
@@ -260,8 +255,8 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  const detail=why+'\n'+(r.stopped?.evidence!==undefined?'Evidence: '+JSON.stringify(r.stopped.evidence).slice(0,1500)+'\n':'')+(failedCalls?'Failed calls:\n'+failedCalls+'\n':'')+'Run '+runId+' ('+r.calls+' tool calls, '+Math.round(r.ms/1000)+' s).';
  const {raiseIssue}=await import('@/app/ops/issues');
  await raiseIssue(db,{source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
- // A job that keeps failing (three runs in a row) goes to whoever looks after its layer's jobs: the layer's agent, or
- // the manager for a layer that has none (the source layer). At most once a day per job: the agent reads the runs
+ // A job that keeps failing (three runs in a row) goes to whoever looks after its layer's jobs: the layer's agent (the manager's own
+ // jobs, the manager). At most once a day per job: the agent reads the runs
  // (job_run.list), then corrects the script, reschedules or pauses the job.
  const last=(await db.query<{status:string}>(`select status from job_runs where job_id=$1 and status<>'running' order by started_at desc limit 3`,[job.id])).rows;
  if(last.length<3||last.some(x=>x.status==='ok'))return;

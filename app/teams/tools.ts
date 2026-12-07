@@ -19,7 +19,7 @@ async function embedNow(rankingId:string){const db=await entityDb();if(!getEmbed
 // the collector writes schemas and recipes and runs them, the editor writes templates and ranking
 // definitions, the reviewer reads everything and opens rendered pages. Strict schemas: every property
 // is required; JSON values are passed as JSON strings; "" means not given.
-export type Role='editor'|'collector'|'reviewer'|'manager';
+export type Role='editor'|'collector'|'reviewer'|'manager'|'keeper';
 const tool=(name:string,description:string,properties:Record<string,unknown>)=>({type:'function' as const,name,description,strict:true,parameters:{type:'object',additionalProperties:false,properties,required:Object.keys(properties)}});
 const string={type:'string'},integer={type:'integer'},boolean={type:'boolean'};
 const FORMAT='Format: docs/rankwiki-templates.md (also returned by team_state as "formats").';
@@ -61,6 +61,7 @@ const teamTools={
  source_profile:tool('source_profile','The platform\'s profile of a source (Raw data layer, shared by every project): what it provides and how to call it as a tool (method.tool_spec: provides, url_template and its params — country, indicator, year …), how to fetch it (method: the tool and its arguments, render or not), what it holds in its own terms (native fields with meaning, unit and an example; rows; a sample), coverage, update frequency and terms; or the profiles of every source a class uses (type), or search the platform\'s catalog of profiled sources by subject, country or kind (q, e.g. "population China", "company registry", "retail electronics"). Read it before collecting from a source, use its method as it is and map its native fields to the class template — do not research fetching again. Give one of source, type or q ("" for the others).',{source:string,type:string,q:string}),
  audit_class:tool('audit_class','The Auditor\'s program checks on a class\'s data (binding: a blocker fails acceptance): sources 3× apart on one member\'s measure, values no real thing can have (by unit: an area beyond the Earth\'s, a height above Everest), values outside the field\'s declared range, values 1,000× the class median, twin members (Lake X / X), and the top 15 of the main ranking with values and sources for your independent check. Run it first when auditing, and as a collector before you finish.',{type:string}),
  raw_spec:tool('raw_spec','A studied source of the Raw data layer: who publishes it, its terms and access, each operation\'s parameters (meaning, values), returned fields (meaning, unit), examples and pitfalls; its live check state and the keeper\'s notes. Read it before writing a recipe on the source: it tells exactly which operation and parameters get the data wanted. id: the source id (e.g. "openalex", "portal:data.gov.uk"); "" lists the studied sources — filter that list with query (words in name, publisher or coverage) and country (ISO2), since there are hundreds (every open data portal is one); "" for no filter.',{id:string,query:{type:'string'},country:{type:'string'}}),
+ raw_note:tool('raw_note','Record a finding about a studied source (keeper): what you saw, the call that shows it, and what its spec should say now (a field renamed, a unit changed, an endpoint moved, access refused, a better first-hand source).',{id:string,saw:string,call:string,specShouldSay:string}),
  source_status:tool('source_status','The Sources register: whether a source is open (ok), refuses automated access (blocked), is rate limited, down, or its rules fail, over the last 7 days of every collector\'s requests, with how it is reached (api, bulk, page, render, archive) and the open backups that already feed the same classes. Check it before building on a source, and when a fetch fails. source: an address or host ("" for none); type: a class key to list every source of that class ("" for none).',{source:string,type:string}),
  find_sources:tool('find_sources','Search the world directory of public data sources (international bodies, the statistics office of every large country, regulators, registries, stock exchanges, local retailers and spec sites, bulk dumps) by subject words and country. query: e.g. "tractors sales", "drug approvals", "company registry". country: ISO code or name ("IN", "Japan") or "" for all. Entries are leads: open them before relying on them.',{query:string,country:string}),
  quality_check:tool('quality_check','The program\'s quality gate for this topic\'s rankings (binding: a ranking with a finding is not published): too few entities, criteria measured for too few of them, one country\'s data under a worldwide title. Run it before reporting.',{}),
@@ -90,6 +91,8 @@ const teamTools={
 const ROLE_TOOLS:Record<Role,string[]>={
  collector:['team_state','coverage','data_query','presentation','define_api','source_catalog','raw_spec','quality_check','audit_class','source_describe','source_get','source_profile','site_search','web_search','find_sources','source_status','record_sources','record_universe_check','declare_no_history','set_entity_schema','save_recipe','run_recipe','retract_observations','close_plan_items','request_access','propose_check','report_issue'],
  editor:['team_state','coverage','data_query','presentation','define_page_class','quality_check','set_entity_template','save_ranking','save_plan','close_plan_items','missing_pages','read_inbox','triage_queries','record_decision','view_page','preview_page','propose_subtopics','create_page','request_access','propose_check','report_issue'],
+ // The source keeper looks after the Raw data layer: each source's spec, its live checks, its changes and alternatives.
+ keeper:['source_catalog','source_describe','source_get','source_profile','source_status','find_sources','web_search','site_search','raw_spec','raw_note'],
  reviewer:['team_state','coverage','data_query','quality_check','audit_class','web_search','site_search','view_page','preview_page','propose_check','report_issue'],
  manager:['team_state','coverage','data_query','audit_class','preview_page','record_decision','set_topic_brief','propose_check','report_issue'],
 };
@@ -104,11 +107,11 @@ const COMMON_TOOLS=['tool_get','msg_send','msg_queue','job_get','job_set','job_r
 // The layers each role writes jobs in, and the layers whose jobs it may see (its own and those below).
 const ALL_LAYERS=['source','data','refine','present','audit','work'];
 // Every agent reads every layer and writes its own; the manager writes every layer.
-const ROLE_WRITES:Record<Role,string[]>={collector:['data','refine'],editor:['present'],reviewer:['audit'],manager:ALL_LAYERS};
-const ROLE_SEES:Record<Role,string[]>={collector:ALL_LAYERS,editor:ALL_LAYERS,reviewer:ALL_LAYERS,manager:ALL_LAYERS};
+const ROLE_WRITES:Record<Role,string[]>={keeper:['source'],collector:['data','refine'],editor:['present'],reviewer:['audit'],manager:ALL_LAYERS};
+const ROLE_SEES:Record<Role,string[]>={keeper:ALL_LAYERS,collector:ALL_LAYERS,editor:ALL_LAYERS,reviewer:ALL_LAYERS,manager:ALL_LAYERS};
 export function teamToolDefs(role:Role){
- const explore=CURATED_ONLY?EXPLORE.filter(t=>CURATED_EXPLORE.includes(t.name)):EXPLORE;
- const own=CURATED_ONLY?ROLE_TOOLS[role].filter(n=>!UNCURATED_TOOLS.includes(n)):ROLE_TOOLS[role];
+ const explore=CURATED_ONLY&&role!=='keeper'?EXPLORE.filter(t=>CURATED_EXPLORE.includes(t.name)):EXPLORE;
+ const own=CURATED_ONLY&&role!=='keeper'?ROLE_TOOLS[role].filter(n=>!UNCURATED_TOOLS.includes(n)):ROLE_TOOLS[role];
  const entity=entityTools.filter(t=>role==='reviewer'||role==='manager'?ENTITY_READ.includes(t.name):role==='editor'?ENTITY_READ.includes(t.name):true);
  return [...explore,...entity,...[...own,...(process.env.JOBS!=='0'?COMMON_TOOLS:[])].map(n=>teamTools[n as keyof typeof teamTools])];
 }
@@ -320,7 +323,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
   case 'obj_act':return {data:await (await import('@/app/objects/store')).act(db,caller,{class:String(args.class||''),action:String(args.action||''),id:String(args.id||'').trim()||undefined,args:String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{}})};
   case 'site_search':{const {siteSearch}=await import('@/app/search/site-index');return {data:await siteSearch(db,String(args.site||''),String(args.query||''),Number(args.count)||10)};}
   case 'web_search':{const {searchWeb}=await import('./sources');return {data:await searchWeb(String(args.query||''),Number(args.count)||8,signal)};}
-  case 'source_catalog':{const {searchCatalog}=await import('@/app/framework/source-catalog');return {data:await searchCatalog(db,{what:String(args.what||''),kind:String(args.kind||''),country:String(args.country||''),curated:CURATED_ONLY},20)};}
+  case 'source_catalog':{const {searchCatalog}=await import('@/app/framework/source-catalog');return {data:await searchCatalog(db,{what:String(args.what||''),kind:String(args.kind||''),country:String(args.country||''),curated:CURATED_ONLY&&role!=='keeper'},20)};}
   case 'presentation':{const p=await import('@/app/framework/presentation');const d=await import('@/app/framework/data-api');
    return {data:{dataApis:d.DATA_APIS,projectApis:await d.projectApis(db),assemblies:p.ASSEMBLIES,frameworkPages:p.FRAMEWORK_PAGES,projectPages:await p.projectPages(db)}};}
   case 'define_api':case 'define_page_class':{let d:unknown;try{d=JSON.parse(String(args.defJson||''));}catch{throw Error('defJson must be a JSON object.');}
@@ -329,14 +332,15 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
    if(r.problems.length)throw Error(r.problems.join(' '));return {data:{saved:r.name,...(name==='define_api'?{address:'/api/v1/'+r.name}:{})}};}
   case 'data_query':{const {queryProblem}=await import('@/app/framework/query');let q:unknown;try{q=JSON.parse(String(args.queryJson||''));}catch{throw Error('queryJson must be a JSON object.');}
    const bad=queryProblem(q);if(bad)throw Error(bad);const {answerFromStore}=await import('@/app/framework/data-interpreter');return {data:await answerFromStore(db,q as never)};}
-  case 'source_describe':{await requireCurated(String(args.source||''));const {describeSource}=await import('@/app/sources/get');return {data:await describeSource(String(args.source||'').trim())};}
-  case 'source_get':{await requireCurated(String(args.source||''));const {sourceGet}=await import('@/app/sources/get');let params:Record<string,unknown>={};try{params=args.paramsJson?JSON.parse(String(args.paramsJson)):{};}catch{throw Error('paramsJson must be a JSON object.');}
+  case 'source_describe':{if(role!=='keeper')await requireCurated(String(args.source||''));const {describeSource}=await import('@/app/sources/get');return {data:await describeSource(String(args.source||'').trim())};}
+  case 'source_get':{if(role!=='keeper')await requireCurated(String(args.source||''));const {sourceGet}=await import('@/app/sources/get');let params:Record<string,unknown>={};try{params=args.paramsJson?JSON.parse(String(args.paramsJson)):{};}catch{throw Error('paramsJson must be a JSON object.');}
    return {data:await sourceGet({source:String(args.source||'').trim(),operation:String(args.operation||'').trim(),params,select:String(args.select||'')},ctx)};}
   case 'source_profile':{const {sourceProfiles}=await import('@/app/sources/profiles');return {data:await sourceProfiles(db,{source:String(args.source||'').trim(),type:String(args.type||'').trim(),q:String(args.q||'').trim()})};}
   case 'audit_class':{const t=normalizeType(String(args.type||''));if(!t)throw Error('type is required.');const {auditClass}=await import('@/app/audit/data');return {data:await auditClass(db,t)};}
   case 'raw_spec':{const r=await import('@/app/raw/registry');const id=String(args.id||'').trim();
-   if(!id)return {data:await r.listStudied(db,{query:String(args.query||''),country:String(args.country||''),...(CURATED_ONLY?{kind:'provider'}:{})})};
+   if(!id)return {data:await r.listStudied(db,{query:String(args.query||''),country:String(args.country||''),...(CURATED_ONLY&&role!=='keeper'?{kind:'provider'}:{})})};
    return {data:await r.rawSpec(db,id)};}
+  case 'raw_note':{const r=await import('@/app/raw/registry');return {data:await r.rawNote(db,String(args.id||''),{saw:String(args.saw||''),call:String(args.call||''),specShouldSay:String(args.specShouldSay||'')},'keeper')};}
   case 'source_status':{const {sourceStatus}=await import('@/app/sources/registry');return {data:await sourceStatus(db,{source:String(args.source||'').trim(),type:String(args.type||'').trim()})};}
   case 'find_sources':{const {findSources}=await import('./sources');return {data:await findSources(String(args.query||''),String(args.country||''))};}
   case 'record_universe_check':{const {recordUniverseCheck}=await import('@/app/work/completeness');return {data:await recordUniverseCheck(db,{type:String(args.type),source:String(args.source||''),url:String(args.url||''),listed:Number(args.listed)||0,matched:Number(args.matched)||0,missingSample:String(args.missingSample||''),by:'agent:'+role})};}
@@ -447,7 +451,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
   case 'set_topic_brief':{if(!topicId)throw Error('No topic.');const b=String(args.brief||'').trim();if(b.length<40)throw Error('Write the whole brief.');await setTopicBrief(db,topicId,b);return {data:{saved:true}};}
   case 'preview_page':return {data:await previewPage(String(args.path))};
  }
- if(name==='bulk_import'&&CURATED_ONLY&&!(await curatedUrl(String(args.url||args.indexUrl||''))))throw Error(notCurated('The file '+String(args.url||args.indexUrl||''))+' bulk_import loads only a curated source\'s published file.');
+ if(name==='bulk_import'&&CURATED_ONLY&&role!=='keeper'&&!(await curatedUrl(String(args.url||args.indexUrl||''))))throw Error(notCurated('The file '+String(args.url||args.indexUrl||''))+' bulk_import loads only a curated source\'s published file.');
  const out=entityToolNames.includes(name)?await runEntityTool(name,args,ctx,signal):await runDataTool(name,args,ctx,signal);
  // Every source a team member actually read from is written to the topic's source register by the program (as a
  // candidate the collector then marks chosen or rejected), so the register never depends on remembering to record.
