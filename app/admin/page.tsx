@@ -14,7 +14,7 @@ import {InboxActions} from './inbox-actions';
 export const dynamic='force-dynamic';
 export const metadata:Metadata={title:'Admin · RankWiki',robots:{index:false,follow:false}};
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>};
-const TABS=[['overview','Overview'],['inbox','Inbox'],['progress','Progress'],['sitemap','Site map'],['classes','Classes'],['fields','Fields and sources'],['sources','Sources'],['issues','Issues'],['traffic','Traffic'],['models','Models now'],['costs','Model costs'],['services','Services'],['teams','Teams and data'],['config','Configuration']] as const;
+const TABS=[['overview','Overview'],['inbox','Inbox'],['progress','Progress'],['sitemap','Site map'],['classes','Classes'],['fields','Fields and sources'],['sources','Sources'],['issues','Issues (history)'],['traffic','Traffic'],['models','Models now'],['costs','Model costs'],['services','Services'],['teams','Teams and data'],['config','Configuration']] as const;
 const fmt=(v:unknown)=>typeof v==='number'?v.toLocaleString('en'):String(v??'');
 const usd=(v:unknown)=>'$'+(Number(v)||0).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
 
@@ -189,6 +189,7 @@ export default async function AdminPage({searchParams}:Props){
   const status=String((await searchParams).status||'open') as 'open'|'resolved'|'ignored'|'all';
   const list=await listIssues(await entityDb(),{status});
   body=<>
+   <p className="adm-note">History only: problems the programs find are now messages in the agents' queues, and only the manager writes to you (Inbox). Nothing new is added here.</p>
    <nav className="adm-subtabs">{(['open','resolved','ignored','all'] as const).map(s=><a key={s} href={'/admin?tab=issues&status='+s} aria-current={s===status?'page':undefined}>{s}</a>)}</nav>
    {!list.length?<p className="adm-empty">No {status==='all'?'':status+' '}issues.</p>:<ul className="adm-issues">{list.map(i=><li key={i.id} id={'issue-'+i.id} className={i.severity}>
     <header><span className={'adm-sev '+i.severity}>{i.severity}</span><b>{i.title}</b></header>

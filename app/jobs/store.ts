@@ -125,6 +125,22 @@ export const QUEUES:Record<string,'keeper'|'collector'|'editor'|'reviewer'|'mana
 //   · {to: "present"}: the message goes to that layer's agents only.
 // The queue of the site's administrators (people).
 export const ADMIN='admin';
+// How much may wait in one queue before the platform's own lesser messages are no longer added to it.
+export const QUEUE_FULL=Number(process.env.QUEUE_FULL)||400;
+// How long a message waits before it is taken out, unread (days): what the platform sent (found again by the next
+// check if it is still true), what agents asked each other. What is before people never expires.
+export const KEEP_DAYS={platform:7,request:14};
+// Old messages nobody got to are taken out of the queues (marked expired, not deleted), and the manager is told
+// once a day what expired where: an agent with too much to do, or messages nobody should send.
+export async function expireMessages(db:EntityDb):Promise<{expired:number}>{
+ const gone=(await db.query<{pool:string;requested_by:string;n:number}>(`with x as (update work_tasks set status='cancelled', finished_at=now(), result='{"expired":true,"note":"waited too long, never read"}'::jsonb
+   where status='queued' and kind='message' and pool<>$1 and created_at < now() - (case when requested_by='platform' then $2::int else $3::int end) * interval '1 day' returning pool, requested_by)
+  select pool, requested_by, count(*)::int n from x group by 1,2 order by 3 desc`,[ADMIN,KEEP_DAYS.platform,KEEP_DAYS.request])).rows;
+ const expired=gone.reduce((a,g)=>a+g.n,0);
+ if(expired)await send(db,{topic:'request',to:'work',target:'expired:'+new Date().toISOString().slice(0,10),from:'platform',priority:60,
+  body:{what:'Messages waited past their time and were taken out of the queues unread ('+KEEP_DAYS.platform+' days for the platform\'s, '+KEEP_DAYS.request+' for requests between agents). Decide what it means: an agent that has too much to do (give it more workers, or less work), or messages that should not be sent.',expired:gone.slice(0,40)}}).catch(()=>null);
+ return {expired};
+}
 export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string;body?:Row;priority?:number;from?:string;chain?:number;notWithinDays?:number}):Promise<Sent>{
  const topic=String(m.topic||'').trim();if(!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/.test(topic))throw new Error('A message topic is lowercase words joined by dots or underscores, for example data.changed or class_fields.');
  const chain=Number(m.chain||0)+1;if(chain>MAX_CHAIN)return {topic,queued:{},jobs:false,refused:'this message is the '+chain+'th in a chain of messages causing each other (a loop?)'};
@@ -135,6 +151,10 @@ export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string
   // takes from; the admin page shows it and an administrator answers there). Only the manager writes to the people.
   const pool:string|undefined=String(m.to)===ADMIN?ADMIN:QUEUES[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
   if(!pool)throw new Error('to: a layer (source, data, refine, present, audit, work) or the id of an agent (agent.list({}) lists them).');
+  if(pool!==ADMIN&&(await db.query(`select 1 from objects where kind='agent' and id=$1 and data->>'status'='paused'`,[pool])).rows.length)throw new Error('The agent "'+pool+'" is paused and takes no work: nothing was sent. Ask the manager (to: "work").');
+  // A queue that is full takes no more of the platform's own lesser messages (the next check finds the problem again).
+  if(pool!==ADMIN&&m.from==='platform'&&(m.priority??50)<60&&Number((await db.query<{n:number}>(`select count(*)::int n from work_tasks where pool=$1 and status='queued'`,[pool])).rows[0]?.n||0)>=QUEUE_FULL)
+   return {topic,queued:{},jobs:false,refused:'the queue of "'+pool+'" is full ('+QUEUE_FULL+' waiting)'};
   if(pool===ADMIN){const short=['title','tried','cannot','needed'].filter(k=>String(body[k]??'').trim().length<(k==='title'?8:20));
    if(short.length)throw new Error('People are the last resort: settle it yourself or with the layer it belongs to. What does go to the administrators says, in body: title (the matter in one line), tried (what you and the other agents did about it), cannot (why no agent can do the rest), needed (the one thing a person must do: a key, a payment, an account, a legal decision, a fault of the platform itself). Missing or too short: '+short.join(', ')+'.');}
   const {enqueue}=await import('@/app/work/queue');const own=kind&&kind.pool===pool;

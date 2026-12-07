@@ -58,7 +58,7 @@ async function reportFailure(r:Recipe,result:{steps?:{id:string;ok:boolean;error
  // Failing again before the editor's team repaired it: the operators hear of it (one issue per recipe).
  if((await listRoadmap(db,editorId)).some(i=>i.title===title&&(i.status==='pending'||i.status==='running'))){
   const {raiseIssue}=await import('@/app/ops/issues');const f=result.steps?.find(s=>!s.ok);
-  await raiseIssue(db,{source:'crawler',topic:r.type,severity:'major',title:'Recipe keeps failing: '+r.type+'/'+r.name,
+  await raiseIssue(db,{to:'data',source:'crawler',topic:r.type,severity:'major',title:'Recipe keeps failing: '+r.type+'/'+r.name,
    detail:'It failed again while its repair is still waiting for the team.\nFailed step: '+(f?.id??'-')+'\nError: '+String(f?.error||result.error||'-')+(result.drift?.length?'\nDrift: '+result.drift.join('; '):''),fingerprint:'recipe:'+r.type+'/'+r.name}).catch(()=>{});
   return;}
  const failed=result.steps?.find(s=>!s.ok);

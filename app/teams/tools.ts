@@ -402,7 +402,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
    const r=await raiseIssue(db,{source:'access',topic:t,severity:'major',title:'Access needed: '+service+' ('+need.replace('_',' ')+')',
     detail:['Topic: '+t,'Service: '+service,'URL: '+String(args.url||''),'Need: '+need,'Why: '+String(args.why||''),'Alternatives tried: '+String(args.alternatives||'')].join('\n').slice(0,4000),
     fingerprint:'access:'+(host||service.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+':'+need});
-   return {data:{requested:true,id:r.issue.id,alreadyRequested:!r.isNew,note:'The operators are told; keep working with the sources available meanwhile.'}};}
+   return {data:{requested:true,id:r.issue.id,alreadyRequested:!r.isNew,note:'The manager is told and decides whether people must act; keep working with the sources available meanwhile.'}};}
   case 'propose_check':{const {proposeCheck}=await import('@/app/work/checks');return {data:await proposeCheck(db,args as {title:string;object:string;kind:string;sql:string;why:string;severity?:number},'agent:'+role)};}
  // Only the manager writes to the people who administer the site; every other agent's report goes to the manager.
  case 'report_issue':{const {send}=await import('@/app/jobs/store');const t=topicId?(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0]?.slug??'':'';

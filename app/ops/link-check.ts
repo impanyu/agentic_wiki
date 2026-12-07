@@ -51,19 +51,19 @@ export async function linkCheck(db:Queryable,{pages=Number(process.env.LINK_CHEC
  const found=new Map<string,string>();
  const opened=await pool([...tree,...ents],6,async p=>({p,...await hrefs(base,p,signal)}));
  for(const o of opened){
-  if(o.status!==200&&o.status!==-1)await raiseIssue(db,{handled:true,source:'link-check',severity:'major',title:`page does not open (${o.status}): ${o.p}`,detail:'Found in the address tree or the entity pages list.',fingerprint:'link-check|'+o.p});
+  if(o.status!==200&&o.status!==-1)await raiseIssue(db,{to:'present',source:'link-check',severity:'major',title:`page does not open (${o.status}): ${o.p}`,detail:'Found in the address tree or the entity pages list.',fingerprint:'link-check|'+o.p});
   for(const h of o.links)if(!found.has(h))found.set(h,o.p);
-  if(o.ids.length)await raiseIssue(db,{handled:true,source:'link-check',severity:'major',title:`internal ids shown to readers on ${o.p}`.slice(0,300),detail:`On ${o.p} readers see ${o.ids.join(', ')} where names belong (a Wikidata id in a title, a narrow-down or a value). Resolve them to names at the cause (the attribute or the generator that wrote them).`,fingerprint:'raw-ids|'+o.p});
+  if(o.ids.length)await raiseIssue(db,{to:'present',source:'link-check',severity:'major',title:`internal ids shown to readers on ${o.p}`.slice(0,300),detail:`On ${o.p} readers see ${o.ids.join(', ')} where names belong (a Wikidata id in a title, a narrow-down or a value). Resolve them to names at the cause (the attribute or the generator that wrote them).`,fingerprint:'raw-ids|'+o.p});
  }
  // Every Rank by choice of the ranking pages opened (the first is the default, the plain address).
  let views=0;
  for(const o of opened.filter(x=>x.status===200&&x.options.length>1).slice(0,40)){
-  for(const key of o.options.slice(1,25)){views++;if(await viewFallsBack(base,o.p,key,signal))await raiseIssue(db,{handled:true,source:'link-check',severity:'major',title:`Rank by "${key}" falls back to the default on ${o.p}`.slice(0,300),detail:`On ${o.p}, choosing ${key} in Rank by sends the reader back to the default criterion (a redirect to the plain address). Every criterion offered must open its own view.`,fingerprint:'rank-view|'+o.p+'|'+key});}
+  for(const key of o.options.slice(1,25)){views++;if(await viewFallsBack(base,o.p,key,signal))await raiseIssue(db,{to:'present',source:'link-check',severity:'major',title:`Rank by "${key}" falls back to the default on ${o.p}`.slice(0,300),detail:`On ${o.p}, choosing ${key} in Rank by sends the reader back to the default criterion (a redirect to the plain address). Every criterion offered must open its own view.`,fingerprint:'rank-view|'+o.p+'|'+key});}
  }
  const links=[...found.keys()].slice(0,maxLinks);
  const st=await pool(links,8,h=>status(base,h,signal));
  let broken=0;
  for(let i=0;i<links.length;i++){if(st[i]===200||st[i]===-1)continue;broken++;
-  await raiseIssue(db,{handled:true,source:'link-check',severity:'major',title:`broken link (${st[i]}): ${links[i]}`.slice(0,300),detail:`On ${found.get(links[i])}. The link must lead to a working page (its current address, or a redirect to where its content went).`,fingerprint:'link-check|'+links[i].split('?')[0]});}
+  await raiseIssue(db,{to:'present',source:'link-check',severity:'major',title:`broken link (${st[i]}): ${links[i]}`.slice(0,300),detail:`On ${found.get(links[i])}. The link must lead to a working page (its current address, or a redirect to where its content went).`,fingerprint:'link-check|'+links[i].split('?')[0]});}
  return {pages:opened.length,links:links.length,broken,views};
 }

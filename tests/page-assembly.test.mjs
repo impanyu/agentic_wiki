@@ -372,17 +372,16 @@ test('search: suggestions by name with no model (entities, rankings, criterion v
  assert.deepEqual({...row},{norm:'best perfumes',locale:'zh',results:0,handled:false});
 });
 
-test('issues: one record per problem, repeats counted, resolved then reopened when it happens again; admin queries run',async()=>{
- writeFileSync(new URL('issues.mjs',out),tr(readFileSync('app/ops/issues.ts','utf8')).replace("await import('./notify')","({notifyIssue:async()=>false})").replace("await import('@/app/jobs/store')","({send:async(_d,m)=>{(globalThis.__told??=[]).push(m);return {queued:{}};}})"));
- const {raiseIssue,listIssues,resolveIssue,issueCounts}=await import(new URL('issues.mjs',out));
- const a=await raiseIssue(db,{source:'agent:collector',topic:'countries',severity:'major',title:'Source needs a login',detail:'tried 3 times'});
- const b=await raiseIssue(db,{source:'agent:collector',topic:'countries',severity:'blocker',title:'Source needs a login',detail:'again'});
- assert.equal(a.isNew,true);assert.equal(b.isNew,false);assert.equal(b.issue.id,a.issue.id);assert.equal(b.issue.occurrences,2);assert.equal(b.issue.severity,'blocker','a repeat can only raise the severity');
- assert.deepEqual(await issueCounts(db),{blocker:1});
- await resolveIssue(db,a.issue.id,{status:'resolved',resolution:'added a key',by:'ops@example.org'});
- assert.equal((await listIssues(db)).length,0);assert.equal((await listIssues(db,{status:'resolved'}))[0].resolution,'added a key');
- const c=await raiseIssue(db,{source:'agent:collector',topic:'countries',title:'Source needs a login'});
- assert.equal(c.issue.status,'open','it happened again');
+test('a problem a program finds is a message to the layer it belongs to, once; admin queries run',async()=>{
+ writeFileSync(new URL('issues.mjs',out),tr(readFileSync('app/ops/issues.ts','utf8')).replace("await import('./notify')","({notifyIssue:async()=>false})").replace("await import('@/app/jobs/store')","({send:async(_d,m)=>{const t=(globalThis.__told??=[]);const created=!t.some(x=>x.target===m.target);t.push(m);return {queued:{created}};}})"));
+ const {raiseIssue}=await import(new URL('issues.mjs',out));globalThis.__told=[];
+ // A problem a program finds is a message to the layer it belongs to (the manager when nobody else owns it); a repeat while it waits is not a second one.
+ const a=await raiseIssue(db,{source:'checks',topic:'countries',severity:'major',title:'Check paused: 3 flagged',detail:'tried 3 times'});
+ const b=await raiseIssue(db,{source:'checks',topic:'countries',severity:'blocker',title:'Check paused: 9 flagged',detail:'again'});
+ assert.equal(a.isNew,true);assert.equal(b.isNew,false);
+ assert.equal(globalThis.__told[0].to,'work');assert.equal(globalThis.__told[0].from,'platform');assert.equal(globalThis.__told[0].target,globalThis.__told[1].target);assert.match(globalThis.__told[0].target,/^problem:/);
+ await raiseIssue(db,{to:'present',source:'link-check',title:'broken link (404): /x',fingerprint:'link-check|/x'});assert.equal(globalThis.__told.at(-1).to,'present');assert.equal(globalThis.__told.at(-1).target,'problem:link-check|/x');
+ const n=globalThis.__told.length;await raiseIssue(db,{handled:true,source:'job',title:'Job failed: data.x'});assert.equal(globalThis.__told.length,n,'an agent already has it: nothing is sent');
  // The admin page's queries (app/ops/admin.ts) run on this schema.
  for(const sql of [
   "select count(*)::int n from team_queue where status='queued'","select coalesce(sum(n),0)::bigint n from page_views where day > current_date - 7",

@@ -139,7 +139,7 @@ async function escalateStuck(db:Queryable,stuck:Stuck[],max=10){
   }
   if(s.backups.every(b=>!b.hosts.length)&&(s.status==='blocked'||s.status==='down')){
    const {raiseIssue}=await import('@/app/ops/issues');
-   await raiseIssue(db,{source:'source-registry',severity:'minor',fingerprint:'source-stuck:'+s.host,
+   await raiseIssue(db,{to:'source',source:'source-registry',severity:'minor',fingerprint:'source-stuck:'+s.host,
     title:`Source ${s.host} is ${s.status} and has no backup`,
     detail:`Feeds ${s.classes.length} class(es): ${s.classes.slice(0,10).join(', ')}. ${s.needs} Collectors have been asked to find an alternative; if none exists, this source needs an official API key, a partner/affiliate feed or a data licence. Last error: ${s.last_error||'–'}`}).catch(()=>{});
   }
