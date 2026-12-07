@@ -333,8 +333,8 @@ const publish:Node={id:'publish',role:'system',title:'publish approved work, rep
  const platformIssues=v.issues.filter(x=>x.owner==='platform');if(platformIssues.length)log({event:'platform_issues',issues:platformIssues});
  const {raiseIssue}=await import('@/app/ops/issues');
  for(const x of platformIssues)
-  await raiseIssue(db,{source:'reviewer',topic:slug,severity:x.severity==='blocker'?'blocker':x.severity==='minor'?'minor':'major',title:'Platform: '+String(x.problem||x.target||'issue').slice(0,200),detail:[x.target&&'Target: '+x.target,x.problem&&'Problem: '+x.problem,x.fix&&'Suggested fix: '+x.fix].filter(Boolean).join('\n')}).catch(()=>{});
- if(!v.approved&&teamIssues(v).length)await raiseIssue(db,{source:'team',topic:slug,severity:'major',title:'Team not approved after the manager ruled',
+  await raiseIssue(db,{handled:true,source:'reviewer',topic:slug,severity:x.severity==='blocker'?'blocker':x.severity==='minor'?'minor':'major',title:'Platform: '+String(x.problem||x.target||'issue').slice(0,200),detail:[x.target&&'Target: '+x.target,x.problem&&'Problem: '+x.problem,x.fix&&'Suggested fix: '+x.fix].filter(Boolean).join('\n')}).catch(()=>{});
+ if(!v.approved&&teamIssues(v).length)await raiseIssue(db,{handled:true,source:'team',topic:slug,severity:'major',title:'Team not approved after the manager ruled',
   detail:'Open issues:\n'+teamIssues(v).map(x=>'- '+JSON.stringify(x).slice(0,600)).join('\n')+'\nReviewer: '+v.summary.slice(0,1500),fingerprint:'team-stuck:'+slug}).catch(()=>{});
  if(v.approved||!teamIssues(v).length){
   // Only what the reviewer looked at and listed as ready, and what passes the program's gate.

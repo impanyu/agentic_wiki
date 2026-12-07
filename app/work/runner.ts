@@ -148,6 +148,13 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
    // The gate passes now (the agent's last steps or a background run finished the work): the task is done.
    await finish(db,t.id,'done',{note:'gate met after the agent\'s budget'});log({event:'task_done_late',id:t.id,kind:t.kind,target:t.target});return;
   }
+  // The machinery failed, not the work (no model answered in time, the run was cut): the task waits and is tried
+  // again, behind the others; nobody has to rule on it. After ten such failures it is left failed, on the record.
+  const msg=String((e as Error).message||'');const infra=Number((t.payload as Row)?.infra||0);
+  if(/^aborted$|pool job vanished|AI_LIMIT|rate limit|timed out|ETIMEDOUT|ECONNRESET|fetch failed/i.test(msg)&&infra<10){
+   await finish(db,t.id,'failed',{error:msg.slice(0,1000),note:'the machinery failed, not the work: tried again'});
+   await enqueue(db,{kind:t.kind,pool:def.pool,target:t.target,priority:Math.max(10,(t.priority||50)-5),payload:{...t.payload,infra:infra+1},requestedBy:'retry'});
+   log({event:'task_retry_infra',id:t.id,kind:t.kind,target:t.target,error:msg.slice(0,120)});return;}
   await finish(db,t.id,'failed',{error:String((e as Error).message).slice(0,1000)});
   if(t.attempts>=2)await enqueue(db,{kind:'arbitrate',pool:'manager',target:'task:'+t.id,priority:60,payload:{why:'failed repeatedly',task:{kind:t.kind,target:t.target},error:String((e as Error).message).slice(0,500)}});
   else await enqueue(db,{kind:t.kind,pool:def.pool,target:t.target,priority:t.priority,payload:{...t.payload,previousError:String((e as Error).message).slice(0,500)},requestedBy:'retry'});

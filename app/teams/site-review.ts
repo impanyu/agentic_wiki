@@ -45,7 +45,7 @@ export async function siteReviewOnce(log:Log=()=>{}):Promise<{topic:string;issue
    narrowDown:nodeChildren(maps,path).map(n=>({name:n.name,href:n.href}))},SCHEMA,log,{rounds:40,calls:60},undefined,
    ['view_page','preview_page','team_state','coverage','quality_check']) as {issues:{severity:'blocker'|'major'|'minor';area:string;target:string;problem:string;fix:string}[];summary:string};
   const issues=(verdict?.issues||[]).slice(0,30);
-  for(const i of issues)await raiseIssue(db,{source:'site-review',topic:t.slug,severity:i.severity,title:`[${i.area}] ${i.target}: ${i.problem}`.slice(0,300),detail:'Fix: '+i.fix});
+  for(const i of issues)await raiseIssue(db,{handled:true,source:'site-review',topic:t.slug,severity:i.severity,title:`[${i.area}] ${i.target}: ${i.problem}`.slice(0,300),detail:'Fix: '+i.fix});
   // What the topic's team can fix (members, data, pages) goes to it as a review; the tree is the manager's.
   const team=issues.filter(i=>i.area!=='tree'&&i.severity!=='minor');
   if(team.length&&process.env.WORK_TASKS!=='1'){const {teamOf}=await import('./ownership');const {enqueueTeam}=await import('./manager');const owner=await teamOf(db,t.slug);

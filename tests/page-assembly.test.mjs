@@ -373,7 +373,7 @@ test('search: suggestions by name with no model (entities, rankings, criterion v
 });
 
 test('issues: one record per problem, repeats counted, resolved then reopened when it happens again; admin queries run',async()=>{
- writeFileSync(new URL('issues.mjs',out),tr(readFileSync('app/ops/issues.ts','utf8')).replace("await import('./notify')","({notifyIssue:async()=>false})"));
+ writeFileSync(new URL('issues.mjs',out),tr(readFileSync('app/ops/issues.ts','utf8')).replace("await import('./notify')","({notifyIssue:async()=>false})").replace("await import('@/app/jobs/store')","({send:async(_d,m)=>{(globalThis.__told??=[]).push(m);return {queued:{}};}})"));
  const {raiseIssue,listIssues,resolveIssue,issueCounts}=await import(new URL('issues.mjs',out));
  const a=await raiseIssue(db,{source:'agent:collector',topic:'countries',severity:'major',title:'Source needs a login',detail:'tried 3 times'});
  const b=await raiseIssue(db,{source:'agent:collector',topic:'countries',severity:'blocker',title:'Source needs a login',detail:'again'});

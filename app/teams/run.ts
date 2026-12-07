@@ -43,7 +43,7 @@ export async function runTopicTeam({slug,name,brief,kind='build',note='',maxFixR
  }catch(e){
   if(e instanceof WorkflowStopped){
    const {raiseIssue}=await import('@/app/ops/issues');
-   await raiseIssue(db,{source:'team',topic:slug,severity:'major',title:'Team stopped at stage '+e.node+' ('+kind+')',detail:e.message,fingerprint:'team-stage:'+slug+':'+e.node}).catch(()=>{});
+   await raiseIssue(db,{handled:true,source:'team',topic:slug,severity:'major',title:'Team stopped at stage '+e.node+' ('+kind+')',detail:e.message,fingerprint:'team-stage:'+slug+':'+e.node}).catch(()=>{});
   }
   // A model outage is not the team's failure: the checkpoint stays, so the retry resumes at the stopped step.
   if(!transientModelError(e))await db.query('delete from platform_state where key=$1::text',[key]).catch(()=>{});

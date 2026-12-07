@@ -313,7 +313,8 @@ test('only the manager writes to the people who administer the site; the other l
  await assert.rejects(o.callTool(db,editor,'request.emit',{to:'admin',about:'maps-key',body:{title:'A key is needed'}}),/Only the manager/);
  await assert.rejects(o.callTool(db,editor,'message.send',{topic:'request',to:'admin',target:'maps-key',body:{title:'A key is needed'}}),/Only the manager/);
  globalThis.__queued.length=0;
- const r=await o.callTool(db,manager,'request.emit',{to:'admin',about:'maps-key',body:{title:'A key is needed',detail:'The maps source asks for a key.'}});
+ await assert.rejects(o.callTool(db,manager,'request.emit',{to:'admin',about:'maps-key',body:{title:'A key is needed',detail:'The maps source asks for a key.'}}),/last resort.*tried, cannot, needed/s);
+ const r=await o.callTool(db,manager,'request.emit',{to:'admin',about:'maps-key',body:{title:'A key is needed',tried:'The keeper looked for a keyless endpoint and another source; none has the data.',cannot:'The provider gives keys to registered people only.',needed:'Register at the provider and set the key MAPS_KEY.'}});
  assert.equal(r.queued.agents,'admin');assert.equal(globalThis.__queued.at(-1).pool,'admin');assert.equal(globalThis.__queued.at(-1).payload.title,'A key is needed');
 });
 test('the language: classes (fields, messages, methods, extends) and jobs are defined in one text; self is the class the method was called on',async()=>{

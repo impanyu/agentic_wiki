@@ -21,7 +21,7 @@ async function handlePost(request:Request){
    const all=['source','data','refine','present','audit','work'];const bo=b as {op?:string;args?:unknown;user?:string};
    // user: the call is made for that outside user (what the platform's exit does): they read and change only what is theirs.
    const c={writes:all,sees:all,by:bo.user?'user:'+String(bo.user):'operator',...(bo.user?{user:String(bo.user)}:{})};const args=(bo.args||{}) as never;
-   const fn={class:o.describe,get:o.get,list:o.list,create:o.create,update:o.update,delete:o.remove,history:o.history,restore:o.restore,act:o.act}[String(bo.op||'')];
+   const fn={class:o.describe,get:o.get,list:o.list,create:o.create,update:o.update,delete:o.remove,history:o.history,restore:o.restore,act:o.act,call:(d:typeof db,cc:never,x:{tool?:string;args?:Record<string,unknown>})=>o.callTool(d,cc,String(x.tool||''),x.args||{})}[String(bo.op||'')];
    if(!fn)return Response.json({error:'op: class, get, list, create, update, delete, history, restore or act'},{status:400});
    try{return Response.json({result:await (fn as (d:typeof db,c:unknown,a:unknown)=>Promise<unknown>)(db,c,args)});}catch(e){return Response.json({error:String((e as Error).message)},{status:400});}
   }

@@ -135,6 +135,8 @@ export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string
   // takes from; the admin page shows it and an administrator answers there). Only the manager writes to the people.
   const pool:string|undefined=String(m.to)===ADMIN?ADMIN:QUEUES[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
   if(!pool)throw new Error('to: a layer (source, data, refine, present, audit, work) or the id of an agent (agent.list({}) lists them).');
+  if(pool===ADMIN){const short=['title','tried','cannot','needed'].filter(k=>String(body[k]??'').trim().length<(k==='title'?8:20));
+   if(short.length)throw new Error('People are the last resort: settle it yourself or with the layer it belongs to. What does go to the administrators says, in body: title (the matter in one line), tried (what you and the other agents did about it), cannot (why no agent can do the rest), needed (the one thing a person must do: a key, a payment, an account, a legal decision, a fault of the platform itself). Missing or too short: '+short.join(', ')+'.');}
   const {enqueue}=await import('@/app/work/queue');const own=kind&&kind.pool===pool;
   const r=await enqueue(db,own?{kind:topic,pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message'}
    :{kind:'message',pool,target:topic+(target?':'+target:''),priority:m.priority,payload:{...body,topic,about:target,chain},requestedBy:m.from||'message'});
@@ -259,7 +261,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  const failedCalls=r.log.filter(l=>!l.ok).slice(-5).map(l=>'line '+l.line+' '+l.tool+': '+(l.error||'')).join('\n');
  const detail=why+'\n'+(r.stopped?.evidence!==undefined?'Evidence: '+JSON.stringify(r.stopped.evidence).slice(0,1500)+'\n':'')+(failedCalls?'Failed calls:\n'+failedCalls+'\n':'')+'Run '+runId+' ('+r.calls+' tool calls, '+Math.round(r.ms/1000)+' s).';
  const {raiseIssue}=await import('@/app/ops/issues');
- await raiseIssue(db,{source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
+ await raiseIssue(db,{handled:true,source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
  // A job that keeps failing (three runs in a row) goes to whoever looks after its layer's jobs: the layer's agent (the manager's own
  // jobs, the manager). At most once a day per job: the agent reads the runs
  // (job_run.list), then corrects the script, reschedules or pauses the job.
@@ -271,7 +273,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  // What the layer's agent cannot fix goes up to the manager (a request); what the manager cannot, to the operators (an issue).
  const pool=QUEUES[job.layer]||'manager';
  await enqueue(db,{kind:'message',pool,target,priority:60,requestedBy:'platform',
-  payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (job_run.list {"where":{"job_id":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define) or pause it (job.update). '+(pool==='manager'?'What only people can fix (a source that changed for good, a key, the platform itself), put before the administrators: request.emit {"to":"admin","about":"'+job.id+'","body":{"title":…,"detail":…}}.':'What you cannot fix, pass to the manager: request.emit {"to":"work","about":"'+job.id+'","body":{…what you found…}}.'),last:detail.slice(0,1200)}});
+  payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (job_run.list {"where":{"job_id":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define) or pause it (job.update). '+(pool==='manager'?'What only people can fix (a source that changed for good, a key, the platform itself), put before the administrators: request.emit {"to":"admin","about":"'+job.id+'","body":{"title":…,"tried":…,"cannot":…,"needed":…}}.':'What you cannot fix, pass to the manager: request.emit {"to":"work","about":"'+job.id+'","body":{…what you found…}}.'),last:detail.slice(0,1200)}});
 }
 
 // ───────────── the dispatcher (every heartbeat) ─────────────
