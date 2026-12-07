@@ -67,14 +67,16 @@ export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit
  const candidates=all.slice(0,14).map(h=>({href:h.href,kind:h.kind==='entity'?'member':h.kind==='topic'?'directory':'ranking',title:h.title,about:h.subtitle}));
  const {respond}=await import('@/app/llm');
  const textOf=(x:unknown)=>((x as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(y=>y.content||[]).map(y=>y.type==='output_text'?y.text||'':'').join('');
- const j=await respond({class:'instant',store:false,
+ const request={store:false,
   instructions:`You are the guide of a reference site: a reader typed something, and you lead them to the page that answers it. Decide one of:
 - {"led_to":"page","href":"<the href of one of the candidate pages, exactly>","params":{"<parameter>":"<value>"},"say":"<one short sentence: what the page shows for their question>"} — a candidate page answers it. params: only parameters its kind of page declares (page_kinds), and only when the question needs them: rank = the key of a field of the page's class (classes[].fields) to order by, year = a year.
 - {"led_to":"none","wanted":"<the page that would answer it, in a few words>","say":"<one short sentence: there is no page for this yet and the editors have been asked>"} — no candidate answers it. Never send a reader to a page that does not answer the question.
 - {"led_to":"problem","about":"<href of the page concerned, or empty>","problem":"<the problem in one sentence>","say":"<one short sentence thanking them: it has been passed to the people who run the site>"} — the reader is not asking for information but reporting something wrong with the site or its data, or complaining.
 Write "say" in the reader's language (${a.locale}). JSON only.`,
-  input:JSON.stringify({reader_typed:text,candidate_pages:candidates,page_kinds:pageClasses,classes:about.classes.slice(0,4),members_named:about.examples}),text:{format:{type:'json_object'}},max_output_tokens:500} as never,AbortSignal.timeout(45_000))
-  .then(x=>JSON.parse(textOf(x)) as Row).catch(e=>{console.warn('guide: no answer from the model',String((e as Error).message).slice(0,200));return null;});
+  input:JSON.stringify({reader_typed:text,candidate_pages:candidates,page_kinds:pageClasses,classes:about.classes.slice(0,4),members_named:about.examples}),text:{format:{type:'json_object'}},max_output_tokens:500};
+ // The models that answer a waiting reader in seconds first; when none has room, those of short background work.
+ const one=(cls:string,ms:number)=>respond({class:cls,...request} as never,AbortSignal.timeout(ms)).then(x=>JSON.parse(textOf(x)) as Row);
+ const j=await one('instant',25_000).catch(()=>one('fast',40_000)).catch(e=>{console.warn('guide: no answer from the model',String((e as Error).message).slice(0,200));return null;});
  if(!j)return null;
  let turn:Turn;
  const say=String(j.say||'').slice(0,300);
