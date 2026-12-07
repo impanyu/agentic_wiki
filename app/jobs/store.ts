@@ -260,6 +260,16 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  const detail=why+'\n'+(r.stopped?.evidence!==undefined?'Evidence: '+JSON.stringify(r.stopped.evidence).slice(0,1500)+'\n':'')+(failedCalls?'Failed calls:\n'+failedCalls+'\n':'')+'Run '+runId+' ('+r.calls+' tool calls, '+Math.round(r.ms/1000)+' s).';
  const {raiseIssue}=await import('@/app/ops/issues');
  await raiseIssue(db,{source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
+ // A job that keeps failing (three runs in a row) goes to whoever looks after its layer's jobs: the layer's agent, or
+ // the manager for a layer that has none (the source layer). At most once a day per job: the agent reads the runs
+ // (job_run.list), then corrects the script, reschedules or pauses the job, or reports what it cannot fix.
+ const last=(await db.query<{status:string}>(`select status from job_runs where job_id=$1 and status<>'running' order by started_at desc limit 3`,[job.id])).rows;
+ if(last.length<3||last.some(x=>x.status==='ok'))return;
+ const target='job.failed:'+job.id;
+ if((await db.query(`select 1 from work_tasks where kind='message' and target=$1 and created_at > now() - interval '1 day' limit 1`,[target])).rows.length)return;
+ const {enqueue}=await import('@/app/work/queue');
+ await enqueue(db,{kind:'message',pool:QUEUES[job.layer]||'manager',target,priority:60,requestedBy:'platform',
+  payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (job_run.list {"where":{"job_id":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define), pause it (job.update), or report what only the operators can fix (issue.report).',last:detail.slice(0,1200)}});
 }
 
 // ───────────── the dispatcher (every heartbeat) ─────────────
