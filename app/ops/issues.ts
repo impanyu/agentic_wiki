@@ -39,3 +39,8 @@ export async function issueCounts(db:Queryable):Promise<Record<string,number>>{
  const r=await db.query<{severity:string;n:number}>("select severity, count(*)::int n from issues where status='open' group by severity");
  return Object.fromEntries(r.rows.map(x=>[x.severity,x.n]));
 }
+// A message the manager put before the administrators (their inbox on the admin page): told through the same channels.
+export async function notifyAdmins(m:{from:string;about:string;title:string;detail:string;severity:string}):Promise<void>{
+ const {notifyIssue}=await import('./notify');const sev=(['blocker','major','minor'].includes(m.severity)?m.severity:'major') as Severity;
+ await notifyIssue({id:0,source:m.from,topic:m.about,severity:sev,title:m.title,detail:m.detail,status:'open',occurrences:1,resolution:'',resolvedBy:'',createdAt:'',lastSeenAt:'',resolvedAt:null},'/admin?tab=inbox').catch(e=>console.warn('admin notify failed',(e as Error).message));
+}

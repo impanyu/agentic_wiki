@@ -7,12 +7,14 @@ import {isAdmin,overview,traffic,costs,teams,config,listIssues,services,modelLay
 import {entityDb} from '@/app/entity-db/client';
 import {IssueActions} from './issue-actions';
 import {adminTabs,adminPage} from '@/app/framework/admin-pages';
+import {adminInbox,adminInboxCount} from '@/app/framework/admin-inbox';
+import {InboxActions} from './inbox-actions';
 // /admin: the operators' view of the site and its agents (administrators only: ADMIN_EMAILS). Overview, problems
 // the agents could not solve, traffic and searches, model costs, teams and data collection, configuration.
 export const dynamic='force-dynamic';
 export const metadata:Metadata={title:'Admin · RankWiki',robots:{index:false,follow:false}};
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>};
-const TABS=[['overview','Overview'],['progress','Progress'],['sitemap','Site map'],['classes','Classes'],['fields','Fields and sources'],['sources','Sources'],['issues','Issues'],['traffic','Traffic'],['models','Models now'],['costs','Model costs'],['services','Services'],['teams','Teams and data'],['config','Configuration']] as const;
+const TABS=[['overview','Overview'],['inbox','Inbox'],['progress','Progress'],['sitemap','Site map'],['classes','Classes'],['fields','Fields and sources'],['sources','Sources'],['issues','Issues'],['traffic','Traffic'],['models','Models now'],['costs','Model costs'],['services','Services'],['teams','Teams and data'],['config','Configuration']] as const;
 const fmt=(v:unknown)=>typeof v==='number'?v.toLocaleString('en'):String(v??'');
 const usd=(v:unknown)=>'$'+(Number(v)||0).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
 
@@ -39,7 +41,7 @@ export default async function AdminPage({searchParams}:Props){
  const tab=String((await searchParams).tab||'overview');
  const account={name:user!.displayName};
  // The manager's pages: tabs after the built-in ones, each drawn from its blocks (read as this administrator).
- const db=await entityDb();const mine=await adminTabs(db,user!.userId);
+ const db=await entityDb();const mine=await adminTabs(db,user!.userId);const waiting=await adminInboxCount(db);
  let body:React.ReactNode=null;
  if(tab.startsWith('p:')){
   const p=await adminPage(db,tab.slice(2),user!.userId);
@@ -166,6 +168,23 @@ export default async function AdminPage({searchParams}:Props){
     ['last_error','Last error',(v,r)=><span title={String(r.needs||'')}>{String(v||'').slice(0,80)}</span>],
    ]}/>
   </>;
+ }else if(tab==='inbox'){
+  const box=await adminInbox(db);
+  body=<>
+   <p className="adm-note">What the manager agent puts before you: things only a person can do. The other agents report to the manager, and only the manager writes here. Your answer goes back to the manager as a request.</p>
+   {!box.open.length?<p className="adm-empty">Nothing is waiting for you.</p>:<ul className="adm-issues">{box.open.map(m=><li key={m.id} className={String(m.body.severity||'major')}>
+    <header>{m.body.severity?<span className={'adm-sev '+String(m.body.severity)}>{String(m.body.severity)}</span>:null}<b>{m.title}</b></header>
+    <p className="adm-meta">{m.from}{m.about&&' · '+m.about} · {m.at.slice(0,16).replace('T',' ')}</p>
+    {m.detail&&<pre>{m.detail}</pre>}
+    <InboxActions id={m.id}/>
+   </li>)}</ul>}
+   {box.answered.length>0&&<><h2>Answered</h2><ul className="adm-issues">{box.answered.map(m=><li key={m.id}>
+    <header><b>{m.title}</b></header>
+    <p className="adm-meta">{m.from}{m.about&&' · '+m.about} · {m.at.slice(0,16).replace('T',' ')} · closed by {m.answered!.by||'—'} {m.answered!.at.slice(0,16).replace('T',' ')}</p>
+    {m.detail&&<pre>{m.detail}</pre>}
+    <p className="adm-resolution"><b>Answer:</b> {m.answered!.reply||'(closed without an answer)'}</p>
+   </li>)}</ul></>}
+  </>;
  }else if(tab==='issues'){
   const status=String((await searchParams).status||'open') as 'open'|'resolved'|'ignored'|'all';
   const list=await listIssues(await entityDb(),{status});
@@ -234,7 +253,7 @@ export default async function AdminPage({searchParams}:Props){
  }
  return <DbShell locale={ui.locale} dictionary={ui.dict} askTargets={{}} className="answer template-admin-v1" account={account}>
   <header className="wiki-heading db-hero"><span className="db-kicker">Admin</span><h1>System</h1></header>
-  <nav className="adm-tabs">{TABS.map(([k,l])=><a key={k} href={'/admin?tab='+k} aria-current={k===tab?'page':undefined}>{l}</a>)}{mine.map(p=><a key={p.id} href={'/admin?tab='+encodeURIComponent('p:'+p.id)} aria-current={'p:'+p.id===tab?'page':undefined}>{p.title}</a>)}</nav>
+  <nav className="adm-tabs">{TABS.map(([k,l])=><a key={k} href={'/admin?tab='+k} aria-current={k===tab?'page':undefined}>{l}{k==='inbox'&&waiting>0?' ('+waiting+')':''}</a>)}{mine.map(p=><a key={p.id} href={'/admin?tab='+encodeURIComponent('p:'+p.id)} aria-current={'p:'+p.id===tab?'page':undefined}>{p.title}</a>)}</nav>
   {body}
  </DbShell>;
 }

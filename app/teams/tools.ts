@@ -404,10 +404,13 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
     fingerprint:'access:'+(host||service.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+':'+need});
    return {data:{requested:true,id:r.issue.id,alreadyRequested:!r.isNew,note:'The operators are told; keep working with the sources available meanwhile.'}};}
   case 'propose_check':{const {proposeCheck}=await import('@/app/work/checks');return {data:await proposeCheck(db,args as {title:string;object:string;kind:string;sql:string;why:string;severity?:number},'agent:'+role)};}
- case 'report_issue':{const {raiseIssue}=await import('@/app/ops/issues');const t=topicId?(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0]?.slug??'':'';
-   const sev=['blocker','major','minor'].includes(String(args.severity))?String(args.severity) as 'blocker'|'major'|'minor':'major';
-   const r=await raiseIssue(db,{source:'agent:'+role,topic:t,severity:sev,title:String(args.title||'').slice(0,300),detail:String(args.detail||'')});
-   return {data:{reported:true,id:r.issue.id,repeat:!r.isNew}};}
+ // Only the manager writes to the people who administer the site; every other agent's report goes to the manager.
+ case 'report_issue':{const {send}=await import('@/app/jobs/store');const t=topicId?(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0]?.slug??'':'';
+   const sev=['blocker','major','minor'].includes(String(args.severity))?String(args.severity):'major';const title=String(args.title||'').slice(0,300);if(!title.trim())throw Error('title: the problem in one line.');
+   const about=t||title.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60);const mine=role==='manager';
+   const r=await send(db,{topic:'request',to:mine?'admin':'work',target:about,from:'agent:'+role,priority:sev==='blocker'?80:sev==='major'?60:40,
+    body:{title,detail:String(args.detail||'').slice(0,6000),severity:sev,...(mine?{}:{what:'An agent reports a problem it cannot solve. Settle it yourself or with another layer; only what people must do (a key, a payment, a legal question, the platform itself) goes to the administrators (report_issue).'})}});
+   return {data:{reported:true,to:mine?'the administrators (shown on the admin page; their answer comes back to you as a request)':'the manager, who decides whether people must see it',repeat:!r.queued.created}};}
   case 'run_recipe':{const r=await getRecipe(db,String(args.type),String(args.name));if(!r)throw Error('No recipe '+args.type+'/'+args.name+'.');return {data:await runRecipe(db,r,signal)};}
   case 'save_ranking':{const cfg=json(args.configJson||'{}','configJson');
    // The page it belongs to: config.page (a page slug, e.g. one just made with create_page), else the task's page.

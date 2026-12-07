@@ -308,6 +308,14 @@ test('an administrators\' page is an object the manager keeps: each block is a r
  const got=await o.list(db,manager,{class:'admin_page'});assert.equal(got.rows.length,1);assert.equal(got.rows[0].blocks.length,2);
  await o.remove(db,manager,{class:'admin_page',id:'agents',reason:'done'});
 });
+test('only the manager writes to the people who administer the site; the other layers tell the manager',async()=>{
+ const all=['source','data','refine','present','audit','work'];const manager={writes:all,sees:all,by:'manager:1'},editor={writes:['present'],sees:all,by:'editor:1'};
+ await assert.rejects(o.callTool(db,editor,'request.emit',{to:'admin',about:'maps-key',body:{title:'A key is needed'}}),/Only the manager/);
+ await assert.rejects(o.callTool(db,editor,'message.send',{topic:'request',to:'admin',target:'maps-key',body:{title:'A key is needed'}}),/Only the manager/);
+ globalThis.__queued.length=0;
+ const r=await o.callTool(db,manager,'request.emit',{to:'admin',about:'maps-key',body:{title:'A key is needed',detail:'The maps source asks for a key.'}});
+ assert.equal(r.queued.agents,'admin');assert.equal(globalThis.__queued.at(-1).pool,'admin');assert.equal(globalThis.__queued.at(-1).payload.title,'A key is needed');
+});
 test('the language: classes (fields, messages, methods, extends) and jobs are defined in one text; self is the class the method was called on',async()=>{
  const source=`
 // A base class and one that extends it.

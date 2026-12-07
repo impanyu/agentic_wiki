@@ -3,8 +3,8 @@ import {siteUrl} from '@/app/site';
 // Tells the operators about a new blocker or major problem, through whichever channels are configured:
 // ISSUE_WEBHOOK_URL (Slack, Discord, Feishu/Lark or any JSON webhook) and/or GitHub issues
 // (GITHUB_ISSUES_TOKEN with issues access to GITHUB_ISSUES_REPO, "owner/name"). Returns whether any was sent.
-export async function notifyIssue(issue:Issue):Promise<boolean>{
- const link=(siteUrl()||'')+'/admin?tab=issues#issue-'+issue.id;
+export async function notifyIssue(issue:Issue,path?:string):Promise<boolean>{
+ const link=(siteUrl()||'')+(path||'/admin?tab=issues#issue-'+issue.id);
  const text=`[RankWiki · ${issue.severity}] ${issue.title}${issue.topic?' — '+issue.topic:''} (${issue.source})\n${issue.detail.slice(0,1200)}\n${link}`;
  let sent=false;
  const hook=process.env.ISSUE_WEBHOOK_URL;

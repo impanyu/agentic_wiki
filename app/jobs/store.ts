@@ -123,18 +123,23 @@ export const QUEUES:Record<string,'keeper'|'collector'|'editor'|'reviewer'|'mana
 //   · no receiver: the message is published; the router delivers a copy to every queue subscribed to its topic
 //     (the agents of the layer that does that kind of work, every job listening) — one to many, by the subscriptions;
 //   · {to: "present"}: the message goes to that layer's agents only.
+// The queue of the site's administrators (people).
+export const ADMIN='admin';
 export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string;body?:Row;priority?:number;from?:string;chain?:number;notWithinDays?:number}):Promise<Sent>{
  const topic=String(m.topic||'').trim();if(!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/.test(topic))throw new Error('A message topic is lowercase words joined by dots or underscores, for example data.changed or class_fields.');
  const chain=Number(m.chain||0)+1;if(chain>MAX_CHAIN)return {topic,queued:{},jobs:false,refused:'this message is the '+chain+'th in a chain of messages causing each other (a loop?)'};
  const target=String(m.target||'');const body=m.body||{};const out:Sent={topic,queued:{},jobs:true};
  const {KINDS}=await import('@/app/work/kinds');const kind=KINDS[topic];
  if(m.to){
-  // to: a layer (its agent), or one agent by its id.
-  const pool:string|undefined=QUEUES[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
+  // to: a layer (its agent), one agent by its id, or the people who administer the site ("admin": a queue no agent
+  // takes from; the admin page shows it and an administrator answers there). Only the manager writes to the people.
+  const pool:string|undefined=String(m.to)===ADMIN?ADMIN:QUEUES[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
   if(!pool)throw new Error('to: a layer (source, data, refine, present, audit, work) or the id of an agent (agent.list({}) lists them).');
   const {enqueue}=await import('@/app/work/queue');const own=kind&&kind.pool===pool;
   const r=await enqueue(db,own?{kind:topic,pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message'}
    :{kind:'message',pool,target:topic+(target?':'+target:''),priority:m.priority,payload:{...body,topic,about:target,chain},requestedBy:m.from||'message'});
+  // The people are told of a new message through the configured channels (they are not watching the page).
+  if(pool===ADMIN&&r.created){const {notifyAdmins}=await import('@/app/ops/issues');await notifyAdmins?.({from:m.from||'manager',about:target,title:String(body.title||target||'A message from the manager'),detail:String(body.detail||JSON.stringify(body)).slice(0,4000),severity:String(body.severity||'major')});}
   return {topic,queued:{agents:pool,task:r.id,created:r.created},jobs:false};
  }
  if(kind){
@@ -266,7 +271,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  // What the layer's agent cannot fix goes up to the manager (a request); what the manager cannot, to the operators (an issue).
  const pool=QUEUES[job.layer]||'manager';
  await enqueue(db,{kind:'message',pool,target,priority:60,requestedBy:'platform',
-  payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (job_run.list {"where":{"job_id":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define) or pause it (job.update). '+(pool==='manager'?'What only the operators can fix (a source that changed, a key, the platform itself), report as an issue (issue.report).':'What you cannot fix, pass to the manager: request.emit {"to":"work","about":"'+job.id+'","body":{…what you found…}}.'),last:detail.slice(0,1200)}});
+  payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (job_run.list {"where":{"job_id":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define) or pause it (job.update). '+(pool==='manager'?'What only people can fix (a source that changed for good, a key, the platform itself), put before the administrators: request.emit {"to":"admin","about":"'+job.id+'","body":{"title":…,"detail":…}}.':'What you cannot fix, pass to the manager: request.emit {"to":"work","about":"'+job.id+'","body":{…what you found…}}.'),last:detail.slice(0,1200)}});
 }
 
 // ───────────── the dispatcher (every heartbeat) ─────────────
