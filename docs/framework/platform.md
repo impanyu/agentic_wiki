@@ -109,7 +109,8 @@ job data.height_watch on changed where class = building and field = height every
 - 管理层新建一个对象就多了一个代理，它有自己的队列；暂停的不领工作、不收消息。
 - 代理只有一个工具：`call`，调用 `<类>.<方法>`。查类、读写对象、定义类和作业、运行作业（`job.run`）、发请求（`request.emit`）、看待办（`task.list`），都是它。
 - 做一个完整项目要用到的东西都是方法：找来源和读来源（`source.find`、`source.studied`、`source.spec`、`source.describe`、`source.fetch`）、查已存的数据（`entity.query`）、看呈现层能展示什么并定义页面类和数据接口（`page.offer`、`page.define_class`、`page.define_api`）。
-- 平台起步时自带五个代理（来源、数据加加工、呈现、审核、管理各一）；它们暂时还带着具体应用的专用工具，重做各应用时迁走。
+- 数据源层没有代理：数据源是固定的类，各带一组写明参数和返回值的方法，只在平台外面新增和修改。定时检查失败直接记成问题给运营者；别的层发现数据源有问题，用 `issue.report` 报告，不能向这一层发请求。
+- 平台起步时自带五个代理（数据加加工、呈现、接待读者、审核、管理）；它们暂时还带着具体应用的专用工具，重做各应用时迁走。
 
 ### 交流代理（guide）：读者的每句话都经过它
 
@@ -122,7 +123,7 @@ job data.height_watch on changed where class = building and field = height every
 ### 项目的工作都是类的方法
 
 - RankWiki 的代理原来各有一套专用工具（四十来个）。现在每个都是某个类的方法（`recipe.save`、`domain_class.coverage`、`page.view`……），用 `call` 一个工具就能到达；对照表在 `app/jobs/project-tools.ts`。
-- 内置代理逐个切到只用 `call`（`WORK_ONE_TOOL`）：来源管理员已切并在线上完成了真实任务；其余四个待切。
+- 内置代理逐个切到只用 `call`（`WORK_ONE_TOOL`）：这种方式已在线上用一个真实任务验证过；采集、编辑、审核、管理四个待切。
 
 ## 七、还没到位的
 

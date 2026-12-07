@@ -92,8 +92,6 @@ export const KINDS:Record<string,Kind>={
  source_repair:{pool:'collector',title:'repair a failed collection',target:'class',budget:{rounds:40,calls:100},
   instructions:CLASS_NOTE+' Task: a collection rule of this class failed or drifted (task.payload: the recipe and error). Inspect the source again, fix the recipe or move it to the best alternative source, run it until it succeeds, retract data from a source you abandon.',
   gate:(db,t)=>dataGate(db,t.target,{minShare:0})},
- source_upkeep:{pool:'keeper',title:'keep a source exact',target:'source',budget:{rounds:30,calls:60},
-  instructions:'Task: a source of the Raw data layer needs you (task.payload: its failed live check or a finding). Read its spec (raw_spec), call it, find what changed, and record it with raw_note (what you saw, the call that shows it, what the spec should say now). If it is gone or refuses automated access, find the official alternative and record it.'},
  source_review:{pool:'collector',title:'review the class\'s sources',target:'class',budget:{rounds:40,calls:90},
   instructions:CLASS_NOTE+' Task: the periodic source review. Open every source of the class again (reachable, current, same format), replace dead or superseded ones, look for better or missing sources (markets not covered), and record each check (record_sources). When the task says values rest on copies of a studied source (payload.studied), that is the review: collect those fields from the studied source itself (raw_spec gives the operation and parameters), record the recipe under it, and retract the copied values once the first-hand ones are stored. When the task names rules that read uncurated sources (check class-recipe-uncurated), rewrite each on curated sources: find one that holds the data (source_catalog, raw_spec), save the rule with source_get steps (saving makes it run again), and retract values that no curated source confirms only when a curated source gives the replacement. When no curated source holds the data, leave the rule and its values as they are and say so in your summary: the data waits until its source is curated.',
   // Accepted when this class's own data has no open problems (not the whole topic's).
@@ -148,8 +146,7 @@ export const kindOf=(t:{kind:string;pool:Pool}):Kind|undefined=>t.kind==='messag
 // Which kinds each pool may ask of others (an agent's requests are checked against this).
 export const MAY_REQUEST:Record<Pool,string[]>={
  editor:['class_attribute','class_index','class_members','class_fields','data_verify','arbitrate','page_fix','page_view','page_retire','page_review'],
- collector:['page_refresh','arbitrate','data_verify','class_index','class_members','class_fields','class_spec','source_repair','class_evolution','source_upkeep'],
+ collector:['page_refresh','arbitrate','data_verify','class_index','class_members','class_fields','class_spec','source_repair','class_evolution'],
  reviewer:['page_fix','data_verify','class_attribute','arbitrate'],
- keeper:['source_upkeep','arbitrate'],
  manager:Object.keys(KINDS),
 };

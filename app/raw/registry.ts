@@ -144,7 +144,7 @@ export async function syncRawSources(db:Queryable):Promise<{synced:number;incomp
 }
 
 // Each source's live check: its own small call, which must return at least minRows rows carrying the named fields.
-// A failure (or fields gone) is recorded and handed to the source keeper.
+// A failure (or fields gone) is recorded and raised as an issue for the operators.
 export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):Promise<{checked:number;failed:{id:string;error:string}[]}>{
  const {callPublicSource}=await import('@/app/public-data/service');
  const failed:{id:string;error:string}[]=[];let checked=0;
@@ -161,13 +161,14 @@ export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):P
    if(rows<s.check.expect.minRows)error=`returned ${rows} rows (at least ${s.check.expect.minRows} expected)`;
    else{const missing=s.check.expect.fields.filter(f=>!list.some(x=>x&&x[f]!=null&&x[f]!==''));if(missing.length)error='fields missing from the rows: '+missing.join(', ');}
   }catch(e){error=(e as Error).message.slice(0,500);}
-  // A source whose key is not set yet is waiting for the operator, not broken: no keeper task.
+  // A source whose key is not set yet is waiting for the operator, not broken: no issue.
   if(error&&s.access.keyEnv&&!process.env[s.access.keyEnv]&&/Unknown public source|missing_key|api_key|registration/i.test(error)){
    await db.query(`update raw_sources set checked_at=now(), status='needs_key', error=$2::text where id=$1::text`,[s.id,'set '+s.access.keyEnv]);continue;}
   await db.query(`update raw_sources set checked_at=now(), status=$2::text, error=$3::text, rows_seen=$4::int, ok_at=case when $2::text='ok' then now() else ok_at end where id=$1::text`,[s.id,error?'failing':'ok',error,rows]);
   if(error){failed.push({id:s.id,error});
-   const {enqueue}=await import('@/app/work/queue');
-   await enqueue(db,{kind:'source_upkeep',pool:'keeper',target:'source:'+s.id,priority:7,requestedBy:'raw-check',payload:{check:s.check,error}}).catch(()=>{});}
+   // The sources are fixed: no agent of the platform changes one. A failing check is a problem for the operators.
+   const {raiseIssue}=await import('@/app/ops/issues');
+   await raiseIssue(db,{source:'source-check',topic:s.id,severity:'major',title:'Source "'+s.id+'" fails its live check',detail:error,fingerprint:'source-check:'+s.id}).catch(()=>{});}
  }
  return {checked,failed};
 }
