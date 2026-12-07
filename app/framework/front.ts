@@ -40,6 +40,32 @@ function limited(ip:string):boolean{const now=Date.now();const h=hits.get(ip);if
 // The parameters a page of this kind takes, from its page class's address ("/{path}?rank={measure}&year={period}").
 function paramsOf(path:string):string[]{return [...(path.split('?')[1]||'').matchAll(/([a-z_]+)=\{/g)].map(m=>m[1]);}
 
+// When the program is sure by itself, no model is asked: every word of what was typed is explained by ONE candidate
+// page — by its title, by a field of the classes the words are about (then that field orders the page), or by being
+// a word of ordering ("largest", "top") or of grammar. One word left unexplained and the program does not decide
+// (a reader reporting a problem always leaves some). Titles and field names are English: other languages go to the model.
+const ORDER=new Set(['largest','biggest','highest','most','top','best','greatest','longest','tallest','richest','oldest','smallest','lowest','least','shortest','fewest','youngest','poorest','ranking','rankings','ranked','rank','list','by']);
+const GRAMMAR=new Set(['the','a','an','of','in','on','for','to','and','with','is','are','was','what','which','who','where','how','many','much','has','have','does','do','world','all','show','me','page']);
+const stem=(w:string)=>w.length>4&&w.endsWith('ies')?w.slice(0,-3)+'y':w.length>3&&/(ch|sh|x|ss|z)es$/.test(w)?w.slice(0,-2):w.length>3&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w;
+const content=(t:string)=>[...new Set(norm(t).split(' ').filter(w=>w&&!ORDER.has(w)&&!GRAMMAR.has(w)).map(stem))];
+export function sure(words:string,candidates:{href:string;kind:string;title:string}[],classes:Row[]):{href:string;title:string;rank?:string}|null{
+ const q=content(words);if(!q.length)return null;
+ const fields=classes.flatMap(c=>((c.fields||[]) as Row[]).map(f=>({key:String(f.key),words:content(String(f.key).replace(/_/g,' '))})));
+ const found:{href:string;title:string;rank?:string;order:number}[]=[];
+ candidates.forEach((c,i)=>{
+  const title=content(c.title);if(!q.some(w=>title.includes(w)))return;
+  const rest=q.filter(w=>!title.includes(w));const extra=title.filter(w=>!q.includes(w)).length;
+  if(!rest.length){found.push({href:c.href,title:c.title,order:extra*100+i});return;}
+  if(c.kind!=='ranking'||c.href.includes('?'))return;
+  // The words left name one field: the one with the fewest words of its own beyond them; two equally near, not sure.
+  const near=fields.filter(f=>rest.every(w=>f.words.includes(w))).map(f=>({f,more:f.words.length-rest.length})).sort((x,y)=>x.more-y.more);
+  if(!near.length||(near[1]&&near[1].more===near[0].more&&near[1].f.key!==near[0].f.key))return;
+  found.push({href:c.href,title:c.title,rank:near[0].f.key,order:10_000+extra*100+i});});
+ if(!found.length)return null;
+ const best=found.sort((x,y)=>x.order-y.order)[0];
+ return {href:best.href,title:best.title,...(best.rank?{rank:best.rank}:{})};
+}
+
 export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit[];entities:Hit[];ip:string;user?:string;about?:{classes:Row[];examples:Row[]}}):Promise<Turn|null>{
  const text=a.text.trim().slice(0,300),key=norm(text);if(!key)return null;
  // A name typed as it is, or a word or two that found pages: a lookup, not a question.
@@ -60,42 +86,46 @@ export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit
  const known=(await o.get(db,reader,{class:'asked',id:own}).catch(()=>null)||await o.get(db,reader,{class:'asked',id:open}).catch(()=>null)) as Row|null;
  // Asked before: a page is given again; "no page yet" is asked anew after a week (one may exist by then).
  if(known&&(known.led_to==='page'||Date.now()-new Date(String(known.updated_at)).getTime()<7*86400_000))return {led_to:known.led_to as Turn['led_to'],href:known.href?String(known.href):undefined,title:known.title?String(known.title):undefined,say:String(known.say||'')};
- if(limited(a.ip))return null;
  const p=await import('./presentation');const {understand}=await import('./ask');
  const pageClasses=[...p.FRAMEWORK_PAGES,...await p.projectPages(db)].map(c=>({kind:c.name,shows:c.means,address:c.path,parameters:paramsOf(c.path)}));
  const about=a.about||await understand(text).catch(()=>({classes:[] as Row[],examples:[] as Row[]}));
  const candidates=all.slice(0,24).map(h=>({href:h.href,kind:h.kind==='entity'?'member':h.kind==='topic'?'directory':'ranking',title:h.title,about:h.subtitle}));
- const {respond}=await import('@/app/llm');
- const textOf=(x:unknown)=>((x as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(y=>y.content||[]).map(y=>y.type==='output_text'?y.text||'':'').join('');
- const request={store:false,
-  instructions:`You are the guide of a reference site: a reader typed something, and you lead them to the page that answers it. Decide one of:
-- {"led_to":"page","href":"<the href of one of the candidate pages, exactly>","params":{"<parameter>":"<value>"},"say":"<one short sentence: what the page shows for their question>"} — a candidate page answers it. params: only parameters its kind of page declares (page_kinds), and only when the question needs them: rank = the key of a field of the page's class (classes[].fields) to order by, year = a year.
-- {"led_to":"none","wanted":"<the page that would answer it, in a few words>","say":"<one short sentence: there is no page for this yet and the editors have been asked>"} — no candidate answers it. Never send a reader to a page that does not answer the question.
-- {"led_to":"problem","about":"<href of the page concerned, or empty>","problem":"<the problem in one sentence>","say":"<one short sentence thanking them: it has been passed to the people who run the site>"} — the reader is not asking for information but reporting something wrong with the site or its data, or complaining.
-Write "say" in the reader's language (${a.locale}). JSON only.`,
-  input:JSON.stringify({reader_typed:text,candidate_pages:candidates,page_kinds:pageClasses,classes:about.classes.slice(0,4),members_named:about.examples}),text:{format:{type:'json_object'}},max_output_tokens:500};
- // The models that answer a waiting reader in seconds first; when none has room, those of short background work.
- const one=(cls:string,ms:number)=>respond({class:cls,...request} as never,AbortSignal.timeout(ms)).then(x=>JSON.parse(textOf(x)) as Row);
- const j=await one('instant',25_000).catch(()=>one('fast',40_000)).catch(e=>{console.warn('guide: no answer from the model',String((e as Error).message).slice(0,200));return null;});
- if(!j)return null;
  let turn:Turn;
- const say=String(j.say||'').slice(0,300);
- if(j.led_to==='page'){
-  const c=candidates.find(x=>x.href===String(j.href||''));if(!c)return null;
-  // Only the parameters the page's class declares; a field to order by must be one of a class the words are about.
-  const allowed=pageClasses.find(k=>k.kind===c.kind)?.parameters||[];const fields=new Set(about.classes.flatMap(k=>((k.fields||[]) as Row[]).map(f=>String(f.key))));
-  const q=new URLSearchParams();
-  for(const [k,v] of Object.entries((j.params&&typeof j.params==='object'?j.params:{}) as Row)){const val=String(v??'').trim();if(!val||!allowed.includes(k))continue;if(k==='rank'&&!fields.has(val))continue;if(k==='year'&&!/^\d{4}$/.test(val))continue;q.set(k,val);}
-  turn={led_to:'page',href:c.href+(q.size?(c.href.includes('?')?'&':'?')+q.toString():''),title:c.title,say};
- }else if(j.led_to==='problem'){
-  const problem=String(j.problem||text).slice(0,500);
-  await o.callTool(db,me,'request.emit',{to:'work',about:String(j.about||'').slice(0,200)||'site',body:{from:'a reader, through the guide',problem,reader_typed:text,language:a.locale}}).catch(e=>console.warn('guide',(e as Error).message));
-  turn={led_to:'problem',say};
- }else if(j.led_to==='none'){
-  // One request tells the editor there is something to plan (the project keeps the words themselves in its inbox).
-  await o.callTool(db,me,'request.emit',{to:'present',about:'inbox',body:{from:'the guide',what:'Readers asked for pages that do not exist yet: read the inbox (question.inbox) and plan the pages worth adding.',latest:{reader_typed:text,wanted:String(j.wanted||'').slice(0,200)}}}).catch(e=>console.warn('guide',(e as Error).message));
-  turn={led_to:'none',say};
- }else return null;
+ const own_=sure(text,candidates,about.classes);
+ if(own_){turn={led_to:'page',href:own_.href+(own_.rank?'?rank='+encodeURIComponent(own_.rank):''),title:own_.title,say:''};}
+ else{
+  if(limited(a.ip))return null;
+  const {respond}=await import('@/app/llm');
+  const textOf=(x:unknown)=>((x as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(y=>y.content||[]).map(y=>y.type==='output_text'?y.text||'':'').join('');
+  const request={store:false,
+   instructions:`You are the guide of a reference site: a reader typed something, and you lead them to the page that answers it. Decide one of:
+ - {"led_to":"page","href":"<the href of one of the candidate pages, exactly>","params":{"<parameter>":"<value>"},"say":"<one short sentence: what the page shows for their question>"} — a candidate page answers it. params: only parameters its kind of page declares (page_kinds), and only when the question needs them: rank = the key of a field of the page's class (classes[].fields) to order by, year = a year.
+ - {"led_to":"none","wanted":"<the page that would answer it, in a few words>","say":"<one short sentence: there is no page for this yet and the editors have been asked>"} — no candidate answers it. Never send a reader to a page that does not answer the question.
+ - {"led_to":"problem","about":"<href of the page concerned, or empty>","problem":"<the problem in one sentence>","say":"<one short sentence thanking them: it has been passed to the people who run the site>"} — the reader is not asking for information but reporting something wrong with the site or its data, or complaining.
+ Write "say" in the reader's language (${a.locale}). JSON only.`,
+   input:JSON.stringify({reader_typed:text,candidate_pages:candidates,page_kinds:pageClasses,classes:about.classes.slice(0,4),members_named:about.examples}),text:{format:{type:'json_object'}},max_output_tokens:500};
+  // The models that answer a waiting reader in seconds first; when none has room, those of short background work.
+  const one=(cls:string,ms:number)=>respond({class:cls,...request} as never,AbortSignal.timeout(ms)).then(x=>JSON.parse(textOf(x)) as Row);
+  const j=await one('instant',25_000).catch(()=>one('fast',40_000)).catch(e=>{console.warn('guide: no answer from the model',String((e as Error).message).slice(0,200));return null;});
+  if(!j)return null;
+  const say=String(j.say||'').slice(0,300);
+  if(j.led_to==='page'){
+   const c=candidates.find(x=>x.href===String(j.href||''));if(!c)return null;
+   // Only the parameters the page's class declares; a field to order by must be one of a class the words are about.
+   const allowed=pageClasses.find(k=>k.kind===c.kind)?.parameters||[];const fields=new Set(about.classes.flatMap(k=>((k.fields||[]) as Row[]).map(f=>String(f.key))));
+   const q=new URLSearchParams();
+   for(const [k,v] of Object.entries((j.params&&typeof j.params==='object'?j.params:{}) as Row)){const val=String(v??'').trim();if(!val||!allowed.includes(k))continue;if(k==='rank'&&!fields.has(val))continue;if(k==='year'&&!/^\d{4}$/.test(val))continue;q.set(k,val);}
+   turn={led_to:'page',href:c.href+(q.size?(c.href.includes('?')?'&':'?')+q.toString():''),title:c.title,say};
+  }else if(j.led_to==='problem'){
+   const problem=String(j.problem||text).slice(0,500);
+   await o.callTool(db,me,'request.emit',{to:'work',about:String(j.about||'').slice(0,200)||'site',body:{from:'a reader, through the guide',problem,reader_typed:text,language:a.locale}}).catch(e=>console.warn('guide',(e as Error).message));
+   turn={led_to:'problem',say};
+  }else if(j.led_to==='none'){
+   // One request tells the editor there is something to plan (the project keeps the words themselves in its inbox).
+   await o.callTool(db,me,'request.emit',{to:'present',about:'inbox',body:{from:'the guide',what:'Readers asked for pages that do not exist yet: read the inbox (question.inbox) and plan the pages worth adding.',latest:{reader_typed:text,wanted:String(j.wanted||'').slice(0,200)}}}).catch(e=>console.warn('guide',(e as Error).message));
+   turn={led_to:'none',say};
+  }else return null;
+ }
  // What a problem report said is not kept as a question.
  if(turn.led_to!=='problem'){const data={text,lang:a.locale,led_to:turn.led_to,href:turn.href||'',title:turn.title||'',say:turn.say};
   const id=seen.readers===null?open:own;const had=await o.get(db,me,{class:'asked',id}).catch(()=>null);
