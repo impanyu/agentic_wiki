@@ -106,15 +106,17 @@ test('a job runs another job with arguments, sharing the budget',async()=>{
 
 // The platform's own programs (app/jobs/builtin.ts) are job scripts over the operations in app/jobs/programs.ts.
 test('every built-in job parses, calls only operations of its own layer, and has valid triggers',async()=>{
- const tr=f=>ts.transpileModule(readFileSync(new URL('../app/jobs/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from '\.\/(\w+)'/g,"from './$1.mjs'");
- for(const f of ['programs','project','builtin'])writeFileSync(new URL(f+'.mjs',out),tr(f));
+ const tr=f=>ts.transpileModule(readFileSync(new URL('../app/jobs/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from '\.\/([\w-]+)'/g,"from './$1.mjs'");
+ for(const f of ['programs','project','project-tools','builtin'])writeFileSync(new URL(f+'.mjs',out),tr(f));
  const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const {toolsFor,OPS}=await import(new URL('programs.mjs',out).href);
  assert.ok(BUILTIN.length>=30);assert.equal(new Set(BUILTIN.map(b=>b.id)).size,BUILTIN.length);
  const used=new Set();
  for(const b of BUILTIN){const c=check(b.script,toolsFor(b.layer));assert.equal(c.ok,true,b.id+': '+c.problems.join(' '));c.tools.forEach(t=>used.add(t));
   for(const t of b.triggers)assert.ok(/^\d+(m|h|d)$/.test(t.every||'')||/^[a-z._]+$/.test(t.on||''),b.id);}
  // No operation is left outside a job, so nothing runs in the background that cannot be seen.
- assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&!['message.map','class.define','job.run','source.find','source.studied','source.spec','source.describe','source.fetch','entity.query','page.offer','page.define_class','page.define_api'].includes(k)),[]); // these are called on demand, by agents and by the jobs they write
+ const {TOOL_OPS,METHOD_OF,inMethods}=await import(new URL('project-tools.mjs',out).href); // the agents' working operations: called on demand
+ assert.ok(Object.keys(TOOL_OPS).length>=40);assert.equal(new Set(Object.values(METHOD_OF)).size>=45,true);assert.equal(inMethods('call save_recipe, then run_recipe and data_query'),'call recipe.save, then recipe.run and entity.query');
+ assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&!(k in TOOL_OPS)&&!['message.map','class.define','job.run','source.find','source.studied','source.spec','source.describe','source.fetch','entity.query','page.offer','page.define_class','page.define_api'].includes(k)),[]); // these are called on demand, by agents and by the jobs they write
  // Every operation is an action of a class, named "<class>.<action>": no layer names as prefixes.
  for(const k of Object.keys(OPS)){assert.match(k,/^[a-z][a-z_]*\.[a-z][a-z_]*$/);assert.ok(!['data','refine','audit','work','msg','obj'].includes(k.split('.')[0]),k);}
  // A layer runs its own operations; the manager runs every one.

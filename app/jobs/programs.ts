@@ -12,6 +12,10 @@ export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{
 export type Op={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;run:(db:EntityDb,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};
 export const n=(v:Value|undefined,d:number,max=1e9)=>{const x=Number(v);return Number.isFinite(x)&&x>0?Math.min(max,x):d;};
 export const off=(name:string)=>({skipped:'switched off ('+name+')'});
+// The context an operation's work runs in, from who calls: the project's owner, and the calling agent (what it saved —
+// a dataset — is its own, and there for its next call).
+export const contextOf=(c?:Caller)=>{const [actor,agent]=String(c?.by||'').split(' → ')[0].split(':');
+ return {userId:'rankwiki-team',ownerId:'rankwiki-team',language:'en',visibility:'public',...(agent?{agent:{id:agent}}:{}),actor:actor||'program',layers:c?.writes,seen:c?.seen};};
 
 // The framework's operations: what any project on the platform has.
 const FRAMEWORK_OPS:Record<string,Op>={
@@ -40,9 +44,9 @@ const FRAMEWORK_OPS:Record<string,Op>={
  'source.describe':{layer:'source',open:true,id:'required',title:'What one source offers right now ({id}): its operations and their parameters',
   run:async(_db,a)=>{await (await import('@/app/raw/curated')).requireCurated(String(a.id||''));return (await import('@/app/sources/get')).describeSource(String(a.id||'').trim());}},
  'source.fetch':{layer:'source',open:true,id:'required',title:'Get data from a studied source ({id, operation, params, select?}): one of its documented operations with parameters',
-  run:async(_db,a)=>{await (await import('@/app/raw/curated')).requireCurated(String(a.id||''));
+  run:async(_db,a,c)=>{await (await import('@/app/raw/curated')).requireCurated(String(a.id||''));
    return (await import('@/app/sources/get')).sourceGet({source:String(a.id||'').trim(),operation:String(a.operation||'').trim(),params:(a.params&&typeof a.params==='object'&&!Array.isArray(a.params)?a.params:{}) as Record<string,unknown>,select:String(a.select||'')},
-    {userId:'rankwiki-team',ownerId:'rankwiki-team',language:'en',visibility:'public'} as never);}},
+    contextOf(c) as never);}},
 
  // ───────────── data layer ─────────────
  'entity.query':{layer:'data',open:true,title:'Ask the stored data a question ({query: {…}}): the query language of the data layer (filters, sorts, aggregates over classes and their measures)',

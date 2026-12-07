@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
 // Recipe checks (app/teams/recipes.ts, pure parts; tool imports stripped).
-const src=readFileSync('app/teams/recipes.ts','utf8').replace(/^import .*;$/gm,'');
+const src='const toolOf=m=>({"source.fetch":"source_get","entity.load":"entity_upsert"})[m]||m;\n'+readFileSync('app/teams/recipes.ts','utf8').replace(/^import .*;$/gm,''); // a step may name its tool as a method
 const m=await import('data:text/javascript;base64,'+Buffer.from(ts.transpile(src,{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
 const fetch=(id)=>({id,tool:'call_public_source',args:{sourceId:'worldbank',tool:'indicator'}});
 test('a recipe must load every dataset it fetches, and load something',()=>{

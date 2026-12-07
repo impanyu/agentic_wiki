@@ -9,6 +9,7 @@ import {CURATED_ONLY,uncuratedSteps} from '@/app/raw/curated';
 // model. "$<step id>" in an argument is replaced by that step's dataset id (or the step's value at a
 // path: "$src.dataset.datasetId"). Only collection tools may run: public sources, fetching and
 // table tools, and loading into the entity database.
+import {toolOf} from '@/app/jobs/project-tools';
 export const RECIPE_TOOLS=['source_get','from_source','call_public_source','fetch_data','extract_tables','query_data','describe_data','crawl_pages','browse_page','extract_fields','llm_extract','entity_upsert','bulk_import','define_metric','compute_metric'] as const;
 type Step={id:string;tool:string;args:Record<string,unknown>};
 export type StepResult={id:string;tool:string;ok:boolean;ms:number;summary?:unknown;error?:string};
@@ -20,7 +21,7 @@ export function parseSteps(raw:unknown):Step[]{
   const o=s&&typeof s==='object'?s as Record<string,unknown>:{};
   const id=typeof o.id==='string'&&/^[a-z][a-z0-9_]{0,30}$/i.test(o.id)?o.id:'';if(!id)throw Error('Step '+(i+1)+' needs an id (letters, digits, _).');
   if(ids.has(id))throw Error('Duplicate step id '+id+'.');ids.add(id);
-  const tool=String(o.tool||'');if(!RECIPE_TOOLS.includes(tool as never))throw Error('Step '+id+': tool must be one of '+RECIPE_TOOLS.join(', ')+'.');
+  const tool=toolOf(String(o.tool||''));if(!RECIPE_TOOLS.includes(tool as never))throw Error('Step '+id+': tool must be one of '+RECIPE_TOOLS.join(', ')+'.');
   const args=o.args&&typeof o.args==='object'&&!Array.isArray(o.args)?o.args as Record<string,unknown>:{};
   return {id,tool,args};
  });

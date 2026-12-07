@@ -116,6 +116,8 @@ export function teamToolDefs(role:Role){
  return [...explore,...entity,...[...own,...(process.env.JOBS!=='0'?COMMON_TOOLS:[])].map(n=>teamTools[n as keyof typeof teamTools])];
 }
 
+// The work a role does, by name (without the general tools of the platform).
+export const roleWork=(role:Role)=>teamToolDefs(role).map(t=>t.name).filter(n=>!COMMON_TOOLS.includes(n));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const json=(v:unknown,what:string):any=>{try{const o=looseJson(v);if(o===undefined)throw 0;return o;}catch{throw Error(what+' must be valid JSON (a JSON '+(/steps|items/i.test(what)?'array':'object')+' written as text; inside strings, escape quotes as \\" and line breaks as \\n).');}};
 // The topic's editor record (owner of the plan and the inbox), created on first use.
@@ -314,6 +316,9 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
    return {data:v>0?await o.restore(db,caller,{class:String(args.class||''),id:String(args.id||''),version:v,reason:String(args.reason||'')}):await o.history(db,caller,{class:String(args.class||''),id:String(args.id||'')})};}
   case 'call':{const m=String(args.method||'').trim();if(!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(m))throw Error('method is "<class>.<action>", for example city.list or class.get.');
    const a=String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{};if(!a||typeof a!=='object'||Array.isArray(a))throw Error('argsJson is a JSON object of arguments.');
+   // A working method is about a page: the task's own, unless the call names another.
+   const {isToolMethod}=await import('@/app/jobs/project-tools');
+   if(topicId&&isToolMethod(m)&&!a.page){const slug=(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0]?.slug;if(slug)a.page=slug;}
    return {data:await (await import('@/app/objects/store')).callTool(db,caller,m,a)};}
   case 'obj_act':return {data:await (await import('@/app/objects/store')).act(db,caller,{class:String(args.class||''),action:String(args.action||''),id:String(args.id||'').trim()||undefined,args:String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{}})};
   case 'site_search':{const {siteSearch}=await import('@/app/search/site-index');return {data:await siteSearch(db,String(args.site||''),String(args.query||''),Number(args.count)||10)};}

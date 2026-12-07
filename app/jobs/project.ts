@@ -1,12 +1,14 @@
 import type {Op} from './programs';
 import type {Builtin} from './builtin';
 import type {Value} from './script';
+import {TOOL_OPS} from './project-tools';
 // This project's own operations and jobs (RankWiki). The framework (./programs.ts, ./builtin.ts) holds what any project
 // on the platform has; a project registers what only it does here, with the same mechanism: operations are tools,
 // jobs are scripts with triggers. Another project would have its own file and none of these.
 const n=(v:Value|undefined,d:number,max=1e9)=>{const x=Number(v);return Number.isFinite(x)&&x>0?Math.min(max,x):d;};
 const off=(name:string)=>({skipped:'switched off ('+name+')'});
 export const PROJECT_OPS:Record<string,Op>={
+ ...TOOL_OPS,
  'entity.normalize_countries':{layer:'data',title:'Normalize country values to the country entities',
   run:async db=>({normalized:await (await import('@/app/entity-db/country-subsets')).normalizeCountries(db)})},
  'entity.resolve_names':{layer:'data',title:'Name values and entities still written as identifiers',
