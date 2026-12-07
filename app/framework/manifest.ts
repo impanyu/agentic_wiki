@@ -24,6 +24,7 @@ export const FRAMEWORK:Part[]=[
  {layer:'presentation',name:'page classes and assemblies',does:'Home, directory, ranking, member and search pages; each part names the data API it reads; stored page copies rebuilt when data changes.',code:['app/framework/presentation.ts','app/entity-db/pages.ts','app/entity-db/snapshots.ts','app/entity-db/snapshot-refresh.ts','app/entity-db/fresh.ts','app/entity-db/ttl-cache.ts','app/entity-db/reserved.ts','app/entity-db/topic-text.ts','app/e','app/rankings','app/search']},
  {layer:'presentation',name:'components',does:'Tables, rankings, charts, cards, maps.',code:['app/workflows/viz']},
  {layer:'presentation',name:'reading the web',does:'Page text, addresses, languages, search engines\' needs (sitemaps, structured data).',code:['app/seo','app/i18n']},
+ {layer:'presentation',name:'guide',does:'The agent readers\' words go through: words → a page that exists, with the parameters its page class declares; no page → a request to the editors; a reported problem → a request to the manager. What it decided is kept (class asked) and reused.',code:['app/framework/front.ts'],internal:'receive(words)',external:'/search'},
  {layer:'presentation',name:'question translator',does:'Words → one or more exact Data layer reads, combined; the only place a model reads.',code:['app/framework/ask.ts','app/api/question'],internal:'ask(question)',external:'/api/question'},
  // ── Auditor: enforces the layers\' standards.
  {layer:'auditor',name:'checks and gates',does:'General checks (template fit, empty classes, outliers, units, thin pages, placement), the check engine, publication gates, link checks.',code:['app/work/checks.ts','app/work/placement.ts','app/teams/qa.ts','app/ops','app/audit']},
@@ -57,7 +58,7 @@ export const PROJECT_DESIGNS:{layer:Layer;what:string;by:string;stored:string}[]
 
 // Inside the framework, each layer reads another only through its entry points: Presentation code never names another
 // layer's tables in a query. Its files, the tables it may not name, and the remaining exceptions (with why):
-export const PRESENTATION_CODE=['app/framework/presentation.ts','app/framework/ask.ts','app/entity-db/pages.ts','app/entity-db/snapshots.ts','app/entity-db/snapshot-refresh.ts','app/entity-db/topic-text.ts','app/e','app/rankings','app/topics','app/seo','app/search'];
+export const PRESENTATION_CODE=['app/framework/presentation.ts','app/framework/ask.ts','app/framework/front.ts','app/entity-db/pages.ts','app/entity-db/snapshots.ts','app/entity-db/snapshot-refresh.ts','app/entity-db/topic-text.ts','app/e','app/rankings','app/topics','app/seo','app/search'];
 export const OTHER_LAYERS_TABLES=['entities','observations','relations','entity_types','metrics','sources','team_queue','work_tasks','class_counts','class_measures','field_mappings','acls','tenant_attributes','datasets','files','recipes','metric_ranks','ranking_members'];
 export const LAYER_DEBT:{why:string;files:string[]}[]=[];
 

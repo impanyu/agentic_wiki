@@ -184,7 +184,7 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
 }
 // The platform's own jobs, written to the table at start. A job someone changed keeps the change (its default is
 // stored beside it and can be restored); an untouched one follows the code.
-const AGENTS:[string,string[],string][]=[['keeper',['source'],'Keeps the sources: studies them, repairs them, watches their health.'],['collector',['data','refine'],'Collects and refines the data of each class.'],
+const AGENTS:[string,string[],string][]=[['guide',['present'],'Receives what readers type: leads them to the page that answers it (with the parameters its page class declares), asks the editors for a page that is missing, passes a reported problem to the manager. It answers readers while they wait; it has no queue.'],['keeper',['source'],'Keeps the sources: studies them, repairs them, watches their health.'],['collector',['data','refine'],'Collects and refines the data of each class.'],
  ['editor',['present'],'Builds and maintains what readers see.'],['reviewer',['audit'],'Checks the data and the pages and says what is wrong.'],['manager',['work'],'Plans the work and settles disputes.']];
 const LAYER_ROWS:[string,string,string][]=[['source','Where data comes from: the studied sources and their operations.','its own layer'],['data','The classes and their objects, collected from the sources.','its own layer'],
  ['refine','What is worked out from the data: measures, indexes, cleaned and merged data.','its own layer'],['present','What users see: pages, programs and the query service.','its own layer'],

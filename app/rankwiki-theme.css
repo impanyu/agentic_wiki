@@ -363,6 +363,9 @@ html,body{background:var(--rw-bg)}
 .search-results svg{flex:none;color:var(--rw-soft)}
 .search-results .s-title{flex:1;min-width:0;font-size:15.5px;font-weight:600}
 .search-results .s-sub{font-size:12.5px;color:var(--rw-muted)}
+.search-guide{display:flex;flex-direction:column;gap:4px;padding:16px 20px;margin-bottom:18px;border-radius:var(--rw-radius);border:1px solid var(--rw-accent,var(--rw-border));background:var(--rw-surface-2);text-decoration:none;color:var(--rw-text)}
+.search-guide strong{font-size:18px}
+.search-guide span:last-child{font-size:15px;line-height:1.5}
 .search-empty{padding:18px 20px;border-radius:var(--rw-radius);border:1px solid var(--rw-border);background:var(--rw-surface-2)}
 .answer .search-empty p{margin:0;font-size:15px;line-height:1.6;color:var(--rw-text)}
 .template-search-v1{max-width:900px;margin:0 auto}

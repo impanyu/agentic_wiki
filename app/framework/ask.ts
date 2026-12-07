@@ -47,8 +47,8 @@ async function runRead(r:Read,limit:number):Promise<{label:string;address:string
  return {label:r.label||cls,address:'/api/data/v1/'+path+'?'+new URLSearchParams(params).toString(),status:a.status,answer:a.body as Row};
 }
 
-async function answer(text:string,limit:number):Promise<{status:number;body:unknown}>{
- if(!text.trim())return {status:400,body:{error:'Ask in words: ?q=…'}};
+// What the words are about: the classes they name or whose members they name, each with its fields, and the members named.
+export async function understand(text:string):Promise<{classes:Row[];examples:Row[]}>{
  // Classes named by the words ("lakes"), and the classes of members named by them ("China and India" → country).
  const byName=((await dataApi('schema',{q:text,limit:'6'})).body as Row)?.data as Row[]|undefined||[];
  // Any of the words (the keyword search reads "or"): a member is named by its own words, not by the whole question.
@@ -61,6 +61,12 @@ async function answer(text:string,limit:number):Promise<{status:number;body:unkn
  const classes=await Promise.all(found.map(async c=>{const d=((await dataApi('schema',{class:String(c.type)})).body as Row)?.data as Row|undefined;
   return {class:c.type,label:c.label,means:String(c.description||'').slice(0,200),members:c.members,
    fields:((d?.fields||[]) as Row[]).slice(0,120).map(f=>({key:f.key,kind:f.kind,unit:f.unit||undefined,means:String(f.means||f.label||'').slice(0,80)||undefined}))};}));
+ return {classes,examples};
+}
+
+async function answer(text:string,limit:number):Promise<{status:number;body:unknown}>{
+ if(!text.trim())return {status:400,body:{error:'Ask in words: ?q=…'}};
+ const {classes,examples}=await understand(text);
  let reads:Read[]=[];
  if(classes.length){
   const {respond}=await import('@/app/llm');

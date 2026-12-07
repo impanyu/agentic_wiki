@@ -55,7 +55,8 @@ export function SearchBox({initial=''}:{initial?:string}){
  </form>;
 }
 
-export function SearchResults({query,nodes,entities,unserved}:{query:string;nodes:SearchHit[];entities:SearchHit[];unserved:boolean}){
+// guide: what the guide (the agent readers' words go through) decided — the page that answers, no page yet, or a problem passed on.
+export function SearchResults({query,nodes,entities,unserved,guide}:{query:string;nodes:SearchHit[];entities:SearchHit[];unserved:boolean;guide?:{led_to:'page'|'none'|'problem';href?:string;title?:string;say:string}|null}){
  const {t,locale}=useUi();
  const list=(items:SearchHit[])=><ul className="search-results">{items.map(h=>{const Icon=ICONS[h.kind];return <li key={h.href}>
   <a href={h.href}><Icon size={16} aria-hidden="true"/><span className="s-title">{h.title}</span><span className="s-sub">{t(h.subtitle)}</span></a></li>;})}</ul>;
@@ -64,7 +65,9 @@ export function SearchResults({query,nodes,entities,unserved}:{query:string;node
    <h1>{query?t('Results for “{q}”',{q:query}):t('Search')}</h1>
    {query&&!unserved&&<p className="lead">{t('{count} pages found.',{count:(nodes.length+entities.length).toLocaleString(locale)})}</p>}
   </header>
-  {unserved&&<div className="search-empty"><p>{t('RankWiki has no page for “{q}” yet. We only publish pages built from verified data, so nothing is made up on the spot — your search has been passed to the editors, who plan which rankings and entities to add next.',{q:query})}</p></div>}
+  {guide?.led_to==='page'&&guide.href&&<a className="search-guide" href={guide.href}><span className="db-kicker">{t('Your answer')}</span><strong>{guide.title} →</strong>{guide.say&&<span>{guide.say}</span>}</a>}
+  {guide&&guide.led_to!=='page'&&guide.say&&<div className="search-empty"><p>{guide.say}</p></div>}
+  {unserved&&!guide&&<div className="search-empty"><p>{t('RankWiki has no page for “{q}” yet. We only publish pages built from verified data, so nothing is made up on the spot — your search has been passed to the editors, who plan which rankings and entities to add next.',{q:query})}</p></div>}
   {nodes.length>0&&<section className="rw-explore"><h2>{t('Rankings and topics')}</h2>{list(nodes)}</section>}
   {entities.length>0&&<section className="rw-explore"><h2>{t('Entities')}</h2>{list(entities)}</section>}
  </>;

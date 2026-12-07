@@ -21,7 +21,7 @@ async function agentsOf(db:Queryable):Promise<AgentRow[]>{
  catch{return [];}
 }
 const sizes=(agents:AgentRow[]):Record<Pool,number>=>{const out:Record<Pool,number>={collector:2,editor:1,reviewer:1,manager:1,keeper:1};
- for(const a of agents)if(!BUILT_IN.includes(a.id))out[a.id]=Math.min(4,Math.max(1,a.workers));
+ for(const a of agents)if(!BUILT_IN.includes(a.id)&&a.id!=='guide')out[a.id]=Math.min(4,Math.max(1,a.workers)); // the guide answers readers directly: no queue
  for(const p of String(process.env.WORK_POOLS||'').split(',')){const [k,v]=p.split(':');if(k in out&&Number.isFinite(Number(v)))out[k as Pool]=Math.max(0,Number(v));}
  // The pools are shared by WORK_INSTANCES worker processes (rankwiki-teams@1..N): each runs its share, so one process
  // failing (out of memory) interrupts a fraction of the running work, not all of it.

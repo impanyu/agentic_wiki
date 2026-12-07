@@ -1,5 +1,6 @@
 import {getChatGPTUser} from '@/app/chatgpt-auth';
 import type {Metadata} from 'next';
+import {headers} from 'next/headers';
 import {SITE_NAME} from '@/app/edition';
 import {entityDb} from '@/app/entity-db/client';
 import {searchPages,logSearch} from '@/app/entity-db/pages';
@@ -28,15 +29,20 @@ function quickEmbedder(e:((t:string[])=>Promise<number[][]>)|null|undefined){
 export default async function SearchPage({searchParams}:Props){
  const q=one((await searchParams).q);
  const ui=await serverUi();
- let nodes:Awaited<ReturnType<typeof searchPages>>['nodes']=[],entities:typeof nodes=[];let note='';
+ let nodes:Awaited<ReturnType<typeof searchPages>>['nodes']=[],entities:typeof nodes=[];let note='';let guide:Awaited<ReturnType<typeof import('@/app/framework/front').receive>>=null;
  if(q){
   // A reader's query is embedded here, directly (not queued behind the agents' work at the scheduler).
   const db=await entityDb();if(!getEmbedder())setEmbedder(t=>embedderLocal()(t));
   ({nodes,entities}=await searchPages(db,q,{embed:quickEmbedder(getEmbedder())}).catch(e=>{console.warn('search',(e as Error).message);return {nodes:[],entities:[]};}));
   await logSearch(db,q,ui.locale,nodes.length+entities.length).catch(()=>{});
-  if(!nodes.length&&!entities.length)note=await recordUnserved(q,ui.locale).catch(()=>'');
+  // What is not a plain name goes through the guide (the Presentation layer's agent for readers): a page with its
+  // parameters, a request to the editors for a missing page, or a problem passed to the manager.
+  const ip=(await headers()).get('x-forwarded-for')?.split(',')[0]?.trim()||'local';
+  guide=await (await import('@/app/framework/front')).receive(db,{text:q,locale:ui.locale,nodes,entities,ip}).catch(e=>{console.warn('guide',(e as Error).message);return null;});
+  if(guide?.led_to==='none')await recordUnserved(q,ui.locale).catch(()=>'');
+  if(!guide&&!nodes.length&&!entities.length)note=await recordUnserved(q,ui.locale).catch(()=>'');
  }
  return <DbShell locale={ui.locale} dictionary={ui.dict} askTargets={{}} className="answer template-search-v1" query={q} account={await getChatGPTUser().then(u=>u?{name:u.displayName}:null).catch(()=>null)}>
-  <SearchResults query={q} nodes={localizeLinks(nodes,ui.locale)} entities={localizeLinks(entities,ui.locale)} unserved={!!note}/>
+  <SearchResults query={q} nodes={localizeLinks(nodes,ui.locale)} entities={localizeLinks(entities,ui.locale)} unserved={!!note} guide={guide?{...guide,href:guide.href?localizeLinks(guide.href,ui.locale):undefined}:null}/>
  </DbShell>;
 }
