@@ -66,11 +66,13 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
    payload=jsonb_set(payload,'{interrupted}',to_jsonb(coalesce((payload->>'interrupted')::int,0)+1))
   where status='running' and lease_until < now() and not (id = any($1::uuid[])) returning id, kind, target, attempts, (payload->>'interrupted')::int interrupted`,[[...running.keys()]])).rows;
  // A worker that started within the last 20 minutes means a restart (a deploy), not a stuck task: the count is given back.
- if(lost.length&&(await db.query(`select 1 from platform_state where key like 'boot:%' and updated_at > now() - interval '20 minutes' limit 1`)).rows.length){
+ // (Nor is a task failed at that moment: a count it carries from before must not turn a deploy into its failure.)
+ const restart=!!lost.length&&(await db.query(`select 1 from platform_state where key like 'boot:%' and updated_at > now() - interval '20 minutes' limit 1`)).rows.length>0;
+ if(restart){
   await db.query(`update work_tasks set payload=jsonb_set(payload,'{interrupted}',to_jsonb(greatest(0,coalesce((payload->>'interrupted')::int,1)-1))) where id = any($1::uuid[])`,[lost.map(l=>l.id)]);
   for(const l of lost)l.interrupted=Math.max(0,(l.interrupted||1)-1);
  }
- for(const l of lost)if(l.interrupted>=6){await finish(db,l.id,'failed',{error:'interrupted 6 times'});await enqueue(db,{kind:'arbitrate',pool:'manager',target:'task:'+l.id,priority:60,payload:{why:'stuck',task:l}});}
+ if(!restart)for(const l of lost)if(l.interrupted>=6){await finish(db,l.id,'failed',{error:'interrupted 6 times'});await enqueue(db,{kind:'arbitrate',pool:'manager',target:'task:'+l.id,priority:60,payload:{why:'stuck',task:l}});}
  const started:string[]=[];const size=sizes(await agentsOf(db));
  for(const pool of Object.keys(size) as Pool[]){
   // No model available a moment ago for this pool: it waits before claiming again (a task claimed now would fail the same way).
