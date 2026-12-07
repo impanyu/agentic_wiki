@@ -6,6 +6,15 @@
 // One model call decides among three outcomes: a page (with parameters), no page yet (the editors are asked for
 // one), or a problem the reader reports (passed to the manager). What it decided is kept as an object of class
 // "asked": the same words are answered from it, without the model. A name typed as it is needs no agent at all.
+//
+// What a reader may see is not the guide's to decide, and nothing it is told in words can change it:
+//  - everything read for a reader is read AS that reader (a caller carrying the user): the platform's exit leaves out
+//    what they may not read before the model sees anything, so the model cannot give away what it never had;
+//  - the model only chooses: the page must be one the program found for this reader, the parameters ones the page
+//    class declares; the page itself checks the reader again when it is opened (an administrator's page stays one);
+//  - the guide writes two things only, as itself: a request (to the editors, to the manager) and what was asked.
+//    What was asked is readable by no more people than what was read to answer it (the store narrows it), and such
+//    an answer is kept for that reader alone.
 import type {EntityDb} from '@/app/entity-db/client';
 type Row=Record<string,unknown>;
 export type Hit={kind:string;title:string;subtitle:string;href:string;score:number};
@@ -31,18 +40,24 @@ function limited(ip:string):boolean{const now=Date.now();const h=hits.get(ip);if
 // The parameters a page of this kind takes, from its page class's address ("/{path}?rank={measure}&year={period}").
 function paramsOf(path:string):string[]{return [...(path.split('?')[1]||'').matchAll(/([a-z_]+)=\{/g)].map(m=>m[1]);}
 
-export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit[];entities:Hit[];ip:string}):Promise<Turn|null>{
+export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit[];entities:Hit[];ip:string;user?:string}):Promise<Turn|null>{
  const text=a.text.trim().slice(0,300),key=norm(text);if(!key)return null;
  // A name typed as it is, or a word or two that found pages: a lookup, not a question.
  const all=[...a.nodes,...a.entities];
  if(all.some(h=>h.score===0)||(key.split(' ').length<=2&&all.length))return null;
- const o=await import('@/app/objects/store');const me=guide('reader');
+ const o=await import('@/app/objects/store');
+ // Two callers: the reader (reads only, and only what is theirs or public) and the guide itself (its two writes).
+ // seen: what was read for this answer bounds who may read what is kept of it.
+ const who=a.user||'guest',seen:{readers:string[]|null}={readers:null};
+ const reader={writes:[] as string[],sees:LAYERS,by:'user:'+who,user:who,seen};const me={...guide(who),seen};
  // The guide is an agent the manager keeps: paused, readers get the plain search.
  const self=await o.get(db,me,{class:'agent',id:'guide'}).catch(()=>null) as Row|null;
  if(!self||String(self.status||'active')!=='active')return null;
  ready??=o.define(db,{writes:LAYERS,sees:LAYERS,by:'platform'},{source:CLASS,reason:'the guide keeps what it was asked'}).catch(e=>{ready=null;throw e;});await ready;
- const {createHash}=await import('node:crypto');const id=createHash('sha1').update(a.locale+'|'+key).digest('hex').slice(0,20);
- const known=await o.get(db,me,{class:'asked',id}).catch(()=>null) as Row|null;
+ const {createHash}=await import('node:crypto');const idOf=(x:string)=>createHash('sha1').update(x).digest('hex').slice(0,20);
+ // Kept for everyone when only public things were read; for this reader alone otherwise.
+ const open=idOf(a.locale+'|'+key),own=idOf(a.locale+'|'+key+'|'+who);
+ const known=(await o.get(db,reader,{class:'asked',id:own}).catch(()=>null)||await o.get(db,reader,{class:'asked',id:open}).catch(()=>null)) as Row|null;
  // Asked before: a page is given again; "no page yet" is asked anew after a week (one may exist by then).
  if(known&&(known.led_to==='page'||Date.now()-new Date(String(known.updated_at)).getTime()<7*86400_000))return {led_to:known.led_to as Turn['led_to'],href:known.href?String(known.href):undefined,title:known.title?String(known.title):undefined,say:String(known.say||'')};
  if(limited(a.ip))return null;
@@ -81,6 +96,7 @@ Write "say" in the reader's language (${a.locale}). JSON only.`,
  }else return null;
  // What a problem report said is not kept as a question.
  if(turn.led_to!=='problem'){const data={text,lang:a.locale,led_to:turn.led_to,href:turn.href||'',title:turn.title||'',say:turn.say};
-  await (known?o.update(db,me,{class:'asked',id,data,reason:'asked again'}):o.create(db,me,{class:'asked',id,data,reason:'asked'})).catch(e=>console.warn('guide',(e as Error).message));}
+  const id=seen.readers===null?open:own;const had=await o.get(db,me,{class:'asked',id}).catch(()=>null);
+  await (had?o.update(db,me,{class:'asked',id,data,reason:'asked again'}):o.create(db,me,{class:'asked',id,data,reason:'asked',...(seen.readers===null?{}:{readers:[who]})})).catch(e=>console.warn('guide',(e as Error).message));}
  return turn;
 }

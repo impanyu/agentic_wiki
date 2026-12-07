@@ -38,7 +38,7 @@ export default async function SearchPage({searchParams}:Props){
   // What is not a plain name goes through the guide (the Presentation layer's agent for readers): a page with its
   // parameters, a request to the editors for a missing page, or a problem passed to the manager.
   const ip=(await headers()).get('x-forwarded-for')?.split(',')[0]?.trim()||'local';
-  guide=await (await import('@/app/framework/front')).receive(db,{text:q,locale:ui.locale,nodes,entities,ip}).catch(e=>{console.warn('guide',(e as Error).message);return null;});
+  guide=await (await import('@/app/framework/front')).receive(db,{text:q,locale:ui.locale,nodes,entities,ip,user:await getChatGPTUser().then(u=>u?.userId?String(u.userId):'').catch(()=>'')}).catch(e=>{console.warn('guide',(e as Error).message);return null;});
   if(guide?.led_to==='none')await recordUnserved(q,ui.locale).catch(()=>'');
   if(!guide&&!nodes.length&&!entities.length)note=await recordUnserved(q,ui.locale).catch(()=>'');
  }
