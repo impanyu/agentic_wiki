@@ -56,8 +56,13 @@ export function SearchBox({initial=''}:{initial?:string}){
 }
 
 // guide: what the guide (the agent readers' words go through) decided — the page that answers, no page yet, or a problem passed on.
-export function SearchResults({query,nodes,entities,unserved,guide}:{query:string;nodes:SearchHit[];entities:SearchHit[];unserved:boolean;guide?:{led_to:'page'|'none'|'problem';href?:string;title?:string;say:string}|null}){
+export function SearchResults({query,nodes,entities,unserved}:{query:string;nodes:SearchHit[];entities:SearchHit[];unserved:boolean}){
  const {t,locale}=useUi();
+ // Asked once the matches are on screen: the guide may take a while (a model reads the question).
+ const [guide,setGuide]=useState<{led_to:'page'|'none'|'problem';href?:string;title?:string;say:string}|null>(null);const [asking,setAsking]=useState(false);
+ useEffect(()=>{setGuide(null);if(query.trim().split(/\s+/).length<3)return;const ctl=new AbortController();setAsking(true);
+  fetch('/api/guide?q='+encodeURIComponent(query)+'&locale='+encodeURIComponent(locale),{signal:ctl.signal}).then(r=>r.json() as Promise<{guide?:{led_to:'page'|'none'|'problem';href?:string;title?:string;say:string}}>).then(d=>{setGuide(d.guide?{...d.guide,href:d.guide.href?localePath(d.guide.href,locale):undefined}:null);setAsking(false);}).catch(()=>setAsking(false));
+  return ()=>ctl.abort();},[query,locale]);
  const list=(items:SearchHit[])=><ul className="search-results">{items.map(h=>{const Icon=ICONS[h.kind];return <li key={h.href}>
   <a href={h.href}><Icon size={16} aria-hidden="true"/><span className="s-title">{h.title}</span><span className="s-sub">{t(h.subtitle)}</span></a></li>;})}</ul>;
  return <>
@@ -65,6 +70,7 @@ export function SearchResults({query,nodes,entities,unserved,guide}:{query:strin
    <h1>{query?t('Results for “{q}”',{q:query}):t('Search')}</h1>
    {query&&!unserved&&<p className="lead">{t('{count} pages found.',{count:(nodes.length+entities.length).toLocaleString(locale)})}</p>}
   </header>
+  {asking&&!guide&&<p className="search-asking">{t('Looking for the page that answers this…')}</p>}
   {guide?.led_to==='page'&&guide.href&&<a className="search-guide" href={guide.href}><span className="db-kicker">{t('Your answer')}</span><strong>{guide.title} →</strong>{guide.say&&<span>{guide.say}</span>}</a>}
   {guide&&guide.led_to!=='page'&&guide.say&&<div className="search-empty"><p>{guide.say}</p></div>}
   {unserved&&!guide&&<div className="search-empty"><p>{t('RankWiki has no page for “{q}” yet. We only publish pages built from verified data, so nothing is made up on the spot — your search has been passed to the editors, who plan which rankings and entities to add next.',{q:query})}</p></div>}
