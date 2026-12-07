@@ -40,7 +40,7 @@ function limited(ip:string):boolean{const now=Date.now();const h=hits.get(ip);if
 // The parameters a page of this kind takes, from its page class's address ("/{path}?rank={measure}&year={period}").
 function paramsOf(path:string):string[]{return [...(path.split('?')[1]||'').matchAll(/([a-z_]+)=\{/g)].map(m=>m[1]);}
 
-export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit[];entities:Hit[];ip:string;user?:string}):Promise<Turn|null>{
+export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit[];entities:Hit[];ip:string;user?:string;about?:{classes:Row[];examples:Row[]}}):Promise<Turn|null>{
  const text=a.text.trim().slice(0,300),key=norm(text);if(!key)return null;
  // A name typed as it is, or a word or two that found pages: a lookup, not a question.
  const all=[...a.nodes,...a.entities];
@@ -63,8 +63,8 @@ export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit
  if(limited(a.ip))return null;
  const p=await import('./presentation');const {understand}=await import('./ask');
  const pageClasses=[...p.FRAMEWORK_PAGES,...await p.projectPages(db)].map(c=>({kind:c.name,shows:c.means,address:c.path,parameters:paramsOf(c.path)}));
- const about=await understand(text).catch(()=>({classes:[] as Row[],examples:[] as Row[]}));
- const candidates=all.slice(0,14).map(h=>({href:h.href,kind:h.kind==='entity'?'member':h.kind==='topic'?'directory':'ranking',title:h.title,about:h.subtitle}));
+ const about=a.about||await understand(text).catch(()=>({classes:[] as Row[],examples:[] as Row[]}));
+ const candidates=all.slice(0,24).map(h=>({href:h.href,kind:h.kind==='entity'?'member':h.kind==='topic'?'directory':'ranking',title:h.title,about:h.subtitle}));
  const {respond}=await import('@/app/llm');
  const textOf=(x:unknown)=>((x as {output?:{content?:{type?:string;text?:string}[]}[]}).output||[]).flatMap(y=>y.content||[]).map(y=>y.type==='output_text'?y.text||'':'').join('');
  const request={store:false,
