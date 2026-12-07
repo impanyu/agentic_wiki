@@ -8,7 +8,10 @@ export const CURATED_ONLY=PUBLIC_EDITION;
 export const isCuratedId=(id:string)=>!!id&&!id.startsWith('portal:')&&!id.startsWith('private:');
 export async function curatedSpec(id:string){
  const {studiedSpec}=await import('./interface');const s=await studiedSpec(String(id||'').trim());
- return s&&isCuratedId(s.id)?s:null;
+ if(!s||!isCuratedId(s.id))return null;
+ // A declared source counts once its live check passes.
+ const d=(await (await import('./declared')).declared()).get(s.id);
+ return d&&d.status!=='ok'?null:s;
 }
 export const notCurated=(what:string)=>what+' is not a curated source: RankWiki collects only from curated sources (raw_spec with an empty id lists them; source_catalog finds them by subject). When none of them holds the data, leave it: it waits until its source is curated.';
 export async function requireCurated(source:string){

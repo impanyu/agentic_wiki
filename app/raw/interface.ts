@@ -9,7 +9,8 @@ type Row=Record<string,unknown>;
 let byId:Map<string,SourceSpec>|null=null;
 export async function studiedSpec(id:string):Promise<SourceSpec|null>{
  if(!byId){const {SPECS}=await import('./registry');byId=new Map(SPECS.map(s=>[s.id,s]));}
- return byId.get(id)||null;
+ // A source the source layer's agent declared: its spec is in the registry.
+ return byId.get(id)||(await (await import('./declared')).declared()).get(id)?.spec||null;
 }
 export const isPrivate=(s:SourceSpec)=>s.via?.provider==='connector';
 
@@ -49,6 +50,7 @@ export function checkArgs(s:SourceSpec,operation:string,params:Row):Row{
 export async function callStudied(s:SourceSpec,operation:string,params:Row,ctx:{userId:string;agent?:{id:string}|null},signal?:AbortSignal):Promise<unknown>{
  const args=checkArgs(s,operation,params);
  if(isPrivate(s))return callPrivate(s,operation,args,ctx.userId,signal);
+ const d=await import('./declared');if(d.callOf(s,operation)){const {datasetScope}=await import('@/app/data-tools/datasets');return d.runDeclared(s,operation,args,datasetScope(ctx),signal);}
  const {callPublicSource}=await import('@/app/public-data/service');
  return callPublicSource(s.via?.provider||s.id,operation,args,ctx,signal);
 }

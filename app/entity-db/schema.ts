@@ -717,6 +717,11 @@ export const MIGRATIONS:Migration[]=[
  {version:63,name:'class extends',statements:()=>[
   `alter table object_kinds add column if not exists parent text`,
  ]},
+ // A source the source layer's agent declared (origin 'agent'), beside those written in code.
+ {version:64,name:'declared sources',statements:()=>[
+  `alter table raw_sources add column if not exists origin text not null default 'code'`,
+  `alter table raw_sources add column if not exists made_by text`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

@@ -17,6 +17,8 @@ export type OperationSpec={
  returns:{shape:'records'|'record'|'series'|'table'|'text';fields:FieldSpec[];paging?:string;limits?:string};
  examples:{args:Record<string,unknown>;finds:string}[];
  pitfalls?:string[];
+ // A declared source's operation says how it is called (./declared.ts); one written in code has its code instead.
+ call?:{url:string;format?:string;select?:string;pages?:number;nextPage?:string};
 };
 export type SourceSpec={
  id:string;name:string;publisher:string;

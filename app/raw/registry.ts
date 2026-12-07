@@ -137,9 +137,10 @@ export async function syncRawSources(db:Queryable):Promise<{synced:number;incomp
  const incomplete:string[]=[];
  for(const s of SPECS){const p=specProblems(s);if(p.length)incomplete.push(s.id+': '+p.join('; '));
   await db.query(`insert into raw_sources(id, spec, problems, updated_at) values ($1::text, $2::jsonb, $3::text[], now())
-   on conflict (id) do update set spec=excluded.spec, problems=excluded.problems, updated_at=now()`,[s.id,JSON.stringify(s),p]);}
+   on conflict (id) do update set spec=excluded.spec, problems=excluded.problems, origin='code', updated_at=now()`,[s.id,JSON.stringify(s),p]);}
  // A source taken out of the code leaves the registry too (its rows are rebuilt from the code on every sync).
- await db.query(`delete from raw_sources where not (id = any($1::text[]))`,[SPECS.map(s=>s.id)]);
+ // (A source the layer's agent declared stays: it is not in the code.)
+ await db.query(`delete from raw_sources where origin='code' and not (id = any($1::text[]))`,[SPECS.map(s=>s.id)]);
  return {synced:SPECS.length,incomplete};
 }
 
@@ -169,6 +170,12 @@ export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):P
    const {enqueue}=await import('@/app/work/queue');
    await enqueue(db,{kind:'source_upkeep',pool:'keeper',target:'source:'+s.id,priority:7,requestedBy:'raw-check',payload:{check:s.check,error}}).catch(()=>{});}
  }
+ // The declared sources: the same check, through their declared calls.
+ const d=await import('./declared');
+ for(const [id,x] of await d.declared(db)){if(only?.length&&!only.includes(id))continue;checked++;
+  const error=await d.checkDeclared(db,x.spec);
+  if(error){failed.push({id,error});const {enqueue}=await import('@/app/work/queue');
+   await enqueue(db,{kind:'source_upkeep',pool:'keeper',target:'source:'+id,priority:7,requestedBy:'raw-check',payload:{check:x.spec.check,error}}).catch(()=>{});}}
  return {checked,failed};
 }
 
