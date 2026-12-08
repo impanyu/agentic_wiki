@@ -10,7 +10,7 @@ import {SearchBox} from '@/app/search-box';
 import {isPacked,unpackRows} from '@/app/seo/pack-rows';
 import {NodeGrid,recordVisit,FollowButton} from '@/app/explore';
 import type {NodeCard} from '@/app/entity-db/pages';
-import {SITE_NAME,PUBLIC_EDITION} from '@/app/edition';
+import {SITE_NAME} from '@/app/edition';
 import {AskTargets,RankingView} from '@/app/seo/link-context';
 import {ThemeToggle} from '@/app/theme';
 import Ranking from '@/app/workflows/viz/ranking';

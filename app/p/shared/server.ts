@@ -1,7 +1,6 @@
 import {getPage,database} from '@/db/store';
 import {env} from '@/server/runtime';
 import {contextFiles} from '@/app/context-files/server';
-import {editionPageSql} from '@/app/edition';
 import {blockWorkflow,excludedComponents} from '@/app/workflows/component-block';
 import {runClientAction,parseCsv} from '@/app/workflows/client-run';
 import type {AnswerPage} from '@/app/page-types';
@@ -62,7 +61,7 @@ export async function resolveQuestions(questions:string[]):Promise<Record<string
  const keys=[...new Set(questions.map(questionKey).filter(Boolean))];const out:Record<string,string>={};
  for(let i=0;i<keys.length;i+=200){
   const chunk=keys.slice(i,i+200),marks=chunk.map(()=>'?').join(',');
-  const rows=await database().prepare(`SELECT id,title,question FROM pages p WHERE p.visibility='public' AND ${editionPageSql('p')} AND (lower(p.title) IN (${marks}) OR lower(p.question) IN (${marks}))
+  const rows=await database().prepare(`SELECT id,title,question FROM pages p WHERE p.visibility='public' AND p.kind<>'dynamic' AND (lower(p.title) IN (${marks}) OR lower(p.question) IN (${marks}))
    AND NOT EXISTS(SELECT 1 FROM page_aliases a WHERE a.id=p.id) ORDER BY p.created_at`).bind(...chunk,...chunk).all<{id:string;title:string;question:string}>();
   for(const r of rows.results){const path=pagePath(r.id,r.title);for(const k of [questionKey(r.title),questionKey(r.question||'')])if(k&&chunk.includes(k)&&!out[k])out[k]=path;}
  }
@@ -78,7 +77,7 @@ export async function resolveQuestions(questions:string[]):Promise<Record<string
 // ───────────── sitemap ─────────────
 // Pages per sitemap file; a ranking page adds one URL per extra criterion (at most 8), so a file stays under 50,000 URLs.
 export const SITEMAP_SIZE=5_000;
-const listSql=`FROM pages p WHERE p.visibility='public' AND p.kind<>'dynamic' AND ${editionPageSql('p')} AND NOT EXISTS(SELECT 1 FROM page_aliases a WHERE a.id=p.id)`;
+const listSql=`FROM pages p WHERE p.visibility='public' AND p.kind<>'dynamic' AND NOT EXISTS(SELECT 1 FROM page_aliases a WHERE a.id=p.id)`;
 export async function countSitemapPages():Promise<number>{
  return Number((await database().prepare(`SELECT count(*) n ${listSql}`).first<{n:number}>())?.n||0);
 }

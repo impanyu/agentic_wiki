@@ -1,4 +1,3 @@
-import {PUBLIC_EDITION} from './edition';
 import type { Metadata } from "next";
 import "./globals.css";
 import "./rankwiki-theme.css";
@@ -8,7 +7,7 @@ import {requestLocale} from "./i18n/request";
 import {dirOf,langTag} from "./i18n/locales";
 
 export const metadata: Metadata = {
-  title: PUBLIC_EDITION?"RankWiki · Search any entity, rank any category":"AgenticWiKi · A question is an address",
+  title: "RankWiki · Search any entity, rank any category",
   description: "Enter a question like an address. Open one consistent answer.",
   other: {
     "codex-preview": "development",

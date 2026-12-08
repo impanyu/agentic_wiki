@@ -1,9 +1,7 @@
-import {parametersSchema} from '@/app/components-registry/contracts';
 import {z} from 'zod';
 import {getActor} from '@/app/actor';
 import {database,getPage,reply,sameOrigin} from '@/db/store';
-import {executeConversion} from '@/app/dynamic/execute';
-const visitSchema=z.object({id:z.string().uuid(),pageId:z.string().min(1).max(200),question:z.string().max(4000),parameters:parametersSchema.optional(),legacy:z.boolean().optional()});
+const visitSchema=z.object({id:z.string().uuid(),pageId:z.string().min(1).max(200),question:z.string().max(4000),legacy:z.boolean().optional()});
 const removeSchema=z.union([z.object({id:z.string().uuid()}).strict(),z.object({pageId:z.string().min(1).max(200)}).strict()]);
 export async function POST(request:Request){
  const actor=await getActor(request);const respond=(data:unknown,status=200)=>actor.finish(reply(data,status));
@@ -13,11 +11,7 @@ export async function POST(request:Request){
   const data=parsed.data,page=await getPage(data.pageId,actor.userId);
   if(!page||page.kind==='resource')return respond({error:'This page is private or does not exist.'},404);
   const now=Date.now();
-  // Only unit-converter pages normalize their input through the converter; every
-  // other app keeps its validated parameters as given.
-  let parameters:unknown={};
-  if(page.kind==='dynamic'&&data.parameters){try{parameters=page.dynamic?.template==='unit-converter-v1'?executeConversion(data.parameters).input:parametersSchema.parse(data.parameters);}catch{parameters={};}}
-  await database().prepare('INSERT OR IGNORE INTO page_visits(id,owner_key,page_id,title,question,parameters,visited_at,recorded_at) VALUES(?,?,?,?,?,?,?,?)').bind(data.id,actor.historyKey,page.id,page.title,data.question,JSON.stringify(parameters),data.legacy?null:now,now).run();
+  await database().prepare('INSERT OR IGNORE INTO page_visits(id,owner_key,page_id,title,question,parameters,visited_at,recorded_at) VALUES(?,?,?,?,?,?,?,?)').bind(data.id,actor.historyKey,page.id,page.title,data.question,'{}',data.legacy?null:now,now).run();
   return respond({saved:true});
  }catch{return respond({error:'Could not save this visit.'},503);}
 }

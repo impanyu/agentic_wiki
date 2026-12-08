@@ -3,7 +3,7 @@ import {useState} from 'react';
 import {Layers,ArrowRight} from 'lucide-react';
 import {UiContext,usePageUi} from '@/app/i18n/client';
 import {AnswerText} from '@/app/answer-text';
-import {SITE_NAME,PUBLIC_EDITION} from '@/app/edition';
+import {SITE_NAME} from '@/app/edition';
 import type {AnswerPage} from '@/app/page-types';
 import {AskTargets,RankingView} from '@/app/seo/link-context';
 import {pagePath} from '@/app/seo/urls';
@@ -27,7 +27,7 @@ export function Reader({page,title:initialTitle,titles,preloaded,askTargets,rank
    <a className="browser-brand" href="/" title={t('Home')} aria-label={SITE_NAME}><Layers size={22} aria-hidden="true"/><span>{SITE_NAME}</span></a>
    <form className="address-bar" action="/" method="get" role="search">
     <label htmlFor="address" className="sr-only">{t('Question or context')}</label>
-    <input id="address" name="ask" type="text" placeholder={PUBLIC_EDITION?t('Search an entity or a ranking — e.g. Countries, iPhone 17, Perfumes'):t('Enter a question or context')} maxLength={4000} autoComplete="off" enterKeyHint="go" spellCheck={false}/>
+    <input id="address" name="ask" type="text" placeholder={t('Search an entity or a ranking — e.g. Countries, iPhone 17, Perfumes')} maxLength={4000} autoComplete="off" enterKeyHint="go" spellCheck={false}/>
     <button type="submit" className="go-button" aria-label={t('Open answer')} title={t('Open answer · Enter')}><ArrowRight size={18}/></button>
    </form>
   </header>

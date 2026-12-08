@@ -39,31 +39,14 @@ export async function runAgentResponse(agent:Agent,payload:Record<string,any>,si
  if(options.avoidModel)payload.avoidModel=options.avoidModel;
  Object.assign(payload,reasoningOptions(selected,agent.role,options.reasoningEffort));
  payload.include=[...new Set([...(payload.include||[]),'reasoning.encrypted_content'])];
- const connected=options.tools!==false&&/generation|coding|composer|coder|content-update|^(comments|page):/.test(agent.role);
- const toolbox=connected?await (await import('./tools')).applicationToolbox(agent,options.context,signal):null;
- if(toolbox){payload.tools=[...(payload.tools||[]),...toolbox.tools];payload.instructions+=' '+toolbox.instructions;}
  if(options.webSearch&&!payload.tools?.some((t:any)=>t.type==='web_search'))payload.tools=[...(payload.tools||[]),{type:'web_search'}];
  if(payload.tools?.some((t:any)=>t.type==='web_search')&&!payload.include?.includes('web_search_call.action.sources'))payload.include=[...(payload.include||[]),'web_search_call.action.sources'];
  if(payload.tools)payload.tools=payload.tools.filter((t:any,i:number,all:any[])=>all.findIndex(x=>(x.name||x.type)===(t.name||t.type))===i);
  if(options.webSearch)payload.tool_choice=options.webSearch===true?'required':'auto';
- if(connected&&!/^(content|app)-generation$/.test(agent.role)&&/^gpt-(?:5\.4|5\.6)/.test(selected)){
-  payload.tools.push({type:'function',name:'set_reasoning_effort',description:'Adjust your next reasoning step. Use low for routine work, medium for complex code or multi-step analysis, high only when necessary. This changes effort, not tools or permissions.',strict:true,parameters:{type:'object',additionalProperties:false,properties:{effort:{type:'string',enum:['low','medium','high']}},required:['effort']}});
- }
- if(connected&&(options.delegationDepth||0)<2)payload.tools.push({type:'function',name:'delegate_task',description:'Optionally ask a specialist to complete a bounded task using the same current-user permissions and tools. Return useful findings or code; delegation is never a required stage.',strict:true,parameters:{type:'object',additionalProperties:false,properties:{specialty:{type:'string',enum:['coding','research','review']},task:{type:'string'}},required:['specialty','task']}});
  if(options.extraTools)payload.tools=[...(payload.tools||[]).filter((t:any)=>!options.extraTools!.some(x=>x.name===t.name)),...options.extraTools];
- const journal=runJournal(agent);let lastModel='';
- return runToolLoop({payload,signal,timeoutMs:options.timeoutMs,maxRounds:options.maxRounds,maxCalls:options.maxCalls,maxInputChars:options.maxInputChars,maxValidationRetries:options.maxValidationRetries,validateFinal:options.validateFinal,event:async e=>{await journal(e);options.onEvent?.(e);},request:async current=>{const response=await (request?request(current):respond(current as LLMRequest,signal));lastModel=response?.llm?.model||current.model;return response;},execute:async(name,args)=>{
-  if(name==='set_reasoning_effort'&&connected&&!/^(content|app)-generation$/.test(agent.role)&&['low','medium','high'].includes(args.effort)){Object.assign(payload,reasoningOptions(selected,agent.role,args.effort));return {data:{effort:args.effort}};}
-  if(name==='delegate_task'&&connected&&(options.delegationDepth||0)<2){
-   if(!['coding','research','review'].includes(args.specialty)||typeof args.task!=='string'||!args.task.trim()||args.task.length>16000)throw Error('Invalid specialist task.');
-   const pageId=/^(comments|page):/.test(agent.role)?agent.role.replace(/^(comments|page):/,''):options.context?.pageId;
-   if(pageId&&!await getPage(pageId,agent.ownerId))throw Error('Page context is inaccessible.');
-   const child=await spawnAgent('generation-'+args.specialty,agent.ownerId,agent);
-   const result=await askAgent(child,'Complete the delegated task and return findings, code, and any limitations. You act for the same user as your parent. Respect all inherited instructions and constraints. Do not claim an edit was saved when it is only a preview. Parent instructions: '+payload.instructions,{task:args.task}, {type:'object',additionalProperties:false,properties:{result:{type:'string'}},required:['result']},signal,undefined,[],{...options,context:{...options.context,pageId,userId:agent.ownerId,ownerId:agent.ownerId,agent:child} as AgentContext,delegationDepth:(options.delegationDepth||0)+1,validateFinal:undefined,llmClass:undefined,avoidModel:args.specialty==='review'?lastModel||payload.model:undefined,reasoningEffort:args.specialty==='coding'?'medium':undefined});
-   return {data:{agentId:child.id,...result}};
-  }
+ const journal=runJournal(agent);
+ return runToolLoop({payload,signal,timeoutMs:options.timeoutMs,maxRounds:options.maxRounds,maxCalls:options.maxCalls,maxInputChars:options.maxInputChars,maxValidationRetries:options.maxValidationRetries,validateFinal:options.validateFinal,event:async e=>{await journal(e);options.onEvent?.(e);},request:async current=>(request?request(current):respond(current as LLMRequest,signal)),execute:async(name,args)=>{
   if(options.extraTools?.some(t=>t.name===name)&&options.executeExtra)return options.executeExtra(name,args);
-  if(toolbox)return toolbox.execute(name,args);
   throw Error('Unknown agent tool.');
  }});
 }

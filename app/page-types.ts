@@ -1,6 +1,5 @@
 export type AnswerPage = {
   sessionId?:string;
-  contextIndex?:{kind:'pages'|'jobs';items:import('./context-index/server').ContextIndexItem[]};
   forks?: {id:string;title:string;visibility:'public'|'private';publicWrite?:boolean;createdAt:string;removable?:boolean;isOriginal?:boolean}[];
   links?: import('./internal-links').InternalLink[];
   kind?: 'static'|'dynamic'|'resource';
@@ -10,13 +9,11 @@ export type AnswerPage = {
   applicationResult?: import('./components-registry/contracts').Parameters;
   runtimeError?: string;
   runtimePending?: boolean;
-  view?:import('./page-programs/contracts').PageView;
-  proposals?:import('./page-programs/runtime').ProgramProposal[];
   runtime?: import('./dynamic/units').ConversionResult;
   id: string;
   question?: string;
   language: string;
-  labels: {routingFresh?:boolean;richContent?:import('./page-editor/document').RichNode;richBody?:string;sourceMedia?:import('./url-content/media').SourceMedia[];sourceUrl?:string;sourceSummary?:string;indexEntries?:import('./disambiguation/view').IndexEntry[];templateId?:import('./templates/catalog').TemplateId;overview?:string;contents?:string;sources?:string};
+  labels: {routingFresh?:boolean;richContent?:import('./page-editor/document').RichNode;richBody?:string;sourceMedia?:import('./url-content/media').SourceMedia[];sourceUrl?:string;sourceSummary?:string;indexEntries?:import('./disambiguation/view').IndexEntry[];templateId?:string;overview?:string;contents?:string;sources?:string};
   title: string;
   summary: string;
   body: string;

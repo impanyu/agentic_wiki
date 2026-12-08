@@ -4,7 +4,7 @@ import {runEntityTool} from '@/app/entity-db/tools';
 import {runDataTool} from '@/app/data-tools';
 import {callPublicSource} from '@/app/public-data/service';
 import {recordRecipeRun,type Recipe} from './config';
-import {CURATED_ONLY,uncuratedSteps} from '@/app/raw/curated';
+import {uncuratedSteps} from '@/app/raw/curated';
 // The crawler: runs a collector's recipe — the same tool calls an agent would make, in order, with no
 // model. "$<step id>" in an argument is replaced by that step's dataset id (or the step's value at a
 // path: "$src.dataset.datasetId"). Only collection tools may run: public sources, fetching and
@@ -135,7 +135,7 @@ export const usesOwnModel=(steps:unknown)=>Array.isArray(steps)&&steps.some(s=>s
 export async function runRecipe(db:Queryable,recipe:Recipe,signal?:AbortSignal){
  // Curated sources only: a rule reading anything else is not run; it waits (status "uncurated") until a collector
  // rewrites it on a curated source (check class-recipe-uncurated → source_review). Saving the rule makes it active again.
- if(CURATED_ONLY){const bad=await uncuratedSteps(recipe.steps as never);
+ {const bad=await uncuratedSteps(recipe.steps as never);
   if(bad.length){const result={ok:false,uncurated:true,steps:[] as StepResult[],error:'UNCURATED: '+bad.join('; ')+'. Rewrite the rule on curated sources (source_get).'};
    await db.query("update recipes set status='uncurated', last_result=$2::jsonb, updated_at=now() where id=$1::uuid",[recipe.id,JSON.stringify(result)]);return result;}}
  if(usesOwnModel(recipe.steps)){const {poolOnline}=await import('@/app/llm/pool');

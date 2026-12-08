@@ -49,34 +49,15 @@ export function checkArgs(s:SourceSpec,operation:string,params:Row):Row{
 // Call a studied public source: the provider behind it (its own, or the shared portal adapter with the portal fixed).
 export async function callStudied(s:SourceSpec,operation:string,params:Row,ctx:{userId:string;agent?:{id:string}|null},signal?:AbortSignal):Promise<unknown>{
  const args=checkArgs(s,operation,params);
- if(isPrivate(s))return callPrivate(s,operation,args,ctx.userId,signal);
+ if(isPrivate(s))return callPrivate(s);
  const d=await import('./declared');if(d.callOf(s,operation)){const {datasetScope}=await import('@/app/data-tools/datasets');return d.runDeclared(s,operation,args,datasetScope(ctx),signal);}
  const {callPublicSource}=await import('@/app/public-data/service');
  return callPublicSource(s.via?.provider||s.id,operation,args,ctx,signal);
 }
 
-// A private platform is read through the asking user's own connection to it, never anyone else's: the values read
-// belong to that user (stored under their access descriptor by the Data layer).
-const STORAGE:Record<string,string>={'google-drive':'google',dropbox:'dropbox',onedrive:'onedrive'};
-async function callPrivate(s:SourceSpec,operation:string,args:Row,userId:string,signal?:AbortSignal):Promise<unknown>{
- if(!userId||userId==='system'||userId.startsWith('guest:'))throw Error(s.name+' is a private platform: it is read only through a signed-in user\'s own connection.');
+// A private platform is read only through a user's own connection to it, and this site has no user connections: it
+// reads public data only. The platforms stay in the catalog (their specs say what a connection would give).
+async function callPrivate(s:SourceSpec):Promise<unknown>{
  const {PRIVATE_PLATFORMS}=await import('./private-platforms');const p=PRIVATE_PLATFORMS.find(x=>'private:'+x.id===s.id);if(!p)throw Error('Unknown platform '+s.id);
- const {connections,callConnector}=await import('@/app/connectors/service');
- const norm=(u:string)=>u.replace(/\/+$/,'').toLowerCase();
- const c=(await connections(userId)).find(x=>x.connected&&x.enabled&&(STORAGE[p.id]?x.id===STORAGE[p.id]:!!p.url&&!!(x as {url?:string}).url&&norm(String((x as {url?:string}).url))===norm(p.url)));
- if(!c)throw Error('Connect '+p.name+' first (Connectors: '+p.setup+').');
- if(p.kind==='mcp'){
-  if(operation==='tools')return {rows:c.tools.filter(t=>c.allowed.includes(t.name)).map(t=>({name:t.name,description:t.description}))};
-  // Collection only reads: a tool that may change the user's data is not called from here.
-  const tool=c.tools.find(t=>t.name===String(args.tool));
-  if(!tool)throw Error(p.name+' has no tool '+args.tool+'; its tools: '+c.tools.map(t=>t.name).join(', '));
-  if(!tool.annotations?.readOnlyHint)throw Error(p.name+'.'+tool.name+' is not marked read-only by the platform: data collection uses read tools only.');
-  let a:unknown={};try{a=args.args?JSON.parse(String(args.args)):{};}catch{throw Error('args must be a JSON object.');}
-  return callConnector(userId,c.id,String(args.tool),a,undefined,signal);
- }
- if(p.kind==='storage'){
-  if(operation==='list')return callConnector(userId,c.id,'list',args.path?{parent:String(args.path)}:{rootOnly:true},undefined,signal);
-  return callConnector(userId,c.id,'read',{id:String(args.item)},undefined,signal);
- }
- throw Error(p.name+' connections are not available yet.');
+ throw Error(p.name+' is a private platform: it is read only through a user\'s own connection, and this site reads public data only.');
 }

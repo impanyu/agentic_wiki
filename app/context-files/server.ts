@@ -1,5 +1,5 @@
 import {folderPath} from './tree';
-import {canWritePage} from '@/app/page-permissions';
+
 import {Buffer} from 'node:buffer';
 import {env} from '@/server/runtime';
 import {database,getPage} from '@/db/store';
@@ -10,7 +10,7 @@ export async function contextFiles(pageId:string,userId:string){
  const rows=await database().prepare(contextFilesSql).bind(pageId,userId,userId).all<{id:string;owner_id:string;scope:string;folder_path:string;display_name:string|null;created_at:string;payload:string}>();
  return rows.results.map(r=>({row:r,data:JSON.parse(r.payload)}));
 }
-export async function listContextFiles(pageId:string,userId:string):Promise<ContextFile[]>{const page=await getPage(pageId,userId);return (await contextFiles(pageId,userId)).map(({row,data})=>({id:row.id,name:row.display_name||data.fileName,folderPath:row.folder_path||'',mimeType:data.mimeType||'application/octet-stream',size:data.size,createdAt:row.created_at,url:'/api/pages/'+encodeURIComponent(pageId)+'/files/'+encodeURIComponent(row.id),owned:row.owner_id===userId,removable:row.scope!==''?row.owner_id===userId:canWritePage(page)}));}
+export async function listContextFiles(pageId:string,userId:string):Promise<ContextFile[]>{const page=await getPage(pageId,userId);return (await contextFiles(pageId,userId)).map(({row,data})=>({id:row.id,name:row.display_name||data.fileName,folderPath:row.folder_path||'',mimeType:data.mimeType||'application/octet-stream',size:data.size,createdAt:row.created_at,url:'/api/pages/'+encodeURIComponent(pageId)+'/files/'+encodeURIComponent(row.id),owned:row.owner_id===userId,removable:row.scope!==''?row.owner_id===userId:false}));}
 export async function attachContextFile(pageId:string,componentId:string,userId:string,path='',fileId?:string){
  const folder=folderPath(path),id=fileId||crypto.randomUUID();
  const page=await getPage(pageId,userId);if(!page)throw Error('Page is unavailable.');

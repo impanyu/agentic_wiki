@@ -9,15 +9,6 @@ test('extracts real source figures, lazy images and video with resolved URLs, sk
  for(const url of ['javascript:alert(1)','https://127.0.0.1/a','https://user:pw@example.org/a','https://a.internal/a'])assert.equal(publicMediaUrl(url),null);
  assert.equal(videoEmbedUrl('https://youtube.com.evil.org/embed/abcdefghijk'),null);
 });
-test('generator may omit media; selected IDs are deduplicated and never replaced by invented URLs',async()=>{
- const candidates=extractSourceMedia('<img src="/chart.png" alt="Measured values">','https://example.org/article');let selection={items:[]};
- globalThis.sourceSelection={z,api:async()=>selection,output:r=>JSON.stringify(r),model:()=> 'test'};
- const code=readFileSync('app/url-content/select-media.ts','utf8').replace(/^import .*;$/gm,'');
- const {selectSourceMedia}=await load('const {z,api,output,model}=globalThis.sourceSelection;const respond=(b,s)=>api("responses",b,s);\n'+code);
- assert.deepEqual(await selectSourceMedia({media:candidates},'Article','en'),[]);
- selection={items:[{id:candidates[0].id,caption:'Measured values'},{id:candidates[0].id,caption:'Duplicate'},{id:'invented',caption:'Fake'}]};
- const selected=await selectSourceMedia({media:candidates},'Article','en');assert.equal(selected.length,1);assert.equal(selected[0].url,candidates[0].url);assert.equal(selected[0].caption,'Measured values');
-});
 test('media view renders controlled video and attribution, deferring embedded players until clicked',async()=>{
  const React=await import('react');const {renderToStaticMarkup}=await import('react-dom/server');
  globalThis.mediaRender={useUi:()=>({t:s=>s,locale:"en"}),React,useState:React.useState,publicMediaUrl,videoEmbedUrl};

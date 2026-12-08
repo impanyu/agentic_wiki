@@ -1,9 +1,9 @@
-import {SITE_NAME,PUBLIC_EDITION} from '@/app/edition';
+import {SITE_NAME} from '@/app/edition';
 import { env } from '@/server/runtime';
 import { cookie, hash, origin, sessionCookie, requestCookie } from '@/server/auth';
 const copy={
- en:{title:'Sign out of '+SITE_NAME+'?',body:'You will leave this device signed out. '+(PUBLIC_EDITION?'Your history stays saved in your account.':'Your pages, history and connectors stay saved in your account.'),confirm:'Sign out',cancel:'Cancel'},
- zh:{title:'退出 '+SITE_NAME+'？',body:'退出后此设备将不再保持登录。'+(PUBLIC_EDITION?'你的浏览记录仍会保存在账户中。':'你的页面、浏览记录和连接器仍会保存在账户中。'),confirm:'退出登录',cancel:'取消'},
+ en:{title:'Sign out of '+SITE_NAME+'?',body:'You will leave this device signed out. Your history stays saved in your account.',confirm:'Sign out',cancel:'Cancel'},
+ zh:{title:'退出 '+SITE_NAME+'？',body:'退出后此设备将不再保持登录。你的浏览记录仍会保存在账户中。',confirm:'退出登录',cancel:'取消'},
 };
 const style=`:root{color-scheme:light dark;--bg:#f1f3f6;--card:#fff;--text:#1f2a3d;--muted:#5f6b80;--line:#dce1e8;--brand:#47536a;--primary:#2f5bd3;--primary-hover:#244bb4}
 @media(prefers-color-scheme:dark){:root{--bg:#12161d;--card:#1b212b;--text:#e7ebf2;--muted:#9aa5b8;--line:#2c3441;--brand:#c3cad6;--primary:#4f7cf0;--primary-hover:#6a91f5}}

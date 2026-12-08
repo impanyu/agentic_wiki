@@ -1,10 +1,8 @@
-import {PUBLIC_EDITION} from '@/app/edition';
 // Curated sources only (user decision 2026-12-03). RankWiki collects data only from curated sources: sources studied
 // one by one into a full spec and a provider (app/raw/sources, app/raw/providers). Open data portals ("portal:<host>",
 // one shared adapter, not studied one by one), private platforms, catalogue leads and raw web fetching are not
 // curated. Data that only such sources hold waits until its source is curated. The source maintainer (keeper) keeps
 // the fetching tools to study new sources; nobody else collects with them, and no collection rule may use them.
-export const CURATED_ONLY=PUBLIC_EDITION;
 export const isCuratedId=(id:string)=>!!id&&!id.startsWith('portal:')&&!id.startsWith('private:');
 export async function curatedSpec(id:string){
  const {studiedSpec}=await import('./interface');const s=await studiedSpec(String(id||'').trim());
@@ -15,7 +13,7 @@ export async function curatedSpec(id:string){
 }
 export const notCurated=(what:string)=>what+' is not a curated source: RankWiki collects only from curated sources (raw_spec with an empty id lists them; source_catalog finds them by subject). When none of them holds the data, leave it: it waits until its source is curated.';
 export async function requireCurated(source:string){
- if(!CURATED_ONLY)return;if(!(await curatedSpec(source)))throw Error(notCurated('"'+source+'"'));
+ if(!(await curatedSpec(source)))throw Error(notCurated('"'+source+'"'));
 }
 // The hosts of the curated sources (homepage, docs and the addresses their access notes name): a curated source's
 // published bulk file may be loaded with bulk_import.

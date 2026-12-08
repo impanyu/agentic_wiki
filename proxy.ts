@@ -1,27 +1,9 @@
 import {NextResponse,type NextRequest} from 'next/server';
-import {PUBLIC_EDITION} from '@/app/edition';
 import {isLocale,DEFAULT_LOCALE} from '@/app/i18n/locales';
-// The public edition (rankwiki) serves public data only. These routes manage user
-// connectors, drives, uploads, Page files, page editing, chat, forks and visibility;
-// here they do not exist. Reading pages and their generated files stays open.
-const CLOSED:[RegExp,string[]?][]=[
- [/^\/api\/(connectors|storage|connections|arcgis|sandboxes|links|live-agents)(\/|$)/],
- [/^\/api\/components\/(upload|[^/]+\/(configure-api|execute))(\/|$)/],
- [/^\/drive-picker(\/|$)/],
- [/^\/api\/pages\/[^/]+\/(drive|arcgis|code-tools|fork|content|chat|live-agent|versions|resources|workflow|run|preview-run|paper-notes)(\/|$)/],
- [/^\/api\/pages\/[^/]+\/files(\/|$)/,['POST','PUT','PATCH','DELETE']],
- [/^\/api\/pages\/[^/]+\/?$/,['POST','PUT','PATCH','DELETE']],
-];
-export function closedInPublicEdition(path:string,method:string){
- // The scheduler's heartbeat stays open (its own per-boot token guards it): recipes, vectors, the manager and the
- // team queue all run on it.
- if(path==='/api/live-agents/tick')return false;
- return CLOSED.some(([pattern,methods])=>pattern.test(path)&&(!methods||methods.includes(method.toUpperCase())));
-}
 // The language the reader chose (the switcher sets it; a first visit to a /<code>/ page sets it when none is set).
 export const LANG_COOKIE='rw-lang';
 // Bare addresses that are not reader pages keep their one address: sign-in, operator pages, files (an extension).
-const NO_LANGUAGE=/^\/(auth|admin|workflow-preview|drive-picker|p)(\/|$)|\.[a-z0-9]+$/i;
+const NO_LANGUAGE=/^\/(auth|admin|p)(\/|$)|\.[a-z0-9]+$/i;
 export function languageRedirect(request:NextRequest){
  if(request.method!=='GET'&&request.method!=='HEAD')return null;
  const code=request.cookies.get(LANG_COOKIE)?.value,path=request.nextUrl.pathname;
@@ -33,10 +15,7 @@ export function languageRedirect(request:NextRequest){
 }
 export function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
- if(path.startsWith('/api/')||path.startsWith('/drive-picker')){
-  if(PUBLIC_EDITION&&closedInPublicEdition(path,request.method))return NextResponse.json({error:'Not available on this wiki.'},{status:404});
-  return NextResponse.next();
- }
+ if(path.startsWith('/api/'))return NextResponse.next();
  // Language editions: /<code>/… is the page at /… rendered in that language; /en/… is the bare address.
  const m=/^\/([a-z]{2,3}(?:-[a-z]{2,4})?)(\/.*)?$/.exec(path);
  if(m&&isLocale(m[1])){

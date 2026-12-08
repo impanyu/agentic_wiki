@@ -1,6 +1,0 @@
-'use client';
-import {useUi} from '@/app/i18n/client';
-import {useEffect,useState} from 'react';import {FileBrowser,type FileEntry} from './file-browser';
-export function UploadedFiles({language}:{language:string}){
- const {t,locale}=useUi();
-const [items,setItems]=useState<FileEntry[]>([]),[next,setNext]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const zh=language.startsWith('zh');async function load(after?:string){setBusy(true);setError('');try{const r=await fetch('/api/files'+(after?'?after='+encodeURIComponent(after):'')),d=await r.json() as {error?:string;items:FileEntry[];next:string|null};if(!r.ok)throw Error(d.error);setItems(old=>after?[...old,...d.items]:d.items);setNext(d.next);}catch(e){setError(String(e));}finally{setBusy(false);}}useEffect(()=>{void load();},[]);return <><div className="template-actions"><button disabled={busy} onClick={()=>void load()}>{t("Refresh files")}</button>{busy&&<span role="status">{t("Loading…")}</span>}</div><FileBrowser items={items} title={t("My uploads")} language={language}/>{error&&<p role="alert">{t(error)}</p>}{next&&<button disabled={busy} onClick={()=>void load(next)}>{t("Load more")}</button>}</>;}

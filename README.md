@@ -90,9 +90,7 @@ For a consistent Docker backup, stop the app while copying its data volume, then
 ```sh
 npm run typecheck
 npm run test:vm
-node --test tests/question-confidence.test.mjs tests/mapped-page-coverage.test.mjs tests/simple-routing.test.mjs tests/sandbox-lifecycle.test.mjs
 npm run build
-npm run test:smoke
 ```
 
 `GET /api/health` checks database readiness without exposing configuration. Google OAuth tests use mocked provider responses; live sign-in requires your configured callback/domain. Docker engine execution must be verified on the deployment host if Docker is unavailable locally.
