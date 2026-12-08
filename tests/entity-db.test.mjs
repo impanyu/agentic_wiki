@@ -10,7 +10,7 @@ export const datasetScope=ctx=>ctx.agent?.id||ctx.userId||'anonymous';
 export async function loadDataset(scope,id){const d=store.get(scope+'/'+id);if(!d)throw Error('Unknown dataset '+id);return d;}
 export async function saveDataset(scope,input){const id='ds_test'+String(++n).padStart(8,'0');const rows=input.rows;const columns=input.columns||[...new Set(rows.flatMap(r=>Object.keys(r)))];store.set(scope+'/'+id,{id,title:input.title,source:input.source,columns,rows,notes:input.notes});return {datasetId:id,title:input.title,source:input.source,rowCount:rows.length,columns:columns.map(name=>({name})),preview:rows.slice(0,8),notes:input.notes};}
 `);
-for(const f of ['client','scope','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','tools','tree-index','members','class-tree','site-map','topic-text','access']){
+for(const f of ['client','scope','schema','metrics','embeddings','units','reserved','repo','inherit','dedup','tools','tree-index','members','class-tree','site-map','topic-text','access','history']){
  let js=ts.transpileModule(readFileSync(new URL(`../app/entity-db/${f}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
@@ -866,4 +866,52 @@ test('the database enforces the templates: record counts fields outside the clas
  const {rows:[e]}=await db.query(`select id from entities where name='Mount R'`);
  await assert.rejects(()=>db.query(`insert into observations(entity_id,metric,value) values ($1,'colour_index',3)`,[e.id]),/not in the template/);
  await st('off');
+});
+
+test('the database records the history of the stored data itself: one record per statement, only what changed, nothing for bookkeeping',async()=>{
+ const n0=Number((await db.query('select coalesce(max(n),0) n from data_history')).rows[0].n);
+ const since=async()=>(await db.query('select tbl, action, rows, data, task from data_history where n > $1 order by n',[n0])).rows;
+ const id=(await db.query(`insert into entities(type,name,attributes) values ('h_city','Histown','{"population":10,"mayor":"A"}'::jsonb) returning id`)).rows[0].id;
+ await db.query(`update entities set has_page=true, updated_at=now() where id=$1`,[id]); // bookkeeping: no record
+ await db.query(`update entities set attributes=attributes||'{"population":11,"river":"R"}'::jsonb where id=$1`,[id]);
+ await db.query(`update entities set name='Histown 2' where id=$1`,[id]);
+ await db.query(`select set_config('app.task','task-9',false)`);
+ await db.query(`insert into observations(entity_id,metric,value,period,source) values ($1,'h_pop',1,'2020','s'),($1,'h_pop',2,'2021','s')`,[id]);
+ await db.query(`select set_config('app.task','',false)`);
+ await db.query(`update observations set retrieved_at=now() where entity_id=$1`,[id]); // bookkeeping
+ await db.query(`update observations set value=value+10 where entity_id=$1`,[id]);
+ await db.query(`delete from observations where entity_id=$1 and period='2020'`,[id]);
+ const h=(await since()).filter(r=>r.tbl==='entities'||r.tbl==='observations');
+ assert.deepEqual(h.map(r=>r.tbl+' '+r.action+' '+r.rows),['entities insert 1','entities update 1','entities update 1','observations insert 2','observations update 2','observations delete 1']);
+ assert.deepEqual(h[0].data,[[id]]);
+ assert.deepEqual(h[1].data,[{key:[id],was:{attributes:{population:10,river:null}}}]);
+ assert.deepEqual(h[2].data,[{key:[id],was:{name:'Histown',attributes:{}}}]);
+ assert.equal(h[3].task,'task-9');assert.equal(h[4].task,null);
+ assert.deepEqual(h[4].data.map(x=>x.was.value).sort(),[1,2]);
+ assert.equal(h[5].data[0].period,'2020');assert.equal(Number(h[5].data[0].value),11);
+ await db.query('delete from entities where id=$1',[id]);
+});
+
+test('the stored data goes back to a moment: what was added goes, what was changed gets its earlier values, what was removed returns; going back can itself be undone',async()=>{
+ const hist=await import(new URL('history.mjs',out));
+ const keep=(await db.query(`insert into entities(type,name,attributes) values ('h_town','Keepville','{"population":100,"mayor":"A"}'::jsonb) returning id`)).rows[0].id;
+ const gone=(await db.query(`insert into entities(type,name,attributes) values ('h_town','Goneville','{"population":7}'::jsonb) returning id`)).rows[0].id;
+ await db.query(`insert into observations(entity_id,metric,value,period,source) values ($1,'h_pop',100,'2020','s'),($1,'h_pop',101,'2021','s')`,[keep]);
+ await new Promise(r=>setTimeout(r,30));const then=(await db.query('select now() t')).rows[0].t.toISOString();await new Promise(r=>setTimeout(r,30));
+ await db.query(`update entities set name='Keepville X', attributes=(attributes-'mayor')||'{"population":999,"river":"R"}'::jsonb where id=$1`,[keep]);
+ await db.query('delete from entities where id=$1',[gone]);
+ const fresh=(await db.query(`insert into entities(type,name) values ('h_town','Newville') returning id`)).rows[0].id;
+ await db.query(`update observations set value=5 where entity_id=$1 and period='2020'`,[keep]);
+ await db.query(`delete from observations where entity_id=$1 and period='2021'`,[keep]);
+ await db.query(`insert into observations(entity_id,metric,value,period,source) values ($1,'h_pop',1,'2022','s')`,[keep]);
+ const state=async()=>({towns:(await db.query(`select name, attributes from entities where type='h_town' order by name`)).rows,obs:(await db.query(`select period, value::int v from observations where entity_id=$1 order by period`,[keep])).rows});
+ const after=await state();
+ const plan=await hist.dataBackTo(db,{at:then,dry:true});assert.equal(plan.dry,true);assert.ok(plan.total>=6);assert.deepEqual(await state(),after);
+ const mid=(await db.query('select now() t')).rows[0].t.toISOString();await new Promise(r=>setTimeout(r,30));
+ const back=await hist.dataBackTo(db,{at:then});assert.deepEqual(back.failed,[]);
+ assert.deepEqual(await state(),{towns:[{name:'Goneville',attributes:{population:7}},{name:'Keepville',attributes:{population:100,mayor:'A'}}],obs:[{period:'2020',v:100},{period:'2021',v:101}]});
+ assert.equal((await db.query('select 1 from entities where id=$1',[fresh])).rows.length,0);
+ // Going back was recorded too: undoing it gives the state before it.
+ assert.deepEqual((await hist.dataBackTo(db,{at:mid})).failed,[]);assert.deepEqual(await state(),after);
+ await db.query(`delete from entities where type='h_town'`);
 });

@@ -116,7 +116,7 @@ test('every built-in job parses, calls only operations of its own layer, and has
  // No operation is left outside a job, so nothing runs in the background that cannot be seen.
  const {TOOL_OPS,METHOD_OF,inMethods}=await import(new URL('project-tools.mjs',out).href); // the agents' working operations: called on demand
  assert.ok(Object.keys(TOOL_OPS).length>=40);assert.equal(new Set(Object.values(METHOD_OF)).size>=45,true);assert.equal(inMethods('call save_recipe, then run_recipe and data_query'),'call recipe.save, then recipe.run and entity.query');
- assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&!(k in TOOL_OPS)&&!['message.map','class.define','job.run','task.undo','source.define','source.remove','source.find','source.studied','source.spec','source.describe','source.fetch','entity.query','page.offer','page.define_class','page.define_api'].includes(k)),[]); // these are called on demand, by agents and by the jobs they write
+ assert.deepEqual(Object.keys(OPS).filter(k=>!used.has(k)&&!(k in TOOL_OPS)&&!['message.map','class.define','job.run','task.undo','change.back_to','source.define','source.remove','source.find','source.studied','source.spec','source.describe','source.fetch','entity.query','page.offer','page.define_class','page.define_api'].includes(k)),[]); // these are called on demand, by agents and by the jobs they write
  // Every operation is an action of a class, named "<class>.<action>": no layer names as prefixes.
  for(const k of Object.keys(OPS)){assert.match(k,/^[a-z][a-z_]*\.[a-z][a-z_]*$/);assert.ok(!['data','refine','audit','work','msg','obj'].includes(k.split('.')[0]),k);}
  // A layer runs its own operations; the manager runs every one.

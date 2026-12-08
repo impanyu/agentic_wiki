@@ -12,6 +12,40 @@ export const STANDARD_ID_KEYS:readonly string[]=[...GLOBAL_ID_KEYS,...TYPED_ID_K
 
 type Migration={version:number;name:string;statements:(dim:number)=>string[]};
 const audit='created_at timestamptz not null default now(), updated_at timestamptz not null default now()';
+// The stored data whose history is kept: its key, the columns that are data (compared and kept as they were), and the
+// JSON columns of fields, kept field by field. Every other column is worked out from these and is not history.
+export const DATA_TABLES:{table:string;key:string[];cols:string[];fields?:string[]}[]=[
+ {table:'entities',key:['id'],cols:['topic_id','type','name','aliases','description','ids','image','also_types','scope','acl'],fields:['attributes']},
+ {table:'observations',key:['entity_id','metric','period','source'],cols:['metric_version','value','scope','acl']},
+ {table:'relations',key:['subject_id','predicate','object_id','period'],cols:['qualifiers','source','scope','acl']},
+ {table:'entity_types',key:['type'],cols:['topic_id','label','plural','description','status'],fields:['schema','template']},
+ {table:'metrics',key:['key','version'],cols:['label','unit','description','methodology','sort_order','format','kind','definition','status']},
+ {table:'topics',key:['id'],cols:['parent_id','slug','name','description','scope','status']},
+ {table:'rankings',key:['id'],cols:['topic_id','title','scope','criteria','slug','config','status']},
+ {table:'recipes',key:['id'],cols:['type','name','description','steps','schedule','status']},
+];
+// A failure to record never fails the write itself (it is warned about instead).
+function historyTriggers(t:{table:string;key:string[];cols:string[];fields?:string[]}):string[]{
+ const T=t.table,fn='history_'+T,fields=t.fields||[],all=[...t.cols,...fields];
+ const keyOf=(a:string)=>'jsonb_build_array('+t.key.map(k=>a+'.'+k).join(', ')+')';
+ const row=(a:string)=>'jsonb_build_object('+[...t.key,...all].map(c=>"'"+c+"', "+a+'.'+c).join(', ')+')';
+ const differs='('+all.map(c=>'o.'+c).join(', ')+') is distinct from ('+all.map(c=>'n.'+c).join(', ')+')';
+ const was='('+[
+   "(select coalesce(jsonb_object_agg(x.key, x.value),'{}'::jsonb) from jsonb_each(jsonb_build_object("+t.cols.map(c=>"'"+c+"', o."+c).join(', ')+")) x where x.value is distinct from (jsonb_build_object("+t.cols.map(c=>"'"+c+"', n."+c).join(', ')+")->x.key))",
+   ...fields.map(c=>"jsonb_build_object('"+c+"', (select coalesce(jsonb_object_agg(k, coalesce(o."+c+"->k,'null'::jsonb)),'{}'::jsonb) from jsonb_object_keys(coalesce(o."+c+",'{}'::jsonb)||coalesce(n."+c+",'{}'::jsonb)) k where (o."+c+"->k) is distinct from (n."+c+"->k)))"),
+  ].join(' || ')+')';
+ const into="insert into data_history(tbl,action,task,by,rows,data) select '"+T+"', ";
+ const who="nullif(current_setting('app.task',true),''), nullif(current_setting('app.by',true),'')";
+ const guard=(body:string)=>'begin '+body+'; exception when others then raise warning \'history of '+T+' not recorded: %\', sqlerrm; end; return null;';
+ return [
+  `create or replace function ${fn}_ins() returns trigger language plpgsql as $f$ begin ${guard(into+"'insert', "+who+", count(*)::int, jsonb_agg("+keyOf('n')+") from changed n having count(*) > 0")} end $f$`,
+  `create or replace function ${fn}_upd() returns trigger language plpgsql as $f$ begin ${guard(into+"'update', "+who+", count(*)::int, jsonb_agg(jsonb_build_object('key', "+keyOf('o')+", 'was', "+was+")) from was o join changed n on "+t.key.map(k=>'o.'+k+' = n.'+k).join(' and ')+" where "+differs+" having count(*) > 0")} end $f$`,
+  `create or replace function ${fn}_del() returns trigger language plpgsql as $f$ begin ${guard(into+"'delete', "+who+", count(*)::int, jsonb_agg("+row('o')+") from was o having count(*) > 0")} end $f$`,
+  `drop trigger if exists ${fn}_ins on ${T}`,`create trigger ${fn}_ins after insert on ${T} referencing new table as changed for each statement execute function ${fn}_ins()`,
+  `drop trigger if exists ${fn}_upd on ${T}`,`create trigger ${fn}_upd after update on ${T} referencing old table as was new table as changed for each statement execute function ${fn}_upd()`,
+  `drop trigger if exists ${fn}_del on ${T}`,`create trigger ${fn}_del after delete on ${T} referencing old table as was for each statement execute function ${fn}_del()`,
+ ];
+}
 export const MIGRATIONS:Migration[]=[
  {version:1,name:'entity database',statements:dim=>[
   'create extension if not exists vector',
@@ -760,6 +794,19 @@ export const MIGRATIONS:Migration[]=[
   'create index if not exists object_changes_task on object_changes(task) where task is not null',
   'create index if not exists object_changes_kind_at on object_changes(kind, at)',
   "update object_kinds set history='full' where history='limited'",
+ ]},
+ // The history of the stored data (the tables written before the object model, by many programs): the database itself
+ // records every change, whoever writes, so no path is left out. One record per statement, holding only the difference:
+ // the keys of the rows added; for rows changed, what the changed columns were before (for a JSON column of fields,
+ // only the fields that changed); the rows removed. A write that changes no data column (bookkeeping: search vectors,
+ // page flags, timestamps) leaves nothing. From these the data goes back to any moment still kept.
+ {version:68,name:'data history',statements:()=>[
+  `create table if not exists data_history(n bigserial primary key, at timestamptz not null default now(), tbl text not null, action text not null,
+    task text, by text, rows integer not null default 0, data jsonb not null)`,
+  'create index if not exists data_history_at on data_history(at)',
+  'create index if not exists data_history_tbl on data_history(tbl, n)',
+  `do $f$ begin execute 'alter table data_history alter column data set compression lz4'; exception when others then null; end $f$`,
+  ...DATA_TABLES.flatMap(historyTriggers),
  ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;

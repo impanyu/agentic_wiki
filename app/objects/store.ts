@@ -730,6 +730,16 @@ async function restoreTo(db:EntityDb,c:Caller,k:Kind,id:string|null,at:unknown,r
  }catch(e){failed.push({id:oid,error:String((e as Error).message)});}}
  return {class:k.name,as_at:t,...(dry?{dry:true}:{}),restored:restored.length,removed:removed.length,unchanged,ids:[...restored,...removed].slice(0,100),failed:failed.slice(0,50)};
 }
+// All the stored data back to a moment: the data tables (their history is recorded by the database) and every class
+// agents made. The platform's own records (tasks, messages, jobs, agents, the classes themselves) stay as they are.
+export async function backTo(db:EntityDb,c:Caller,a:{at?:unknown;reason?:string;dry?:boolean}):Promise<Row>{
+ noWrite(c);const reason=reasonOf(a.reason);const t=ago(a.at)??isoDate(a.at,'at');
+ const {dataBackTo}=await import('@/app/entity-db/history');const tables=await dataBackTo(db,{at:t,dry:a.dry===true});
+ const classes:Row[]=[];
+ for(const k of await allKinds(db)){if(k.origin!=='agent'||k.table||k.history==='none')continue;
+  try{const r=await restoreTo(db,c,k,null,t,reason,a.dry===true);if(Number(r.restored)||Number(r.removed)||(r.failed as unknown[]).length)classes.push(r);}catch(e){classes.push({class:k.name,error:String((e as Error).message)});}}
+ return {as_at:t,...(a.dry?{dry:true}:{}),tables,classes};
+}
 // Undo everything one task changed: each object goes back to how it was before the task's first change to it. An
 // object someone changed again afterwards is left alone and reported.
 export async function undoTask(db:EntityDb,c:Caller,a:{id?:string;reason?:string;dry?:boolean}):Promise<Row>{

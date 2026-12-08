@@ -121,9 +121,11 @@ const FRAMEWORK_OPS:Record<string,Op>={
   run:async(db,a)=>{const days=n(a.days,14,365);
    const r=await db.query<{n:number}>(`with d as (delete from work_tasks where position('.' in pool)>0 and status in ('done','failed','cancelled') and finished_at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[days]);
    const e=await db.query<{n:number}>(`with d as (delete from messages m where m.at < now() - $1::float8 * interval '1 day' and not exists (select 1 from work_tasks w where w.messages @> to_jsonb(m.id)) returning 1) select count(*)::int n from d`,[Math.min(days,7)]);
-   return {runs:r.rows[0]?.n??0,messages_dropped:e.rows[0]?.n??0,expired:(await (await import('./store')).expireMessages(db)).expired};}},
+   return {runs:r.rows[0]?.n??0,messages_dropped:e.rows[0]?.n??0,expired:(await (await import('./store')).expireMessages(db)).expired,history_dropped:await (await import('@/app/entity-db/history')).pruneDataHistory(db,90)};}},
  'task.undo':{layer:'work',open:true,id:'required',args:'{id, reason, dry?}',title:'Undo everything one task changed ({id, reason}): each object goes back to how it was before the task (one it made is removed); an object changed again since is left and reported; {dry: true} only says what would happen',
   run:async(db,a,by)=>(await import('@/app/objects/store')).undoTask(db,by||{writes:[],sees:[],by:'?'},{id:a.id as string,reason:a.reason as string,dry:a.dry===true})},
+ 'change.back_to':{layer:'work',args:'{at, reason, dry?}',title:'Put all the stored data back to how it was at a moment ({at: "-2h" or a date, reason}): undoes, newest first, every change recorded since, in the data tables and in the classes agents made; {dry: true} only counts what would be undone. The data tables go back up to 90 days',
+  run:async(db,a,by)=>(await import('@/app/objects/store')).backTo(db,by||{writes:[],sees:[],by:'?'},{at:a.at,reason:a.reason as string,dry:a.dry===true})},
  'class.define':{layer:'work',open:true,args:'{source, reason}',title:'Define classes and jobs in the platform\'s language: class <name> [extends <class>] { fields, methods } and job <layer>.<name> [on <message>] [every <period>] { script }; each is made, or brought up to what the text says',
   run:async(db,a,by)=>(await import('@/app/objects/store')).define(db,by||{writes:[],sees:[],by:'?'},{source:a.source,reason:a.reason})},
  'message.map':{layer:'work',open:true,title:'Who listens to what: every notice jobs wait for (a class\'s changes, the platform\'s own), which jobs, and what does not connect',
