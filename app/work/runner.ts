@@ -61,7 +61,7 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
  // A restart (a deploy) is not the task's fault: the attempt is given back; a task that dies 6 times is stuck.
  // (One whose work was asked again meanwhile is covered by that waiting task: one waiting task per kind and target.)
  await db.query(`update work_tasks r set status='cancelled', worker=null, lease_until=null, finished_at=now(), result='{"note":"cut off; the request waiting behind it takes over"}'::jsonb
-  where r.status='running' and r.lease_until < now() and not (r.id = any($1::uuid[])) and exists (select 1 from work_tasks w where w.kind=r.kind and w.target=r.target and w.status='queued')`,[[...running.keys()]]);
+  where r.status='running' and r.lease_until < now() and not (r.id = any($1::uuid[])) and exists (select 1 from work_tasks w where w.pool=r.pool and w.kind=r.kind and w.target=r.target and w.status='queued')`,[[...running.keys()]]);
  const lost=(await db.query<{id:string;kind:string;target:string;attempts:number;interrupted:number}>(`update work_tasks set status='queued', worker=null, attempts=greatest(0,attempts-1),
    payload=jsonb_set(payload,'{interrupted}',to_jsonb(coalesce((payload->>'interrupted')::int,0)+1))
   where status='running' and lease_until < now() and not (id = any($1::uuid[])) returning id, kind, target, attempts, (payload->>'interrupted')::int interrupted`,[[...running.keys()]])).rows;

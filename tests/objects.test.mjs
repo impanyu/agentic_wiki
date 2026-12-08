@@ -15,7 +15,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
@@ -94,7 +94,7 @@ test('a method is written in the class and runs at once; called from another lay
  assert.equal((await o.history(db,data,{class:'city',id:'berlin'})).versions[0].by,'collector:1 → city.scale');
  assert.deepEqual((await o.act(db,data,{class:'city',action:'largest',args:{n:1}})).map(c=>c.name),['Berlin']);
  await assert.rejects(o.act(db,data,{class:'city',action:'scale',args:{factor:2}}),/name its id/);
- assert.equal((await db.query(`select count(*)::int n from job_runs`)).rows[0].n,0);
+ assert.equal((await db.query(`select count(*)::int n from work_tasks where position('.' in pool)>0`)).rows[0].n,0);
  // A script calls everything the same way: <class>.<action>({…}) — a general action, a method, a platform operation.
  const s2=await jobs.setJob(db,{id:'data.use_city',script:'let big = city.list({where: {population: {gt: 5000000}}, fields: ["name"]})\ncity.scale({id: "berlin", factor: 0.5})\nlet k = class.get({id: "city"})\nreturn {big: len(big.rows), now: city.get({id: "berlin"}).population, actions: len(k.actions)}',by:'collector'});assert.equal(s2.ok,true,(s2.problems||[]).join(' '));
  const run=await jobs.runJob(db,s2.job,{trigger:'manual'});assert.equal(run.ok,true,JSON.stringify(run.error));assert.deepEqual(run.returned,{big:1,now:3700000,actions:2});

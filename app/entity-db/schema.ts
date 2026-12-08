@@ -722,6 +722,22 @@ export const MIGRATIONS:Migration[]=[
   `alter table raw_sources add column if not exists origin text not null default 'code'`,
   `alter table raw_sources add column if not exists made_by text`,
  ]},
+ // One queue for every recipient: a job's waiting messages and its runs are pieces of work like an agent's (pool = the
+ // job's id). One waiting piece of work per pool, kind and target. What job_messages and job_runs held is carried over;
+ // those tables are no longer written.
+ {version:65,name:'one queue for agents and jobs',statements:()=>[
+  "create unique index if not exists work_tasks_waiting_pool on work_tasks(pool, kind, target) where status = 'queued'",
+  'drop index if exists work_tasks_waiting',
+  'drop index if exists work_tasks_open',
+  'create index if not exists work_tasks_pool_started on work_tasks(pool, started_at desc)',
+  `insert into work_tasks(kind,pool,target,priority,payload,requested_by,created_at)
+    select 'message', job_id, topic||':'||target, priority, jsonb_build_object('topic',topic,'objects',objects,'items',items,'merged',merged,'last_at',last_at), 'message', first_at
+    from job_messages where status in ('waiting','running') on conflict do nothing`,
+  `insert into work_tasks(id,kind,pool,target,status,payload,requested_by,result,attempts,created_at,started_at,finished_at)
+    select id, case when trigger in ('timer','manual') then trigger else 'message' end, job_id, '', case status when 'ok' then 'done' when 'failed' then 'failed' when 'stopped' then 'failed' else 'cancelled' end,
+     coalesce(trigger_detail,'{}'::jsonb), coalesce(trigger_detail->>'by',trigger), report, 1, started_at, started_at, coalesce(finished_at,started_at)
+    from job_runs on conflict do nothing`,
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

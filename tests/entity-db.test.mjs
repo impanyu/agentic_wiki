@@ -625,6 +625,10 @@ test('the work queue: one waiting task per kind and target (a second request joi
  await q.finish(db,again.id,'queued',{requeued:'model busy'});
  assert.equal((await db.query('select status from work_tasks where id=$1',[again.id])).rows[0].status,'cancelled');
  assert.equal((await q.claim(db,'collector')).id,during.id);
+ // Every recipient has its own queue: the same message to two recipients waits once in each.
+ const m1=await q.enqueue(db,{kind:'message',pool:'editor',target:'city.changed:oslo'}),m2=await q.enqueue(db,{kind:'message',pool:'reviewer',target:'city.changed:oslo'});
+ assert.equal(m1.created,true);assert.equal(m2.created,true);assert.notEqual(m1.id,m2.id);
+ assert.equal((await q.enqueue(db,{kind:'message',pool:'reviewer',target:'city.changed:oslo'})).id,m2.id);
 });
 
 test('checks: one loop turns failing classes and pages into tasks for their owners; agents\' checks go on trial, and pause when they flag most of the site',async()=>{

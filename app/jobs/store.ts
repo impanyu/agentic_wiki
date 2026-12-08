@@ -6,7 +6,9 @@ import {toolsFor,callerFor,LAYERS,type Layer} from './programs';
 //   {every:"15m"}        a timer (m, h, d)
 //   {on:"data.changed"}  an event (exact name, or a prefix ending in ".*"); the run gets args.events
 //   by hand              job.run / the admin interface, with any args
-// Every run leaves a report in job_runs and emits job.done or job.failed, which other jobs may be triggered by.
+// A job has a queue like an agent has: a message it listens to, a timer that came due and a run by hand are each one
+// piece of work (a row of work_tasks whose pool is the job's id), waiting, then running, then done or failed with the
+// run's report as its result. Every run emits job.done or job.failed, which other jobs may be triggered by.
 // A message trigger says how arriving messages merge in the job's queue:
 //   merge "topic" (default)   same topic, any object → one message listing the objects, up to `max` (default 200):
 //                             however many messages wait, the job runs once
@@ -68,13 +70,15 @@ export async function emit(db:EntityDb,name:string,payload:Row={},priority=50):P
    // A job does not listen to its own results (it would start itself for ever).
    if((name==='job.done'||name==='job.failed')&&payload.job===j.id)continue;
    const merge=t.merge||'topic';const key=merge==='topic'?'*':merge==='none'?'#'+Date.now().toString(36)+Math.random().toString(36).slice(2,8):object;
-   const r=(await db.query<{id:string;n:number}>(`insert into job_messages(job_id,topic,target,objects,items,priority) values ($1,$2,$3,jsonb_build_object($6::text,1),jsonb_build_array($4::jsonb),$5)
-    on conflict (job_id, topic, target) where status='waiting' do update set merged=job_messages.merged+1, last_at=now(), priority=greatest(job_messages.priority,excluded.priority),
-     objects=jsonb_set(job_messages.objects, array[$6::text], to_jsonb(coalesce((job_messages.objects->>$6::text)::int,0)+1)),
-     items=case when jsonb_array_length(job_messages.items) < 200 then job_messages.items||excluded.items else job_messages.items end
-    returning id, (select count(*)::int from jsonb_object_keys(objects)) n`,[j.id,name,key,JSON.stringify({target:object,...payload,at:new Date().toISOString()}),priority,object])).rows[0];
+   const r=(await db.query<{id:string;n:number}>(`insert into work_tasks(kind,pool,target,priority,payload,requested_by)
+    values ('message',$1,$2,$5,jsonb_build_object('topic',$7::text,'objects',jsonb_build_object($6::text,1),'items',jsonb_build_array($4::jsonb),'merged',1,'last_at',now()),$3)
+    on conflict (pool, kind, target) where status='queued' do update set priority=greatest(work_tasks.priority,excluded.priority),
+     payload=work_tasks.payload||jsonb_build_object('merged',coalesce((work_tasks.payload->>'merged')::int,1)+1,'last_at',now(),
+      'objects',jsonb_set(coalesce(work_tasks.payload->'objects','{}'::jsonb), array[$6::text], to_jsonb(coalesce((work_tasks.payload->'objects'->>$6::text)::int,0)+1)),
+      'items',case when jsonb_array_length(coalesce(work_tasks.payload->'items','[]'::jsonb)) < 200 then coalesce(work_tasks.payload->'items','[]'::jsonb)||(excluded.payload->'items') else work_tasks.payload->'items' end)
+    returning id, (select count(*)::int from jsonb_object_keys(payload->'objects')) n`,[j.id,name+':'+key,String(payload.from||'message'),JSON.stringify({target:object,...payload,at:new Date().toISOString()}),priority,object,name])).rows[0];
    // Full: sealed under a key of its own (still waiting to be delivered); the next arrival starts a new message.
-   if(merge==='topic'&&r&&r.n>=(t.max||200))await db.query(`update job_messages set target='*'||id::text where id=$1::bigint and status='waiting'`,[r.id]);
+   if(merge==='topic'&&r&&r.n>=(t.max||200))await db.query(`update work_tasks set target=target||id::text where id=$1::uuid and status='queued'`,[r.id]);
   }
   // The agents that listen to it (objects of class "agent"): the message goes into each one's queue. An agent is not
   // woken by what it sent itself.
@@ -84,27 +88,25 @@ export async function emit(db:EntityDb,name:string,payload:Row={},priority=50):P
     await enqueue(db,{kind:'message',pool:a.id as 'keeper',target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message')});}}
  }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
 }
-type QueueRow={id:string;topic:string;target:string;objects:Record<string,number>;items:Row[];merged:number;priority:number;attempts:number;first_at:string;last_at:string};
+type QueueRow={id:string;priority:number;attempts:number;created_at:string;payload:{topic?:string;objects?:Record<string,number>;items?:Row[];merged?:number;last_at?:string}};
 // The next message of a job's queue: the first settled waiting one (highest priority, oldest). Marked as being processed.
 async function takeMessages(db:EntityDb,job:Job):Promise<QueueRow[]>{
  const on=job.triggers.filter(t=>t.on);if(!on.length)return [];
  // Messages a restart cut off go back to waiting (or are covered by what arrived since).
- await db.query(`delete from job_messages r where r.job_id=$1 and r.status='running' and exists (select 1 from job_messages w where w.job_id=r.job_id and w.topic=r.topic and w.target=r.target and w.status='waiting')`,[job.id]);
- await db.query(`update job_messages set status='waiting' where job_id=$1 and status='running'`,[job.id]);
- const waiting=(await db.query<QueueRow>(`select id, topic, target, objects, items, merged, priority, attempts, first_at, last_at from job_messages where job_id=$1 and status='waiting' order by priority desc, first_at limit 200`,[job.id])).rows;
- const now=Date.now();const first=waiting.find(m=>{const t=on.find(t=>matches(t.on!,m.topic));return !!t&&now-new Date(m.last_at).getTime()>=settleMs(t.settle);});
+ await db.query(`update work_tasks r set status='cancelled', finished_at=now(), result='{"interrupted":true,"note":"cut off; what arrived since takes over"}'::jsonb
+  where r.pool=$1 and r.kind='message' and r.status='running' and exists (select 1 from work_tasks w where w.pool=r.pool and w.kind=r.kind and w.target=r.target and w.status='queued')`,[job.id]);
+ await db.query(`update work_tasks set status='queued', started_at=null where pool=$1 and kind='message' and status='running'`,[job.id]);
+ const waiting=(await db.query<QueueRow>(`select id, priority, attempts, created_at, payload from work_tasks where pool=$1 and kind='message' and status='queued' order by priority desc, created_at limit 200`,[job.id])).rows;
+ const now=Date.now();const first=waiting.find(m=>{const t=on.find(t=>matches(t.on!,String(m.payload?.topic||'')));return !!t&&now-new Date(m.payload?.last_at||m.created_at).getTime()>=settleMs(t.settle);});
  if(!first)return [];
- await db.query(`update job_messages set status='running', attempts=attempts+1 where id=$1::bigint`,[first.id]);
+ await db.query(`update work_tasks set status='running', started_at=now(), attempts=attempts+1 where id=$1::uuid`,[first.id]);
  return [first];
 }
-// The queue's one promise is that a message gets processed: it leaves the queue when its run ends, not when it is
-// taken, so a run cut off by a restart is delivered again. How the run went is not the queue's business: the run
-// reports it (job.done / job.failed, and the failure goes to the job's keeper), and whoever is concerned acts on that.
-async function settleMessages(db:EntityDb,ids:string[]){
- if(ids.length)await db.query('delete from job_messages where id = any($1::bigint[])',[ids]);
-}
+// The queue's one promise is that a message gets processed: it stays "running" until its run ends, so a run cut off
+// by a restart is delivered again. When the run ends the message is done or failed and carries the run's report.
 export async function jobQueue(db:EntityDb,id:string){
- return (await db.query(`select topic, objects, status, merged, priority, first_at, last_at from job_messages where job_id=$1 order by status, priority desc, first_at limit 100`,[id])).rows;
+ return (await db.query(`select payload->>'topic' topic, coalesce(payload->'objects','{}'::jsonb) objects, status, coalesce((payload->>'merged')::int,1) merged, priority, created_at first_at, payload->>'last_at' last_at
+  from work_tasks where pool=$1 and kind='message' and status in ('queued','running') order by (status='running') desc, priority desc, created_at limit 100`,[id])).rows;
 }
 // ───────────── messages ─────────────
 // The one way anything asks for anything. A message has a topic; routing decides who gets it, the sender does not:
@@ -177,8 +179,11 @@ export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string
 // ───────────── reading and writing jobs ─────────────
 export async function getJob(db:EntityDb,id:string):Promise<Job|null>{const r=(await db.query(`select ${COLS} from jobs where id=$1`,[id])).rows[0];return r?toJob(r):null;}
 export async function listJobs(db:EntityDb,{layer}:{layer?:string}={}):Promise<Job[]>{return (await db.query(`select ${COLS} from jobs where ($1::text is null or layer=$1) order by layer, id`,[layer||null])).rows.map(toJob);}
+// The runs of a job, newest first: the pieces of work of its queue that were started.
 export async function jobRuns(db:EntityDb,id:string,limit=5){
- return (await db.query(`select id, trigger, trigger_detail, status, report, started_at, finished_at from job_runs where job_id=$1 order by started_at desc limit $2`,[id,Math.min(50,limit)])).rows;
+ return (await db.query(`select id, case when kind in ('timer','manual') then kind else 'message' end "trigger", payload - 'items' trigger_detail,
+   case status when 'done' then 'ok' when 'cancelled' then 'interrupted' when 'failed' then (case when result->>'stopped' is not null then 'stopped' else 'failed' end) else status end status,
+   result report, started_at, finished_at from work_tasks where pool=$1 and started_at is not null and status<>'queued' order by started_at desc limit $2`,[id,Math.min(50,limit)])).rows;
 }
 // Save a job (new, or a change to an existing one). The script is checked before it is stored: it must parse and may
 // call only the tools of its layer and the layers below. {restore:true} puts a built-in job back to its default.
@@ -242,13 +247,15 @@ export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:st
 const active=new Set<string>();
 const clean=(v:unknown):Value=>v===undefined?null:JSON.parse(JSON.stringify(v??null)) as Value;
 // Run a job now and store its report. Returns the report (and null when the job is already running).
-export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'manual';detail?:Row;args?:Value;by?:string;messages?:string[]}):Promise<(RunResult&{runId:string})|null>{
+export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'manual';detail?:Row;args?:Value;by?:string;task?:string}):Promise<(RunResult&{runId:string})|null>{
  const got=(await db.query(`update jobs set running_until=now()+interval '10 minutes', last_run_at=now() where id=$1 and (running_until is null or running_until < now()) returning id`,[job.id])).rows[0];
  if(!got){active.delete(job.id);return null;}
  active.add(job.id);
  // A run cut off by a restart is closed as interrupted (its lease ran out).
- await db.query(`update job_runs set status='interrupted', finished_at=now() where job_id=$1 and status='running'`,[job.id]);
- const runId=String((await db.query(`insert into job_runs(job_id,trigger,trigger_detail) values ($1,$2,$3::jsonb) returning id`,[job.id,o.trigger,JSON.stringify({...(o.detail||{}),...(o.by?{by:o.by}:{})})])).rows[0].id);
+ await db.query(`update work_tasks set status='cancelled', finished_at=now(), result='{"interrupted":true}'::jsonb where pool=$1 and kind in ('timer','manual') and status='running'`,[job.id]);
+ // The run is a piece of work of the job's queue: the message that was taken, or one made now for a timer or a run by hand.
+ const runId=o.task||String((await db.query(`insert into work_tasks(kind,pool,target,status,payload,requested_by,started_at,attempts) values ($2,$1,'','running',$3::jsonb,$4,now(),1) returning id`,
+  [job.id,o.trigger,JSON.stringify({...(o.detail||{}),...(o.by?{by:o.by}:{})}),o.by||o.trigger])).rows[0].id);
  const lease=setInterval(()=>{void db.query(`update jobs set running_until=now()+interval '10 minutes' where id=$1`,[job.id]).catch(()=>{});},120_000);
  const {callTool,scriptTools}=await import('@/app/objects/store');const tools=await scriptTools(db,job.layer);
  // One caller for the whole run: it remembers what the run has read, which bounds who may read what it writes.
@@ -263,12 +270,11 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  finally{clearInterval(lease);active.delete(job.id);}
  const status=report.ok?'ok':report.stopped?'stopped':'failed';
  const stored={...report,log:report.log.slice(-200),prints:report.prints.slice(-100)};
- await db.query(`update job_runs set status=$2, report=$3::jsonb, finished_at=now() where id=$1::uuid`,[runId,status,JSON.stringify(stored)]);
+ await db.query(`update work_tasks set status=$2, result=$3::jsonb, finished_at=now() where id=$1::uuid`,[runId,report.ok?'done':'failed',JSON.stringify(stored)]);
  await db.query(`update jobs set running_until=null, last_status=$2 where id=$1`,[job.id,status]);
- await settleMessages(db,o.messages||[]).catch(e=>console.error('[jobs] queue update failed',(e as Error).message));
  await emit(db,report.ok?'job.done':'job.failed',{job:job.id,layer:job.layer,status,run:runId});
  // What is still waiting in its queue does not wait for the next heartbeat.
- if(o.messages?.length)setTimeout(()=>{void dispatch(db).catch(()=>{});},0);
+ if(o.task)setTimeout(()=>{void dispatch(db).catch(()=>{});},0);
  if(!report.ok)await reportFailure(db,job,status,report,runId).catch(e=>console.error('[jobs] report failed',(e as Error).message));
  else if(job.lastStatus&&job.lastStatus!=='ok')console.log('[jobs]',job.id,'ok again');
  return {...report,runId};
@@ -284,16 +290,16 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  await raiseIssue(db,{handled:true,source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
  // A job that keeps failing (three runs in a row) goes to whoever looks after its layer's jobs: the layer's agent (the manager's own
  // jobs, the manager). At most once a day per job: the agent reads the runs
- // (job_run.list), then corrects the script, reschedules or pauses the job.
- const last=(await db.query<{status:string}>(`select status from job_runs where job_id=$1 and status<>'running' order by started_at desc limit 3`,[job.id])).rows;
- if(last.length<3||last.some(x=>x.status==='ok'))return;
+ // (task.list, pool = the job), then corrects the script, reschedules or pauses the job.
+ const last=(await db.query<{status:string}>(`select status from work_tasks where pool=$1 and status in ('done','failed') order by started_at desc limit 3`,[job.id])).rows;
+ if(last.length<3||last.some(x=>x.status==='done'))return;
  const target='job.failed:'+job.id;
  if((await db.query(`select 1 from work_tasks where kind='message' and target=$1 and created_at > now() - interval '1 day' limit 1`,[target])).rows.length)return;
  const {enqueue}=await import('@/app/work/queue');
  // What the layer's agent cannot fix goes up to the manager (a request); what the manager cannot, to the operators (an issue).
  const pool=QUEUES[job.layer]||'manager';
  await enqueue(db,{kind:'message',pool,target,priority:60,requestedBy:'platform',
-  payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (job_run.list {"where":{"job_id":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define) or pause it (job.update). '+(pool==='manager'?'What only people can fix (a source that changed for good, a key, the platform itself), put before the administrators: request.emit {"to":"admin","about":"'+job.id+'","body":{"title":…,"tried":…,"cannot":…,"needed":…}}.':'What you cannot fix, pass to the manager: request.emit {"to":"work","about":"'+job.id+'","body":{…what you found…}}.'),last:detail.slice(0,1200)}});
+  payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (task.list {"where":{"pool":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define) or pause it (job.update). '+(pool==='manager'?'What only people can fix (a source that changed for good, a key, the platform itself), put before the administrators: request.emit {"to":"admin","about":"'+job.id+'","body":{"title":…,"tried":…,"cannot":…,"needed":…}}.':'What you cannot fix, pass to the manager: request.emit {"to":"work","about":"'+job.id+'","body":{…what you found…}}.'),last:detail.slice(0,1200)}});
 }
 
 // ───────────── the dispatcher (every heartbeat) ─────────────
@@ -306,17 +312,17 @@ export async function dispatch(db:EntityDb,limit=Math.max(1,Number(process.env.J
   const now=Date.now();
   for(const job of jobs){
    if(active.size>=limit)break;if(active.has(job.id))continue;
-   let trigger:'timer'|'message'|null=null;let detail:Row={};let args:Value=null;let messages:string[]=[];
+   let trigger:'timer'|'message'|null=null;let detail:Row={};let args:Value=null;let task:string|undefined;
    const taken=await takeMessages(db,job);
-   if(taken.length){trigger='message';messages=taken.map(m=>m.id);detail={topic:taken[0].topic,merged:taken[0].merged,objects:Object.keys(taken[0].objects||{}).slice(0,20)};
+   if(taken.length){trigger='message';task=taken[0].id;
     // The consumer gets one message, already merged: `targets` are the objects it covers, `items` what each arrival said.
-    const m=taken[0],targets=Object.keys(m.objects||{});
-    args=clean({trigger:'message',message:{topic:m.topic,target:targets[0]??'',targets,merged:m.merged,items:m.items,first_at:m.first_at,last_at:m.last_at}});}
+    const m=taken[0].payload,targets=Object.keys(m.objects||{});
+    args=clean({trigger:'message',message:{topic:m.topic||'',target:targets[0]??'',targets,merged:m.merged||1,items:m.items||[],first_at:new Date(taken[0].created_at).toISOString(),last_at:m.last_at||null}});}
    if(!trigger){const every=Math.min(...job.triggers.filter(t=>t.every).map(t=>everyMs(t.every)).filter(Boolean),Infinity);
     if(Number.isFinite(every)&&(!job.lastRunAt||now-Date.parse(job.lastRunAt)>=every-5_000)){trigger='timer';args={trigger:'timer',message:null};}}
    if(!trigger)continue;
    started.push(job.id);active.add(job.id);
-   void runJob(db,job,{trigger,detail,args,messages}).catch(e=>console.error('[jobs]',job.id,'crashed',(e as Error).message));
+   void runJob(db,job,{trigger,detail,args,task}).catch(e=>console.error('[jobs]',job.id,'crashed',(e as Error).message));
   }
   return {started};
  }finally{dispatching=false;}

@@ -374,7 +374,7 @@ job data.building_watch on changed where class = building and field = height eve
 |---|---|---|
 | 写在哪 | 类的定义里：`methods: [{name, means, script, static}]` | 单独的对象，属于某一层 |
 | 怎么启动 | 被调用：`city.scale({id, factor})` | 定时、收到消息、手动 |
-| 执行 | 同步：在调用者这次运行里当场执行，返回值就是结果；没有排队，没有运行记录 | 异步：进队列，每次留运行记录，结束发 `job.done` / `job.failed` |
+| 执行 | 同步：在调用者这次运行里当场执行，返回值就是结果；没有排队，没有运行记录 | 异步：进作业自己的队列，每次运行是一条任务（`task`，pool 为作业名，result 为报告），结束发 `job.done` / `job.failed` |
 | 权限 | 以所属类那一层的权限运行；能读到这个类的层都可以调用（封装：上层不能直接改下层的数据，但可以调用下层类公开的方法） | 以它自己那一层的权限运行 |
 
 方法脚本拿到 `args.id`、`args.this`（对象当前的字段）和其余参数；`static: true` 是针对整个类的方法，不需要 id。方法保存时和作业脚本一样检查：只能调用所属层有权调用的东西。作业不再挂在类上（`on_kind`、`action` 两个字段已去掉）。平台自带的操作（`app/jobs/programs.ts`）仍是各个类的动作。

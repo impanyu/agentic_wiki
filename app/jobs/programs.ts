@@ -117,9 +117,9 @@ const FRAMEWORK_OPS:Record<string,Op>={
   run:async db=>(await import('@/app/work/triggers')).runTriggers(db,undefined,{plan:false})},
  'task.digest':{layer:'work',title:'The digest of the whole build (for planning)',
   run:async db=>(await import('@/app/work/plan')).planDigest(db)},
- 'job_run.cleanup':{layer:'work',title:'Drop old run reports and events; take messages nobody read in time out of the queues',
+ 'task.cleanup':{layer:'work',title:'Drop the old runs of jobs and old events; take messages nobody read in time out of the queues',
   run:async(db,a)=>{const days=n(a.days,14,365);
-   const r=await db.query<{n:number}>(`with d as (delete from job_runs where started_at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[days]);
+   const r=await db.query<{n:number}>(`with d as (delete from work_tasks where position('.' in pool)>0 and status in ('done','failed','cancelled') and finished_at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[days]);
    const e=await db.query<{n:number}>(`with d as (delete from platform_events where at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[Math.min(days,7)]);
    return {runs:r.rows[0]?.n??0,events:e.rows[0]?.n??0,changes:await (await import('@/app/objects/store')).pruneHistory(db),messages:(await (await import('./store')).expireMessages(db)).expired};}},
  'class.define':{layer:'work',open:true,args:'{source, reason}',title:'Define classes and jobs in the platform\'s language: class <name> [extends <class>] { fields, methods } and job <layer>.<name> [on <message>] [every <period>] { script }; each is made, or brought up to what the text says',
@@ -140,7 +140,7 @@ const FRAMEWORK_OPS:Record<string,Op>={
   run:async(db,a,by)=>{const m=await import('./store');const job=await m.getJob(db,String(a.id||''));if(!job)throw new Error('No job "'+String(a.id||'')+'". job.list({}) lists the jobs.');
    if(by&&!by.writes.includes(job.layer))throw new Error('Job "'+job.id+'" belongs to the '+job.layer+' layer; you write '+by.writes.join(' and ')+'. Ask that layer with a request.');
    const args=(a.args&&typeof a.args==='object'&&!Array.isArray(a.args)?a.args:{}) as Record<string,Value>;
-   return (await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...args},by:by?.by||'job'}))||{running:true,note:'The job is already running; job_run.list({where: {job_id: "'+job.id+'"}}) shows its reports.'};}},
+   return (await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...args},by:by?.by||'job'}))||{running:true,note:'The job is already running; task.list({where: {pool: "'+job.id+'"}, sort: "-started_at"}) shows its runs.'};}},
  'message.send':{layer:'work',open:true,title:'Send a message ({topic, to?, target, body, priority}): published to every subscriber of the topic, or to one layer when {to} names it',
   run:async(db,a,c)=>{if(String(a.to||'')==='admin'&&!c?.writes.includes('work'))throw new Error('Only the manager (the work layer) writes to the site\'s administrators. Tell the manager what you found and it decides: emit request({to: "work", about: "<an object>", body: {…}}).');
    return (await import('./store')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),

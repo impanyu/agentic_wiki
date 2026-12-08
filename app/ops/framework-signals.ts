@@ -10,7 +10,7 @@ export async function frameworkSignals(db:Queryable):Promise<{raised:number}>{
  const raise=async(key:string,severity:'major'|'minor',title:string,detail:string)=>{await raiseIssue(db,{source:'framework',severity,fingerprint:'framework:'+key,title,detail}).then(()=>raised++).catch(()=>{});};
  // 1. A kind of task failing ≥25 % over 3 days (≥8 failures), by failure signature.
  const kinds=(await db.query<{kind:string;done:number;failed:number}>(`select kind, count(*) filter (where status in ('done','returned'))::int done, count(*) filter (where status='failed')::int failed
-   from work_tasks where finished_at > now()-interval '3 days' group by 1`)).rows;
+   from work_tasks where position('.' in pool)=0 and finished_at > now()-interval '3 days' group by 1`)).rows;
  for(const k of kinds){const total=k.done+k.failed;if(k.failed<8||k.failed<0.25*total)continue;
   const sigs=(await db.query<{error:string;n:number}>(`select coalesce(result->>'error','') error, count(*)::int n from work_tasks where kind=$1 and status='failed' and finished_at > now()-interval '3 days' group by 1 order by 2 desc limit 30`,[k.kind])).rows;
   const by=new Map<string,number>();for(const s of sigs){const g=signature(s.error);by.set(g,(by.get(g)||0)+s.n);}

@@ -13,7 +13,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['jobs, runs and events','job message queues','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const m=await import(new URL('store.mjs',out).href);const {raised}=await import(new URL('stub-issues.mjs',out).href);const {tasks}=await import(new URL('stub-queue.mjs',out).href);
 const settle=async id=>{for(let i=0;i<200;i++){const j=await m.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('job did not finish: '+id);};
@@ -73,7 +73,7 @@ test('a whole topic can merge into one message listing its objects, sealed when 
  await m.setJob(db,{id:'work.patient',script:'return args.message.merged',triggers:[{on:'burst.topic',settle:'1h'}],by:'manager'});
  await m.emit(db,'burst.topic',{target:'x'});await m.emit(db,'burst.topic',{target:'x'});
  assert.deepEqual((await m.dispatch(db)).started,[]);
- await db.query(`update job_messages set last_at=now()-interval '2 hours' where job_id='work.patient'`);
+ await db.query(`update work_tasks set payload=jsonb_set(payload,'{last_at}',to_jsonb(now()-interval '2 hours')) where pool='work.patient' and status='queued'`);
  assert.deepEqual((await m.dispatch(db)).started,['work.patient']);await settle('work.patient');assert.equal((await m.jobRuns(db,'work.patient'))[0].report.returned,2);
  // The queue only sees to it that a message is processed; a failed run reports itself and the message is not redelivered.
  await m.setJob(db,{id:'work.fragile',script:'if (args.message.target == "bad") { stop("cannot do this one") }\nreturn "ok"',triggers:[{on:'fragile.topic',merge:'object'}],by:'manager'});
