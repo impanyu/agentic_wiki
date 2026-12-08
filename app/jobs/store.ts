@@ -1,4 +1,4 @@
-import type {EntityDb} from '@/app/entity-db/client';
+import type {EntityDb,Queryable} from '@/app/entity-db/client';
 import {check,run,type RunResult,type Value} from './script';
 import {toolsFor,callerFor,LAYERS,type Layer} from './programs';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
@@ -65,7 +65,7 @@ const narrow=(t:Trigger,p:Row)=>(!t.action||t.action===(['create','delete'].incl
 export async function record(db:{query:EntityDb['query']},m:{topic:string;about?:string;body?:Row;from?:string;priority?:number}):Promise<number>{
  return Number((await db.query<{id:string}>('insert into messages(topic,about,body,sender,priority) values ($1,$2,$3::jsonb,$4,$5) returning id',[m.topic,m.about||'',JSON.stringify(m.body||{}),m.from||'platform',m.priority??50])).rows[0].id);
 }
-export async function emit(db:EntityDb,name:string,payload:Row={},priority=50,message?:number):Promise<void>{
+export async function emit(db:Queryable,name:string,payload:Row={},priority=50,message?:number):Promise<void>{
  try{
   const object=String(payload.target??payload.class??payload.job??payload.task??'');
   const mid=message??await record(db,{topic:name,about:object,body:payload,from:String(payload.from||'platform'),priority});
@@ -147,7 +147,7 @@ export async function expireMessages(db:EntityDb):Promise<{expired:number}>{
   body:{what:'Messages waited past their time and were taken out of the queues unread ('+KEEP_DAYS.platform+' days for the platform\'s, '+KEEP_DAYS.request+' for requests between agents). Decide what it means: an agent that has too much to do (give it more workers, or less work), or messages that should not be sent.',expired:gone.slice(0,40)}}).catch(()=>null);
  return {expired};
 }
-export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string;body?:Row;priority?:number;from?:string;chain?:number;notWithinDays?:number}):Promise<Sent>{
+export async function send(db:Queryable,m:{topic:string;to?:string;target?:string;body?:Row;priority?:number;from?:string;chain?:number;notWithinDays?:number;parent?:string|null}):Promise<Sent>{
  const topic=String(m.topic||'').trim();if(!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/.test(topic))throw new Error('A message topic is lowercase words joined by dots or underscores, for example data.changed or class_fields.');
  const chain=Number(m.chain||0)+1;if(chain>MAX_CHAIN)return {topic,queued:{},jobs:false,refused:'this message is the '+chain+'th in a chain of messages causing each other (a loop?)'};
  const target=String(m.target||'');const body=m.body||{};const out:Sent={topic,queued:{},jobs:true};
@@ -175,7 +175,7 @@ export async function send(db:EntityDb,m:{topic:string;to?:string;target?:string
  const message=await record(db,{topic,about:target,body,from:m.from||'message',priority:m.priority});out.message=message;
  if(kind){
   const {enqueue}=await import('@/app/work/queue');
-  const r=await enqueue(db,{kind:topic,pool:kind.pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message',message});
+  const r=await enqueue(db,{kind:topic,pool:kind.pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message',parentId:m.parent,message});
   out.queued={agents:kind.pool,task:r.id,created:r.created};
  }
  await emit(db,topic,{...body,target,from:m.from||'',chain},m.priority??50,message);

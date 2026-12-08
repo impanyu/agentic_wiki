@@ -371,8 +371,8 @@ export async function queueResourcing(db:Queryable):Promise<{classes:number}>{
  const r=await db.query<{type:string;raw_id:string;n:string;names:string[]}>(`select e.type, a.raw_id, count(*) n, array_agg(distinct o.source) names
   from raw_source_aliases a join observations o on o.source=a.source join entities e on e.id=o.entity_id
   where a.copy and a.raw_id is not null group by e.type, a.raw_id having count(*)>=100 order by count(*) desc limit 200`);
- const {enqueue}=await import('@/app/work/queue');
- for(const x of r.rows)await enqueue(db,{kind:'source_review',pool:'collector',target:x.type,priority:6,requestedBy:'raw-aliases',
-  payload:{why:`${x.n} values of this class rest on third-party copies (${x.names.slice(0,5).join('; ')}) of the studied first-hand source "${x.raw_id}". Read raw_spec("${x.raw_id}"), collect the same fields from it with a recipe recorded under that source, then retract the copied values.`,studied:x.raw_id,copies:x.names.slice(0,20)}}).catch(()=>{});
+ const {send}=await import('@/app/jobs/store');
+ for(const x of r.rows)await send(db,{topic:'source_review',target:x.type,priority:6,from:'raw-aliases',
+  body:{why:`${x.n} values of this class rest on third-party copies (${x.names.slice(0,5).join('; ')}) of the studied first-hand source "${x.raw_id}". Read raw_spec("${x.raw_id}"), collect the same fields from it with a recipe recorded under that source, then retract the copied values.`,studied:x.raw_id,copies:x.names.slice(0,20)}}).catch(()=>{});
  return {classes:r.rows.length};
 }

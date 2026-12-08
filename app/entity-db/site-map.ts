@@ -99,13 +99,13 @@ export async function importSiteMap(db:EntityDb,spec:SiteMapSpec,{dryRun=true,lo
   out.retired++;
  }
  // 4. Attributes views need: declared on the class, and a collector task to load them.
- const {enqueue}=await import('@/app/work/queue');
+ const {send}=await import('@/app/jobs/store');
  for(const a of spec.attributes_needed){
   if(!classes.has(a.class)||!/^[a-z][a-z0-9_]{0,63}$/.test(a.attribute))continue;
   await db.query(`update entity_types set schema=jsonb_set(schema,'{attributes}',coalesce(schema->'attributes','[]'::jsonb)||jsonb_build_array($2::jsonb))
     where type=$1::text and not exists (select 1 from jsonb_array_elements(coalesce(schema->'attributes','[]'::jsonb)) x where x->>'key'=$3::text)`,
    [a.class,JSON.stringify({key:a.attribute,type:a.type||'string',...(a.values?{values:a.values}:{}),description:a.why||'',source:a.source||''}),a.attribute]);
-  await enqueue(db,{kind:'class_attribute',pool:'collector',target:a.class,priority:55,requestedBy:'site-map',payload:{attribute:a.attribute,requests:[{attribute:a.attribute,why:a.why||'',source:a.source||''}]}}).catch(()=>{});
+  await send(db,{topic:'class_attribute',target:a.class,priority:55,from:'site-map',body:{attribute:a.attribute,requests:[{attribute:a.attribute,why:a.why||'',source:a.source||''}]}}).catch(()=>{});
   out.attributes++;
  }
  return out;

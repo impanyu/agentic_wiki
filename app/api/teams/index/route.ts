@@ -80,9 +80,9 @@ async function handlePost(request:Request){
   if(b.action==='audit'){const {classGaps}=await import('@/app/work/audit');return Response.json(await classGaps(db));}
   if(b.action==='enqueue'){
    // Operator-created work: [{kind, target, priority, payload}].
-   const {enqueue}=await import('@/app/work/queue');const {KINDS}=await import('@/app/work/kinds');const made:string[]=[];
+   const {send}=await import('@/app/jobs/store');const {KINDS}=await import('@/app/work/kinds');const made:string[]=[];
    for(const t of ((b as {tasks?:{kind:string;target:string;priority?:number;payload?:Record<string,unknown>}[]}).tasks||[]).slice(0,5000)){
-    const k=KINDS[t.kind];if(!k||!t.target)continue;const r=await enqueue(db,{kind:t.kind,pool:k.pool,target:t.target,priority:t.priority,payload:t.payload,requestedBy:'operator'});if(r.created)made.push(t.kind+':'+t.target);}
+    const k=KINDS[t.kind];if(!k||!t.target)continue;const r=await send(db,{topic:t.kind,target:t.target,priority:t.priority,body:t.payload,from:'operator'});if(r.queued.created)made.push(t.kind+':'+t.target);}
    return Response.json({created:made.length,made:made.slice(0,50)});
   }
   if(b.action==='checks'){const {syncBuiltins}=await import('@/app/work/checks');await syncBuiltins(db);

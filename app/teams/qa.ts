@@ -181,11 +181,11 @@ export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=
  // The page's editor fixes them through the work queue (the topic teams that used to take these are retired): a
  // held ranking is a page_fix with the gate's findings; a fix already open for the page is not doubled.
  const queued:string[]=[];
- const {enqueue}=await import('@/app/work/queue');
+ const {send}=await import('@/app/jobs/store');
  for(const [topicId,slugs] of [...topics].sort((a,b)=>Number(b[1].some(x=>blockedSet.has(x)))-Number(a[1].some(x=>blockedSet.has(x))))){
   const t=(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0];if(!t)continue;
-  const r=await enqueue(db,{kind:'page_fix',pool:'editor',target:t.slug,priority:slugs.some(x=>blockedSet.has(x))?6:3,requestedBy:'qa',
-   payload:{source:'quality gate',rankings:slugs.slice(0,20),issues:problems.get(topicId)||[]}}).catch(()=>({created:false}));
+  const r=await send(db,{topic:'page_fix',target:t.slug,priority:slugs.some(x=>blockedSet.has(x))?6:3,from:'qa',
+   body:{source:'quality gate',rankings:slugs.slice(0,20),issues:problems.get(topicId)||[]}}).then(x=>({created:!!x.queued.created})).catch(()=>({created:false}));
   if(r.created)queued.push(t.slug);
   if(queued.length>=50)break;// the rest on the next sweep
  }

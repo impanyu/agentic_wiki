@@ -1,5 +1,6 @@
 import type {Queryable,EntityDb} from '@/app/entity-db/client';
-import {enqueue,type Pool} from './queue';
+import {type Pool} from './queue';
+import {send} from '@/app/jobs/store';
 // Desired state, checked. Every object of the site (a class of the class tree, a page of the site map) should satisfy
 // a set of checks; one loop runs them and turns every object that fails into a task for its owner (classes →
 // collectors, pages → editors). A check is a row: a read-only query that returns the failing targets, the kind of
@@ -292,8 +293,8 @@ export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[
  for(const c of cands){
   const pool=KINDS[c.check.kind].pool as Pool;if(!(room[pool]>0))continue;
   if((await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - make_interval(days => $3::int) limit 1`,[c.check.kind,c.target,c.check.cooldown_days])).rows.length)continue;
-  const r=await enqueue(db,{kind:c.check.kind,pool,target:c.target,priority:c.priority,requestedBy:'check:'+c.check.id,payload:{why:c.detail||c.check.title,check:c.check.id,...(c.payload||{})}});
-  if(r.created){room[pool]--;made[c.check.id]=(made[c.check.id]||0)+1;}
+  const r=await send(db,{topic:c.check.kind,target:c.target,priority:c.priority,from:'check:'+c.check.id,body:{why:c.detail||c.check.title,check:c.check.id,...(c.payload||{})}});
+  if(r.queued.created){room[pool]--;made[c.check.id]=(made[c.check.id]||0)+1;}
  }
  log({event:'checked',found:stats,made});
  return made;
@@ -340,6 +341,6 @@ export async function proposeCheck(db:Queryable,a:{title:string;object:string;ki
  const r=(await db.query<{id:string}>(`insert into checks(id, object, kind, title, severity, cooldown_days, sql, status, created_by, why, last_count, sample) values ($1,$2,$3,$4,$5,14,$6,'trial',$7,$8,$9,$10::jsonb)
   on conflict (id) do nothing returning id`,[id,object,a.kind,String(a.title).slice(0,200),severity,a.sql,by,String(a.why||'').slice(0,1000),sample.length,JSON.stringify(sample.slice(0,10))])).rows[0];
  if(!r)throw Error('A check with this title exists already ('+id+').');
- await enqueue(db,{kind:'check_trial',pool:'reviewer',target:'check:'+id,priority:50,requestedBy:by,payload:{check:{id,title:a.title,object,kind:a.kind,why:a.why,sql:a.sql},flagged:sample.length,sample:sample.slice(0,10)}});
+ await send(db,{topic:'check_trial',target:'check:'+id,priority:50,from:by,body:{check:{id,title:a.title,object,kind:a.kind,why:a.why,sql:a.sql},flagged:sample.length,sample:sample.slice(0,10)}});
  return {id,status:'trial',flagged:sample.length,sample:sample.slice(0,5)};
 }

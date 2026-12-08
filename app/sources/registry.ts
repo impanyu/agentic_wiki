@@ -125,15 +125,15 @@ type Stuck={host:string;status:string;classes:string[];needs:string;backups:{cla
 // Failing rules are already repaired through source_repair (triggers); this handles hosts that refuse or stopped
 // answering, a few classes per pass so the collectors' queue is not flooded.
 async function escalateStuck(db:Queryable,stuck:Stuck[],max=10){
- const {enqueue}=await import('@/app/work/queue');
+ const {send}=await import('@/app/jobs/store');
  let n=0;
  for(const s of stuck){
   for(const b of s.backups.slice(0,8)){
    if(n>=max)return n;
    const recent=(await db.query(`select 1 from work_tasks where kind='source_review' and target=$1 and payload->>'stuckSource'=$2 and created_at>now()-interval '7 days' limit 1`,[b.class,s.host])).rows.length;
    if(recent)continue;
-   await enqueue(db,{kind:'source_review',pool:'collector',target:b.class,priority:58,requestedBy:'source-registry',
-    payload:{stuckSource:s.host,status:s.status,error:s.last_error.slice(0,200),backups:b.hosts,
+   await send(db,{topic:'source_review',target:b.class,priority:58,from:'source-registry',
+    body:{stuckSource:s.host,status:s.status,error:s.last_error.slice(0,200),backups:b.hosts,
      reason:`Source ${s.host} is ${s.status} (${s.needs}) Move this class's rules and fields off it: to ${b.hosts.length?'the open sources that already feed it ('+b.hosts.join(', ')+') or ':''}its official API or bulk download, another authoritative source, or an archived copy for history. Never try to get around a block.`}});
    n++;
   }

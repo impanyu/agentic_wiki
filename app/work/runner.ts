@@ -1,5 +1,6 @@
 import {entityDb,type Queryable} from '@/app/entity-db/client';
 import {claim,enqueue,finish,renew,INSTANCE,type Pool,type Task} from './queue';
+import {send} from '@/app/jobs/store';
 import {KINDS,MAY_REQUEST,classInfo,pageInfo,kindOf} from './kinds';
 // The pools: each takes the next task of its kind of work, by priority, as long as it has free workers
 // (WORK_POOLS="collector:2,editor:1,reviewer:1,manager:1"). A task runs one agent call with the kind's instructions and
@@ -72,7 +73,7 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
   await db.query(`update work_tasks set payload=jsonb_set(payload,'{interrupted}',to_jsonb(greatest(0,coalesce((payload->>'interrupted')::int,1)-1))) where id = any($1::uuid[])`,[lost.map(l=>l.id)]);
   for(const l of lost)l.interrupted=Math.max(0,(l.interrupted||1)-1);
  }
- if(!restart)for(const l of lost)if(l.interrupted>=6){await finish(db,l.id,'failed',{error:'interrupted 6 times'});await enqueue(db,{kind:'arbitrate',pool:'manager',target:'task:'+l.id,priority:60,payload:{why:'stuck',task:l}});}
+ if(!restart)for(const l of lost)if(l.interrupted>=6){await finish(db,l.id,'failed',{error:'interrupted 6 times'});await send(db,{topic:'arbitrate',target:'task:'+l.id,priority:60,body:{why:'stuck',task:l}});}
  const started:string[]=[];const size=sizes(await agentsOf(db));
  for(const pool of Object.keys(size) as Pool[]){
   // No model available a moment ago for this pool: it waits before claiming again (a task claimed now would fail the same way).
@@ -155,7 +156,7 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
    await enqueue(db,{kind:t.kind,pool:def.pool,target:t.target,priority:Math.max(10,(t.priority||50)-5),payload:{...t.payload,infra:infra+1},requestedBy:'retry'});
    log({event:'task_retry_infra',id:t.id,kind:t.kind,target:t.target,error:msg.slice(0,120)});return;}
   await finish(db,t.id,'failed',{error:String((e as Error).message).slice(0,1000)});
-  if(t.attempts>=2)await enqueue(db,{kind:'arbitrate',pool:'manager',target:'task:'+t.id,priority:60,payload:{why:'failed repeatedly',task:{kind:t.kind,target:t.target},error:String((e as Error).message).slice(0,500)}});
+  if(t.attempts>=2)await send(db,{topic:'arbitrate',target:'task:'+t.id,priority:60,body:{why:'failed repeatedly',task:{kind:t.kind,target:t.target},error:String((e as Error).message).slice(0,500)}});
   else await enqueue(db,{kind:t.kind,pool:def.pool,target:t.target,priority:t.priority,payload:{...t.payload,previousError:String((e as Error).message).slice(0,500)},requestedBy:'retry'});
   log({event:'task_failed',id:t.id,kind:t.kind,target:t.target});
   return;
@@ -164,7 +165,7 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  for(const r of ((result.requests as Row[])||[]).slice(0,t.kind==='manager_plan'?25:8)){
   const k=String(r.kind),target=String(r.target||'').trim();
   if(!MAY_REQUEST[role].includes(k)||!KINDS[k]||!target)continue;
-  await enqueue(db,{kind:k,pool:KINDS[k].pool,target,priority:t.priority,parentId:t.id,requestedBy:def.pool+':'+t.kind,payload:{why:String(r.why||''),details:String(r.details||''),fromTask:t.id,...(def.pool==='editor'&&page?{page:page.slug}:{})}});
+  await send(db,{topic:k,target:target,priority:t.priority,parent:t.id,from:def.pool+':'+t.kind,body:{why:String(r.why||''),details:String(r.details||''),fromTask:t.id,...(def.pool==='editor'&&page?{page:page.slug}:{})}});
  }
  let status:'done'|'returned'='done';
  // A review: approved pages go to readers; issues go to their owners; a page returned three times goes to the manager.
@@ -173,10 +174,10 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
   if(v.approved){await db.query(`update rankings set status='published', updated_at=now() where topic_id=$1::uuid and status in ('draft','held')`,[page.topicId]);}
   else{
    status='returned';
-   const mine=v.issues.filter(i=>i.owner==='editor');if(mine.length)await enqueue(db,{kind:'page_fix',pool:'editor',target:page.slug,priority:t.priority,parentId:t.id,requestedBy:'reviewer',payload:{issues:mine}});
-   for(const i of v.issues.filter(x=>x.owner==='collector'))await enqueue(db,{kind:'data_verify',pool:'collector',target:i.target||String((page.shows as Row|null)?.class||''),priority:t.priority,parentId:t.id,requestedBy:'reviewer',payload:{issue:i,page:page.slug}});
+   const mine=v.issues.filter(i=>i.owner==='editor');if(mine.length)await send(db,{topic:'page_fix',target:page.slug,priority:t.priority,parent:t.id,from:'reviewer',body:{issues:mine}});
+   for(const i of v.issues.filter(x=>x.owner==='collector'))await send(db,{topic:'data_verify',target:i.target||String((page.shows as Row|null)?.class||''),priority:t.priority,parent:t.id,from:'reviewer',body:{issue:i,page:page.slug}});
    const returns=Number((await db.query<{n:number}>(`select count(*)::int n from work_tasks where kind='page_review' and target=$1 and status='returned' and finished_at > now() - interval '14 days'`,[page.slug])).rows[0]?.n||0);
-   if(returns>=2)await enqueue(db,{kind:'arbitrate',pool:'manager',target:'page:'+page.slug,priority:t.priority+10,payload:{why:'returned 3 times',issues:v.issues}});
+   if(returns>=2)await send(db,{topic:'arbitrate',target:'page:'+page.slug,priority:t.priority+10,body:{why:'returned 3 times',issues:v.issues}});
   }
  }
  // The Auditor: accepted data goes on to a reader's review of its page; rejected data goes back to the collectors
@@ -190,17 +191,17 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
   const round=Number((t.payload as Row)?.round||1);
   if(approved){
    const slug=(await db.query<{slug:string}>(`select t.slug from entity_types et join topics t on t.id=et.topic_id where et.type=$1 limit 1`,[t.target])).rows[0]?.slug;
-   if(slug)await enqueue(db,{kind:'page_review',pool:'reviewer',target:slug,priority:t.priority,parentId:t.id,requestedBy:'auditor',payload:{why:'data accepted by the audit: review the page readers see'}});
+   if(slug)await send(db,{topic:'page_review',target:slug,priority:t.priority,parent:t.id,from:'auditor',body:{why:'data accepted by the audit: review the page readers see'}});
   }else{
    status='returned';
    const issues=[...(v.issues||[]),...blockers.map(b=>({owner:'collector',target:t.target,problem:b.detail+' e.g. '+b.examples.slice(0,3).join('; '),fix:'correct the unit, parsing or matching in the recipe or rule that loaded these values, then retract or replace the wrong ones'}))];
-   if(round>=3)await enqueue(db,{kind:'arbitrate',pool:'manager',target:'class:'+t.target,priority:t.priority+10,parentId:t.id,payload:{why:'data failed its audit 3 times',issues:issues.slice(0,20)}});
+   if(round>=3)await send(db,{topic:'arbitrate',target:'class:'+t.target,priority:t.priority+10,parent:t.id,body:{why:'data failed its audit 3 times',issues:issues.slice(0,20)}});
    else{const after=String((t.payload as Row)?.after||'data_verify');const kind=KINDS[after]&&KINDS[after].pool==='collector'?after:'data_verify';
     // Each issue to its owner: the data back to the collectors (the audit repeats), the pages to the editor.
     const data=issues.filter(i=>i.owner!=='editor'),pages=issues.filter(i=>i.owner==='editor');
-    if(data.length)await enqueue(db,{kind,pool:'collector',target:t.target,priority:Math.min(99,t.priority+5),parentId:t.id,requestedBy:'auditor',payload:{why:'rework: the data failed its audit',auditIssues:data.slice(0,20),auditRound:round}});
+    if(data.length)await send(db,{topic:kind,target:t.target,priority:Math.min(99,t.priority+5),parent:t.id,from:'auditor',body:{why:'rework: the data failed its audit',auditIssues:data.slice(0,20),auditRound:round}});
     const slug=pages.length?(await db.query<{slug:string}>(`select t.slug from entity_types et join topics t on t.id=et.topic_id where et.type=$1 limit 1`,[t.target])).rows[0]?.slug:'';
-    if(slug)await enqueue(db,{kind:'page_fix',pool:'editor',target:slug,priority:t.priority,parentId:t.id,requestedBy:'auditor',payload:{issues:pages.slice(0,20)}});}
+    if(slug)await send(db,{topic:'page_fix',target:slug,priority:t.priority,parent:t.id,from:'auditor',body:{issues:pages.slice(0,20)}});}
   }
   result={...result,programFindings:prog?.findings||[],accepted:approved};
  }
@@ -215,8 +216,8 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  // their round number on).
  if(status==='done'&&AUDITED.has(t.kind)&&def.target==='class'&&t.target){
   const round=Number((t.payload as Row)?.auditRound||0)+1;
-  await enqueue(db,{kind:'data_audit',pool:'reviewer',target:t.target,priority:t.priority,parentId:t.id,requestedBy:'audit:'+t.kind,payload:{after:t.kind,round}});
+  await send(db,{topic:'data_audit',target:t.target,priority:t.priority,parent:t.id,from:'audit:'+t.kind,body:{after:t.kind,round}});
  }
- if(status==='done')for(const n of def.next?await def.next(db,t,result):[])await enqueue(db,{kind:n.kind,pool:KINDS[n.kind].pool,target:n.target,priority:n.priority??t.priority,payload:n.payload||{},parentId:t.id,requestedBy:'next:'+t.kind});
+ if(status==='done')for(const n of def.next?await def.next(db,t,result):[])await send(db,{topic:n.kind,target:n.target,priority:n.priority??t.priority,body:n.payload||{},parent:t.id,from:'next:'+t.kind});
  log({event:'task_finished',id:t.id,kind:t.kind,target:t.target,status});
 }
