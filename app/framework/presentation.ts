@@ -43,11 +43,6 @@ export async function pagePart(name:string,params:Params,{fresh=false}:{fresh?:b
  v.then(r=>{if(r.status!==200)cache.delete(key);},()=>cache.delete(key));
  return v;
 }
-// Every part of a page at once: {part: data} (a part that fails is null).
-export async function pageParts(parts:{part:string;api:string;params:Params}[],o:{fresh?:boolean}={}):Promise<Record<string,unknown>>{
- const r=await Promise.all(parts.map(p=>pagePart(p.api,p.params,o).then(a=>a.status===200?a.body:null).catch(()=>null)));
- return Object.fromEntries(parts.map((p,i)=>[p.part,r[i]]));
-}
 
 // The framework's page classes: what every project's readers can open.
 export const FRAMEWORK_PAGES:PageClass[]=[

@@ -1,4 +1,3 @@
-import type {EntityDb} from '@/app/entity-db/client';
 // The framework's system classes: what every project has, fixed by the framework and the same everywhere. A project's
 // curator designs only its own domain classes. Each system class names where its records live (its own table, whose
 // columns the database enforces) and the fields every record has; the catalog row (entity_types, kind "system") makes
@@ -69,21 +68,6 @@ export const SYSTEM_CLASSES:Record<string,SysClass>={
  user:{label:'User',group:'usage',means:'A signed-in person; history and settings belong to them.',storage:{engine:'sqlite',table:'users'},fields:[
   f('id','id','required','The user id.'),f('email','text','required','Sign-in address (private).'),f('created_at','date','required','When joined.')]},
 };
-
-// Writes the system classes into the catalog and reports storage that no longer matches its class.
-export async function syncSystemClasses(db:EntityDb):Promise<{classes:number;problems:string[]}>{
- const problems:string[]=[];
- for(const [type,c] of Object.entries(SYSTEM_CLASSES)){
-  await db.query(`insert into entity_types(type,label,plural,description,schema,updated_by) values ($1,$2,$3,$4,$5::jsonb,'framework')
-    on conflict (type) do update set schema = case when entity_types.schema->>'kind' in ('class','interface') then entity_types.schema else excluded.schema end, updated_by='framework', updated_at=now()`,
-   ['sys_'+type,c.label,c.label+'s',c.means,JSON.stringify({kind:'system',framework:true,group:c.group,storage:c.storage,attributes:c.fields.map(x=>({...x,kind:'attribute'}))})]);
-  if(c.storage.engine!=='postgres')continue;
-  const cols=new Set((await db.query<{c:string}>(`select column_name c from information_schema.columns where table_schema='public' and table_name=$1`,[c.storage.table])).rows.map(r=>r.c));
-  if(!cols.size){problems.push(type+': table '+c.storage.table+' is missing');continue;}
-  for(const x of c.fields)if(x.level==='required'&&!cols.has(x.column||x.key))problems.push(type+': '+c.storage.table+' has no column '+(x.column||x.key));
- }
- return {classes:Object.keys(SYSTEM_CLASSES).length,problems};
-}
 
 // Records written by the framework's own tools (best effort: a record never blocks the work).
 export async function recordDataset(d:{id:string;title:string;source:string;columns:string[];rowCount:number;bytes:number;storageKey:string;ttlMs:number}):Promise<void>{

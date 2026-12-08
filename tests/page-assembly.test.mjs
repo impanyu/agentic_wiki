@@ -393,14 +393,6 @@ test('a problem a program finds is a message to the layer it belongs to, once; a
  assert.equal(await pages.recordPageView(db,'entity','/e/14/germany'),true);assert.equal(await pages.recordPageView(db,'bogus','/x'),false);
 });
 
-test('the team maintenance query (app/teams/manager.ts) runs on this schema',async()=>{
- const src=readFileSync('app/teams/manager.ts','utf8');
- const sql=/const due=\(await db\.query<[^>]+>\(`([\s\S]*?)`\)/.exec(src)[1];
- const rows=(await db.query(sql)).rows;
- assert.ok(rows.some(r=>r.slug==='countries'),'a topic with a ranking is considered');
- assert.ok(rows.every(r=>typeof r.views==='number'&&typeof r.passes==='number'));
-});
-
 test('a designed topic tree loads: topics in place (existing ones moved), leaves queued once with their brief',async()=>{
  const src=readFileSync('app/teams/tree.ts','utf8').replace(/^import \{enqueueTeam\} from '\.\/manager';$/m,'').replaceAll("'@/app/entity-db/topic-text'","'./topic-text.mjs'");
  const mgr=readFileSync('app/teams/manager.ts','utf8');

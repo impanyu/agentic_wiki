@@ -872,7 +872,6 @@ async function queueRanks(db:Queryable,type:string,metric:{key:string;version:nu
  if(!rankTimer){rankTimer=setTimeout(async()=>{rankTimer=null;const jobs=[...rankQueue.values()];rankQueue.clear();
   for(const j of jobs)await refreshLatestRanks(j.db,j.type,j.metric).catch(e=>console.warn('ranks refresh failed',j.type,j.metric.key,(e as Error).message));},60_000);(rankTimer as {unref?:()=>void}).unref?.();}
 }
-export async function flushRanks(){if(rankTimer){clearTimeout(rankTimer);rankTimer=null;}const jobs=[...rankQueue.values()];rankQueue.clear();for(const j of jobs)await refreshLatestRanks(j.db,j.type,j.metric);}
 // Recreates every snapshot (or one type's) from observations and relations.
 export async function rebuildLatest(db:Queryable,{type}:{type?:string}={}):Promise<{entities:number}>{
  const t=type?normalizeType(type):null;

@@ -46,10 +46,9 @@ async function runOne(db:Awaited<ReturnType<typeof entityDb>>,r:Recipe){
  }
  if(!result.ok)await reportFailure(r,result).catch(e=>console.error('crawler: report failed',(e as Error).message));
  // Fresh data: the editors' indices over this type are recomputed from it at once.
- // (With jobs on, the event data.changed starts the job refine.on_new_data, which recomputes them.)
- else if(!(result as {partial?:boolean}).partial){const {jobsOn,emit}=await import('@/app/jobs/store');
-  if(jobsOn()&&workQueueOn())await emit(db,'data.changed',{class:r.type,rule:r.name,by:'rule'});
-  else await recomputeIndices(r.type).catch(e=>console.error('crawler: index recompute failed',(e as Error).message));}
+ // The event data.changed starts the job refine.on_new_data, which recomputes them.
+ else if(!(result as {partial?:boolean}).partial){const {emit}=await import('@/app/jobs/store');
+  await emit(db,'data.changed',{class:r.type,rule:r.name,by:'rule'});}
  console.log('[crawler]',r.type+'/'+r.name,result.ok?((result as {partial?:boolean}).partial?'partial (continues next tick)':'ok'):'failed');
 }
 async function reportFailure(r:Recipe,result:{steps?:{id:string;ok:boolean;error?:string}[];drift?:string[];error?:string}){
@@ -78,61 +77,9 @@ export async function fillVectors(){
  }catch(err){console.warn('vectors: fill failed',(err as Error).message);}finally{embedding=false;}
 }
 
-// The manager's daily review and the team queue, on the same heartbeat (one review at a time).
-let reviewing=false,lastMaintenance=0,sweeping=false,lastSweep=0,lastSiteReview=0,lastLinkCheck=0,linkChecking=false,lastFieldsRefresh=0,fieldsRefreshing=false;
-let lastTriggers=0,triggering=false,siteFetching=false;
-export const workQueueOn=()=>process.env.WORK_TASKS==='1';
-export async function manageTeams(){
- const {entityDb}=await import('@/app/entity-db/client');const {managerDue,runManagerDaily,runTeamQueue}=await import('./manager');
- const {llmSpend}=await import('@/app/llm');
- const db=await entityDb();
- // The work queue (app/work): triggers every 15 minutes, the pools on every heartbeat. It replaces the topic teams.
- if(workQueueOn()){
-  if(!triggering&&Date.now()-lastTriggers>15*60_000){lastTriggers=Date.now();triggering=true;const {runTriggers}=await import('@/app/work/triggers');void runTriggers(db).catch(e=>console.error('[work:triggers] failed',(e as Error).message)).finally(()=>{triggering=false;});}
-  // The pools run in the team worker processes (rankwiki-teams@N); here only when WORK_IN_WORKER=1 (a single-process setup).
-  if(process.env.WORK_IN_WORKER==='1'){const {runWork}=await import('@/app/work/runner');const started=await runWork().catch(e=>{console.error('[work] failed',(e as Error).message);return [];});if(started.length)console.log('[work] started',started.join(', '));}
- }
- if(!workQueueOn()&&!reviewing&&await managerDue(db)){reviewing=true;void runManagerDaily(e=>console.log('[manager]',JSON.stringify(e))).catch(e=>console.error('[manager] failed',(e as Error).message)).finally(()=>{reviewing=false;});}
- // Every 15 minutes, one sweep at a time: the next nodes of the tree get their division judged (proposals only).
- if(!sweeping&&Date.now()-lastSweep>15*60_000){sweeping=true;lastSweep=Date.now();const {splitSweep}=await import('./trunk');void (process.env.SPLIT_SWEEP!=='1'?Promise.resolve({judged:0}):splitSweep(db,Number(process.env.SPLIT_SWEEP_NODES||12),e=>console.log('[tree]',JSON.stringify(e)))).then(async()=>{const {refreshMembers}=await import('@/app/entity-db/members');const m=await refreshMembers(db);if(m.refreshed)console.log('[members] refreshed',m.refreshed);}).catch(e=>console.error('[tree] sweep failed',(e as Error).message)).finally(()=>{sweeping=false;});}
- // Our site index: pending pages of known data-source sites are read in the background (one request per site at a time).
- if(!siteFetching&&process.env.SITE_INDEX_FETCH!=='0'){siteFetching=true;const {fetchPending}=await import('@/app/search/site-index');
-  void fetchPending(db,{budgetMs:50_000}).then(n=>{if(n)console.log('[site-index] fetched',n);}).catch(e=>console.error('[site-index] failed',(e as Error).message)).finally(()=>{siteFetching=false;});}
- // The database's copy of every class's allowed fields (template enforcement), every six hours.
- if(!fieldsRefreshing&&Date.now()-lastFieldsRefresh>6*3600e3){lastFieldsRefresh=Date.now();fieldsRefreshing=true;const {refreshClassFields}=await import('@/app/framework/class-fields');
-  // After the refresh, the classes with the most recent writes outside their templates are aligned again (the rework
-  // half of the loop: renamed, added as defined fields, or archived), and their counts cleared.
-  void refreshClassFields(db).then(async r=>{console.log('[class-fields]',JSON.stringify(r));
-   const {realignViolations}=await import('@/app/framework/class-fields');const a=await realignViolations(db,{limit:10});if(a.classes)console.log('[class-fields] realigned',JSON.stringify(a));})
-   .catch(e=>console.error('[class-fields] failed',(e as Error).message)).finally(()=>{fieldsRefreshing=false;});}
- // Every link readers can click must open: a sample of pages and all their links, every hour.
- {const every=Number(process.env.LINK_CHECK_MINUTES??60);if(every>0&&!linkChecking&&Date.now()-lastLinkCheck>every*60_000){lastLinkCheck=Date.now();linkChecking=true;const {linkCheck}=await import('@/app/ops/link-check');
-  void linkCheck(db).then(r=>console.log('[links]',JSON.stringify(r))).catch(e=>console.error('[links] failed',(e as Error).message)).finally(()=>{linkChecking=false;});}}
- // The site reviewer reads one topic as a reader every SITE_REVIEW_MINUTES (default 20; 0 turns it off).
- {const every=Number(process.env.SITE_REVIEW_MINUTES??20);if(every>0&&Date.now()-lastSiteReview>every*60_000){lastSiteReview=Date.now();const {siteReviewOnce}=await import('./site-review');
-  void siteReviewOnce(e=>console.log('[site-review]',JSON.stringify(e))).catch(e=>console.error('[site-review] failed',(e as Error).message));}}
- // Every few hours the manager tends one branch of the tree (missing subtopics, duplicates).
- if(!workQueueOn()&&!reviewing){const {tendTree}=await import('./manager');reviewing=true;void tendTree(e=>console.log('[manager]',JSON.stringify(e))).catch(e=>console.error('[manager] tend failed',(e as Error).message)).finally(()=>{reviewing=false;});}
- // At most hourly: teams return to topics that need them.
- const now=Date.now();if(now-lastMaintenance>3600_000){lastMaintenance=now;
-  // Planning first (what to build, the templates to build it from): not behind the slow sweeps below.
-  {const {assessDemand}=await import('@/app/work/demand');const {initTemplatesLocked}=await import('@/app/work/template-init');
-   void assessDemand(db).then(r=>console.log('[demand]',JSON.stringify(r))).catch(e=>console.error('[demand] failed',(e as Error).message))
-    .then(()=>initTemplatesLocked(db,{limit:300,concurrency:12})).then(r=>console.log('[templates]',JSON.stringify(r))).catch(e=>console.error('[templates] failed',(e as Error).message));}
-  const {scheduleMaintenance}=await import('./manager');const {dedupSweep,findCandidates,resolveCandidates}=await import('@/app/entity-db/dedup');await dedupSweep(db,300).then(r=>r.merged&&console.log('[dedup] merged',r.merged)).catch(e=>console.error('[dedup] failed',(e as Error).message));{const {measureTwins}=await import('@/app/entity-db/dedup');await measureTwins(db).then(r=>r.merged&&console.log('[dedup] twins merged',r.merged)).catch(e=>console.error('[dedup] twins failed',(e as Error).message));}
-  await findCandidates(db,2000).then(n=>n&&console.log('[dedup] candidates',n)).catch(e=>console.error('[dedup] candidates failed',(e as Error).message));
-  void resolveCandidates(db,Number(process.env.DEDUP_RESOLVE_PER_HOUR||1500)).then(r=>r.judged&&console.log('[dedup] judged',r.judged,'merged',r.merged)).catch(e=>console.error('[dedup] resolve failed',(e as Error).message));{const cs=await import('@/app/entity-db/country-subsets');await cs.normalizeCountries(db).catch(e=>console.error('[subsets] countries failed',(e as Error).message));await cs.countrySubsets(db).then(r=>r.created&&console.log('[subsets] country rankings created',r.created)).catch(e=>console.error('[subsets] failed',(e as Error).message));}{const {refreshClassProgress}=await import('@/app/work/progress');void refreshClassProgress(db).then(n=>n&&console.log('[progress] classes',n)).catch(e=>console.error('[progress] failed',(e as Error).message));}{const {refreshSourceRegistry}=await import('@/app/sources/registry');void refreshSourceRegistry(db).then(r=>console.log('[sources]',JSON.stringify(r))).catch(e=>console.error('[sources] failed',(e as Error).message));}{const {frameworkSignals}=await import('@/app/ops/framework-signals');void frameworkSignals(db).then(r=>r.raised&&console.log('[framework]',JSON.stringify(r))).catch(e=>console.error('[framework] failed',(e as Error).message));}{const {resolveIdNames,resolveImdbNames,resolveOpenAlexNames}=await import('@/app/sources/wikidata-labels');void resolveIdNames(db).then(()=>resolveImdbNames(db)).then(()=>resolveOpenAlexNames(db)).then(async()=>{const {resolveEnglishNames}=await import('@/app/sources/wikidata-labels');await resolveEnglishNames(db);}).catch(e=>console.error('[wd-labels] failed',(e as Error).message));
-  // Attribute values still written as identifiers (country "Q833") are named on their own, not behind the slower name jobs.
-  void import('@/app/sources/wikidata-labels').then(async m=>{for(let i=0;i<20;i++){const r=await m.resolveIdAttributeValues(db,{limit:400});if(!r.values)break;}}).catch(e=>console.error('[id-attributes] failed',(e as Error).message));}{const {fixWikidataUnits}=await import('@/app/sources/wikidata-units');void fixWikidataUnits(db).then(r=>console.log('[wd-units]',JSON.stringify(r))).catch(e=>console.error('[wd-units] failed',(e as Error).message));}{const {onboardSources}=await import('@/app/sources/profiles');void onboardSources(db).then(async r=>{console.log('[profiles]',JSON.stringify(r));if(Number(r.verified||0)>0){const {buildSourceIndex}=await import('@/app/framework/source-catalog');console.log('[source-index]',JSON.stringify(await buildSourceIndex(db)));}}).catch(e=>console.error('[profiles] failed',(e as Error).message));}{const {refreshSocial}=await import('@/app/sources/social');void refreshSocial(db).then(r=>console.log('[social]',JSON.stringify(r))).catch(e=>console.error('[social] failed',(e as Error).message));}{const {rescaleComposites}=await import('@/app/entity-db/repo');await rescaleComposites(db).then(r=>r.recomputed.length&&console.log('[composites] rescaled to 0–100',r.recomputed.join(', '))).catch(e=>console.error('[composites] failed',(e as Error).message));}/* the quality gate runs in slices on the stats tick (refreshStats) */const q=workQueueOn()?[]:await scheduleMaintenance(db).catch(e=>{console.error('[queue] maintenance failed',(e as Error).message);return [];});if(q.length)console.log('[queue] queued',q.join(', '));}
- if(!workQueueOn()&&Number(process.env.TEAM_CONCURRENCY||0)>0){const started=await runTeamQueue(async()=>(await llmSpend()).spentUsd,(slug,e)=>console.log('[team:'+slug+']',JSON.stringify(e)));
-  if(started.length)console.log('[queue] started',started.join(', '));}
-}
-// A team worker process (RANKWIKI_ROLE=teams): only runs teams from the shared queue; maintenance stays in the worker.
+// A team worker process (RANKWIKI_ROLE=teams): only runs the pools of the work queue (app/work); maintenance is jobs.
 export async function runTeams(){
- if(workQueueOn()){const {runWork}=await import('@/app/work/runner');const started=await runWork().catch(e=>{console.error('[work] failed',(e as Error).message);return [];});if(started.length)console.log('[work] started',started.join(', '));return;}
- const {runTeamQueue}=await import('./manager');const {llmSpend}=await import('@/app/llm');
- const started=await runTeamQueue(async()=>(await llmSpend()).spentUsd,(slug,e)=>console.log('[team:'+slug+']',JSON.stringify(e)));
- if(started.length)console.log('[queue] started',started.join(', '));
+ const {runWork}=await import('@/app/work/runner');const started=await runWork().catch(e=>{console.error('[work] failed',(e as Error).message);return [];});if(started.length)console.log('[work] started',started.join(', '));
 }
 
 // Recomputes every published derived metric (an editor's index) whose scope is this entity type or a type it extends
@@ -185,39 +132,6 @@ export async function pretranslateLanding(){
 export async function startFastLaneOnce(){
  const n=Number(process.env.FASTLANE_WORKERS??2);if(!(n>0))return 0;
  const db=await entityDb();const {startFastLane}=await import('./fastlane');return startFastLane(db,n);
-}
-
-// Topic counts (rankings, types, pages over each subtree) for the tree pages, every three minutes.
-let statsAt=0;
-let countsAt=0,measuresAt=0,qaRunning=false,sourceScaleAt=Date.now();
-export async function refreshStats(){
- if(Date.now()-statsAt<3*60_000)return 0;statsAt=Date.now();
- const db=await entityDb();
- // Members and pages per class: one scan every 20 minutes (pages read the counts, never count on a request).
- if(Date.now()-countsAt>20*60_000){countsAt=Date.now();const {refreshClassCounts}=await import('@/app/framework/data-internal');
-  void refreshClassCounts(db).catch(e=>console.error('[counts] failed',(e as Error).message));
-  if(Date.now()-measuresAt>60*60_000){measuresAt=Date.now();const {refreshClassMeasures}=await import('@/app/framework/data-internal');
-   void import('@/app/framework/unit-scale').then(m=>m.resolveScaleConflicts(db,{limit:5000})).then(r=>{if(r.archived)console.log('[unit-scale]',JSON.stringify(r));}).catch(e=>console.error('[unit-scale] failed',(e as Error).message));
-   // Whole sources in another scale: once a day (it compares sources member by member).
-   if(Date.now()-sourceScaleAt>24*3600_000){sourceScaleAt=Date.now();
-    // The Raw data layer, daily: specs synced from code, each source's live check (failures go to the keeper), and
-    // every stored source name mapped to the studied source it came from.
-    void import('@/app/raw/registry').then(async m=>{await m.syncRawSources(db);const r=await m.checkRawSources(db);if(r.failed.length)console.log('[raw-check]',JSON.stringify(r).slice(0,1500));
-     const al=await import('@/app/raw/aliases');const a=await al.mapSourceAliases(db);const q=await al.queueResourcing(db);console.log('[raw-aliases]',JSON.stringify({...a,...q}));}).catch(e=>console.error('[raw-check] failed',(e as Error).message));void import('@/app/framework/unit-scale').then(async m=>{const r=await m.resolveSourceScales(db);if(r.found.length)console.log('[source-scale]',JSON.stringify(r).slice(0,1500));const x=await m.resolveIsolatedExtremes(db);if(x.found.length)console.log('[extremes]',JSON.stringify(x).slice(0,1500));}).catch(e=>console.error('[source-scale] failed',(e as Error).message));}
-   void refreshClassMeasures(db).then(n=>console.log('[measures] summarized',n)).catch(e=>console.error('[measures] failed',(e as Error).message));}
-  // Directory nodes: a brief written as a description is moved to the brief; nodes without a reader description get one.
-  void import('@/app/entity-db/topic-text').then(async m=>{const moved=await m.separateBriefs(db);const written=await m.describeTopics(db,{limit:60});
-   if(moved||written)console.log('[topic-text]',JSON.stringify({moved,written}));}).catch(e=>console.error('[topic-text] failed',(e as Error).message));
-  // Each class's home node is the node named for it (its members' breadcrumb).
-  void import('@/app/work/placement').then(async m=>{const r=await m.rehomeClasses(db);if(r.length)console.log('[rehome]',JSON.stringify(r).slice(0,2000));const n=await m.rehomeRankings(db);if(n)console.log('[rehome] rankings out of general',n);}).catch(e=>console.error('[rehome] failed',(e as Error).message));
-  // The site map's placement pass, once the operator has switched it on (platform_state 'placement.auto').
-  void db.query(`select 1 from platform_state where key='placement.auto' and value = 'true'::jsonb`).then(async r=>{if(!r.rows.length)return;
-   const {auditPlacement}=await import('@/app/work/placement');const out=await auditPlacement(db,{parents:12});
-   if(out.moved.length||out.failed.length)console.log('[placement]',JSON.stringify(out).slice(0,2000));}).catch(e=>console.error('[placement] failed',(e as Error).message));}const {refreshTopicStats}=await import('@/app/entity-db/pages');
- // The quality gate, a slice at a time (it continues where it stopped; a whole pass takes hours).
-  if(!qaRunning){qaRunning=true;const {qaSweep}=await import('./qa');
-   void qaSweep(db,e=>console.log('[qa]',JSON.stringify(e).slice(0,1500)),{limit:150}).catch(e=>console.error('[qa] sweep failed',(e as Error).message)).finally(()=>{qaRunning=false;});}
- return refreshTopicStats(db).catch(e=>{console.error('[stats] failed',(e as Error).message);return 0;});
 }
 
 // Precomputed pages: rebuild the ranking and entity pages whose data changed, and build the ones never built.

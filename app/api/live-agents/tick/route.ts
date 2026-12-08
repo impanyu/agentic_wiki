@@ -18,7 +18,6 @@ async function handlePost(request:Request){
   const jobs=PUBLIC_EDITION&&process.env.JOBS!=='0'&&process.env.WORK_TASKS==='1';
   if(jobs)void (async()=>{const {entityDb}=await import('@/app/entity-db/client');const {dispatch}=await import('@/app/jobs/store');await dispatch(await entityDb());
    if(process.env.WORK_IN_WORKER==='1'){const {runWork}=await import('@/app/work/runner');await runWork();}})().catch(e=>console.error('job tick failed',e instanceof Error?e.message:e));
-  else if(PUBLIC_EDITION)void import('@/app/teams/schedule').then(m=>Promise.all([m.fillVectors(),m.runDueRecipes(),m.manageTeams(),m.translateContent(),m.enrichEntities(),m.refreshStats(),m.pretranslateLanding(),m.startFastLaneOnce(),m.refreshPageData()])).catch(e=>console.error('crawler tick failed',e instanceof Error?e.message:e));
   const free=MAX_CONCURRENT-await runningLiveAgents();if(free<=0)return reply({started:0});
   const due=await dueLiveAgents(free);for(const id of due)void runLiveAgent(id).catch(e=>console.error('Live agent run failed',id,e instanceof Error?e.message:e));
   return reply({started:due.length});

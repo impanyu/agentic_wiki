@@ -7,7 +7,7 @@ import {WorkflowStopped} from './workflow';
 export const transientModelError=(e:unknown)=>/AI_UNAVAILABLE|AI_LIMIT|AI_SETUP|timeout|aborted due to timeout|pool busy|ECONNRESET|fetch failed/i.test(String((e as Error)?.message||e));
 // Runs one cycle of a topic team: picks the focus subtopic, starts (or resumes) the workflow the charter defines for
 // why the team was queued (app/teams/charter.ts), checkpoints after every step and reports the result.
-export {askManager,placeTopic,workflowOf,type WorkflowKind} from './charter';
+export {placeTopic,type WorkflowKind} from './charter';
 import type {WorkflowKind,Ctx,TeamState} from './charter';
 
 export async function runTopicTeam({slug,name,brief,kind='build',note='',maxFixRounds=2,log=()=>{}}:{slug:string;name:string;brief:string;kind?:WorkflowKind;note?:string;maxFixRounds?:number;log?:Log}){

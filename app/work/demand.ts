@@ -4,7 +4,6 @@ import type {Queryable} from '@/app/entity-db/client';
 // stamps low), and whether choosing among them leads to a purchase (products: affiliate value). A model estimates it
 // once per class (refreshed every 90 days); the site's own traffic takes over as it grows (checks.ts impact()).
 // The work queue ranks every class's work by it, so the classes readers want are completed, audited and published first.
-type Row=Record<string,unknown>;
 const SCHEMA={type:'object',additionalProperties:false,required:['items'],properties:{items:{type:'array',items:{type:'object',additionalProperties:false,required:['type','demand'],properties:{type:{type:'string'},demand:{type:'integer'}}}}}};
 export async function assessDemand(db:Queryable,{batch=120,rounds=30}:{batch?:number;rounds?:number}={}):Promise<{scored:number}>{
  const {respond}=await import('@/app/llm');let scored=0;
@@ -28,4 +27,3 @@ export async function assessDemand(db:Queryable,{batch=120,rounds=30}:{batch?:nu
  }
  return {scored};
 }
-export const demandOf=(schema:Row|null|undefined)=>{const d=Number((schema||{}).demand);return Number.isFinite(d)?d:30;};

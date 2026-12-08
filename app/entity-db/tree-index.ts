@@ -38,10 +38,6 @@ export async function placeEntities(db:Queryable,{limit=200_000}:{limit?:number}
  return {homed,moved};
 }
 
-// A node and every node below it.
-export async function subtreeIds(db:Queryable,nodeId:string):Promise<string[]>{
- return (await db.query<{id:string}>(`with recursive d(id, depth) as (select $1::uuid, 0 union all select t.id, d.depth + 1 from topics t join d on t.parent_id = d.id where t.status <> 'archived' and d.depth < 16) select id from d`,[nodeId])).rows.map(r=>r.id);
-}
 // What the collector sees at a node: its split, each child's value and member count, the members still at the node
 // itself (no value for the split yet), and the inherited schema.
 export async function nodeIndex(db:Queryable,nodeId:string):Promise<Row>{

@@ -12,9 +12,6 @@ export type SnapshotKind='ranking'|'entity';
 //    they are shown.
 export const PAGE_DATA_VERSION=4;
 export const PAGE_SHAPE_MIN=2;
-export async function readSnapshot<T>(db:Queryable,kind:SnapshotKind,key:string):Promise<T|null>{
- const r=await readStored<T>(db,kind,key);return r&&!r.stale?r.data:null;
-}
 async function readStored<T>(db:Queryable,kind:SnapshotKind,key:string):Promise<{data:T;stale:boolean}|null>{
  try{const r=await db.query<{data:T;version:number}>('select data, version from page_data where kind = $1::text and key = $2::text',[kind,key]);const d=r.rows[0];
   if(!d||d.data==null)return null;const v=Number(d.version);

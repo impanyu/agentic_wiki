@@ -134,10 +134,6 @@ Return approved=true only when nothing blocking or major remains for the team; l
 const teamAsk=(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},accept?:Accept,tools?:string[])=>
  ask(role,agent,topicId,RULES+'\n\n'+instructions,task,schema,log,budget,accept,tools);
 
-// One manager decision outside a team pass (the daily review of readers' searches, app/teams/manager.ts).
-export function askManager(agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log){
- return teamAsk('manager',agent,topicId,instructions,task,schema,log,{rounds:18,calls:30});
-}
 // The manager places a topic in the navigation tree (once: a topic that already has a parent stays where it is).
 export async function placeTopic(slug:string,log:Log=()=>{}):Promise<{placed:boolean;path?:string[];summary?:string}>{
  const db=await entityDb();const topic=await getTopic(db,slug);if(!topic)throw Error('No topic '+slug+'.');
@@ -160,7 +156,6 @@ export async function placeTopic(slug:string,log:Log=()=>{}):Promise<{placed:boo
 
 // ───────────── stages ─────────────
 export type WorkflowKind='build'|'repair'|'expand'|'review'|'sources';
-export const workflowOf=(note:string,hasPages:boolean):WorkflowKind=>/^repair/.test(note)?'repair':/^expand/.test(note)?'expand':/^source review/.test(note)?'sources':/^review/.test(note)?(hasPages?'review':'build'):'build';
 type Report={done:string[];open:string[];notes:string;unavailable?:{metric:string;why:string;tried:string}[]};
 // The run's context; r is the workflow state (each stage's report under its id, the verdict, the ruling…).
 export type Ctx={db:Awaited<ReturnType<typeof entityDb>>;topic:{id:string;slug:string};info:{topic:{slug:string;name:string;brief:string};team?:{slug:string;name:string;brief:string}};r:TeamState;log:Log;

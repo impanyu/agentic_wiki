@@ -7,8 +7,7 @@ import {raiseIssue} from '@/app/ops/issues';
 // (view_page: screenshots and text) and judges what a team cannot see from inside: whether the topic is divided
 // right (one criterion, no overlap, nothing missing), whether the set is complete (every member that could reach the
 // top 1,000), whether members' attributes are complete, and whether every page works (no empty or duplicate rankings,
-// names link to their pages). Findings become issues (admin, the operators) and, for what a team can fix, a review
-// of that team.
+// names link to their pages). Findings are sent on as problems (raiseIssue) to the layer that owns the pages.
 const SITE_REVIEW=`You are RankWiki's site-wide reviewer. RankWiki ranks everything (countries, cities, national parks, products, people…) for readers worldwide. You review ONE topic as a demanding reader and as the editor-in-chief of a large reference site, using your tools: open the topic page with view_page (its path is given), its "Narrow down" subsets, 2–3 other criteria (?rank=) and 3–5 entity pages (a leader, a small one, one with gaps); team_state, coverage and quality_check show the data behind them.
 Judge, with evidence from what you opened:
 1. Division (the tree). The topic's subtopics divide its entities by ONE criterion, an attribute of the entities themselves (countries by continent; laptops by form factor). Together they cover the topic and do not overlap. A subtopic chosen by another criterion (smart cities, capital cities, budget phones, award winners) should be an interface (tag), not a subtopic; a theme of measures (economy, education) is never a subset, it is criteria in "Rank by"; a subtopic of a different kind or level of thing belongs elsewhere. Say exactly what to change.
@@ -46,10 +45,6 @@ export async function siteReviewOnce(log:Log=()=>{}):Promise<{topic:string;issue
    ['view_page','preview_page','team_state','coverage','quality_check']) as {issues:{severity:'blocker'|'major'|'minor';area:string;target:string;problem:string;fix:string}[];summary:string};
   const issues=(verdict?.issues||[]).slice(0,30);
   for(const i of issues)await raiseIssue(db,{to:'present',source:'site-review',topic:t.slug,severity:i.severity,title:`[${i.area}] ${i.target}: ${i.problem}`.slice(0,300),detail:'Fix: '+i.fix});
-  // What the topic's team can fix (members, data, pages) goes to it as a review; the tree is the manager's.
-  const team=issues.filter(i=>i.area!=='tree'&&i.severity!=='minor');
-  if(team.length&&process.env.WORK_TASKS!=='1'){const {teamOf}=await import('./ownership');const {enqueueTeam}=await import('./manager');const owner=await teamOf(db,t.slug);
-   await enqueueTeam(db,{slug:owner,name:t.name,brief:t.description||t.name,priority:2,note:'review: site reviewer found '+team.map(i=>`${i.target}: ${i.problem} → ${i.fix}`).join(' | ').slice(0,1500)});}
   log({event:'site_review',topic:t.slug,issues:issues.length,summary:String(verdict?.summary||'').slice(0,300)});
   return {topic:t.slug,issues:issues.length};
  }finally{running=false;}
