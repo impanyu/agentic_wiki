@@ -27,11 +27,11 @@ export async function runTriggers(db:Queryable,log:(e:Row)=>void=e=>console.log(
  // 3. Dated events in the calendar (platform_state "calendar": [{date, page, what}]) two weeks ahead.
  {const cal=(await db.query<{value:Row}>(`select value from platform_state where key='calendar'`)).rows[0]?.value;
   for(const e of Array.isArray(cal?.items)?cal!.items as Row[]:[]){const d=Date.parse(String(e.date||''));if(!d||d-Date.now()>14*86400_000||d<Date.now())continue;
-   const target=String(e.page||'');if(!target||await recently(db,'calendar_event',target,20))continue;
-   if((await send(db,{topic:'calendar_event',target:target,priority:60,body:e})).queued.created)add('calendar_event');}}
+   const target=String(e.page||'');if(!target)continue;
+   if((await send(db,{topic:'calendar_event',target,priority:60,notWithinDays:20,body:e})).queued.created)add('calendar_event');}}
  // 4. Spending: near the month's cap → the operators and the manager decide what waits.
  {const {llmSpend}=await import('@/app/llm');const s=await llmSpend().catch(()=>null);const cap=Number(process.env.TEAM_MONTHLY_BUDGET_USD||200);
-  if(s&&s.spentUsd>=cap*0.9&&!await recently(db,'arbitrate','budget',7)){await send(db,{topic:'arbitrate',target:'budget',priority:80,body:{why:`model spending ${s.spentUsd.toFixed(0)} of ${cap} USD this month: decide what waits`}});add('budget');}}
+  if(s&&s.spentUsd>=cap*0.9){if((await send(db,{topic:'arbitrate',target:'budget',priority:80,notWithinDays:7,body:{why:`model spending ${s.spentUsd.toFixed(0)} of ${cap} USD this month: decide what waits`}})).queued.created)add('budget');}}
  // 5. The manager's planning cycle: every 6 hours, with the digest of the whole build.
  // (With jobs on, this is the job work.manager_plan: a timer that wakes the manager.)
  if(plan&&!await recently(db,'manager_plan','build',0.25)){const {planDigest}=await import('./plan');const digest=await planDigest(db).catch(()=>null);

@@ -292,8 +292,7 @@ export async function runChecks(db:Queryable,log:(e:Row)=>void=e=>console.log('[
  const made:Record<string,number>={};
  for(const c of cands){
   const pool=KINDS[c.check.kind].pool as Pool;if(!(room[pool]>0))continue;
-  if((await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - make_interval(days => $3::int) limit 1`,[c.check.kind,c.target,c.check.cooldown_days])).rows.length)continue;
-  const r=await send(db,{topic:c.check.kind,target:c.target,priority:c.priority,from:'check:'+c.check.id,body:{why:c.detail||c.check.title,check:c.check.id,...(c.payload||{})}});
+  const r=await send(db,{topic:c.check.kind,target:c.target,priority:c.priority,from:'check:'+c.check.id,notWithinDays:c.check.cooldown_days,body:{why:c.detail||c.check.title,check:c.check.id,...(c.payload||{})}});
   if(r.queued.created){room[pool]--;made[c.check.id]=(made[c.check.id]||0)+1;}
  }
  log({event:'checked',found:stats,made});

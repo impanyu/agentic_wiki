@@ -808,6 +808,8 @@ export const MIGRATIONS:Migration[]=[
   `do $f$ begin execute 'alter table data_history alter column data set compression lz4'; exception when others then null; end $f$`,
   ...DATA_TABLES.flatMap(historyTriggers),
  ]},
+ // Jobs' runs and waiting messages live in work_tasks (version 65 carried them over): the two old tables go.
+ {version:69,name:'old job tables removed',statements:()=>['drop table if exists job_messages','drop table if exists job_runs']},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
