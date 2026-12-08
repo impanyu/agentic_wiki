@@ -5,7 +5,7 @@ import { LOCALES, DEFAULT_LOCALE } from "./app/i18n/locales";
 const codes = LOCALES.map(l => l.code).filter(c => c !== DEFAULT_LOCALE).join("|");
 const config: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["playwright-core", "pg", "@electric-sql/pglite", "@electric-sql/pglite-pgvector"],
+  serverExternalPackages: ["e2b", "@e2b/desktop", "playwright-core", "pg", "@electric-sql/pglite", "@electric-sql/pglite-pgvector"],
   async rewrites() {
     return { beforeFiles: [
       { source: `/:lang(${codes})`, destination: "/" },
