@@ -62,7 +62,7 @@ return done
   script:`let digest = task.digest({})
 return message.send({topic: "manager_plan", target: "build", priority: 85, body: {digest: digest}, notWithinDays: 0.25})
 `},
- {id:'work.cleanup',layer:'work',title:'Daily: drop old runs of jobs and old events, expire messages nobody read in time',triggers:[{every:'1d'}],script:'return task.cleanup({days: 14})\n'},
+ {id:'work.cleanup',layer:'work',title:'Daily: drop old runs of jobs and old messages nobody received, expire messages nobody read in time',triggers:[{every:'1d'}],script:'return task.cleanup({days: 14})\n'},
 ];
 import {PROJECT_JOBS} from './project';
 export const BUILTIN:Builtin[]=[...FRAMEWORK_JOBS,...PROJECT_JOBS.map(j=>({...j,project:true}))];

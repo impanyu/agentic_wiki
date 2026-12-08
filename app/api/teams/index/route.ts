@@ -14,7 +14,7 @@ async function handlePost(request:Request){
  try{
   // Jobs (app/jobs): {action:"jobs", layer?} the board; {action:"job", id} one job with its last runs;
   // {action:"job_run", id, args?, wait?} run it by hand; {action:"job_set", id, script?, triggers?, status?, restore?};
-  // {action:"event", name, payload?} emit an event.
+  // {action:"message", name, payload?} publish a message.
   // Operator: the object model (app/objects). {action:"obj", op:"class|get|list|create|update|delete|history|restore|act", args:{…}}
   if(b.action==='obj'){
    const o=await import('@/app/objects/store');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
@@ -25,10 +25,10 @@ async function handlePost(request:Request){
    if(!fn)return Response.json({error:'op: class, get, list, create, update, delete, history, restore or act'},{status:400});
    try{return Response.json({result:await (fn as (d:typeof db,c:unknown,a:unknown)=>Promise<unknown>)(db,c,args)});}catch(e){return Response.json({error:String((e as Error).message)},{status:400});}
   }
-  if(b.action==='jobs'||b.action==='job'||b.action==='job_run'||b.action==='job_set'||b.action==='event'){
+  if(b.action==='jobs'||b.action==='job'||b.action==='job_run'||b.action==='job_set'||b.action==='message'){
    const m=await import('@/app/jobs/store');const x=b as {id?:string;layer?:string;args?:unknown;wait?:boolean;script?:string;triggers?:unknown;status?:string;restore?:boolean;title?:string;name?:string;payload?:Record<string,unknown>;runs?:number};
    if(b.action==='jobs'){await m.syncBuiltins(db);return Response.json({jobs:await m.jobBoard(db,x.layer)});}
-   if(b.action==='event'){if(!x.name)return Response.json({error:'name'},{status:400});await m.emit(db,String(x.name),x.payload||{});return Response.json({emitted:x.name});}
+   if(b.action==='message'){if(!x.name)return Response.json({error:'name'},{status:400});await m.emit(db,String(x.name),x.payload||{});return Response.json({emitted:x.name});}
    if(b.action==='job_set')return Response.json(await m.setJob(db,{id:String(x.id||''),layer:x.layer,title:x.title,script:x.script,triggers:x.triggers,status:x.status,restore:x.restore,by:'operator'}));
    const job=await m.getJob(db,String(x.id||''));if(!job)return Response.json({error:'No such job.'},{status:404});
    if(b.action==='job')return Response.json({job,queue:await m.jobQueue(db,job.id),runs:await m.jobRuns(db,job.id,Number(x.runs)||5)});

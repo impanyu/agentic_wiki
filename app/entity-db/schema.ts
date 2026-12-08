@@ -738,6 +738,21 @@ export const MIGRATIONS:Migration[]=[
      coalesce(trigger_detail,'{}'::jsonb), coalesce(trigger_detail->>'by',trigger), report, 1, started_at, started_at, coalesce(finished_at,started_at)
     from job_runs on conflict do nothing`,
  ]},
+ // Messages and tasks: a message is what was sent (once per sending); a task is what a recipient does about it and
+ // names the messages that caused it. The log of the router becomes the messages; "event" is no longer a word here.
+ {version:66,name:'messages and tasks',statements:()=>[
+  'alter table if exists platform_events rename to messages',
+  'alter table messages rename column name to topic',
+  'alter table messages rename column payload to body',
+  "alter table messages add column if not exists about text not null default ''",
+  "alter table messages add column if not exists sender text not null default ''",
+  'alter table messages add column if not exists priority integer not null default 50',
+  'alter index if exists platform_events_name rename to messages_topic',
+  'create index if not exists messages_at on messages(at)',
+  "alter table work_tasks add column if not exists messages jsonb not null default '[]'::jsonb",
+  'create index if not exists work_tasks_messages on work_tasks using gin(messages jsonb_path_ops)',
+  'alter table jobs drop column if exists event_cursor',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

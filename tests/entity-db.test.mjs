@@ -24,7 +24,7 @@ for(const f of ['client','scope','schema','metrics','embeddings','units','reserv
  writeFileSync(new URL('stub-llm.mjs',out),`export async function respond(a){if(globalThis.__llm)return globalThis.__llm(a);throw Error('no model in tests');}`);}
 {let js=ts.transpileModule(readFileSync(new URL('../app/teams/trunk.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])@\/app\/entity-db\/([a-z-]+)\2/g,(m,pre,q,f)=>`${pre}'./${f}.mjs'`);writeFileSync(new URL('trunk.mjs',out),js);}
-{let js=ts.transpileModule(readFileSync(new URL('../app/work/queue.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;js=js.replace(/(['"])@\/app\/jobs\/store\1/g,"'./stub-jobs-store.mjs'");writeFileSync(new URL('work-queue.mjs',out),js);writeFileSync(new URL('stub-jobs-store.mjs',out),'export const sent=[];export async function emit(db,name,payload){sent.push({name,...payload});}');}
+{let js=ts.transpileModule(readFileSync(new URL('../app/work/queue.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;js=js.replace(/(['"])@\/app\/jobs\/store\1/g,"'./stub-jobs-store.mjs'");writeFileSync(new URL('work-queue.mjs',out),js);writeFileSync(new URL('stub-jobs-store.mjs',out),'export async function record(db,m){return Number((await db.query("insert into messages(topic,about,body,sender,priority) values ($1,$2,$3::jsonb,$4,$5) returning id",[m.topic,m.about||"",JSON.stringify(m.body||{}),m.from||"platform",m.priority??50])).rows[0].id);}export const sent=[];export async function emit(db,name,payload){sent.push({name,...payload});}');}
 {let js=ts.transpileModule(readFileSync(new URL('../app/work/checks.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(['"])\.\/queue\1/g,"'./work-queue.mjs'").replace(/(['"])\.\/kinds\1/g,"'./stub-kinds.mjs'").replace(/(['"])@\/app\/entity-db\/inherit\1/g,"'./inherit.mjs'").replace(/(['"])@\/app\/ops\/issues\1/g,"'./stub-issues.mjs'");
  writeFileSync(new URL('work-checks.mjs',out),js);
@@ -629,6 +629,9 @@ test('the work queue: one waiting task per kind and target (a second request joi
  const m1=await q.enqueue(db,{kind:'message',pool:'editor',target:'city.changed:oslo'}),m2=await q.enqueue(db,{kind:'message',pool:'reviewer',target:'city.changed:oslo'});
  assert.equal(m1.created,true);assert.equal(m2.created,true);assert.notEqual(m1.id,m2.id);
  assert.equal((await q.enqueue(db,{kind:'message',pool:'reviewer',target:'city.changed:oslo'})).id,m2.id);
+ // Every task names the messages that caused it: two requests merged into one waiting task are two messages.
+ const tm=(await db.query('select messages from work_tasks where id=$1',[m2.id])).rows[0].messages;assert.equal(tm.length,2);
+ const ms=(await db.query('select topic, about, sender from messages where id = any($1::bigint[]) order by id',[tm])).rows;assert.deepEqual(ms[0],{topic:'message',about:'city.changed:oslo',sender:'trigger'});
 });
 
 test('checks: one loop turns failing classes and pages into tasks for their owners; agents\' checks go on trial, and pause when they flag most of the site',async()=>{

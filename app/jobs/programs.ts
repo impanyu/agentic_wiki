@@ -117,11 +117,11 @@ const FRAMEWORK_OPS:Record<string,Op>={
   run:async db=>(await import('@/app/work/triggers')).runTriggers(db,undefined,{plan:false})},
  'task.digest':{layer:'work',title:'The digest of the whole build (for planning)',
   run:async db=>(await import('@/app/work/plan')).planDigest(db)},
- 'task.cleanup':{layer:'work',title:'Drop the old runs of jobs and old events; take messages nobody read in time out of the queues',
+ 'task.cleanup':{layer:'work',title:'Drop the old runs of jobs and old messages nobody received; take messages nobody read in time out of the queues',
   run:async(db,a)=>{const days=n(a.days,14,365);
    const r=await db.query<{n:number}>(`with d as (delete from work_tasks where position('.' in pool)>0 and status in ('done','failed','cancelled') and finished_at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[days]);
-   const e=await db.query<{n:number}>(`with d as (delete from platform_events where at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[Math.min(days,7)]);
-   return {runs:r.rows[0]?.n??0,events:e.rows[0]?.n??0,changes:await (await import('@/app/objects/store')).pruneHistory(db),messages:(await (await import('./store')).expireMessages(db)).expired};}},
+   const e=await db.query<{n:number}>(`with d as (delete from messages m where m.at < now() - $1::float8 * interval '1 day' and not exists (select 1 from work_tasks w where w.messages @> to_jsonb(m.id)) returning 1) select count(*)::int n from d`,[Math.min(days,7)]);
+   return {runs:r.rows[0]?.n??0,messages_dropped:e.rows[0]?.n??0,changes:await (await import('@/app/objects/store')).pruneHistory(db),expired:(await (await import('./store')).expireMessages(db)).expired};}},
  'class.define':{layer:'work',open:true,args:'{source, reason}',title:'Define classes and jobs in the platform\'s language: class <name> [extends <class>] { fields, methods } and job <layer>.<name> [on <message>] [every <period>] { script }; each is made, or brought up to what the text says',
   run:async(db,a,by)=>(await import('@/app/objects/store')).define(db,by||{writes:[],sees:[],by:'?'},{source:a.source,reason:a.reason})},
  'message.map':{layer:'work',open:true,title:'Who listens to what: every notice jobs wait for (a class\'s changes, the platform\'s own), which jobs, and what does not connect',

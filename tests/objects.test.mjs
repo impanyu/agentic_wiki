@@ -15,7 +15,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
@@ -81,7 +81,7 @@ test('every write leaves a change record; an object goes back to an earlier vers
  await o.remove(db,data,{class:'city',id:'lyon',reason:'by mistake'});assert.equal(await o.get(db,data,{class:'city',id:'lyon'}),null);
  await o.restore(db,data,{class:'city',id:'lyon',version:4,reason:'it was a mistake'});assert.equal((await o.get(db,data,{class:'city',id:'lyon'})).name,'Lyon');
  const log=await o.list(db,{writes:['work'],sees:['source','data','refine','present','audit','work'],by:'manager'},{class:'change',where:{kind:'city',by:'collector:1'},count:true});assert.ok(log.total>=8);
- const sent=(await db.query(`select count(*)::int n from platform_events where name='city.changed'`)).rows[0].n;assert.ok(sent>=8);
+ const sent=(await db.query(`select count(*)::int n from messages where topic='city.changed'`)).rows[0].n;assert.ok(sent>=8);
 });
 test('a method is written in the class and runs at once; called from another layer it only reads; a job is another thing, an object with a history',async()=>{
  const scale={name:'scale',means:'Scale a city\'s population',script:'return city.update({id: args.id, data: {population: args.this.population * args.factor}, reason: "scaled by the method"})'};
@@ -213,7 +213,7 @@ test('an approval is a yes/no field another layer fills in: cleared when the obj
  await assert.rejects(o.update(db,audit,{class:'note',id:'n1',data:{blessed:true},reason:'because'}),/you write audit/);
  // It is in the object's history and is announced, so whoever waits for it can listen.
  const h=await o.history(db,editor,{class:'note',id:'n1'});assert.ok(h.versions.some(v=>v.action==='mark'&&v.by==='reviewer:1'&&v.reason==='reads well'&&v.changes.approved.to===true));
- assert.deepEqual((await db.query(`select payload->'fields' f from platform_events where name='note.changed' and payload->>'action'='set' limit 1`)).rows[0].f,['approved']);
+ assert.deepEqual((await db.query(`select body->'fields' f from messages where topic='note.changed' and body->>'action'='set' limit 1`)).rows[0].f,['approved']);
  // There is no separate way to give it: the general actions are the whole list.
  assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore']);
 });

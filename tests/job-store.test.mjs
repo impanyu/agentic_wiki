@@ -13,7 +13,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const m=await import(new URL('store.mjs',out).href);const {raised}=await import(new URL('stub-issues.mjs',out).href);const {tasks}=await import(new URL('stub-queue.mjs',out).href);
 const settle=async id=>{for(let i=0;i<200;i++){const j=await m.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('job did not finish: '+id);};
@@ -60,7 +60,7 @@ test('a message starts the jobs subscribed to its topic; the same thing merges; 
  const runs=await m.jobRuns(db,'work.listener');assert.equal(runs.length,2);assert.equal(runs[0].trigger,'message');
  assert.deepEqual(runs.map(r=>r.report.returned).reverse(),['a:3:3','b:1:1']);
  assert.deepEqual((await m.dispatch(db)).started,[]);
- const names=(await db.query(`select name, payload->>'job' job from platform_events where name like 'job.%' order by id`)).rows;
+ const names=(await db.query(`select topic as name, body->>'job' job from messages where topic like 'job.%' order by id`)).rows;
  assert.ok(names.some(e=>e.name==='job.done'&&e.job==='work.listener'));
 });
 test('a whole topic can merge into one message listing its objects, sealed when full; a settle time lets a burst merge first; a failed run reports itself',async()=>{
@@ -82,7 +82,7 @@ test('a whole topic can merge into one message listing its objects, sealed when 
  await m.dispatch(db);for(let i=0;i<300&&(await m.jobQueue(db,'work.fragile')).length;i++)await new Promise(r=>setTimeout(r,10));await settle('work.fragile');
  const fr=await m.jobRuns(db,'work.fragile',20);assert.equal(fr.length,2);assert.deepEqual(fr.map(r=>r.status).sort(),['ok','stopped']);
  assert.equal(raised.length,before+1);assert.match(raised.at(-1).detail,/cannot do this one/);
- assert.ok((await db.query(`select 1 from platform_events where name='job.failed' and payload->>'job'='work.fragile'`)).rows.length);
+ assert.ok((await db.query(`select 1 from messages where topic='job.failed' and body->>'job'='work.fragile'`)).rows.length);
  // The default for a job: however many messages wait, one run, listing every object.
  await m.setJob(db,{id:'work.once',script:'return args.message.targets',triggers:[{on:'once.topic'}],by:'manager'});
  for(const t of ['p','q','p','r'])await m.emit(db,'once.topic',{target:t});

@@ -12,7 +12,7 @@ export type Task={id:string;kind:string;pool:Pool;target:string;priority:number;
 export const AGENT_WORK="position('.' in pool)=0";
 export const INSTANCE=process.env.RANKWIKI_INSTANCE||(process.env.RANKWIKI_ROLE||'app')+':'+(process.env.PORT||'');
 
-export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string}):Promise<{id:string;created:boolean}>{
+export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string;message?:number}):Promise<{id:string;created:boolean}>{
  const payload=t.payload||{};
  // Template first: a class is collected only once its template is complete; until then its collection becomes the
  // template work, and the collection follows it (class_spec → payload.then).
@@ -29,20 +29,22 @@ export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:strin
    if(pv&&!pv.complete)return enqueue(db,{...t,target:parent.p,payload:{why:'parent first: its subclass '+t.target+' waits for this template',children:[t.target]}});
   }
  }
- const r=await db.query<{id:string}>(`insert into work_tasks(kind,pool,target,priority,payload,parent_id,requested_by) values ($1,$2,$3,$4,$5::jsonb,$6::uuid,$7)
-  on conflict (pool, kind, target) where status = 'queued' do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger']);
+ // Every task comes from a message: the one the router is delivering, or (asked for directly by a program) one recorded now.
+ const mid=t.message??await (await import('@/app/jobs/store')).record(db,{topic:t.kind,about:t.target,body:payload,from:t.requestedBy||'trigger',priority:t.priority});
+ const r=await db.query<{id:string}>(`insert into work_tasks(kind,pool,target,priority,payload,parent_id,requested_by,messages) values ($1,$2,$3,$4,$5::jsonb,$6::uuid,$7,jsonb_build_array($8::bigint))
+  on conflict (pool, kind, target) where status = 'queued' do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger',mid]);
  // Arrived while the same work is being processed: it waits as a message of its own (marked, so that before an agent
  // is woken for it the program can see whether the run in progress already covered it).
  if(r.rows[0]&&t.requestedBy!=='retry'&&t.requestedBy!=='continuation')await db.query(`update work_tasks set payload=payload||'{"duringRun":true}'::jsonb where id=$1::uuid
   and exists (select 1 from work_tasks x where x.pool=$4 and x.kind=$2 and x.target=$3 and x.status='running')`,[r.rows[0].id,t.kind,t.target,t.pool]).catch(()=>{});
  if(r.rows[0])return {id:r.rows[0].id,created:true};
  // Already waiting: the new request joins it (and may raise its priority).
- const o=await db.query<{id:string}>(`update work_tasks set priority=greatest(priority,$3), payload=jsonb_set(payload,'{requests}',coalesce(payload->'requests','[]'::jsonb)||$4::jsonb)
-  where kind=$1 and target=$2 and pool=$5 and status = 'queued' returning id`,[t.kind,t.target,t.priority??50,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]),t.pool]);
+ const o=await db.query<{id:string}>(`update work_tasks set priority=greatest(priority,$3), messages=messages||to_jsonb($6::bigint), payload=jsonb_set(payload,'{requests}',coalesce(payload->'requests','[]'::jsonb)||$4::jsonb)
+  where kind=$1 and target=$2 and pool=$5 and status = 'queued' returning id`,[t.kind,t.target,t.priority??50,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]),t.pool,mid]);
  if(o.rows[0])return {id:o.rows[0].id,created:false};
  // Only while the previous index is still in place (see schema version 56): the request joins the task in progress.
- const run=await db.query<{id:string}>(`update work_tasks set payload=jsonb_set(payload,'{requests}',coalesce(payload->'requests','[]'::jsonb)||$3::jsonb)
-  where kind=$1 and target=$2 and pool=$4 and status = 'running' returning id`,[t.kind,t.target,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]),t.pool]);
+ const run=await db.query<{id:string}>(`update work_tasks set messages=messages||to_jsonb($5::bigint), payload=jsonb_set(payload,'{requests}',coalesce(payload->'requests','[]'::jsonb)||$3::jsonb)
+  where kind=$1 and target=$2 and pool=$4 and status = 'running' returning id`,[t.kind,t.target,JSON.stringify([{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]),t.pool,mid]);
  return {id:run.rows[0]?.id||'',created:false};
 }
 // The work open on these targets: the most advanced state, when it started, and how many queued tasks are ahead.
