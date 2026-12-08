@@ -13,7 +13,7 @@ export type Log=(e:Record<string,unknown>)=>void;
 // A builder step that fails or never passes its checks on the open chain is redone once on the commercial model,
 // so an open model can never lower the quality floor.
 export type Accept=()=>Promise<string|undefined>;
-export async function ask(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},accept?:Accept,tools?:string[],as?:{actor:string;layers:string[]}){
+export async function ask(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},accept?:Accept,tools?:string[],as?:{actor?:string;layers?:string[];task?:string}){
  const builder=role==='editor'||role==='collector';
  // The team's reviewer judges on open models too (a different family from the builders', so it is an independent
  // check), with the commercial model as its fallback; the manager's rulings stay on the commercial model.
@@ -29,10 +29,10 @@ export async function ask(role:Role,agent:Agent,topicId:string,instructions:stri
   if(accept&&/AGENT_INVALID_FINAL/.test((e as Error).message))throw e;
   log({event:'escalated',role,from:'agent',to:'premium',reason:(e as Error).message.slice(0,300)});return askOnce(role,agent,topicId,instructions,task,schema,log,budget,'premium',accept,tools,as);}
 }
-async function askOnce(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},llmClass:'agent'|'premium'|'review',accept?:Accept,tools?:string[],as?:{actor:string;layers:string[]}){
+async function askOnce(role:Role,agent:Agent,topicId:string,instructions:string,task:unknown,schema:Record<string,unknown>,log:Log,budget:{rounds:number;calls:number},llmClass:'agent'|'premium'|'review',accept?:Accept,tools?:string[],as?:{actor?:string;layers?:string[];task?:string}){
  const db=await entityDb();
  const runId=await startTeamRun(db,{topicId,role,task:typeof task==='string'?task:JSON.stringify(task)});
- const ctx={userId:OWNER,ownerId:OWNER,language:'en',visibility:'public',agent:{id:agent.id},...(as?{actor:as.actor,layers:as.layers}:{})} as unknown as AgentContext;
+ const ctx={userId:OWNER,ownerId:OWNER,language:'en',visibility:'public',agent:{id:agent.id},...(as?.actor?{actor:as.actor,layers:as.layers}:{}),...(as?.task?{task:as.task}:{})} as unknown as AgentContext;
  log({event:'agent_started',role,runId,llmClass});
  // An agent that works with the one tool is told what is missing in method names.
  const {toolOf,inMethods}=await import('@/app/jobs/project-tools');const oneTool=tools?.length===1&&tools[0]==='call';

@@ -128,7 +128,7 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  try{
   // A task is judged by its own gate; a collector's task with none (a proposal) or a check's trial is not held to the
   // role's topic-wide default; page reviews keep the reviewer's evidence rule (a broken recipe elsewhere in the topic used to fail unrelated tasks).
-  result=await ask(role,agent,topicId,instructions,task,RESULT,e=>log({task:t.id,...e}),def.budget,def.gate?async()=>def.gate!(db,t):me||role==='collector'||t.kind==='check_trial'?async()=>undefined:undefined,me||oneTool?['call']:undefined,me?{actor:me.id,layers:me.works_in}:undefined) as Row;
+  result=await ask(role,agent,topicId,instructions,task,RESULT,e=>log({task:t.id,...e}),def.budget,def.gate?async()=>def.gate!(db,t):me||role==='collector'||t.kind==='check_trial'?async()=>undefined:undefined,me||oneTool?['call']:undefined,{...(me?{actor:me.id,layers:me.works_in}:{}),task:t.id}) as Row;
   pause.delete(def.pool);
  }catch(e){
   const {transientModelError}=await import('@/app/teams/run');

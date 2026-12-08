@@ -13,7 +13,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const m=await import(new URL('store.mjs',out).href);const {raised}=await import(new URL('stub-issues.mjs',out).href);const {tasks}=await import(new URL('stub-queue.mjs',out).href);
 const settle=async id=>{for(let i=0;i<200;i++){const j=await m.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('job did not finish: '+id);};

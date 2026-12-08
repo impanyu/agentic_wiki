@@ -753,6 +753,14 @@ export const MIGRATIONS:Migration[]=[
   'create index if not exists work_tasks_messages on work_tasks using gin(messages jsonb_path_ops)',
   'alter table jobs drop column if exists event_cursor',
  ]},
+ // Versions: a change names the task that made it (one task's changes can be seen and undone together), and a class
+ // can be read as it was at a moment.
+ {version:67,name:'changes by task and by time',statements:()=>[
+  'alter table object_changes add column if not exists task text',
+  'create index if not exists object_changes_task on object_changes(task) where task is not null',
+  'create index if not exists object_changes_kind_at on object_changes(kind, at)',
+  "update object_kinds set history='full' where history='limited'",
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

@@ -268,7 +268,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
  if(!teamToolDefs(role).some(t=>t.name===name))throw Error(name+' is not one of the '+role+'\'s tools.');
  // An agent the manager added works in the layers its object names; the five built-in ones in their role's.
  const layers=(ctx as {layers?:string[]}).layers||ROLE_WRITES[role];
- const db=await entityDb(),who=((ctx as {actor?:string}).actor||role)+':'+(ctx.agent?.id||'');const caller={writes:layers,sees:ROLE_SEES[role],by:who,seen:((ctx as {seen?:{readers:string[]|null}}).seen??={readers:null})}; // what this piece of work has read bounds who may read what it writes
+ const db=await entityDb(),who=((ctx as {actor?:string}).actor||role)+':'+(ctx.agent?.id||'');const caller={writes:layers,sees:ROLE_SEES[role],by:who,task:(ctx as {task?:string}).task,seen:((ctx as {seen?:{readers:string[]|null}}).seen??={readers:null})}; // what this piece of work has read bounds who may read what it writes
  switch(name){
   case 'list_public_sources':return {data:await listPublicSources(signal,String(args.source??''))};
   case 'call_public_source':{const data=await callPublicSource(String(args.sourceId),String(args.tool),json(args.argumentsJson||'{}','argumentsJson'),ctx,signal);

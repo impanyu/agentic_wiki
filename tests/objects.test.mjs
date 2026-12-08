@@ -15,7 +15,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['source','data','refine'],by:'collector:1'};
@@ -217,11 +217,38 @@ test('an approval is a yes/no field another layer fills in: cleared when the obj
  // There is no separate way to give it: the general actions are the whole list.
  assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore']);
 });
-test('limited history keeps the last versions only',async()=>{
+test('every version is kept; a class is read as it was at a moment and goes back to it; what one task changed is undone together',async()=>{
  for(let i=0;i<25;i++)await o.update(db,data,{class:'city',id:'paris',data:{population:3000000+i},reason:'tick '+i});
- const n=await o.pruneHistory(db);assert.ok(n>0);
- const h=await o.history(db,data,{class:'city',id:'paris',limit:100});assert.equal(h.versions.length,20);
- const kept=(await db.query(`select count(*)::int n from object_changes where kind='class' and object_id='city'`)).rows[0].n;assert.equal(kept,3,'class history is kept in full');
+ const h=await o.history(db,data,{class:'city',id:'paris',limit:100});assert.ok(h.versions.length>=26);assert.equal(h.kept,'every version');
+ assert.deepEqual(h.versions[0].changes.population,{from:3000023,to:3000024});assert.deepEqual(h.versions[1].changes.population,{from:3000022,to:3000023});
+ // Only what a field was before is stored.
+ assert.equal((await db.query(`select count(*)::int n from object_changes where kind='city' and object_id='paris' and action<>'mark' and changes::text like '%"to"%'`)).rows[0].n,0);
+ // A moment in the past, then three kinds of change: an update, a new object, a deletion.
+ await o.create(db,data,{class:'city',id:'old_town',data:{name:'Old Town',population:10},reason:'seed'});
+ await new Promise(r=>setTimeout(r,30));const then=new Date().toISOString();await new Promise(r=>setTimeout(r,30));
+ const t1={...data,task:'task-1'};
+ await o.update(db,t1,{class:'city',id:'paris',data:{population:1,country:'Nowhere'},reason:'a bad run'});
+ await o.create(db,t1,{class:'city',id:'atlantis',data:{name:'Atlantis',population:5},reason:'a bad run'});
+ await o.remove(db,data,{class:'city',id:'old_town',reason:'by mistake'});
+ const was=await o.get(db,data,{class:'city',id:'paris',at:then});assert.equal(was.population,3000024);assert.equal(was.as_at,then);
+ assert.equal(await o.get(db,data,{class:'city',id:'atlantis',at:then}),null);assert.equal((await o.get(db,data,{class:'city',id:'old_town',at:then})).name,'Old Town');
+ const past=await o.list(db,data,{class:'city',at:then,where:{population:{gt:3000000}},fields:['population']});assert.ok(past.rows.some(r=>r.id==='paris'&&r.population===3000024));assert.ok(past.rows.every(r=>r.population>3000000));assert.equal(past.as_at,then);
+ const ids=(await o.list(db,data,{class:'city',at:then,limit:500})).rows.map(r=>r.id);assert.ok(ids.includes('old_town'));assert.ok(!ids.includes('atlantis'));
+ assert.equal((await o.list(db,data,{class:'city',at:then,agg:{n:'count'}})).rows[0].n,ids.length);
+ await assert.rejects(o.list(db,data,{class:'job',at:then}),/as it is now/);
+ // The changes of a task carry its id; undoing the task puts back what it changed and removes what it made.
+ assert.equal((await o.history(db,data,{class:'city',id:'atlantis'})).versions[0].task,'task-1');
+ const dry=await o.undoTask(db,data,{id:'task-1',reason:'look first',dry:true});assert.equal(dry.undone,2);assert.equal((await o.get(db,data,{class:'city',id:'paris'})).population,1);
+ await o.update(db,data,{class:'city',id:'atlantis',data:{population:6},reason:'someone else'});
+ const un=await o.undoTask(db,data,{id:'task-1',reason:'the run was wrong'});assert.equal(un.undone,1);assert.deepEqual(un.conflicts.map(x=>x.id),['atlantis']);
+ const paris=await o.get(db,data,{class:'city',id:'paris'});assert.equal(paris.population,3000024);assert.equal(paris.country,was.country);assert.notEqual(paris.country,'Nowhere');
+ // The whole class back to the moment: the object made since goes, the deleted one returns; it is itself a change.
+ const plan=await o.restore(db,data,{class:'city',at:then,reason:'look first',dry:true});assert.equal(plan.removed,1);assert.equal(plan.restored,1);
+ const back=await o.restore(db,data,{class:'city',at:then,reason:'back to before the bad run'});assert.equal(back.removed,1);assert.equal(back.restored,1);assert.deepEqual(back.failed,[]);
+ assert.equal(await o.get(db,data,{class:'city',id:'atlantis'}),null);assert.equal((await o.get(db,data,{class:'city',id:'old_town'})).population,10);
+ assert.equal((await o.history(db,data,{class:'city',id:'old_town'})).versions[0].action,'restore');
+ assert.equal((await o.restore(db,data,{class:'city',at:then,reason:'again'})).restored,0);
+ await assert.rejects(o.restore(db,{writes:['present'],sees:['data','present'],by:'editor:1'},{class:'city',at:then,reason:'not mine'}),/data layer|you write/);
 });
 test('who may read and write an object is kept by the platform: checked for outside users, narrowed by what a run has read, widened only by the owner',async()=>{
  const all=['source','data','refine','present','audit','work'];const as=u=>({writes:all,sees:all,by:'user:'+u,user:u});const ann=as('ann'),bob=as('bob');

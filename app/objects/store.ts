@@ -15,7 +15,9 @@ import {SYSTEM_CLASSES} from '@/app/framework/system-classes';
 // Classes are objects too, of the class "class": an agent adds a class by creating one, and gets the general actions
 // on it at once. Each class belongs to a layer: that layer writes it, the layers above read it.
 // Every write names a reason and leaves a change record (object_changes: which fields, from what to what, who, why),
-// kept as the class says (full, limited, none); restore puts an object back to an earlier version.
+// kept for good unless the class says none. A record holds what each changed field was before; the task that made the
+// change; when. From these: an object's history, a class as it was at any moment (get and list with at), and going
+// back — one object to a version or a moment, a whole class to a moment, everything one task changed.
 export type Layer='source'|'data'|'refine'|'present'|'audit'|'work';
 export const LAYERS:Layer[]=['source','data','refine','present','audit','work'];
 export type FieldType='text'|'number'|'date'|'flag'|'list'|'json'|'ref';
@@ -28,7 +30,7 @@ export type Kind={name:string;layer:Layer;title:string;means:string;origin:'plat
 // user: the call is made for an outside user, at the platform's exit: it reads what that user may read and changes
 // what that user may write. seen: what this run has read so far — whatever it writes is readable by no more than that.
 // readonly: the layer that called a method of another layer's class — inside it nothing is written.
-export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number;readonly?:string};
+export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number;readonly?:string;task?:string};
 type Row=Record<string,unknown>;
 // Who may read an object: a list of users, or null for everyone. What comes of several objects is readable by those
 // who may read all of them.
@@ -44,7 +46,6 @@ function listOf(v:unknown,what:string):Names{
  return [...new Set(v as string[])];
 }
 const NAME=/^[a-z][a-z0-9_]{1,39}$/,ID=/^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,119}$/;
-const LIMITED_VERSIONS=20;
 
 // ───────────── the platform's own classes ─────────────
 // Where each of the framework's system classes sits: its layer and what identifies a record.
@@ -102,7 +103,7 @@ Object.assign(PLATFORM,{
 const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',means:'A class of objects: its layer, its fields, how much history it keeps. Create one to add a class; its objects get the general actions at once.',origin:'platform',history:'full',writable:true,
  fields:[fl('name','text','The class name (lowercase, underscores).',{required:true}),fl('layer','text','The layer that owns it: '+LAYERS.join(', ')+'.',{required:true}),fl('title','text','Its name for people.'),
   fl('means','text','What its objects are and what belongs in it (its scope).'),fl('fields','json','[{key, type: text|number|date|flag|list|json|ref, means, required, unique, ref: "<class>" for type ref}]. A yes/no field another layer fills in (an approval, say): {key: "approved", type: "flag", by: "<the layer that writes it>", means, needed_for: ["<action>", …]} — only that layer sets it (<class>.update), it is cleared when the object changes, and the platform refuses an action in needed_for on an object where it is not true. A layer may add such a field of its own to any class it reads; only that layer changes or removes it.',{required:true}),
-  fl('history','text','full, limited (the last '+LIMITED_VERSIONS+' versions; default) or none.'),
+  fl('history','text','full (every change is kept; default) or none.'),
   fl('extends','text','The class it extends, if any: it has that class\'s fields and methods too, and adds its own (a method of the same name replaces the inherited one). Set when the class is made.'),
   fl('methods','json','Its methods: [{name: "scale", means: "…", script: "<script>", static: false}]. Called as <class>.scale({id, …}): the script runs at once and its return value is the result. It gets args.id, args.this (the object\'s fields; null when there is no such object) and the other arguments; static: true is a method of the whole class (no id). A method runs with the rights of its class\'s layer, and every layer that can read the class may call it — it is how a class lets others act on its objects.')]};
 
@@ -231,7 +232,7 @@ export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<un
   const kinds=(await allKinds(db)).filter(k=>k.layerField||sees(c,k.layer));
   return {messages:MESSAGE_KINDS,
    classes:kinds.map(k=>({class:k.name,layer:k.layerField?'(each object names its layer)':k.layer,is:k.title,means:k.means.slice(0,160),by:k.origin,actions:actions(k.name).map(x=>x.action)})),
-   general:'On every class: get, list, history; on classes you write: create, update, delete, restore; plus each class\'s own actions. In a job script: <class>.<action>({…}), for example city.list({where: {…}}) or source.check({}). class.get({id: "<class>"}) gives a class\'s fields and actions.',
+   general:'On every class: get, list, history; on classes you write: create, update, delete, restore; plus each class\'s own actions. The past: get and list take at ("-1d" or a date) and give the class as it was then; restore({id, version}) or restore({id, at}) puts one object back, restore({at}) without id the whole class, task.undo({id}) everything one task changed. In a job script: <class>.<action>({…}), for example city.list({where: {…}}) or source.check({}). class.get({id: "<class>"}) gives a class\'s fields and actions.',
    you:{write:c.writes,read:c.sees}};
  }
  const k=await need(db,a.name);mayRead(c,k);
@@ -242,8 +243,11 @@ export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<un
   history:k.history,...(n===null?{}:{objects:n}),...(await listeners(db,k)),actions:actions(k.name).map(x=>({...x,call:k.name+'.'+x.action+'({…})'})),
   call:'In a job script: '+k.name+'.list({where: {…}}), '+k.name+'.get({id: "…"})'+(k.writable?', '+k.name+'.create({id: "…", data: {…}, reason: "…"}), '+k.name+'.update({id, data, reason}), '+k.name+'.delete({id, reason}), '+k.name+'.restore({id, version, reason})':'')+', '+k.name+'.history({id}).'};
 }
-export async function get(db:EntityDb,c:Caller,a:{class?:string;id?:string}):Promise<unknown>{
+export async function get(db:EntityDb,c:Caller,a:{class?:string;id?:string;at?:unknown}):Promise<unknown>{
  const k=await need(db,a.class);mayRead(c,k);const id=String(a.id??'');
+ if(a.at!==undefined&&a.at!==null){const x=await ctxOf(db,k);const t=asOf(x,k,c,a.at);x.params.push(id);
+  const r=(await db.query<Row>(`select * from ${x.from} where id = $${x.params.length}`,x.params)).rows[0];if(!r)return null;
+  const o=shape(k,r);delete o.version;delete o.updated_at;delete o.updated_by;return {...o,as_at:t};}
  if(k.name==='class')return describe(db,c,{name:id});
  const r=await readOne(db,k,id);if(!r||(k.layerField&&!sees(c,String((k.table?r:(r.data as Row)||{})[k.layerField]))))return null;
  if(!mayUserRead(c,r))return null;saw(c,[r]);
@@ -273,12 +277,12 @@ export async function messageMap(db:EntityDb):Promise<unknown>{
  return {messages:[...topics.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([topic,v])=>({topic,...v})),problems,unheard};
 }
 const AGG=['count','sum','avg','min','max'];
-export type ListArgs={class?:string;where?:unknown;q?:string;sort?:unknown;limit?:number;offset?:number;fields?:unknown;count?:boolean;group?:unknown;agg?:unknown};
+export type ListArgs={class?:string;at?:unknown;where?:unknown;q?:string;sort?:unknown;limit?:number;offset?:number;fields?:unknown;count?:boolean;group?:unknown;agg?:unknown};
 export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  const k=await need(db,a.class);mayRead(c,k);
  if(k.name==='class'){const w=(a.where||{}) as Row;const all=((await describe(db,c,{})) as {classes:Row[]}).classes;
   const rows=all.filter(r=>(!w.layer||r.layer===w.layer)&&(!w.by||r.by===w.by)&&(!a.q||(String(r.class)+' '+String(r.is)+' '+String(r.means)).toLowerCase().includes(String(a.q).toLowerCase())));return {rows,total:rows.length};}
- const x=await ctxOf(db,k);const conds=[x.base,cond(x,a.where)];
+ const x=await ctxOf(db,k);const asAt=a.at!==undefined&&a.at!==null?asOf(x,k,c,a.at):null;const conds=[x.base,cond(x,a.where)];
  if(c.user&&!k.table){x.params.push(c.user);conds.push(`(readers is null or readers ? $${x.params.length})`);}
  if(k.layerField){x.params.push(c.sees);conds.push(`${fieldOf(x,k.layerField).sql} = any($${x.params.length}::text[])`);}
  if(a.q&&String(a.q).trim()){const texts=k.fields.filter(f=>f.type==='text'&&(!k.table||x.cols?.has(f.column||f.key)));
@@ -310,7 +314,7 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  const lim=Math.min(500,Math.max(1,Number(a.limit)||50)),offs=Math.max(0,Math.floor(Number(a.offset)||0));
  const raw=(await db.query<Row>(`select * from ${x.from} where ${where} order by ${order} limit ${lim} offset ${offs}`,x.params)).rows;const set=await checkedOf(db,k,raw);saw(c,raw);
  const rows=raw.map(r=>({...shape(k,r,only.length?only:undefined),...Object.fromEntries(Object.entries(set.get(idOf(k,r))||{}).filter(([f])=>!only.length||only.includes(f)))}));
- const out:Row={rows};if(rows.length===lim)out.more='offset: '+(offs+lim);
+ const out:Row={rows};if(asAt){out.as_at=asAt;for(const r of rows){delete r.version;delete r.updated_at;delete r.updated_by;}}if(rows.length===lim)out.more='offset: '+(offs+lim);
  if(a.count)out.total=Number((await db.query<{n:number}>(`select count(*)::int n from ${x.from} where ${where}`,x.params)).rows[0]?.n||0);
  return out;
 }
@@ -344,7 +348,7 @@ const classStore:Store={
    await saveChecked(db,id,marks,await methodsIn(db,own,data.methods));return;}
   if(!LAYERS.includes(data.layer as Layer))throw new Error('layer is one of '+LAYERS.join(', ')+'.');
   if(cur&&cur.layer!==data.layer)throw new Error('A class does not move to another layer.');
-  const history=String(data.history||'limited');if(!['full','limited','none'].includes(history))throw new Error('history is full, limited or none.');
+  const history=String(data.history||'full')==='none'?'none':'full';if(data.history&&!['full','limited','none'].includes(String(data.history)))throw new Error('history is full or none.');
   const parent=data.extends?String(data.extends):null;
   if(cur&&String(cur.extends||'')!==String(parent||''))throw new Error('What a class extends is set when it is made and does not change.');
   const pk=parent?await kindOf(db,parent):null;
@@ -544,9 +548,9 @@ async function value(db:EntityDb,k:Kind,f:Field,v:unknown):Promise<unknown>{
 // Equal whatever the order of the keys (stored values come back with their keys in another order).
 const canon=(v:unknown):unknown=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'&&!(v instanceof Date)?Object.fromEntries(Object.keys(v as Row).sort().map(k=>[k,canon((v as Row)[k])])):v;
 const same=(a:unknown,b:unknown)=>JSON.stringify(canon(a??null))===JSON.stringify(canon(b??null));
-async function record(db:EntityDb,k:Kind,id:string,version:number,action:string,changes:Row,by:string,reason:string){
+async function record(db:EntityDb,k:Kind,id:string,version:number,action:string,changes:Row,by:string,reason:string,task?:string){
  if(k.history==='none')return;
- await db.query(`insert into object_changes(kind,object_id,version,action,changes,by,reason) values ($1,$2,$3,$4,$5::jsonb,$6,$7)`,[k.name,id,version,action,JSON.stringify(changes),by,reason.slice(0,1000)]);
+ await db.query(`insert into object_changes(kind,object_id,version,action,changes,by,reason,task) values ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)`,[k.name,id,version,action,JSON.stringify(changes),by,reason.slice(0,1000),task||null]);
 }
 async function nextVersion(db:EntityDb,k:Kind,id:string,cur:Row|null):Promise<number>{
  if(cur&&typeof cur.__version==='number')return cur.__version+1;
@@ -605,7 +609,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  const next=await merged(db,k,id,cur,patch);
  if(k.name==='agent')await checkAgent(db,id,next,!cur);
  if(k.name==='admin_page')await checkAdminPage(db,next);
- const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null,to:next[f.key]??null}:{to:next[f.key]??null};
+ const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null}:{};
  const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
  if(acl){const was={readers:cur?namesOf(cur.__readers):null,writers:cur?(namesOf(cur.__writers)||[]):[]};
   if(!same(was.readers,acl.readers))changes['(readers)']={from:was.readers??'everyone',to:acl.readers??'everyone'};
@@ -614,7 +618,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  const version=await nextVersion(db,k,id,cur);
  await st.save(db,id,next,cur,c.by,version,acl);
  const action=mode==='restore'?'restore':cur?'update':'create';
- await record(db,k,id,version,action,changes,c.by,reason);await announce(db,k,id,action,c.by,Object.keys(changes).filter(x=>!x.startsWith('(')));
+ await record(db,k,id,version,action,changes,c.by,reason,c.task);await announce(db,k,id,action,c.by,Object.keys(changes).filter(x=>!x.startsWith('(')));
  return {id,version,[cur?'changed':'created']:cur?Object.keys(changes):true,...(acl&&acl.readers!==null?{readers:acl.readers}:{})};
 }
 // One write: the object's own fields go through put (its layer writes them); a yes/no field of another layer is set by that layer.
@@ -659,8 +663,8 @@ export async function remove(db:EntityDb,c:Caller,a:{class?:string;id?:string;re
  if(c.user&&(k.table||k.name==='class'||!(namesOf(cur.__writers)||[]).includes(c.user)))throw new Error('This '+k.name+' is not yours to delete.');
  mayWrite(c,k,st.layer?st.layer(cur):k.layer);await gate(db,k,'delete',id);
  const version=await nextVersion(db,k,id,cur);await st.remove(db,id);
- const changes:Row={};for(const f of writableFields(k))if(cur[f.key]!==undefined&&cur[f.key]!==null)changes[f.key]={from:cur[f.key],to:null};
- await record(db,k,id,version,'delete',changes,c.by,reason);await announce(db,k,id,'delete',c.by);
+ const changes:Row={};for(const f of writableFields(k))if(cur[f.key]!==undefined&&cur[f.key]!==null)changes[f.key]={from:cur[f.key]};
+ await record(db,k,id,version,'delete',changes,c.by,reason,c.task);await announce(db,k,id,'delete',c.by);
  return {id,deleted:true};
 }
 
@@ -668,31 +672,82 @@ export async function remove(db:EntityDb,c:Caller,a:{class?:string;id?:string;re
 export async function history(db:EntityDb,c:Caller,a:{class?:string;id?:string;limit?:number}):Promise<unknown>{
  const k=await need(db,a.class);mayRead(c,k);
  if(k.history==='none')return {history:'none',note:'Class "'+k.name+'" keeps no history.'};
- const rows=(await db.query<Row>(`select version, action, changes, by, reason, at from object_changes where kind=$1 and object_id=$2 order by version desc limit $3`,[k.name,String(a.id||''),Math.min(200,Math.max(1,Number(a.limit)||20))])).rows;
+ const rows=(await db.query<Row>(`select version, action, changes, by, reason, task, at from object_changes where kind=$1 and object_id=$2 order by version desc limit $3`,[k.name,String(a.id||''),Math.min(200,Math.max(1,Number(a.limit)||20))])).rows;
  const cut=(v:unknown)=>{const s=JSON.stringify(v??null);return s.length>600?s.slice(0,600)+'… ('+s.length+' characters)':v;};
- return {class:k.name,id:a.id,kept:k.history==='limited'?'the last '+LIMITED_VERSIONS+' versions':'every version',
-  versions:rows.map(r=>({version:r.version,action:r.action,by:r.by,reason:r.reason,at:iso(r.at),changes:Object.fromEntries(Object.entries((r.changes as Record<string,{from?:unknown;to?:unknown}>)||{}).map(([f,x])=>[f,{...('from' in x?{from:cut(x.from)}:{}),to:cut(x.to)}]))}))};
+ // A record holds what each field was before; what it became is the next record's "before", or what it is now.
+ const cur=await storeOf(k).read(db,String(a.id||'')).catch(()=>null);const after=new Map<string,unknown>();
+ return {class:k.name,id:a.id,kept:'every version',
+  versions:rows.map(r=>({version:r.version,action:r.action,by:r.by,reason:r.reason,...(r.task?{task:r.task}:{}),at:iso(r.at),changes:Object.fromEntries(Object.entries((r.changes as Record<string,{from?:unknown;to?:unknown}>)||{}).map(([f,x])=>{
+   const to='to' in x?x.to:r.action==='delete'?null:after.has(f)?after.get(f):(cur?.[f]??null);after.set(f,'from' in x?x.from:null);
+   return [f,{...('from' in x?{from:cut(x.from)}:{}),to:cut(to)}];}))}))};
 }
 // Put an object back to how it was at a version: undo every later change, as one new change.
-export async function restore(db:EntityDb,c:Caller,a:{class?:string;id?:string;version?:number;reason?:string}):Promise<unknown>{
- const k=await need(db,a.class);const reason=reasonOf(a.reason);const id=String(a.id||''),to=Math.floor(Number(a.version));
+export async function restore(db:EntityDb,c:Caller,a:{class?:string;id?:string;version?:number;at?:unknown;dry?:boolean;reason?:string}):Promise<unknown>{
+ const k=await need(db,a.class);const reason=reasonOf(a.reason);
+ if(a.at!==undefined&&a.at!==null)return restoreTo(db,c,k,a.id===undefined||a.id===null||a.id===''?null:String(a.id),a.at,reason,a.dry===true);
+ const id=String(a.id||''),to=Math.floor(Number(a.version));
  if(k.history==='none')throw new Error('Class "'+k.name+'" keeps no history to restore from.');
  if(!(to>=1))throw new Error('version: the version to go back to (history lists them).');
  const st=storeOf(k);if(!k.writable)mayWrite(c,k,k.layer);const cur=await st.read(db,id);
  const later=(await db.query<Row>(`select version, changes from object_changes where kind=$1 and object_id=$2 and version > $3 and action <> 'mark' order by version desc`,[k.name,id,to])).rows;
- const at=(await db.query('select 1 from object_changes where kind=$1 and object_id=$2 and version=$3',[k.name,id,to])).rows.length;
+ const at=(await db.query<{action:string}>('select action from object_changes where kind=$1 and object_id=$2 and version=$3',[k.name,id,to])).rows[0];
+ if(at?.action==='delete'&&later.length)return cur?remove(db,c,{class:k.name,id,reason:reason+' (back to version '+to+', when it was deleted)'}):{id,unchanged:true};
  if(!at)throw new Error('Version '+to+' of '+k.name+' "'+id+'" is not kept (history lists the versions kept).');
  if(!later.length)return {id,unchanged:true,note:'Version '+to+' is the current one.'};
  const state:Row={};for(const f of writableFields(k))if(cur&&cur[f.key]!==undefined)state[f.key]=cur[f.key];
  for(const r of later)for(const [f,x] of Object.entries((r.changes as Record<string,{from?:unknown}>)||{}))if(!f.startsWith('('))state[f]=x.from??null;
  return put(db,c,k,id,state,reason+' (back to version '+to+')','restore');
 }
-// Old change records of classes that keep a limited history.
-export async function pruneHistory(db:EntityDb):Promise<number>{
- const full=(await allKinds(db)).filter(k=>k.history==='full').map(k=>k.name);
- const r=await db.query<{n:number}>(`with d as (delete from object_changes c using (select kind, object_id, max(version) m from object_changes where not (kind = any($1::text[])) group by 1,2) x
-  where c.kind=x.kind and c.object_id=x.object_id and c.version <= x.m - $2 returning 1) select count(*)::int n from d`,[full,LIMITED_VERSIONS]);
- return Number(r.rows[0]?.n||0);
+// A class as it was at a moment: every later change undone, in the database, so where, sort and counts work as on the
+// present. An object made since is not there; one deleted since is.
+function asOf(x:Ctx&{from:string;base:string},k:Kind,c:Caller,at:unknown):string{
+ if(k.table||k.name==='class')throw new Error('"at" reads a class of objects as it was at a moment; "'+k.name+'" is read as it is now (history shows the changes of one).');
+ if(k.history==='none')throw new Error('Class "'+k.name+'" keeps no history.');
+ if(c.user)throw new Error('The past of a class is read by the platform\'s agents.');
+ const t=ago(at)??isoDate(at,'at');x.params.push(t);const n=x.params.length;
+ x.from=`(with ch as (select object_id, version, action, changes from object_changes where kind=$1 and at > $${n}::timestamptz and action<>'mark'),
+   first as (select distinct on (object_id) object_id, action from ch order by object_id, version),
+   f as (select distinct on (ch.object_id, e.key) ch.object_id, e.key, e.value->'from' v from ch, jsonb_each(ch.changes) e where left(e.key,1)<>'(' order by ch.object_id, e.key, ch.version),
+   undo as (select object_id, coalesce(jsonb_object_agg(key,v) filter (where v is not null and v<>'null'::jsonb),'{}'::jsonb) put, coalesce(array_agg(key) filter (where v is null or v='null'::jsonb),'{}'::text[]) gone from f group by object_id)
+  select $1::text kind, coalesce(o.id,first.object_id) id, (coalesce(o.data,'{}'::jsonb) - coalesce(undo.gone,'{}'::text[])) || coalesce(undo.put,'{}'::jsonb) data, o.version, o.created_by, o.updated_by, o.created_at, o.updated_at, o.readers, o.writers
+  from (select * from objects where kind=$1) o full join first on first.object_id=o.id left join undo on undo.object_id=coalesce(o.id,first.object_id)
+  where first.action is null or first.action<>'create') objects`;
+ return t;
+}
+// Back to a moment: one object, or (no id) every object of the class changed since. Each is one new change.
+async function restoreTo(db:EntityDb,c:Caller,k:Kind,id:string|null,at:unknown,reason:string,dry:boolean):Promise<Row>{
+ const x=await ctxOf(db,k);const t=asOf(x,k,c,at);mayWrite(c,k,k.layer);
+ const ids=id?[id]:(await db.query<{object_id:string}>(`select distinct object_id from object_changes where kind=$1 and at > $2::timestamptz and action<>'mark' limit 5001`,[k.name,t])).rows.map(r=>r.object_id);
+ if(ids.length>5000)throw new Error('More than 5,000 objects of "'+k.name+'" changed since then: go back in steps, to a later moment first.');
+ x.params.push(ids);const then=new Map((await db.query<Row>(`select * from ${x.from} where id = any($${x.params.length}::text[])`,x.params)).rows.map(r=>[String(r.id),r]));
+ const restored:string[]=[],removed:string[]=[],failed:Row[]=[];let unchanged=0;const st=storeOf(k),fields=writableFields(k);
+ for(const oid of ids){try{
+  const was=then.get(oid),cur=await st.read(db,oid);
+  if(!was){if(!cur){unchanged++;continue;}if(!dry)await remove(db,c,{class:k.name,id:oid,reason:reason+' (it was not there at '+t+')'});removed.push(oid);continue;}
+  const state:Row={};for(const f of fields)state[f.key]=(was.data as Row)?.[f.key]??null;
+  if(cur&&fields.every(f=>same(cur[f.key],state[f.key]))){unchanged++;continue;}
+  if(!dry)await put(db,c,k,oid,state,reason+' (as at '+t+')','restore');restored.push(oid);
+ }catch(e){failed.push({id:oid,error:String((e as Error).message)});}}
+ return {class:k.name,as_at:t,...(dry?{dry:true}:{}),restored:restored.length,removed:removed.length,unchanged,ids:[...restored,...removed].slice(0,100),failed:failed.slice(0,50)};
+}
+// Undo everything one task changed: each object goes back to how it was before the task's first change to it. An
+// object someone changed again afterwards is left alone and reported.
+export async function undoTask(db:EntityDb,c:Caller,a:{id?:string;reason?:string;dry?:boolean}):Promise<Row>{
+ const task=String(a.id||'');const reason=reasonOf(a.reason);
+ const rows=(await db.query<{kind:string;object_id:string;v:number;mv:number;latest:number;first:string}>(`select c.kind, c.object_id, min(c.version)::int v, max(c.version)::int mv,
+   (select max(l.version)::int from object_changes l where l.kind=c.kind and l.object_id=c.object_id and l.action<>'mark') latest, (array_agg(c.action order by c.version))[1] first
+  from object_changes c where c.task=$1 and c.action<>'mark' group by 1,2 limit 5001`,[task])).rows;
+ if(rows.length>5000)throw new Error('That task changed more than 5,000 objects: go back by class and moment instead (restore({at})).');
+ const undone:Row[]=[],conflicts:Row[]=[],failed:Row[]=[];
+ for(const r of rows){try{
+  if(r.latest>r.mv){conflicts.push({class:r.kind,id:r.object_id,note:'changed again since (version '+r.latest+')'});continue;}
+  const k=await need(db,r.kind);
+  if(!a.dry){const why=reason+' (undo of task '+task+')';
+   if(r.first==='create'){if(await storeOf(k).read(db,r.object_id))await remove(db,c,{class:r.kind,id:r.object_id,reason:why});}
+   else await restore(db,c,{class:r.kind,id:r.object_id,version:r.v-1,reason:why});}
+  undone.push({class:r.kind,id:r.object_id});
+ }catch(e){failed.push({class:r.kind,id:r.object_id,error:String((e as Error).message)});}}
+ return {task,...(a.dry?{dry:true}:{}),undone:undone.length,objects:undone.slice(0,100),conflicts:conflicts.slice(0,50),failed:failed.slice(0,50)};
 }
 
 // ───────────── what an action needs before it may run ─────────────
@@ -722,7 +777,7 @@ async function setChecked(db:EntityDb,c:Caller,k:Kind,id:string,values:Record<st
   else await db.query('delete from object_marks where kind=$1 and object_id=$2 and mark=$3',[k.name,oid,name]);
   changes[name]={from:!!before[name],to:v};
  }
- await record(db,k,oid,version,'mark',changes,c.by,reason);await announce(db,k,oid,'set',c.by,Object.keys(values));
+ await record(db,k,oid,version,'mark',changes,c.by,reason,c.task);await announce(db,k,oid,'set',c.by,Object.keys(values));
  return {id:oid,set:Object.keys(values)};
 }
 

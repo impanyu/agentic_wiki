@@ -263,7 +263,7 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  const lease=setInterval(()=>{void db.query(`update jobs set running_until=now()+interval '10 minutes' where id=$1`,[job.id]).catch(()=>{});},120_000);
  const {callTool,scriptTools}=await import('@/app/objects/store');const tools=await scriptTools(db,job.layer);
  // One caller for the whole run: it remembers what the run has read, which bounds who may read what it writes.
- const caller={...callerFor(job.layer,'job:'+job.id),seen:{readers:null}};
+ const caller={...callerFor(job.layer,'job:'+job.id),seen:{readers:null},task:runId};
  let report:RunResult;
  try{
   report=await run(job.script,{tools,
