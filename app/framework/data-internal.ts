@@ -215,12 +215,13 @@ export async function classesByNode(db:Queryable,node?:string):Promise<{node:str
  return (await db.query<{node:string;type:string;label:string;plural:string}>(`select topic_id::text node, type, label, plural from entity_types
   where status = 'published' and topic_id is not null and ($1::uuid is null or topic_id = $1::uuid) order by label`,[node||null])).rows;
 }
-// The counting pass: one scan of the entities table, for every class at once.
+// The counting pass: one scan of the entities table, for every class at once (one pass at a time: a second one finds
+// the lock taken and writes nothing).
 export async function refreshClassCounts(db:Queryable):Promise<number>{
  const rows=(await db.query<{type:string}>(`insert into class_counts(type, members, pages, counted_at)
-   select type, count(*)::int, (count(*) filter (where has_page))::int, now() from entities group by type
+   select type, count(*)::int, (count(*) filter (where has_page))::int, now() from (select pg_try_advisory_xact_lock(771205) ok offset 0) g, entities where g.ok group by type
    on conflict (type) do update set members=excluded.members, pages=excluded.pages, counted_at=excluded.counted_at returning type`)).rows;
- await db.query(`delete from class_counts where counted_at < now() - interval '1 minute' and not (type = any($1::text[]))`,[rows.map(r=>r.type)]);
+ if(rows.length)await db.query(`delete from class_counts where counted_at < now() - interval '1 minute' and not (type = any($1::text[]))`,[rows.map(r=>r.type)]);
  return rows.length;
 }
 // Members with a page matching the words (prefix match of every word), exact and leading names first.

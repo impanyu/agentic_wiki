@@ -39,7 +39,8 @@ export async function mergeEntities(edb:EntityDb,keepId:string,dropId:string):Pr
   const d=(await db.query<{name:string;aliases:string[];ids:Record<string,string>;attributes:Record<string,unknown>;description:string;image:string|null;num:string;type:string;also:string[]}>('select name, aliases, ids, attributes, description, image, num::text num, type, also_types also from entities where id=$1::uuid',[dropId])).rows[0];
   if(d){
    // Unique id indexes: the dropped entity's ids are released before the kept one takes those it lacks.
-   await db.query(`update entities set ids='{}'::jsonb where id=$1::uuid`,[dropId]);
+   // (Not to the empty set: an entity without ids must be the only one of its name in its class.)
+   await db.query(`update entities set ids=jsonb_build_object('merged',$1::text) where id=$1::uuid`,[dropId]);
    await db.query(`update entities set aliases=ent_merge_aliases(name, aliases || $2::text[]), ids=$3::jsonb || ids, attributes=$4::jsonb || attributes,
     description=case when description='' then $5::text else description end, image=coalesce(image, $6::text),
     also_types=array(select distinct t from unnest(also_types||$7::text[]) t where t<>type), updated_at=now() where id=$1::uuid`,
@@ -51,13 +52,26 @@ export async function mergeEntities(edb:EntityDb,keepId:string,dropId:string):Pr
  });
 }
 
+const SLICE=Number(process.env.SWEEP_SLICE)||40000;
+// A pass over everything stored works a slice at a time: the next `size` entities by id after where the last run of
+// this pass stopped (kept in platform_state), starting over at the end. Each run costs the same however large the
+// table grows, and the whole table is covered every (rows / size) runs.
+export async function nextSlice(db:Queryable,pass:string,size:number):Promise<{from:string;to:string}|null>{
+ const key='sweep.'+pass,zero='00000000-0000-0000-0000-000000000000';
+ const after=String((await db.query<{a:string|null}>(`select value->>'after' a from platform_state where key=$1`,[key])).rows[0]?.a||zero);
+ const to=(await db.query<{id:string|null}>(`select max(id::text) id from (select id from entities where id > $1::uuid order by id limit $2::int) s`,[after,size])).rows[0]?.id;
+ await db.query(`insert into platform_state(key,value) values ($1,jsonb_build_object('after',$2::text)) on conflict (key) do update set value=excluded.value, updated_at=now()`,[key,to||zero]);
+ return to?{from:after,to}:null;
+}
 // Duplicates already in the database: same normalised name and the same country (both have one), types in one family;
 // same-name pairs without a country go to the resolver (findCandidates).
-// The entity of the more general type is kept (the ancestor), else the one with more facts. At most `limit` merges.
+// The entity of the more general type is kept (the ancestor), else the one with more facts. At most `limit` merges,
+// among the pairs with one side in this run's slice.
 export async function dedupSweep(db:EntityDb,limit=300):Promise<{merged:number}>{
- const pairs=(await db.query<{a:string;b:string;ta:string;tb:string;na:number;nb:number}>(`with e as (select e.id, e.type, ent_norm(e.name) k, coalesce(e.attributes->>'country','') c from entities e)
-  select a.id a, b.id b, a.type ta, b.type tb, (select count(*)::int from observations o where o.entity_id=a.id) na, (select count(*)::int from observations o where o.entity_id=b.id) nb
-  from e a join e b on a.k=b.k and a.c=b.c and a.c<>'' and a.id<b.id and a.type<>b.type and a.k<>'' limit $1::int`,[limit*20])).rows;
+ const sl=await nextSlice(db,'duplicates',SLICE);if(!sl)return {merged:0};
+ const pairs=(await db.query<{a:string;b:string;ta:string;tb:string;na:number;nb:number}>(`select a.id a, b.id b, a.type ta, b.type tb, (select count(*)::int from observations o where o.entity_id=a.id) na, (select count(*)::int from observations o where o.entity_id=b.id) nb
+  from entities a join entities b on ent_norm(b.name)=ent_norm(a.name) and b.id<>a.id and b.type<>a.type and b.attributes->>'country'=a.attributes->>'country'
+  where a.id > $2::uuid and a.id <= $3::uuid and ent_norm(a.name)<>'' and coalesce(a.attributes->>'country','')<>'' limit $1::int`,[limit*20,sl.from,sl.to])).rows;
  const h=await hierarchy(db);const ancestors=(t:string)=>{const s=new Set<string>();for(let x=h.parent.get(t)??null,n=0;x&&n<8;x=h.parent.get(x)??null,n++)s.add(x);return s;};
  const gone=new Set<string>();let merged=0;
  for(const p of pairs){
@@ -75,9 +89,11 @@ export async function dedupSweep(db:EntityDb,limit=300):Promise<{merged:number}>
 // what is already stored: the same normalised name under two types outside one family) are judged by a model on both
 // records (type, country, description, ids) and the same ones merged. Our own GPUs first (class "fast").
 export async function findCandidates(db:Queryable,limit=2000):Promise<number>{
- const r=await db.query(`insert into entity_candidates(a,b,reason) select a.id, b.id, 'name' from entities a join entities b on ent_norm(a.name)=ent_norm(b.name) and a.id<b.id and a.type<>b.type
-  and coalesce(a.attributes->>'country',b.attributes->>'country','')=coalesce(b.attributes->>'country',a.attributes->>'country','') where length(ent_norm(a.name))>=3
-  and not exists (select 1 from entity_candidates c where c.a=a.id and c.b=b.id) limit $1::int on conflict do nothing`,[limit]);
+ const sl=await nextSlice(db,'candidates',SLICE);if(!sl)return 0;
+ const r=await db.query(`insert into entity_candidates(a,b,reason) select least(a.id,b.id), greatest(a.id,b.id), 'name' from entities a join entities b on ent_norm(b.name)=ent_norm(a.name) and b.id<>a.id and a.type<>b.type
+  and coalesce(a.attributes->>'country',b.attributes->>'country','')=coalesce(b.attributes->>'country',a.attributes->>'country','')
+  where a.id > $2::uuid and a.id <= $3::uuid and length(ent_norm(a.name))>=3
+  and not exists (select 1 from entity_candidates c where c.a=least(a.id,b.id) and c.b=greatest(a.id,b.id)) limit $1::int on conflict do nothing`,[limit,sl.from,sl.to]);
  return (r as unknown as {rowCount?:number}).rowCount??0;
 }
 type Rec={id:string;name:string;type:string;label:string;country:string|null;description:string;ids:Record<string,string>;facts:number};
