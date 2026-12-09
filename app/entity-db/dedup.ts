@@ -166,14 +166,19 @@ export async function resolveCandidates(db:EntityDb,limit=200):Promise<{judged:n
 // The same feature from a dataset and from Wikidata under two spellings ("Victoria" from HydroLAKES, "Lake Victoria"
 // from Wikidata): one class, the same core name once generic words (lake, mount, river …) are dropped, one side with a
 // Wikidata id and the other without, and a shared measure within 15 %. Only one-to-one pairs merge (the Wikidata one
-// is kept); several lakes called Victoria with other areas stay apart.
+// is kept); several lakes called Victoria with other areas stay apart. Twenty classes per run, in turn (the cursor
+// is kept in platform_state), so a run reads those classes' members and not the whole table.
 export async function measureTwins(db:EntityDb,limit=500):Promise<{merged:number}>{
+ const after=String((await db.query<{a:string|null}>(`select value->>'after' a from platform_state where key='sweep.twins'`)).rows[0]?.a||'');
+ const types=(await db.query<{type:string}>(`select type from entity_types where type > $1::text order by type limit 20`,[after])).rows.map(r=>r.type);
+ await db.query(`insert into platform_state(key,value) values ('sweep.twins',jsonb_build_object('after',$1::text)) on conflict (key) do update set value=excluded.value, updated_at=now()`,[types.length<20?'':types[types.length-1]]);
+ if(!types.length)return {merged:0};
  const pairs=(await db.query<{a:string;b:string}>(`with c as (select id, type, (ids ? 'wikidata') wd, regexp_replace(regexp_replace(ent_norm(name),
-    '^(lake|lago|lac|loch|lough|laguna|mount|mt\\.?|monte|mont|river|rio|río|isla|island|cape|glacier) ', ''), ' (lake|river|island|mountain|reservoir|glacier|volcano)$', '') k from entities),
+    '^(lake|lago|lac|loch|lough|laguna|mount|mt\\.?|monte|mont|river|rio|río|isla|island|cape|glacier) ', ''), ' (lake|river|island|mountain|reservoir|glacier|volcano)$', '') k from entities where type = any($2::text[])),
   p as (select a.id a, b.id b from c a join c b on a.type=b.type and a.k=b.k and a.wd and not b.wd and length(a.k)>=3
    where exists (select 1 from observations oa join observations ob on ob.metric=oa.metric where oa.entity_id=a.id and ob.entity_id=b.id and oa.value>0 and ob.value>0
     and greatest(oa.value,ob.value)/least(oa.value,ob.value)<=1.15 and oa.metric !~ '(^|_)(year|date|founded|rank|id)($|_)'))
-  select a, b from p where b in (select b from p group by b having count(*)=1) and a in (select a from p group by a having count(*)=1) limit $1::int`,[limit])).rows;
+  select a, b from p where b in (select b from p group by b having count(*)=1) and a in (select a from p group by a having count(*)=1) limit $1::int`,[limit,types])).rows;
  let merged=0;
  for(const p of pairs){await mergeEntities(db,p.a,p.b);merged++;}
  return {merged};

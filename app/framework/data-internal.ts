@@ -195,7 +195,7 @@ export async function markedMembers(db:Queryable,limit=300):Promise<{id:string;t
   join entities e on e.id = d.id and e.has_page order by d.at limit $1::int`,[limit])).rows;
 }
 export async function membersWithPage(db:Queryable,{after='',limit=5000}:{after?:string;limit?:number}={}):Promise<{id:string;type:string}[]>{
- return (await db.query<{id:string;type:string}>(`select id::text id, type from entities where has_page and id::text > $1::text order by id::text limit $2::int`,[after,limit])).rows;
+ return (await db.query<{id:string;type:string}>(`select id::text id, type from entities where has_page and id > coalesce(nullif($1::text,''),'00000000-0000-0000-0000-000000000000')::uuid order by id limit $2::int`,[after,limit])).rows;
 }
 // Change marks older than three days are dropped (the copies that needed them were rebuilt).
 export async function pruneChangeMarks(db:Queryable):Promise<void>{
