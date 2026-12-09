@@ -558,7 +558,8 @@ export async function pageVectorIndex(db:Queryable):Promise<boolean>{
  const ok=!!(await db.query(`select 1 from pg_index i join pg_class c on c.oid=i.indexrelid where c.relname='entities_embedding_page' and i.indisvalid`).catch(()=>({rows:[]}))).rows.length;
  vecIdx={at:Date.now(),ok};return ok;
 }
-export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,limit=20,pagesOnly=false}:{query?:string;type?:string;topicId?:string;filters?:Record<string,unknown>;limit?:number;pagesOnly?:boolean}):Promise<{mode:string;results:SearchHit[]}>{
+// vector: the query's vector when the caller already has it (null: the caller could not get one in time — words only).
+export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,limit=20,pagesOnly=false,vector}:{query?:string;type?:string;topicId?:string;filters?:Record<string,unknown>;limit?:number;pagesOnly?:boolean;vector?:number[]|null}):Promise<{mode:string;results:SearchHit[]}>{
  const lim=Math.min(100,Math.max(1,Math.floor(limit)||20)),k=Math.max(50,lim*4),text=String(query||'').trim().slice(0,500);
  const lists:{name:string;ids:string[]}[]=[];
  const run=async(name:string,build:(p:Params,where:string)=>string)=>{const p=new Params();const where=(await scopeSql(db,p,{type,topicId,filters}))+(pagesOnly?' and e.has_page':'');lists.push({name,ids:(await db.query<{id:string}>(build(p,where),p.list)).rows.map(r=>r.id)});};
@@ -569,8 +570,8 @@ export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,l
  }
  const embed=getEmbedder();let mode='text';
  // Meaning search only while its index is in place (a query without it reads every vector).
- if(embed&&await pageVectorIndex(db)){
-  try{const dim=await storedEmbedDim(db);const [v]=await Promise.race([embed([text]),new Promise<number[][]>((_,no)=>setTimeout(()=>no(Error('timed out')),pagesOnly?3000:20000))]);const vec=toVector(v,dim);
+ if((vector||(vector===undefined&&embed))&&await pageVectorIndex(db)){
+  try{const dim=await storedEmbedDim(db);const [v]=vector?[vector]:await Promise.race([embed!([text]),new Promise<number[][]>((_,no)=>setTimeout(()=>no(Error('timed out')),pagesOnly?3000:20000))]);const vec=toVector(v,dim);
    // The meaning index (entities_embedding_page) covers members with a page, at half precision: the query matches it.
    await run('vector',(p,where)=>`select e.id from entities e where ${where} and e.has_page and e.embedding is not null order by (e.embedding::halfvec(${dim})) <=> ${p.add(vec)}::halfvec(${dim}) limit ${p.add(k)}::int`);mode='hybrid';
   }catch(e){console.warn('entity-db: query embedding failed, using text search',(e as Error).message);}

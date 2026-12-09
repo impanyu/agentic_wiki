@@ -588,14 +588,18 @@ export async function suggest(db:Queryable,query:string,limit=8):Promise<SearchH
  const seen=new Set<string>();
  return [...nodes,...ents].sort((a,b)=>a.score-b.score).filter(h=>!seen.has(h.href)&&!!seen.add(h.href)).slice(0,limit);
 }
+const SEARCH_VECTOR_MS=Number(process.env.SEARCH_VECTOR_MS)||1500;
 // The results page: name matches first, then pages close in meaning (rankings by their prepared view vectors,
 // entities by hybrid search), each list without duplicates.
 export async function searchPages(db:Queryable,query:string,{embed}:{embed?:((t:string[])=>Promise<number[][]>)|null}={}):Promise<{nodes:SearchHit[];entities:SearchHit[]}>{
  const q=norm(query).slice(0,200);if(!q)return {nodes:[],entities:[]};const qw=q.split(' ');
  const nodes=(await searchIndex(db)).map(e=>({e,s:matchScore(e,q,qw)})).filter(x=>x.s>=0).sort((a,b)=>a.s-b.s||a.e.title.length-b.e.title.length)
   .slice(0,20).map(({e,s})=>({kind:e.kind,title:e.title,subtitle:e.subtitle,href:e.href,score:s}));
- if(embed){try{
-  const {storedEmbedDim}=await import('./schema');const dim=await storedEmbedDim(db);const v=(await embed([query]))[0];
+ // The query's vector is asked for once and waited for briefly: a reader gets the name and word matches at once, and
+ // the matches by meaning only when the model answers in time.
+ const qv:number[]|null=embed?await Promise.race([embed([query]).then(r=>r[0]||null),new Promise<null>(ok=>setTimeout(()=>ok(null),SEARCH_VECTOR_MS))]).catch(()=>null):null;
+ if(qv){try{
+  const {storedEmbedDim}=await import('./schema');const dim=await storedEmbedDim(db);const v=qv;
   if(v?.length===dim){const maps=await pathMaps(db);
    const near=(await db.query<{slug:string;title:string;criterion:string;d:number}>(`select r.slug, r.title, x.criterion, x.d from (select ranking_id, criterion, embedding <=> $1::vector as d from ranking_vectors order by embedding <=> $1::vector limit 30) x
     join rankings r on r.id = x.ranking_id where r.status = 'published' and x.d < 0.55 order by x.d`,['['+v.join(',')+']'])).rows;
@@ -607,7 +611,7 @@ export async function searchPages(db:Queryable,query:string,{embed}:{embed?:((t:
  // Meaning adds entities only where words or names also match — or, when nothing matches by name, the closest
  // few (a near vector alone says "same kind of thing", not "what was asked for").
  if(embed&&entities.length<20){
-  const hits=(await hybridSearch(db,{query,limit:20,pagesOnly:true}).catch(()=>({results:[]}))).results
+  const hits=(await hybridSearch(db,{query,limit:20,pagesOnly:true,vector:qv}).catch(()=>({results:[]}))).results
    .filter(h=>entities.length?h.matchedBy.some(b=>b!=='vector'):true).slice(0,entities.length?20:5);
   const ids=await withPages(db,hits.map(h=>h.id));
   const types=await (await import('@/app/framework/data-internal')).classLabels(db);
