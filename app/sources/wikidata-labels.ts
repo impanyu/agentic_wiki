@@ -71,7 +71,7 @@ export async function resolveImdbNames(db:Queryable,{batch=4000}:{batch?:number}
   const by=new Map<string,{item:string;label:string}>();
   for(const b of j.results.bindings as Record<string,{value:string}>[]){const imdb=b.imdb?.value,item=String(b.item?.value||'').split('/').pop()||'';if(imdb&&item&&!by.has(imdb))by.set(imdb,{item,label:b.label?.value||''});}
   for(const r of part){const m=by.get(r.name);if(!m)continue;
-   const other=(await db.query<{id:string}>(`select id from entities where ids->>'wikidata'=$1 and id<>$2::uuid limit 1`,[m.item,r.id])).rows[0];
+   const other=(await db.query<{id:string}>(`select id from entities where ids ? 'wikidata' and ids->>'wikidata'=$1 and id<>$2::uuid limit 1`,[m.item,r.id])).rows[0];
    if(other){await db.query(`insert into entity_candidates(a,b,reason) values ($1::uuid,$2::uuid,'id') on conflict do nothing`,[r.id,other.id]).catch(()=>{});pairs++;continue;}
    if(!m.label||/^Q\d+$/.test(m.label))continue;
    const u=await db.query(`update entities set name=$2, ids = ids || jsonb_build_object('wikidata',$3::text,'imdb',$4::text), aliases=ent_merge_aliases($2, aliases || array[$4::text]), updated_at=now() where id=$1::uuid and name ~ '^tt[0-9]+$'`,[r.id,m.label.slice(0,300),m.item,r.name]).catch(()=>({rowCount:0}));
@@ -142,7 +142,7 @@ export async function resolveIdAttributeValues(db:Queryable,{limit=400}:{limit?:
    where e.id > $2::uuid and e.id <= $3::uuid and x.value ~ '^Q[1-9][0-9]*$' and x.key !~* '(wikidata|qid|_id$|^id$|^ids?$|identifier)' limit $1`,[limit*20,sl.from,sl.to]).catch(()=>({rows:[] as {id:string;k:string;q:string}[]}))).rows;
  if(!pairs.length)return {values:0,rows:0};
  const qs=[...new Set(pairs.map(p=>p.q))];
- const local=new Map((await db.query<{q:string;name:string}>(`select distinct on (ids->>'wikidata') ids->>'wikidata' q, name from entities where ids->>'wikidata' = any($1::text[]) and name !~ '^Q[0-9]+$' order by ids->>'wikidata', has_page desc`,[qs])).rows.map(r=>[r.q,r.name]));
+ const local=new Map((await db.query<{q:string;name:string}>(`select distinct on (ids->>'wikidata') ids->>'wikidata' q, name from entities where ids ? 'wikidata' and ids->>'wikidata' = any($1::text[]) and name !~ '^Q[0-9]+$' order by ids->>'wikidata', has_page desc`,[qs])).rows.map(r=>[r.q,r.name]));
  const missing=qs.filter(q=>!local.has(q));const labels=missing.length?await labelsFor(missing).catch(()=>new Map<string,string>()):new Map<string,string>();
  let values=0,rows=0;
  for(const p of pairs){const name=local.get(p.q)||labels.get(p.q);if(!name||/^Q\d+$/.test(name))continue;

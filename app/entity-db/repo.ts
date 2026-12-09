@@ -506,7 +506,8 @@ async function scopeSql(q:Queryable,p:Params,scope:Scope,a='e'):Promise<string>{
    continue;
   }
   const idKey=/^ids?\.([a-z][a-z0-9_]{0,40})$/.exec(key);
-  if(idKey){const vals=(Array.isArray(cond)?cond:[cond]).map(v=>normalizeId(idKey[1],v)).filter(Boolean);parts.push(`${a}.ids->>${p.add(idKey[1])}::text = any(${p.add(vals)}::text[])`);continue;}
+  if(idKey){const vals=(Array.isArray(cond)?cond:[cond]).map(v=>normalizeId(idKey[1],v)).filter(Boolean);// The key is written into the text (it passed the pattern above): only then can the per-key index answer it.
+   parts.push(`(${a}.ids ? '${idKey[1]}' and ${a}.ids->>'${idKey[1]}' = any(${p.add(vals)}::text[]))`);continue;}
   const conds:[string,unknown][]=cond&&typeof cond==='object'&&!Array.isArray(cond)?Object.entries(cond as Row):[[Array.isArray(cond)?'in':'=',cond]];
   // A measure's name compared with a text ("era": "medieval") is a condition on the attribute of that name, not a
   // number comparison.

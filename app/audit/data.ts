@@ -29,7 +29,7 @@ export async function auditClass(db:Queryable,type:string):Promise<{type:string;
  // 2–3. Physical and declared bounds.
  {const eff=await effectiveType(db,type).catch(()=>null);const fields=(Array.isArray(eff?.schema?.metrics)?eff!.schema.metrics:[]) as Row[];
   const declared=new Map(fields.filter(f=>f.range&&typeof f.range==='object').map(f=>[String(f.key),f.range as {min?:number;max?:number}]));
-  const metrics=(await db.query<{metric:string}>(`select distinct o.metric from observations o join entities e on e.id=o.entity_id where e.type = any($1::text[])`,[types])).rows.map(x=>x.metric);
+  const metrics=(await db.query<{metric:string}>(`select distinct metric from class_measures where type = any($1::text[])`,[types])).rows.map(x=>x.metric);
   for(const m of metrics){
    const p=physicalLimit(m);const d=declared.get(m);if(!p&&!d)continue;
    const lo=Math.max(p?.min??-Infinity,Number.isFinite(Number(d?.min))?Number(d!.min):-Infinity),hi=Math.min(p?.max??Infinity,Number.isFinite(Number(d?.max))?Number(d!.max):Infinity);

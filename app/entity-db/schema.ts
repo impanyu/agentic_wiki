@@ -98,7 +98,8 @@ export const MIGRATIONS:Migration[]=[
     embedding vector(${dim}),
     name_keys text[] generated always as (ent_keys(name, aliases)) stored,
     tsv tsvector generated always as (ent_tsv(name, aliases, description)) stored, ${audit})`,
-  'create index if not exists entities_type on entities(type)',
+  // Members of a class in name order, id and name included: listing a class's members, counting them and finding its same-name members read the index alone.
+  'create index if not exists entities_type_norm on entities(type, ent_norm(name)) include (id, name)',
   'create index if not exists entities_topic on entities(topic_id)',
   'create index if not exists entities_ids on entities using gin (ids)',
   'create index if not exists entities_attributes on entities using gin (attributes)',
@@ -814,6 +815,7 @@ export const MIGRATIONS:Migration[]=[
  // full-precision index over every entity served no query, yet every write to an entity updated it and every vacuum
  // of the table walked it (13 GB for two million entities).
  {version:70,name:'unused vector index removed',statements:()=>['drop index if exists entities_embedding']},
+ {version:71,name:'class index carries the name',statements:()=>['create index if not exists entities_type_norm on entities(type, ent_norm(name)) include (id, name)','drop index if exists entities_type']},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
