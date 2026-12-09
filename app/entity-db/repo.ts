@@ -578,8 +578,8 @@ export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,l
   }catch(e){console.warn('entity-db: query embedding failed, using text search',(e as Error).message);}
  }
  const w=words(text);
- if(w.length)await run('text',(p,where)=>`select e.id from entities e, to_tsquery('simple', ${p.add(w.map(x=>x+':*').join(' & '))}::text) tq
-   where ${where} and e.tsv @@ tq order by ts_rank_cd(e.tsv, tq) desc, e.name limit ${p.add(k)}::int`);
+ if(w.length)await run('text',(p,where)=>`select c.id from (select e.id, e.name, e.tsv, tq from entities e, to_tsquery('simple', ${p.add(w.map(x=>x+':*').join(' & '))}::text) tq
+   where ${where} and e.tsv @@ tq limit ${WORD_MATCH_CAP}) c order by ts_rank_cd(c.tsv, c.tq) desc, c.name limit ${p.add(k)}::int`);
  await run('name',(p,where)=>{const t=p.add(text);
   // Exact name keys only (an index lookup); prefixes come from the text list (tsv prefix search). A prefix LIKE over
   // every name key scanned the whole table on each search.
@@ -604,6 +604,9 @@ export type MetricTable={metrics:MetricColumn[];rows:Row[];period:string};
 // Rankings stop at RANK_LIMIT: rows are the entities ranked within the top RANK_LIMIT on at least one of the
 // metrics (ranks are computed over the whole scope, so every listed rank is exact).
 export const RANK_LIMIT=1000;
+// A common word matches a large part of the entities: the word match ranks at most this many candidates (exact names
+// come from the name list), so its cost has a ceiling whatever the word.
+export const WORD_MATCH_CAP=Math.max(200,Number(process.env.WORD_MATCH_CAP)||3000);
 // pagesOnly: only members with a page (readers' rankings list and rank only what a reader can open).
 export async function metricTable(db:Queryable,{type,topicId,filters,metrics,period='latest',limit=RANK_LIMIT,pagesOnly=false}:{type?:string;topicId?:string;filters?:Record<string,unknown>;metrics:string[];period?:string;limit?:number;pagesOnly?:boolean}):Promise<MetricTable>{
  if(!metrics.length)throw Error('Name at least one metric.');if(metrics.length>12)throw Error('At most 12 metrics per table.');

@@ -3,7 +3,7 @@ import type {Queryable,Row} from '@/app/entity-db/client';
 // Refinery, agents' tools). Richer than the REST service (structured arguments, page-sized reads) and never served
 // outside; the REST service (data-api.ts) covers what outside programs read. The layers above read data only through
 // these and dataApi, never with their own queries.
-import {metricTable,getEntity,RANK_LIMIT} from '@/app/entity-db/repo';
+import {metricTable,getEntity,RANK_LIMIT,WORD_MATCH_CAP} from '@/app/entity-db/repo';
 export {RANK_LIMIT};
 // The platform's bookkeeping keys (the same as data-align's SYSTEM_KEYS).
 const BOOKKEEPING=new Set(['intro_checked_at','description_source']);
@@ -224,12 +224,14 @@ export async function refreshClassCounts(db:Queryable):Promise<number>{
  if(rows.length)await db.query(`delete from class_counts where counted_at < now() - interval '1 minute' and not (type = any($1::text[]))`,[rows.map(r=>r.type)]);
  return rows.length;
 }
-// Members with a page matching the words (prefix match of every word), exact and leading names first.
+// Members with a page matching the words (prefix match of every word), exact and leading names first. Exact names
+// are found by name; the word match takes a capped number of candidates (a common word matches a large part of them).
 export async function membersMatching(db:Queryable,words:string[],phrase:string,limit:number):Promise<{type:string;name:string;num:string;label:string}[]>{
  if(!words.length)return [];
- return (await db.query<{type:string;name:string;num:string;label:string}>(`select e.type, e.name, e.num, coalesce(t.label, e.type) as label from entities e
+ return (await db.query<{type:string;name:string;num:string;label:string}>(`with c as ((select id from entities where has_page and ent_norm(name) = ent_norm($2::text) limit 50)
+   union (select id from entities where has_page and tsv @@ to_tsquery('simple', $1::text) limit ${WORD_MATCH_CAP}))
+  select e.type, e.name, e.num, coalesce(t.label, e.type) as label from c join entities e on e.id = c.id
   join entity_types t on t.type = e.type and t.status = 'published'
-  where e.has_page and e.tsv @@ to_tsquery('simple', $1::text)
   order by (lower(e.name) = $2::text) desc, (lower(e.name) like $3::text) desc, length(e.name), e.name limit $4::int`,
   [words.map(x=>x.replace(/[^\p{L}\p{N}]/gu,'')+':*AB').filter(x=>x!==':*AB').join(' & '),phrase,phrase.replace(/[\\%_]/g,m=>'\\'+m)+'%',limit])).rows;
 }
