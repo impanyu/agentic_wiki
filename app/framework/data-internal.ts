@@ -148,20 +148,26 @@ export async function countTopicMembers(db:Queryable,topicId:string):Promise<num
  return Number(r?.n||0);
 }
 // The measures of every class, summarized in one pass over the values (the agents' tools read class_measures).
+// One pass at a time (a second one finds the lock taken and writes nothing), and the rows a pass did not write are dropped by the moment the
+// pass began: a pass that takes an hour must not see its own rows as stale.
 export async function refreshClassMeasures(db:Queryable):Promise<number>{
+ const began=(await db.query<{t:string}>('select clock_timestamp()::text t')).rows[0].t;
  const rows=(await db.query<{type:string}>(`insert into class_measures(type, metric, entities, first, last, periods, observations, derived, counted_at)
-   select e.type, o.metric, count(distinct o.entity_id)::int, min(o.period), max(o.period), count(distinct o.period)::int, count(*)::int, bool_and(o.source like 'derived:%'), now()
-   from observations o join entities e on e.id=o.entity_id where o.scope='public' group by e.type, o.metric
+   select e.type, o.metric, count(distinct o.entity_id)::int, min(o.period), max(o.period), count(distinct o.period)::int, count(*)::int, bool_and(o.source like 'derived:%'), $1::timestamptz
+   from (select pg_try_advisory_xact_lock(771204) ok offset 0) g, observations o join entities e on e.id=o.entity_id where g.ok and o.scope='public' group by e.type, o.metric
    on conflict (type, metric) do update set entities=excluded.entities, first=excluded.first, last=excluded.last, periods=excluded.periods,
-    observations=excluded.observations, derived=excluded.derived, counted_at=excluded.counted_at returning type`)).rows;
- await db.query(`delete from class_measures where counted_at < now() - interval '1 minute'`);
+    observations=excluded.observations, derived=excluded.derived, counted_at=excluded.counted_at returning type`,[began])).rows;
+ if(rows.length)await db.query(`delete from class_measures where counted_at < $1::timestamptz`,[began]);
  return rows.length;
 }
-// A class's measures (from the summary; counted once directly on a new database).
+// A class's measures, from the summary. Where the summary has nothing yet for these classes (a new database, a new
+// class), they are counted directly for these classes only: a reader never starts the pass over everything.
 export async function classMeasures(db:Queryable,types:string[]):Promise<{type:string;metric:string;entities:number;first:string;last:string;periods:number;observations:number;derived:boolean}[]>{
- if(!(await db.query('select 1 from class_measures limit 1')).rows.length)await refreshClassMeasures(db);
- return (await db.query<{type:string;metric:string;entities:number;first:string;last:string;periods:number;observations:number;derived:boolean}>(
-  `select type, metric, entities, first, last, periods, observations, derived from class_measures where type = any($1::text[]) order by metric`,[types])).rows;
+ type M={type:string;metric:string;entities:number;first:string;last:string;periods:number;observations:number;derived:boolean};
+ const stored=(await db.query<M>(`select type, metric, entities, first, last, periods, observations, derived from class_measures where type = any($1::text[]) order by metric`,[types])).rows;
+ if(stored.length||!types.length)return stored;
+ return (await db.query<M>(`select e.type, o.metric, count(distinct o.entity_id)::int entities, min(o.period) first, max(o.period) last, count(distinct o.period)::int periods, count(*)::int observations, bool_and(o.source like 'derived:%') derived
+   from entities e join observations o on o.entity_id=e.id where e.type = any($1::text[]) and o.scope='public' group by e.type, o.metric order by o.metric`,[types])).rows;
 }
 // Members with a page by any of these names (exact name first, then the oldest), the given member excluded.
 export async function membersByNames(db:Queryable,names:string[],exclude?:string|null):Promise<{k:string;type:string;name:string;num:string}[]>{
