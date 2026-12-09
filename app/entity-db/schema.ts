@@ -815,7 +815,16 @@ export const MIGRATIONS:Migration[]=[
  // full-precision index over every entity served no query, yet every write to an entity updated it and every vacuum
  // of the table walked it (13 GB for two million entities).
  {version:70,name:'unused vector index removed',statements:()=>['drop index if exists entities_embedding']},
+ // A class's members in name order with id and name: listing, counting and same-name checks read the index alone.
  {version:71,name:'class index carries the name',statements:()=>['create index if not exists entities_type_norm on entities(type, ent_norm(name)) include (id, name)','drop index if exists entities_type']},
+ // Vectors of members with a page live in their own table. Kept on the entity row, every write to an entity added to
+ // the meaning index, and cleaning that index up took longer than the time between writes: the table's clean-up never
+ // finished and nine rows in ten were dead. Built and filled by hand on large databases first.
+ {version:72,name:'page vectors in their own table',statements:(dim)=>[
+  `create table if not exists entity_vectors(entity_id uuid primary key references entities(id) on delete cascade, embedding halfvec(${dim}) not null, at timestamptz not null default now())`,
+  'create index if not exists entity_vectors_embedding on entity_vectors using hnsw (embedding halfvec_cosine_ops)',
+  'drop index if exists entities_embedding_page','drop index if exists entities_embed_pending',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

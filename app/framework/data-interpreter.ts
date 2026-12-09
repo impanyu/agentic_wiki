@@ -37,17 +37,17 @@ const INDEXES={
   return {ids:r.map(x=>x.id),scores:new Map(r.map(x=>[x.id,Number(x.s)]))};},
  async meaning(db:Queryable,like:string,types:string[]|null,limit:number){
   // Nearest to a named entity's vector, else to the text's own vector.
-  let vec=(await db.query<{v:string}>(`select embedding::text v from entities where name_keys && ent_keys($1::text,'{}'::text[]) and embedding is not null order by (ids ? 'wikidata') desc limit 1`,[like])).rows[0]?.v||'';
+  let vec=(await db.query<{v:string}>(`select v.embedding::text v from entities e join entity_vectors v on v.entity_id = e.id where e.name_keys && ent_keys($1::text,'{}'::text[]) order by (e.ids ? 'wikidata') desc limit 1`,[like])).rows[0]?.v||'';
   // The text is embedded by the same model as the stored vectors (the entity embedder, not the site's search model).
   if(!vec){const {getEmbedder,setEmbedder}=await import('@/app/entity-db/embeddings');
    if(!getEmbedder()){const {embedder}=await import('@/app/llm');setEmbedder(t=>embedder()(t));}
    const e=await getEmbedder()!([like]).then(v=>v[0]).catch(()=>[] as number[]);if(e?.length)vec='['+e.join(',')+']';}
   if(!vec)return {ids:[],scores:new Map<string,number>()};
   if(!(await (await import('@/app/entity-db/repo')).pageVectorIndex(db)))return {ids:[],scores:new Map<string,number>()};
-  // The meaning index covers members with a page, at half precision (entities_embedding_page): the query matches it.
+  // Vectors of members with a page, at half precision, in their own table (entity_vectors).
   const dim=vec.split(',').length;
-  const r=(await db.query<{id:string;d:number}>(`select id, (embedding::halfvec(${dim})) <=> $1::halfvec(${dim}) d from entities where has_page and embedding is not null and ent_norm(name) <> ent_norm($2)
-    and ($3::text[] is null or type = any($3::text[]) or also_types && $3::text[]) order by (embedding::halfvec(${dim})) <=> $1::halfvec(${dim}) limit $4`,[vec,like,types,Math.min(2000,limit*5)])).rows;
+  const r=(await db.query<{id:string;d:number}>(`select e.id, v.embedding <=> $1::halfvec(${dim}) d from entity_vectors v join entities e on e.id = v.entity_id where e.has_page and ent_norm(e.name) <> ent_norm($2)
+    and ($3::text[] is null or e.type = any($3::text[]) or e.also_types && $3::text[]) order by v.embedding <=> $1::halfvec(${dim}) limit $4`,[vec,like,types,Math.min(2000,limit*5)])).rows;
   return {ids:r.map(x=>x.id),scores:new Map(r.map(x=>[x.id,1-Number(x.d)]))};},
  // A published ranking's stored member set (its definition through the class tree, materialized).
  async ranking(db:Queryable,slug:string){

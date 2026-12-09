@@ -179,7 +179,7 @@ export async function upsertEntity(q:Queryable,input:EntityInput):Promise<{id:st
    image = coalesce(nullif($6::text,''), image), page_id = coalesce(page_id, nullif($7::text,'')), topic_id = coalesce(topic_id, $8::uuid), updated_at = now()
    where id = $1::uuid returning tsv::text as tsv`,[target.id,[name,...aliases],JSON.stringify(writeIds),JSON.stringify(attributes),description,image,pageId,topicId]);
  // Text that feeds the embedding changed → re-embed later.
- if(r.rows[0]?.tsv!==target.tsv)await q.query('update entities set embedding = null where id = $1::uuid',[target.id]);
+ if(r.rows[0]?.tsv!==target.tsv)await q.query('delete from entity_vectors where entity_id = $1::uuid',[target.id]);
  // The entity found under another type is also one of this type (a research university that is also an Asian
  // university): it joins this type's rankings without a second record.
  // An entity held under a broader class (an organization) loaded now as a more specific one (a university) moves
@@ -552,11 +552,11 @@ const words=(s:string)=>(s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).slice(0,1
 // Hybrid search: vector KNN (when an embedder is configured), full text ('simple' tsvector, prefix
 // matching on every word, OR-ed) and name/alias matching, each restricted by the scope filters, fused by
 // reciprocal rank (score = Σ 1/(60+rank)). With no query, returns the filtered entities by name.
-// Whether the page meaning index (entities_embedding_page) exists and is valid (checked every ten minutes).
+// Whether the page meaning index (entity_vectors_embedding) exists and is valid (checked every ten minutes).
 let vecIdx:{at:number;ok:boolean}|null=null;
 export async function pageVectorIndex(db:Queryable):Promise<boolean>{
  if(vecIdx&&Date.now()-vecIdx.at<600_000)return vecIdx.ok;
- const ok=!!(await db.query(`select 1 from pg_index i join pg_class c on c.oid=i.indexrelid where c.relname='entities_embedding_page' and i.indisvalid`).catch(()=>({rows:[]}))).rows.length;
+ const ok=!!(await db.query(`select 1 from pg_index i join pg_class c on c.oid=i.indexrelid where c.relname='entity_vectors_embedding' and i.indisvalid`).catch(()=>({rows:[]}))).rows.length;
  vecIdx={at:Date.now(),ok};return ok;
 }
 // vector: the query's vector when the caller already has it (null: the caller could not get one in time — words only).
@@ -573,8 +573,8 @@ export async function hybridSearch(db:Queryable,{query='',type,topicId,filters,l
  // Meaning search only while its index is in place (a query without it reads every vector).
  if((vector||(vector===undefined&&embed))&&await pageVectorIndex(db)){
   try{const dim=await storedEmbedDim(db);const [v]=vector?[vector]:await Promise.race([embed!([text]),new Promise<number[][]>((_,no)=>setTimeout(()=>no(Error('timed out')),pagesOnly?3000:20000))]);const vec=toVector(v,dim);
-   // The meaning index (entities_embedding_page) covers members with a page, at half precision: the query matches it.
-   await run('vector',(p,where)=>`select e.id from entities e where ${where} and e.has_page and e.embedding is not null order by (e.embedding::halfvec(${dim})) <=> ${p.add(vec)}::halfvec(${dim}) limit ${p.add(k)}::int`);mode='hybrid';
+   // Vectors of members with a page, at half precision, in their own table (entity_vectors).
+   await run('vector',(p,where)=>`select e.id from entity_vectors v join entities e on e.id = v.entity_id where ${where} and e.has_page order by v.embedding <=> ${p.add(vec)}::halfvec(${dim}) limit ${p.add(k)}::int`);mode='hybrid';
   }catch(e){console.warn('entity-db: query embedding failed, using text search',(e as Error).message);}
  }
  const w=words(text);
@@ -905,13 +905,14 @@ export async function promoteAttribute(db:EntityDb,{type,attribute,metric,unit='
 }
 
 // ───────────── embeddings ─────────────
-// Embeds entities and topics whose embedding is null, in batches, with the injected embedder.
+// Embeds members with a page that have no vector yet (entity_vectors) and topics whose embedding is null, in batches,
+// with the injected embedder. Vectors live in their own table: a write to an entity does not touch the meaning index.
 export async function embedPending(db:Queryable,limit=256,batch=64):Promise<{entities:number;topics:number;skipped:boolean}>{
  const embed=getEmbedder();if(!embed)return {entities:0,topics:0,skipped:true};
  const dim=await storedEmbedDim(db);let entities=0,topics=0;
- const ents=await db.query<{id:string;name:string;type:string;aliases:string[];description:string;attributes:Row}>('select id, name, type, aliases, description, attributes from entities where embedding is null and has_page order by updated_at limit $1::int',[limit]);
+ const ents=await db.query<{id:string;name:string;type:string;aliases:string[];description:string;attributes:Row}>('select e.id, e.name, e.type, e.aliases, e.description, e.attributes from entities e where e.has_page and not exists (select 1 from entity_vectors v where v.entity_id = e.id) limit $1::int',[limit]);
  for(let i=0;i<ents.rows.length;i+=batch){const chunk=ents.rows.slice(i,i+batch);const vecs=await embed(chunk.map(entityText));
-  for(const [j,e] of chunk.entries()){await db.query('update entities set embedding = $2::vector where id = $1::uuid',[e.id,toVector(vecs[j],dim)]);entities++;}}
+  for(const [j,e] of chunk.entries()){await db.query(`insert into entity_vectors(entity_id, embedding) values ($1::uuid, $2::halfvec(${dim})) on conflict (entity_id) do update set embedding = excluded.embedding, at = now()`,[e.id,toVector(vecs[j],dim)]);entities++;}}
  const tops=await db.query<{id:string;name:string;description:string}>('select id, name, description from topics where embedding is null limit $1::int',[Math.max(1,limit-entities)]);
  if(tops.rows.length){const vecs=await embed(tops.rows.map(t=>(t.name+'. '+t.description).slice(0,2000)));
   for(const [j,t] of tops.rows.entries()){await db.query('update topics set embedding = $2::vector where id = $1::uuid',[t.id,toVector(vecs[j],dim)]);topics++;}}
