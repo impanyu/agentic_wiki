@@ -1,5 +1,5 @@
-// The administrators' pages the manager keeps (class admin_page, work layer). Readers' pages belong to the
-// presentation layer and its editor; these belong to the manager, and only an administrator opens them: the admin
+// The administrators' pages (class admin_page, presentation layer). They are pages, so the presentation layer and
+// its editor keep them like readers' pages; the difference is access: only an administrator opens them: the admin
 // page checks who is signed in before anything here is called. A page is data, not code: a title and blocks, each
 // block one read of a class. The platform draws every block the same way (a table), reading AS the administrator
 // who opened the page, so what that person may not read is left out by the platform's exit like anywhere else.

@@ -323,17 +323,17 @@ test('an agent is an object the manager keeps: what it listens to is checked, an
  await o.update(db,data,{class:'city',id:'oslo',data:{population:720000},reason:'grew again'});assert.equal(globalThis.__queued.length,0);
  assert.equal((await o.history(db,manager,{class:'agent',id:'editor'})).versions[0].reason,'resting');
 });
-test('an administrators\' page is an object the manager keeps: each block is a read of a class, tried when the page is saved',async()=>{
- const all=['source','data','refine','present','audit','work'];const manager={writes:all,sees:all,by:'manager:1'},editor={writes:['present'],sees:all,by:'editor:1'};
+test('an administrators\' page is an object the presentation layer keeps: each block is a read of a class, tried when the page is saved',async()=>{
+ const all=['source','data','refine','present','audit','work'];const manager={writes:all,sees:all,by:'manager:1'},editor={writes:['present'],sees:all,by:'editor:1'},collector={writes:['data'],sees:all,by:'collector:1'};
  const page={title:'Agents',means:'Who works where.',blocks:[{title:'The agents',class:'agent',fields:['works_in','status'],sort:'id'},{title:'Changed lately',class:'city',where:{updated_at:{gt:'-7d'}},limit:5}]};
- await assert.rejects(o.create(db,editor,{class:'admin_page',id:'agents',data:page,reason:'mine'}),/work layer/);
- await assert.rejects(o.create(db,manager,{class:'admin_page',id:'agents',data:{title:'x',blocks:[]},reason:'empty'}),/1 to 12 parts/);
- await assert.rejects(o.create(db,manager,{class:'admin_page',id:'agents',data:{title:'x',blocks:[{title:'t',class:'agent',sql:'select 1'}]},reason:'code'}),/unknown sql/);
- await assert.rejects(o.create(db,manager,{class:'admin_page',id:'agents',data:{title:'x',blocks:[{title:'t',class:'agent',fields:['salary']}]},reason:'no such field'}),/cannot be read: .*no field "salary"/);
- await assert.rejects(o.create(db,manager,{class:'admin_page',id:'agents',data:{title:'x',blocks:[{title:'t',class:'unicorn'}]},reason:'no such class'}),/cannot be read/);
- await o.create(db,manager,{class:'admin_page',id:'agents',data:page,reason:'the administrators asked who works where'});
- const got=await o.list(db,manager,{class:'admin_page'});assert.equal(got.rows.length,1);assert.equal(got.rows[0].blocks.length,2);
- await o.remove(db,manager,{class:'admin_page',id:'agents',reason:'done'});
+ await assert.rejects(o.create(db,collector,{class:'admin_page',id:'agents',data:page,reason:'mine'}),/present/);
+ await assert.rejects(o.create(db,editor,{class:'admin_page',id:'agents',data:{title:'x',blocks:[]},reason:'empty'}),/1 to 12 parts/);
+ await assert.rejects(o.create(db,editor,{class:'admin_page',id:'agents',data:{title:'x',blocks:[{title:'t',class:'agent',sql:'select 1'}]},reason:'code'}),/unknown sql/);
+ await assert.rejects(o.create(db,editor,{class:'admin_page',id:'agents',data:{title:'x',blocks:[{title:'t',class:'agent',fields:['salary']}]},reason:'no such field'}),/cannot be read: .*no field "salary"/);
+ await assert.rejects(o.create(db,editor,{class:'admin_page',id:'agents',data:{title:'x',blocks:[{title:'t',class:'unicorn'}]},reason:'no such class'}),/cannot be read/);
+ await o.create(db,editor,{class:'admin_page',id:'agents',data:page,reason:'the administrators asked who works where'});
+ const got=await o.list(db,editor,{class:'admin_page'});assert.equal(got.rows.length,1);assert.equal(got.rows[0].blocks.length,2);
+ await o.remove(db,editor,{class:'admin_page',id:'agents',reason:'done'});
 });
 test('only the manager writes to the people who administer the site; the other layers tell the manager',async()=>{
  const all=['source','data','refine','present','audit','work'];const manager={writes:all,sees:all,by:'manager:1'},editor={writes:['present'],sees:all,by:'editor:1'};
