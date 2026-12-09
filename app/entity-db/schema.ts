@@ -810,6 +810,10 @@ export const MIGRATIONS:Migration[]=[
  ]},
  // Jobs' runs and waiting messages live in work_tasks (version 65 carried them over): the two old tables go.
  {version:69,name:'old job tables removed',statements:()=>['drop table if exists job_messages','drop table if exists job_runs']},
+ // Every search by vector reads the half-precision index over members with a page (entities_embedding_page). The
+ // full-precision index over every entity served no query, yet every write to an entity updated it and every vacuum
+ // of the table walked it (13 GB for two million entities).
+ {version:70,name:'unused vector index removed',statements:()=>['drop index if exists entities_embedding']},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
