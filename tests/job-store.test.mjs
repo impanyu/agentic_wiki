@@ -2,12 +2,13 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // Jobs (app/jobs/store.ts) against in-memory PGlite: saving with checks, the three triggers (timer, event, by hand),
 // run reports, failures coming back, and the platform's own jobs keeping an operator's or agent's change.
 const out=new URL('../node_modules/.cache/job-store-test/',import.meta.url);mkdirSync(out,{recursive:true});
-const stubs={'@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/script':'./script.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
+const stubs={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/script':'./script.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
 for(const [f,path] of Object.entries({script:'jobs/script',programs:'jobs/programs',project:'jobs/project','project-tools':'jobs/project-tools',builtin:'jobs/builtin',store:'jobs/store',objects:'objects/store',define:'objects/define','system-classes':'framework/system-classes'})){
  let js=ts.transpileModule(readFileSync(new URL(`../app/${path}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
 }
+writeFileSync(new URL('stub-client.mjs',out),`export const authored=(a,fn)=>fn();`);
 writeFileSync(new URL('stub-issues.mjs',out),`export const raised=[];export async function raiseIssue(db,i){raised.push(i);return {isNew:true};}`);
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{pool:'reviewer'},page_fix:{pool:'editor'}};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);

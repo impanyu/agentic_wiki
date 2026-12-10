@@ -1,4 +1,4 @@
-import {background} from '@/app/entity-db/client';
+import {background,authored} from '@/app/entity-db/client';
 import {teamAuthorized} from '@/app/teams/auth';
 import {entityDb} from '@/app/entity-db/client';
 // The tree as the index, for operators (TEAM_ADMIN_TOKEN): {action:"split", slugs:[…]} judges those nodes' splits again;
@@ -6,7 +6,7 @@ import {entityDb} from '@/app/entity-db/client';
 // {action:"place"} places entities; {action:"show", slug} returns a node's index.
 export const dynamic='force-dynamic';
 // Operator work runs in the background lane (its own database connections, never the readers').
-export function POST(request:Request){return background(()=>handlePost(request));}
+export function POST(request:Request){return background(()=>authored({by:'operator'},()=>handlePost(request)));}
 async function handlePost(request:Request){
  if(!teamAuthorized(request))return Response.json({error:'Not allowed.'},{status:403});
  const b=await request.json().catch(()=>({})) as {action?:string;slugs?:string[];slug?:string};

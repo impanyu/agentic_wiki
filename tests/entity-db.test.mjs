@@ -868,6 +868,15 @@ test('the database enforces the templates: record counts fields outside the clas
  await st('off');
 });
 
+test('writes made inside authored() are recorded with their task and author, single statements and transactions alike; writes outside carry neither',async()=>{
+ const n0=Number((await db.query('select coalesce(max(n),0) n from data_history')).rows[0].n);
+ const id=await client.authored({task:'task-a',by:'collector'},async()=>(await db.query(`insert into entities(type,name) values ('h_auth','Authored one') returning id`)).rows[0].id);
+ await client.authored({task:'task-b',by:'job:x'},()=>db.tx(async q=>{await q.query(`update entities set name='Authored two' where id=$1`,[id]);}));
+ await db.query(`update entities set name='Authored three' where id=$1`,[id]);
+ const rows=(await db.query('select action, task, by from data_history where n > $1 and tbl=$2 order by n',[n0,'entities'])).rows;
+ assert.deepEqual(rows.map(r=>[r.action,r.task,r.by]),[['insert','task-a','collector'],['update','task-b','job:x'],['update',null,null]]);
+});
+
 test('the database records the history of the stored data itself: one record per statement, only what changed, nothing for bookkeeping',async()=>{
  const n0=Number((await db.query('select coalesce(max(n),0) n from data_history')).rows[0].n);
  const since=async()=>(await db.query('select tbl, action, rows, data, task from data_history where n > $1 order by n',[n0])).rows;

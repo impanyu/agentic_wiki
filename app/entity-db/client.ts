@@ -19,6 +19,17 @@ const NUMERIC=1700,INT8=20;
 const lane=new AsyncLocalStorage<'background'>();
 export function background<T>(fn:()=>T):T{return lane.run('background',fn);}
 export const inBackground=()=>lane.getStore()==='background';
+// Writes made inside authored() carry its task and author on the connection (app.task, app.by), which the history of
+// the stored data records with each change (data_history). Only statements that write are marked.
+// Whose work a write is: everything started inside authored() — however deep — writes with its task and author 
+// (the database client marks each of its writes with them: client.ts).
+export type Author={task?:string;by?:string};
+const author=new AsyncLocalStorage<Author>();
+export function authored<T>(a:Author,fn:()=>T):T{return author.run({...(author.getStore()||{}),...a},fn);}
+export const currentAuthor=():Author|null=>{const a=author.getStore();return a&&(a.task||a.by)?a:null;};
+const WRITES=/^\s*(insert|update|delete|merge)\b|^\s*with\b[\s\S]*?\b(insert\s+into|update\s+\S+\s+set|delete\s+from)\b/i;
+const MARK='select set_config(\'app.task\',$1::text,$3::boolean), set_config(\'app.by\',$2::text,$3::boolean)';
+const mark=(a:Author|null,local:boolean)=>[a?.task||'',a?.by||'',local];
 const toNumber=(v:unknown)=>v==null?v:Number(v);
 
 async function postgresDb(url:string):Promise<EntityDb>{
@@ -34,13 +45,19 @@ async function postgresDb(url:string):Promise<EntityDb>{
  const retryable=(e:unknown)=>['40P01','40001'].includes(String((e as {code?:string})?.code||''));
  const pause=(n:number)=>new Promise(r=>setTimeout(r,200*(n+1)+Math.random()*300));
  // Single statements outside a transaction retry the same way.
- const poolQuery=async<T>(s:string,p:unknown[]=[])=>{for(let attempt=0;;attempt++){try{return {rows:(await poolFor().query(s,p)).rows as T[]};}catch(e){if(retryable(e)&&attempt<4){await pause(attempt);continue;}throw e;}}};
+ // A write by an author takes one connection for the mark, the statement and the mark's removal (the connection goes
+ // back to the pool unmarked).
+ const marked=async<T>(a:Author,s:string,p:unknown[])=>{const c=await poolFor().connect();
+  try{await c.query(MARK,mark(a,false));return {rows:(await c.query(s,p)).rows as T[]};}
+  finally{await c.query(MARK,mark(null,false)).catch(()=>{});c.release();}};
+ const poolQuery=async<T>(s:string,p:unknown[]=[])=>{const a=currentAuthor();const one=a&&WRITES.test(s)?()=>marked<T>(a,s,p):async()=>({rows:(await poolFor().query(s,p)).rows as T[]});
+  for(let attempt=0;;attempt++){try{return await one();}catch(e){if(retryable(e)&&attempt<4){await pause(attempt);continue;}throw e;}}};
  return {kind:'postgres',query:poolQuery,
   // A deadlock or serialization failure (concurrent loads touching the same rows) is retried a few times: Postgres
   // aborts one side, and the retry succeeds once the other has committed.
   async tx(fn){
    for(let attempt=0;;attempt++){const c=await poolFor().connect();
-    try{await c.query('BEGIN');const out=await fn(wrap(c));await c.query('COMMIT');return out;}
+    try{await c.query('BEGIN');const a=currentAuthor();if(a)await c.query(MARK,mark(a,true));const out=await fn(wrap(c));await c.query('COMMIT');return out;}
     catch(e){await c.query('ROLLBACK').catch(()=>{});if(retryable(e)&&attempt<4){await pause(attempt);continue;}throw e;}
     finally{c.release();}}},
   close:()=>Promise.all([readers.end(),jobs.end()]).then(()=>{})};
@@ -52,8 +69,10 @@ async function pgliteDb(dataDir?:string):Promise<EntityDb>{
  const options={extensions:{vector},parsers:{[NUMERIC]:toNumber,[INT8]:toNumber}};
  const db=dataDir?await PGlite.create(dataDir,options):await PGlite.create(options);
  return {kind:'pglite',
-  query:async<T>(s:string,p:unknown[]=[])=>({rows:(await db.query<T>(s,p)).rows}),
-  tx:fn=>db.transaction(t=>fn({query:async<T>(s:string,p:unknown[]=[])=>({rows:(await t.query<T>(s,p)).rows})})),
+  query:async<T>(s:string,p:unknown[]=[])=>{const a=currentAuthor();
+   if(a&&WRITES.test(s))return db.transaction(async t=>{await t.query(MARK,mark(a,true));return {rows:(await t.query<T>(s,p)).rows};});
+   return {rows:(await db.query<T>(s,p)).rows};},
+  tx:fn=>db.transaction(async t=>{const a=currentAuthor();if(a)await t.query(MARK,mark(a,true));return fn({query:async<T>(s:string,p:unknown[]=[])=>({rows:(await t.query<T>(s,p)).rows})});}),
   close:()=>db.close()};
 }
 

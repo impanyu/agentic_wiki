@@ -1,4 +1,5 @@
 import type {EntityDb,Queryable} from '@/app/entity-db/client';
+import {authored} from '@/app/entity-db/client';
 import {check,run,type RunResult,type Value} from './script';
 import {toolsFor,callerFor,LAYERS,type Layer} from './programs';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
@@ -266,10 +267,10 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  const caller={...callerFor(job.layer,'job:'+job.id),seen:{readers:null},task:runId};
  let report:RunResult;
  try{
-  report=await run(job.script,{tools,
+  report=await authored({task:runId,by:'job:'+job.id},()=>run(job.script,{tools,
    call:async(tool,args)=>clean(await callTool(db,caller,tool,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,unknown>)),
    job:async id=>(await getJob(db,id))?.script??null},
-   {args:o.args??null,budget:job.budget});
+   {args:o.args??null,budget:job.budget}));
  }catch(e){report={ok:false,error:{line:0,message:String((e as Error).message)},calls:0,steps:0,ms:0,log:[],prints:[]};}
  finally{clearInterval(lease);active.delete(job.id);}
  const status=report.ok?'ok':report.stopped?'stopped':'failed';

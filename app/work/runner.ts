@@ -1,6 +1,7 @@
 import {entityDb,type Queryable} from '@/app/entity-db/client';
 import {claim,enqueue,finish,renew,INSTANCE,type Pool,type Task} from './queue';
 import {send} from '@/app/jobs/store';
+import {authored} from '@/app/entity-db/client';
 import {KINDS,MAY_REQUEST,classInfo,pageInfo,kindOf} from './kinds';
 // The pools: each takes the next task of its kind of work, by priority, as long as it has free workers
 // (WORK_POOLS="collector:2,editor:1,reviewer:1,manager:1"). A task runs one agent call with the kind's instructions and
@@ -81,7 +82,7 @@ export async function runWork(log:(e:Row)=>void=e=>console.log('[work]',JSON.str
   while([...running.values()].filter(p=>p===pool).length<size[pool]){
    const t=await claim(db,pool);if(!t)break;
    running.set(t.id,pool);started.push(t.kind+':'+t.target);
-   void runTask(db,t,log).catch(e=>log({event:'task_crashed',id:t.id,error:String((e as Error).message).slice(0,300)})).finally(()=>running.delete(t.id));
+   void authored({task:t.id,by:t.pool},()=>runTask(db,t,log)).catch(e=>log({event:'task_crashed',id:t.id,error:String((e as Error).message).slice(0,300)})).finally(()=>running.delete(t.id));
   }
  }
  return started;
