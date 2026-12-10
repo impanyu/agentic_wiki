@@ -824,7 +824,8 @@ export const MIGRATIONS:Migration[]=[
   `create table if not exists entity_vectors(entity_id uuid primary key references entities(id) on delete cascade, embedding halfvec(${dim}) not null, at timestamptz not null default now())`,
   'create index if not exists entity_vectors_embedding on entity_vectors using hnsw (embedding halfvec_cosine_ops)',
   'drop index if exists entities_embedding_page','drop index if exists entities_embed_pending',
- ]},
+ ]}, // The vector column of the entity row is read by nothing since version 72 (8.7 GB).
+ {version:73,name:'entity vector column removed',statements:()=>['alter table entities drop column if exists embedding']},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
