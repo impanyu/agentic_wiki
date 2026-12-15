@@ -15,7 +15,7 @@ import {saveSnapshot,dropSnapshot,type SnapshotKind} from './snapshots';
 // What changed comes from the Data layer's change feed (app/framework/data-internal.ts); this file joins it only with
 // its own copies (page_data) and the site's rankings.
 const STATUSES=['published','draft'];
-type Job={kind:SnapshotKind;key:string;type:string};
+type Job={kind:SnapshotKind;key:string;type:string;never?:boolean};
 let running=false,missingAt=0,missingAfter='';
 const missing:Job[]=[];
 
@@ -55,7 +55,7 @@ async function due(db:Queryable):Promise<Job[]>{
   // Members with a page, a slice at a time (continuing where the last slice stopped), less those with a copy.
   const slice=await feed.membersWithPage(db,{after:missingAfter,limit:5000});missingAfter=slice.length?slice[slice.length-1].id:'';
   const have=new Set((await db.query<{key:string}>(`select key from page_data where kind = 'entity' and key = any($1::text[])`,[slice.map(x=>x.id)])).rows.map(r=>r.key));
-  missing.push(...slice.filter(x=>!have.has(x.id)).sort((a,b)=>a.type<b.type?-1:a.type>b.type?1:0).map(x=>({kind:'entity' as const,key:x.id,type:x.type})));}
+  missing.push(...slice.filter(x=>!have.has(x.id)).sort((a,b)=>a.type<b.type?-1:a.type>b.type?1:0).map(x=>({kind:'entity' as const,key:x.id,type:x.type,never:true})));}
  jobs.push(...missing.splice(0,400));
  // The weekly safety refresh only when nothing else is waiting and the machine is idle (it never competes with readers).
  if(jobs.length<20&&loadavg()[0]<cpus().length*0.7){
@@ -101,8 +101,10 @@ export async function refreshSnapshots(db:Queryable,{budgetMs=50_000,workers=Num
     try{await rebuild(db,j);built++;}catch(e){failed++;console.warn('[pages] rebuild failed',j.kind,j.key,(e as Error).message);}
    }
   }));
-  // Entities not reached go back to the front of the never-built list.
-  missing.unshift(...jobs.filter(j=>j.kind==='entity'));
+  // Never-built entities not reached go back to the front of their list. Only those: every other page due is found
+  // again by the next pass, and putting them all back made the list grow without end (3.4 million entries held in
+  // memory after five days, the same pages many times over).
+  missing.unshift(...jobs.filter(j=>j.never));
   await (await import('@/app/framework/data-internal')).pruneChangeMarks(db);
   return {built,failed,due:built+failed+jobs.length};
  }finally{running=false;}
