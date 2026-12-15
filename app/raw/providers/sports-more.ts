@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Online chess, speedrunning and cricket, studied 2026-12-02 (live calls): Chess.com published-data API, Speedrun.com
 // API v1, Cricsheet ball-by-ball match files. Helpers are scoped inside each source.
 
@@ -63,8 +64,7 @@ const FORMATS:Record<string,string>={tests:'Test matches',odis:'One Day Internat
 type Bat={runs:number;balls:number;fours:number;sixes:number;out:boolean};type Bowl={balls:number;runs:number;wickets:number};
 type M={date:string;gender:string;teams:string[];winner:string|null;result:string|null;players:Map<string,{name:string;team:string;bat?:Bat;bowl?:Bowl}>};
 const NOT_BOWLER=new Set(['run out','retired hurt','retired out','obstructing the field','retired not out']);
-const cache=new Map<string,{at:number;ms:M[]}>();
-const load=async(f:string)=>{const c=cache.get(f);if(c&&Date.now()-c.at<12*3600_000)return c.ms;const d=await import('@/app/raw/dump');
+const load=(f:string)=>remembered<M[]>('cricsheet:'+f,12*3600_000,async()=>{const d=await import('@/app/raw/dump');
  const path=await d.dumpFile('https://cricsheet.org/downloads/'+f+'_json.zip',{maxAgeHours:3*24,maxMB:200,key:'cricsheet-'+f+'.zip'});
  const JSZip=(await import('jszip')).default;const z=await JSZip.loadAsync(await (await import('fs/promises')).readFile(path));const ms:M[]=[];
  for(const name of Object.keys(z.files)){if(!name.endsWith('.json'))continue;const j=JSON.parse(await z.files[name].async('string'));const i=j.info;const reg=i.registry?.people||{};
@@ -75,7 +75,7 @@ const load=async(f:string)=>{const c=cache.get(f);if(c&&Date.now()-c.at<12*3600_
    const w=P(v.bowler);w.bowl??={balls:0,runs:0,wickets:0};if(!e.wides&&!e.noballs)w.bowl.balls++;w.bowl.runs+=v.runs.batter+(e.wides||0)+(e.noballs||0);
    for(const k of v.wickets||[]){const o2=P(k.player_out);o2.bat??={runs:0,balls:0,fours:0,sixes:0,out:false};if(!/retired hurt|retired not out/.test(k.kind))o2.bat.out=true;if(!NOT_BOWLER.has(k.kind))w.bowl.wickets++;}}}
   ms.push({date:i.dates[0],gender:i.gender,teams:i.teams,winner:i.outcome?.winner||null,result:i.outcome?.result||null,players});}
- cache.set(f,{at:Date.now(),ms});return ms;};
+ return ms;});
 const F={format:oneOf(Object.keys(FORMATS),'Competition: tests, odis, t20s (internationals, men and women), ipl, bbl, psl, cpl, sat, ntb, hnd, wbb, wpl.'),gender:opt(oneOf(['male','female'],'Men (default) or women.')),since:opt(str('Only matches on or after this date (YYYY or YYYY-MM-DD).',10,/^\d{4}(-\d\d-\d\d)?$/)),team:opt(str('Only this team (country or club name).',60)),count:opt(int('How many (default 100, up to 5000).',1,5000))};
 const pick=async(a:any)=>(await load(a.format)).filter(m=>m.gender===(a.gender||(a.format==='wbb'||a.format==='wpl'?'female':'male'))&&(!a.since||m.date>=a.since));
 const src=(a:any,n:number)=>'Cricsheet ball-by-ball data, '+FORMATS[a.format]+' ('+n+' matches'+(a.since?' since '+a.since:'')+')';
@@ -110,8 +110,7 @@ const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['
 const B='https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/';
 const csv=async(f:string)=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(B+f+'.csv',{maxAgeHours:7*24,maxMB:30,key:'pokeapi-'+f+'.csv'});const out:Record<string,string>[]=[];for await(const r of d.records(path))out.push(r as any);return out;};
 const STATS=['hp','attack','defense','special-attack','special-defense','speed'];
-let cache:{at:number;rows:any[]}|null=null;
-const load=async()=>{if(cache&&Date.now()-cache.at<24*3600_000)return cache.rows;
+const load=()=>remembered<any[]>('pokeapi',24*3600_000,async()=>{
  const [pk,ps,st,pt,ty,sp,sn]=await Promise.all(['pokemon','pokemon_stats','stats','pokemon_types','types','pokemon_species','pokemon_species_names'].map(csv));
  const statName=new Map(st.map(r=>[r.id,r.identifier]));const typeName=new Map(ty.map(r=>[r.id,r.identifier]));const species=new Map(sp.map(r=>[r.id,r]));
  const en=new Map(sn.filter(r=>r.local_language_id==='9').map(r=>[r.pokemon_species_id,r]));
@@ -121,7 +120,7 @@ const load=async()=>{if(cache&&Date.now()-cache.at<24*3600_000)return cache.rows
   return {pokemon:p.is_default==='1'?(n?.name||p.identifier):p.identifier,id:Number(p.id),speciesId:Number(p.species_id),defaultForm:p.is_default==='1',category:n?.genus||null,types:(types.get(p.id!)||[]).join('/'),generation:Number(s.generation_id)||null,
    legendary:s.is_legendary==='1',mythical:s.is_mythical==='1',baseStatTotal:total,hp:m.hp??null,attack:m.attack??null,defense:m.defense??null,specialAttack:m['special-attack']??null,specialDefense:m['special-defense']??null,speed:m.speed??null,
    heightM:Number(p.height)/10,weightKg:Number(p.weight)/10,captureRate:Number(s.capture_rate)||null,baseExperience:Number(p.base_experience)||null};});
- cache={at:Date.now(),rows};return rows;};
+ return rows;});
 const BY=['baseStatTotal','hp','attack','defense','specialAttack','specialDefense','speed','weightKg','heightM'];
 return {id:'pokeapi',name:'PokéAPI (Pokémon data)',description:'PokéAPI\'s open database of every Pokémon (1,000+ species and their alternate forms): types, generation, base stats, size, capture rate and legendary or mythical status.',tools:[
  tool('pokemon','Pokémon ranked by a base stat, size or total.',{by:oneOf(BY,'Rank by.'),type:opt(str('Only this type (fire, water, dragon…).',20)),generation:opt(int('Only this generation (1-9).',1,20)),legendary:opt(oneOf(['only','exclude'],'Only or exclude legendary and mythical Pokémon.')),forms:opt(bool('Include alternate forms (Mega, regional, Gigantamax…); default false.')),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),count:opt(int('How many (default 100, up to 2000).',1,2000))},

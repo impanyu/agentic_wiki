@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Crypto finance and software security, studied 2026-12-02 (open APIs and feeds; live calls): DefiLlama, NVD (NIST),
 // CISA Known Exploited Vulnerabilities. Helpers scoped inside each.
 
@@ -113,12 +114,11 @@ export const irsSoi:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const URL=(y:number,kind:'cy'|'zp')=>'https://www.irs.gov/pub/irs-soi/'+String(y).slice(2)+(kind==='cy'?'incyallnoagi':'zpallnoagi')+'.csv';
-const cache=new Map<string,{at:number;rows:any[]}>();
-const load=async(y:number,kind:'cy'|'zp')=>{const k=y+kind;const c=cache.get(k);if(c&&Date.now()-c.at<6*3600_000)return c.rows;const d=await import('@/app/raw/dump');
+const load=async(y:number,kind:'cy'|'zp')=>{const k=y+kind;return remembered<any[]>('irs_soi:'+k,6*3600_000,async()=>{const d=await import('@/app/raw/dump');
  let path:string;try{path=await d.dumpFile(URL(y,kind),{maxAgeHours:30*24,maxMB:200,key:'irs-soi-'+k+'.csv'});}catch{throw Error('IRS SOI has no '+(kind==='cy'?'county':'ZIP code')+' file for tax year '+y+' (published about two years after the year).');}
  const rows:any[]=[];for await(const r0 of d.records(path)){const r:any={};for(const key in r0)r[key.toUpperCase()]=r0[key];const n=(x:string)=>Number(r[x])||0;const N1=n('N1');
   rows.push({state:r.STATE,stateFips:r.STATEFIPS,code:kind==='cy'?r.COUNTYFIPS:r.ZIPCODE,name:kind==='cy'?r.COUNTYNAME:null,returns:N1,people:n('N2'),totalAgi:n('A00100')*1000,avgAgi:N1?Math.round(n('A00100')*1000/N1):null,avgWages:n('N00200')?Math.round(n('A00200')*1000/n('N00200')):null,avgCapitalGains:N1?Math.round(n('A01000')*1000/N1):null,avgDividends:N1?Math.round(n('A00600')*1000/N1):null,avgTax:N1?Math.round(n('A10300')*1000/N1):null,eitcShare:N1?Math.round(n('N59660')/N1*1000)/10:null,elderlyShare:N1?Math.round(n('ELDERLY')/N1*1000)/10:null});}
- cache.set(k,{at:Date.now(),rows});return rows;};
+ return rows;});};
 const BY=['avgAgi','totalAgi','returns','avgWages','avgCapitalGains','avgDividends','avgTax','eitcShare'];
 const F={year:int('Tax year (2011 or later; about two years behind).',2011,2100),by:oneOf(BY,'Rank by (averages are per tax return).'),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),count:opt(int('How many (default 100, up to 40000).',1,40000))};
 const rank=(rows:any[],a:any)=>rows.filter(r=>r[a.by]!=null).sort((p,q)=>a.order==='low'?p[a.by]-q[a.by]:q[a.by]-p[a.by]).slice(0,a.count||100).map((r,i)=>({rank:i+1,...r}));

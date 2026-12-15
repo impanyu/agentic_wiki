@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-02 (live calls): NASA JPL Solar System Dynamics APIs (fireballs, close approaches, Sentry impact
 // risk), NIFC WFIGS wildfire incidents (ArcGIS, server-side statistics), GBFS bike-share feeds (MobilityData catalog).
 
@@ -56,10 +57,9 @@ export const gbfs:ProviderDef=(()=>{
 const {str,int,opt}=A;
 const CAT='https://raw.githubusercontent.com/MobilityData/gbfs/master/systems.csv';
 type S={country:string;name:string;location:string;id:string;url:string;feed:string;versions:string;auth:boolean};
-let cat:{at:number;v:S[]}|null=null;
-const systems=async(http:any)=>{if(cat&&Date.now()-cat.at<24*3600_000)return cat.v;const t=await http.text(CAT,{cacheMs:24*3600_000}) as string;const d=await import('@/app/raw/dump');
+const systems=(http:any)=>remembered<S[]>('gbfs:systems',24*3600_000,async()=>{const t=await http.text(CAT,{cacheMs:24*3600_000}) as string;const d=await import('@/app/raw/dump');
  const lines=t.split(/\r?\n/).filter(Boolean);const h=d.splitLine(lines[0]!,',');const v:S[]=[];for(const l of lines.slice(1)){const c=d.splitLine(l,',');const r:Record<string,string>=Object.fromEntries(h.map((k,i)=>[k,c[i]??'']));if(!r['System ID'])continue;v.push({country:r['Country Code']!,name:r['Name']!,location:r['Location']!,id:r['System ID']!,url:r['URL']||'',feed:r['Auto-Discovery URL']||'',versions:r['Supported Versions']||'',auth:!!r['Authentication Type']});}
- cat={at:Date.now(),v};return v;};
+ return v;});
 const feeds=async(http:any,url:string)=>{const g=await http.json(url,{cacheMs:24*3600_000,timeoutMs:20_000}) as any;const d=g?.data||{};
  const list:any[]=d.feeds||d.en?.feeds||(Object.values(d)[0] as any)?.feeds||[];return Object.fromEntries(list.map((f:any)=>[f.name,f.url]));};
 const stats=async(http:any,s:S)=>{const f=await feeds(http,s.feed);

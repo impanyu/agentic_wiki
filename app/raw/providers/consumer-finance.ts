@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 const cfTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 
 // CFPB Terms of Credit Card Plans survey (studied 2026-12-03): workbooks linked from
@@ -12,12 +13,11 @@ export const cfpbCardTerms:ProviderDef=(()=>{
 const {str,int,num,opt,oneOf,bool}=A;
 const PAGE='https://www.consumerfinance.gov/data-research/credit-card-data/terms-credit-card-plans-survey/';
 const cv=(v:any):any=>v==null?null:v instanceof Date?v.toISOString().slice(0,10):typeof v==='object'?(v.richText?v.richText.map((x:any)=>x.text).join(''):v.result!==undefined?cv(v.result):v.text??null):v;
-let memo:{at:number;rows:any[];period:string}|null=null;
-const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const h=String(await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000}));
+const load=(http:any)=>remembered<{rows:any[];period:string}>('cfpb_card_terms',12*3600_000,async()=>{const h=String(await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000}));
  const links=[...new Set([...h.matchAll(/https:\/\/files\.consumerfinance\.gov\/f\/documents\/cfpb_tccp-data_(\d{4}-\d{2}-\d{2})[^"']*\.xlsx/g)].map(m=>m[1]+'|'+m[0]))].sort().reverse();if(!links.length)throw Error('No survey workbook linked on the CFPB page.');
  const [period,url]=links[0].split('|');const d=await import('@/app/raw/dump');const path=await d.dumpFile(url,{maxAgeHours:30*24,maxMB:20,key:'cfpb-tccp-'+period+'.xlsx'});const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);const ws=wb.worksheets[0];
  let H:string[]=[];const rows:any[]=[];ws.eachRow((r:any)=>{const v=(r.values as any[]).map(cv);if(!H.length){if(v.includes('Institution Name'))H=v.map(x=>String(x??'').trim());return;}const o:Record<string,any>={};H.forEach((k,i)=>{if(k)o[k]=v[i]??null;});if(o['Institution Name'])rows.push(o);});
- if(rows.length<300)throw Error('CFPB survey parsed to only '+rows.length+' plans.');memo={at:Date.now(),rows,period};return memo;};
+ if(rows.length<300)throw Error('CFPB survey parsed to only '+rows.length+' plans.');return {rows,period};});
 const pct=(v:any)=>{const n=Number(v);return v==null||v===''||!Number.isFinite(n)||n<=0?null:Math.round(n*10000)/100;};
 const money=(v:any)=>{const n=Number(v);return v==null||v===''||!Number.isFinite(n)?null:n;};
 const yes=(v:any)=>v===true||/^(yes|true)$/i.test(String(v??''));
@@ -93,13 +93,12 @@ const {int,opt,oneOf}=A;
 const URL='https://www.fdic.gov/resources/bankers/national-rates/documents/archive-revised-rule.xlsx';
 const MEAS:Record<string,string>={'National Rate':'nationalRate','Treasury Yield':'treasuryYield','National Rate Cap':'rateCap'};
 type P={date:string;product:string;nationalRate?:number;treasuryYield?:number;rateCap?:number};
-let memo:{at:number;rows:P[]}|null=null;
-const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:10,key:'fdic-national-rates.xlsx'});const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);
+const load=()=>remembered<P[]>('fdic_national_rates',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:10,key:'fdic-national-rates.xlsx'});const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);
  const cv=(v:any):any=>v&&typeof v==='object'&&!(v instanceof Date)?(v.result??v.text??null):v;const m=new Map<string,P>();
  for(const ws of wb.worksheets){const dates=(ws.getRow(3).values as any[]).map(cv),meas=(ws.getRow(4).values as any[]).map(cv);
   ws.eachRow((r:any,i:number)=>{if(i<5)return;const v=(r.values as any[]).map(cv);const prod=String(v[1]??'').replace(/\s*<\s*100M$/i,'').trim();if(!prod||!v.some((x:any,j:number)=>j>1&&typeof x==='number'))return;
    v.forEach((x:any,j:number)=>{const k=MEAS[String(meas[j]??'').trim()];const dt=dates[j] instanceof Date?dates[j].toISOString().slice(0,10):null;if(!k||!dt||typeof x!=='number')return;const key=dt+'|'+prod;const p=m.get(key)||{date:dt,product:prod};(p as any)[k]=Math.round(x*100)/100;m.set(key,p);});});}
- const rows=[...m.values()].sort((x,z)=>x.date.localeCompare(z.date));if(rows.length<300)throw Error('FDIC national rates parsed to only '+rows.length+' values.');memo={at:Date.now(),rows};return rows;};
+ const rows=[...m.values()].sort((x,z)=>x.date.localeCompare(z.date));if(rows.length<300)throw Error('FDIC national rates parsed to only '+rows.length+' values.');return rows;});
 const PRODS=['Savings','Interest Checking','Money Market','1 month CD','3 month CD','6 month CD','12 month CD','24 month CD','36 month CD','48 month CD','60 month CD'];
 return {id:'fdic_national_rates',name:'FDIC national deposit rates',description:'The FDIC\'s monthly national average interest rates paid on US deposits (savings, interest checking, money market and certificates of deposit from 1 to 60 months), with the matching Treasury yields and the rate caps that apply to less-than-well-capitalized banks, since April 2021.',tools:[
  cfTool('latest','Latest national average deposit rates by product, with the Treasury yield and the rate a year earlier.',{},
@@ -121,11 +120,10 @@ const B='https://home.treasury.gov/resource-center/data-chart-center/interest-ra
 const MAT:Record<string,string>={'1 mo':'1m','1.5 month':'1.5m','2 mo':'2m','3 mo':'3m','4 mo':'4m','6 mo':'6m','1 yr':'1y','2 yr':'2y','3 yr':'3y','5 yr':'5y','7 yr':'7y','10 yr':'10y','20 yr':'20y','30 yr':'30y'};
 const ORDER=Object.values(MAT);
 type Day={date:string;y:Record<string,number>};
-let memo:{at:number;rows:Day[]}|null=null;
 const parse=(t:string)=>{const lines=t.trim().split(/\r?\n/);const h=lines[0].split(',').map(x=>x.replace(/"/g,'').trim().toLowerCase());return lines.slice(1).map(l=>{const f=l.split(',');const m=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(f[0]);if(!m)return null;const y:Record<string,number>={};h.forEach((k,i)=>{const key=MAT[k];if(key&&f[i]!==''&&f[i]!=null&&Number.isFinite(Number(f[i])))y[key]=Number(f[i]);});return {date:m[3]+'-'+m[1]+'-'+m[2],y};}).filter(Boolean) as Day[];};
-const load=async(http:any)=>{if(memo&&Date.now()-memo.at<3*3600_000)return memo.rows;const cur=new Date().getUTCFullYear();const files=['1990-2023'];for(let y=2024;y<=cur;y++)files.push(String(y));const m=new Map<string,Day>();
+const load=(http:any)=>remembered<Day[]>('treasury_yields',3*3600_000,async()=>{const cur=new Date().getUTCFullYear();const files=['1990-2023'];for(let y=2024;y<=cur;y++)files.push(String(y));const m=new Map<string,Day>();
  for(const f of files){try{const t=String(await http.text(B+f+'.csv',{cacheMs:f===String(cur)?3*3600_000:30*24*3600_000,timeoutMs:60_000}));for(const d of parse(t))m.set(d.date,d);}catch(e){if(f==='1990-2023'||f===String(cur-1))throw e;}}
- const rows=[...m.values()].sort((x,z)=>x.date.localeCompare(z.date));if(rows.length<8000)throw Error('Treasury yields parsed to only '+rows.length+' days.');memo={at:Date.now(),rows};return rows;};
+ const rows=[...m.values()].sort((x,z)=>x.date.localeCompare(z.date));if(rows.length<8000)throw Error('Treasury yields parsed to only '+rows.length+' days.');return rows;});
 const near=(r:Day[],date:string)=>{let best:Day|null=null;for(const d of r){if(d.date<=date)best=d;else break;}return best;};
 const r2=(x:number)=>Math.round(x*100)/100;
 return {id:'treasury_yields',name:'US Treasury yield curve',description:'The US Treasury\'s daily par yield curve rates (constant maturity yields on Treasury securities from 1 month to 30 years) since 1990, with the latest curve against a month and a year earlier, histories of any maturity, and periods when the curve was inverted.',tools:[

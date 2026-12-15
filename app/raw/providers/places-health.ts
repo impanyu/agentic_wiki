@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Places and practitioners, studied 2026-12-02 (open APIs; live calls): the UK Food Hygiene Rating Scheme (FSA),
 // OpenStreetMap taginfo (tag and brand counts), the US NPI registry (NPPES). Helpers are scoped inside each source.
 
@@ -112,12 +113,11 @@ export const countyHealth:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const URL=(y:number)=>'https://www.countyhealthrankings.org/sites/default/files/media/document/analytic_data'+y+'.csv';
-const cache=new Map<number,{at:number;names:Map<string,string>;rows:any[]}>();
-const load=async(year:number)=>{const c=cache.get(year);if(c&&Date.now()-c.at<6*3600_000)return c;const d=await import('@/app/raw/dump');
+const load=(year:number)=>remembered<{names:Map<string,string>;rows:any[]}>('county_health:'+year,6*3600_000,async()=>{const d=await import('@/app/raw/dump');
  let path:string;try{path=await d.dumpFile(URL(year),{maxAgeHours:30*24,maxMB:100,key:'chr-'+year+'.csv'});}catch{throw Error('No County Health Rankings analytic file for release year '+year+'.');}
  const {createReadStream}=await import('fs');const {createInterface}=await import('readline');let first='',second='';for await(const l of createInterface({input:createReadStream(path)})){if(!first)first=l;else{second=l;break;}}
  const h1=d.splitLine(first,','),h2=d.splitLine(second,',');const names=new Map<string,string>();h2.forEach((code,i)=>{const m=code.match(/^(v\d+)_rawvalue$/);if(m)names.set(m[1],String(h1[i]).replace(/ raw value$/i,''));});
- const rows:any[]=[];for await(const r of d.records(path,{skip:1}))rows.push(r);const out={at:Date.now(),names,rows};cache.set(year,out);return out;};
+ const rows:any[]=[];for await(const r of d.records(path,{skip:1}))rows.push(r);return {names,rows};});
 const resolve=(names:Map<string,string>,m:string)=>{if(/^v\d+$/i.test(m)&&names.has(m.toLowerCase()))return m.toLowerCase();const w=m.toLowerCase();const hit=[...names].find(([,n])=>n.toLowerCase()===w)||[...names].find(([,n])=>n.toLowerCase().includes(w));if(!hit)throw Error('No measure "'+m+'"; see measures.');return hit[0];};
 return {id:'county_health',name:'County Health Rankings',description:'The University of Wisconsin Population Health Institute\'s County Health Rankings & Roadmaps: ~90 health measures for every US county and state — premature death, life expectancy, obesity, smoking, uninsured, physicians per person, overdose deaths, income inequality, air pollution, broadband and more — compiled yearly from CDC, Census and other federal data.',tools:[
  tool('measures','The measures of a release year with their codes.',{year:int('Release year (data years are 1–4 years earlier).',2020,2100)},
@@ -182,12 +182,10 @@ export const censusPopest:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const B='https://www2.census.gov/programs-surveys/popest/datasets/';
-let vint:{at:number;v:string;last:number}|null=null;
-const vintage=async(http:any)=>{if(vint&&Date.now()-vint.at<24*3600_000)return vint;const h=await http.text(B,{cacheMs:24*3600_000}) as string;
- const l=[...h.matchAll(/href="2020-(20\d\d)\/"/g)].map(m=>Number(m[1])).sort((p,q)=>q-p);if(!l.length)throw Error('Census population estimates: no 2020-YYYY vintage folder found.');vint={at:Date.now(),v:'2020-'+l[0],last:l[0]};return vint;};
+const vintage=(http:any)=>remembered<{v:string;last:number}>('census_popest:vintage',24*3600_000,async()=>{const h=await http.text(B,{cacheMs:24*3600_000}) as string;
+ const l=[...h.matchAll(/href="2020-(20\d\d)\/"/g)].map(m=>Number(m[1])).sort((p,q)=>q-p);if(!l.length)throw Error('Census population estimates: no 2020-YYYY vintage folder found.');return {v:'2020-'+l[0],last:l[0]};});
 const FILES:Record<string,(y:number)=>string>={state:y=>'state/totals/NST-EST'+y+'-ALLDATA.csv',county:y=>'counties/totals/co-est'+y+'-alldata.csv',metro:y=>'metro/totals/cbsa-est'+y+'-alldata.csv',city:y=>'cities/totals/sub-est'+y+'.csv'};
-const cache=new Map<string,{at:number;rows:any[]}>();
-const load=async(http:any,kind:string)=>{const v=await vintage(http);const k=kind+v.last;const c=cache.get(k);if(c&&Date.now()-c.at<12*3600_000)return {rows:c.rows,last:v.last};const d=await import('@/app/raw/dump');
+const load=async(http:any,kind:string)=>{const v=await vintage(http);const k=kind+v.last;const rows=await remembered<any[]>('census_popest:'+k,12*3600_000,async()=>{const d=await import('@/app/raw/dump');
  const path=await d.dumpFile(B+v.v+'/'+FILES[kind](v.last),{maxAgeHours:30*24,maxMB:60,key:'popest-'+k+'.csv'});const rows:any[]=[];
  for await(const r of d.records(path)){const pop:Record<number,number>={};for(let y=2020;y<=v.last;y++)pop[y]=Number(r['POPESTIMATE'+y])||0;const L=(x:string)=>d.num(r[x+v.last]!)??null;
   let name:string,state:string|null=null,code:string,level:string;
@@ -196,7 +194,7 @@ const load=async(http:any,kind:string)=>{const v=await vintage(http);const k=kin
   else if(kind==='metro'){if(r.LSAD!=='Metropolitan Statistical Area'&&r.LSAD!=='Micropolitan Statistical Area')continue;name=r.NAME!;code=r.CBSA!;level=r.LSAD!.startsWith('Metro')?'metropolitan':'micropolitan';}
   else{if(r.SUMLEV!=='162'&&r.SUMLEV!=='170')continue;if(r.SUMLEV==='170'&&r.FUNCSTAT!=='A')continue;name=r.NAME!;state=r.STNAME!;code=r.STATE!+r.PLACE!;level=r.SUMLEV==='170'?'consolidated city':'incorporated place';}
   rows.push({name,state,code,level,pop,births:L('BIRTHS'),deaths:L('DEATHS'),internationalMigration:L('INTERNATIONALMIG'),domesticMigration:L('DOMESTICMIG')});}
- cache.set(k,{at:Date.now(),rows});return {rows,last:v.last};};
+ return rows;});return {rows,last:v.last};};
 const BY=['population','change','growthPct','births','deaths','internationalMigration','domesticMigration'];
 const F={by:opt(oneOf(BY,'Rank by: population (default), change or growth % between from and year, or the latest year\'s births, deaths, international or domestic migration.')),year:opt(int('Estimate year (default the latest).',2020,2100)),from:opt(int('Start year for change and growth (default 2020).',2020,2100)),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),minPopulation:opt(int('Only places with at least this population (default 0; 10,000 for growth among cities).',0,1e9)),count:opt(int('How many (default 100, up to 20000).',1,20000))};
 const rank=(rows:any[],a:any,last:number)=>{const y=Math.min(a.year||last,last),f=a.from||2020;const by=a.by||'population';
@@ -240,22 +238,20 @@ return {id:'climate_at_a_glance',name:'NOAA Climate at a Glance',description:'NO
 
 // The data.cms.gov catalog: each dataset family (title before " : ") with its newest release that has a data API.
 type CmsFamily={title:string;id:string;version:string;description:string;versions:number};
-let cmsCat:{at:number;f:Map<string,CmsFamily>}|null=null;
-const cmsFamilies=async()=>{if(cmsCat&&Date.now()-cmsCat.at<24*3600_000)return cmsCat.f;const d=await import('@/app/raw/dump');const path=await d.dumpFile('https://data.cms.gov/data.json',{maxAgeHours:7*24,maxMB:80,key:'cms-data-catalog.json'});
+const cmsFamilies=()=>remembered<Map<string,CmsFamily>>('cms_catalog',24*3600_000,async()=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile('https://data.cms.gov/data.json',{maxAgeHours:7*24,maxMB:80,key:'cms-data-catalog.json'});
  const j=JSON.parse(await (await import('fs/promises')).readFile(path,'utf8'));const f=new Map<string,CmsFamily>();
  for(const x of j.dataset||[]){const [title,version='']=String(x.title).split(' : ');const u=(x.distribution||[]).map((y:any)=>y.accessURL).find((y:string)=>/data-api\/v1\/dataset\/[^/]+\/data$/.test(y||''));if(!u)continue;
   const id=u.match(/dataset\/([^/]+)\/data/)![1];const o=f.get(title);if(!o||version>o.version)f.set(title,{title,id,version,description:String(x.description||'').slice(0,400),versions:(o?.versions||0)+1});else o.versions++;}
- cmsCat={at:Date.now(),f};return f;};
+ return f;});
 
 export const medicareDrugs:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const TITLE={d:'Medicare Part D Spending by Drug',b:'Medicare Part B Spending by Drug'} as const;
 const ids=async()=>{const f=await cmsFamilies();const out:Record<string,string>={};for(const [k,t] of Object.entries(TITLE)){const x=f.get(t);if(x)out[k]=x.id;}return out;};
-const cache=new Map<string,{at:number;rows:any[]}>();
-const load=async(http:any,part:'d'|'b')=>{const c=cache.get(part);if(c&&Date.now()-c.at<24*3600_000)return c.rows;const id=(await ids())[part];if(!id)throw Error('CMS catalog has no '+TITLE[part]+' dataset.');
+const load=(http:any,part:'d'|'b')=>remembered<any[]>('medicare_drugs:'+part,24*3600_000,async()=>{const id=(await ids())[part];if(!id)throw Error('CMS catalog has no '+TITLE[part]+' dataset.');
  const rows:any[]=[];for(let off=0;off<100000;off+=5000){const r=await http.json('https://data.cms.gov/data-api/v1/dataset/'+id+'/data?size=5000&offset='+off,{cacheMs:7*24*3600_000,timeoutMs:120_000}) as any[];rows.push(...r);if(r.length<5000)break;}
- cache.set(part,{at:Date.now(),rows});return rows;};
+ return rows;});
 const BY=['spending','claims','beneficiaries','spendingPerBeneficiary','spendingPerClaim','spendingGrowthPct'];
 const F={year:opt(int('Year (default the latest in the file).',2010,2100)),by:opt(oneOf(BY,'Rank by total spending (default), claims, beneficiaries, spending per beneficiary or per claim, or growth in spending over the year.')),query:opt(str('Only drugs whose brand or generic name contains this.',60)),minBeneficiaries:opt(int('Only drugs with at least this many beneficiaries (default 0; 1,000 for per-person and growth rankings).',0,1e8)),count:opt(int('How many (default 100, up to 15000).',1,15000))};
 const run=(part:'d'|'b')=>async(a:any,{http}:any)=>{const all=await load(http,part);const years=Object.keys(all[0]||{}).map(k=>k.match(/^Tot_Spndng_(\d{4})$/)?.[1]).filter(Boolean).map(Number).sort();const y=a.year||years[years.length-1];
@@ -299,15 +295,13 @@ export const medicaidDrugs:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const META='https://data.medicaid.gov/api/1/metastore/schemas/dataset/items?show-reference-ids=false';
-let years:{at:number;m:Map<number,string>}|null=null;
-const yearIds=async(http:any)=>{if(years&&Date.now()-years.at<24*3600_000)return years.m;const l=await http.json(META,{cacheMs:24*3600_000,timeoutMs:120_000}) as any[];const m=new Map<number,string>();
- for(const x of l){const y=String(x.title).match(/^State Drug Utilization Data (\d{4})$/);if(y)m.set(Number(y[1]),x.identifier);}years={at:Date.now(),m};return m;};
-const qcache=new Map<string,{at:number;rows:any[]}>();
+const yearIds=(http:any)=>remembered<Map<number,string>>('medicaid_drugs:years',24*3600_000,async()=>{const l=await http.json(META,{cacheMs:24*3600_000,timeoutMs:120_000}) as any[];const m=new Map<number,string>();
+ for(const x of l){const y=String(x.title).match(/^State Drug Utilization Data (\d{4})$/);if(y)m.set(Number(y[1]),x.identifier);}return m;});
 const MEAS:Record<string,string>={spending:'total_amount_reimbursed',medicaidSpending:'medicaid_amount_reimbursed',prescriptions:'number_of_prescriptions',units:'units_reimbursed'};
 const query=async(http:any,year:number|undefined,body:any)=>{const m=await yearIds(http);const y=year||Math.max(...m.keys());const id=m.get(y);if(!id)throw Error('Years available: '+[...m.keys()].sort().join(', '));
- const b={...body,count:false,schema:false,results:true};const k=id+JSON.stringify(b);const c=qcache.get(k);if(c&&Date.now()-c.at<24*3600_000)return {y,rows:c.rows};
- const d=await import('@/app/raw/dump');const r=await d.postJson('https://data.medicaid.gov/api/1/datastore/query/'+id+'/0',b,{timeoutMs:180_000,maxMB:20});const rows=(r.results||[]) as any[];
- if(qcache.size>200)qcache.clear();qcache.set(k,{at:Date.now(),rows});return {y,rows};};
+ const b={...body,count:false,schema:false,results:true};const k=id+JSON.stringify(b);const rows=await remembered<any[]>('medicaid_drugs:query:'+k,24*3600_000,async()=>{
+ const d=await import('@/app/raw/dump');const r=await d.postJson('https://data.medicaid.gov/api/1/datastore/query/'+id+'/0',b,{timeoutMs:180_000,maxMB:20});return (r.results||[]) as any[];});
+ return {y,rows};};
 const props=()=>[...Object.entries(MEAS).map(([alias,col])=>({expression:{operator:'sum',operands:[col]},alias}))];
 const F={year:opt(int('Year (default the latest; the current year fills in quarter by quarter).',1991,2100)),by:opt(oneOf(Object.keys(MEAS),'Rank by total reimbursed (default), the Medicaid share of it, prescriptions or units.')),quarter:opt(int('Only this quarter.',1,4))};
 const cond=(a:any,extra:any[])=>[...extra,...(a.quarter?[{property:'quarter',value:String(a.quarter),operator:'='}]:[])];
@@ -333,13 +327,11 @@ const H='https://openpaymentsdata.cms.gov/api/1/';
 // Nature-of-payment codes of the grouped tables, matched to the named state totals (program year 2024).
 const NATURE:Record<string,string>={'1':'Consulting fee','2':'Compensation for services other than consulting (e.g. speaking)','3':'Honoraria','4':'Gift','5':'Entertainment','6':'Food and beverage','7':'Travel and lodging','8':'Education','9':'Charitable contribution','10':'Royalty or license','14':'Grant','15':'Space rental or facility fees','16':'Faculty or speaker for a medical education program','17':'Debt forgiveness','18':'Long-term medical supply or device loan','19':'Acquisitions'};
 const NAT_KEYS:Record<string,string>={consulting:'1',speaking:'2',honoraria:'3',gift:'4',entertainment:'5',food:'6',travel:'7',education:'8',charity:'9',royalty:'10',grant:'14',spaceRental:'15',faculty:'16',debtForgiveness:'17',deviceLoan:'18',acquisitions:'19'};
-let meta:{at:number;l:any[]}|null=null;
-const table=async(http:any,kind:'entity'|'recipient',year?:number)=>{if(!meta||Date.now()-meta.at>24*3600_000)meta={at:Date.now(),l:await http.json(H+'metastore/schemas/dataset/items?show-reference-ids=false',{cacheMs:24*3600_000}) as any[]};
+const table=async(http:any,kind:'entity'|'recipient',year?:number)=>{const l=await remembered<any[]>('open_payments:meta',24*3600_000,async()=>await http.json(H+'metastore/schemas/dataset/items?show-reference-ids=false',{cacheMs:24*3600_000}) as any[]);
  const re=kind==='entity'?/^(\d{4}) payments grouped by reporting entities and nature of payments$/:/^(\d{4}) payments grouped by covered recipient and nature of payments$/;
- const m=new Map<number,string>();for(const x of meta.l){const y=String(x.title).match(re);if(y)m.set(Number(y[1]),x.identifier);}const y=year||Math.max(...m.keys());const id=m.get(y);if(!id)throw Error('Program years: '+[...m.keys()].sort().join(', '));return {y,id};};
-const qc=new Map<string,{at:number;rows:any[]}>();
-const q=async(id:string,body:any)=>{const b={...body,count:false,schema:false,results:true};const k=id+JSON.stringify(b);const c=qc.get(k);if(c&&Date.now()-c.at<24*3600_000)return c.rows;
- const d=await import('@/app/raw/dump');const r=await d.postJson(H+'datastore/query/'+id+'/0',b,{timeoutMs:180_000,maxMB:20});const rows=(r.results||[]) as any[];if(qc.size>200)qc.clear();qc.set(k,{at:Date.now(),rows});return rows;};
+ const m=new Map<number,string>();for(const x of l){const y=String(x.title).match(re);if(y)m.set(Number(y[1]),x.identifier);}const y=year||Math.max(...m.keys());const id=m.get(y);if(!id)throw Error('Program years: '+[...m.keys()].sort().join(', '));return {y,id};};
+const q=async(id:string,body:any)=>{const b={...body,count:false,schema:false,results:true};return remembered<any[]>('open_payments:query:'+id+JSON.stringify(b),24*3600_000,async()=>{
+ const d=await import('@/app/raw/dump');const r=await d.postJson(H+'datastore/query/'+id+'/0',b,{timeoutMs:180_000,maxMB:20});return (r.results||[]) as any[];});};
 const sum=(col:string,alias:string)=>({expression:{operator:'sum',operands:[col]},alias});
 const natCond=(a:any)=>a.nature?[{property:'nature_of_payment_type_code',value:NAT_KEYS[a.nature],operator:'='}]:[];
 const N={year:opt(int('Program year (2019 on; default the latest).',2013,2100)),nature:opt(oneOf(Object.keys(NAT_KEYS),'Only one kind of payment (consulting, speaking, food, travel, royalty, grant…).'))};

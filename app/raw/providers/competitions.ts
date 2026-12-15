@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Esports and competitive programming. Specs: app/raw/sources/competitions.ts.
 
 const cpTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -45,12 +46,11 @@ export const codeforces:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const B='https://codeforces.com/api/';
 type U={handle:string;country:string|null;organization:string|null;rating:number;maxRating:number;title:string;maxTitle:string;registered:string|null};
-let memo:{at:number;rows:U[]}|null=null;
-const users=async():Promise<U[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
+const users=():Promise<U[]>=>remembered<U[]>('codeforces',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
  const p=await d.dumpFile(B+'user.ratedList?activeOnly=true&includeRetired=false',{maxAgeHours:24,maxMB:80,key:'codeforces-rated-active.json'});const j=JSON.parse(await readFile(p,'utf8'));
  if(j.status!=='OK')throw Error('Codeforces answered '+j.status+': '+(j.comment||''));
  const rows=(j.result as any[]).map(u=>({handle:u.handle,country:u.country||null,organization:u.organization||null,rating:u.rating,maxRating:u.maxRating,title:u.rank,maxTitle:u.maxRank,registered:cpDate(u.registrationTimeSeconds)})).sort((p,q)=>q.rating-p.rating);
- if(rows.length<5000)throw Error('Codeforces rated list has only '+rows.length+' users.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<5000)throw Error('Codeforces rated list has only '+rows.length+' users.');return rows;});
 const call=async(http:any,path:string,cacheMs:number)=>{const j=await http.json(B+path,{cacheMs,timeoutMs:90_000});if(j.status!=='OK')throw Error('Codeforces answered '+j.status+': '+(j.comment||''));return j.result;};
 return {id:'codeforces',name:'Codeforces (competitive programming)',description:'Codeforces, the largest competitive-programming platform: users active in the last month ranked by rating (with country, organisation and title from newbie to legendary grandmaster), countries ranked by their rated programmers, contests (upcoming and finished) and the problem archive with tags, difficulty and how many solved each problem.',tools:[
  cpTool('top_users','Active Codeforces users ranked by current rating, optionally of one country or organisation.',{country:opt(str('Country as Codeforces writes it (e.g. China, India, Russia, United States).',60)),organization:opt(str('Organisation text (e.g. MIT, Peking University).',80)),count:opt(int('How many (default 50).',1,1000))},

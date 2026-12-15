@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Infectious disease surveillance. Specs: app/raw/sources/disease-surveillance.ts.
 
 const erTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -15,9 +16,8 @@ export const ecdcErviss:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const B='https://raw.githubusercontent.com/EU-ECDC/Respiratory_viruses_weekly_data/main/data/';
 type Row=Record<string,string>;
-const memo=new Map<string,{at:number;rows:Row[]}>();
-const load=async(f:string):Promise<Row[]>=>{const m=memo.get(f);if(m&&Date.now()-m.at<12*3600_000)return m.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
- const p=await d.dumpFile(B+f,{maxAgeHours:12,maxMB:40,key:'erviss-'+f});const rows=csvRows(await readFile(p,'utf8')) as Row[];if(rows.length<1000||!('yearweek' in rows[0]))throw Error('ERVISS '+f+' not as expected.');memo.set(f,{at:Date.now(),rows});return rows;};
+const load=(f:string):Promise<Row[]>=>remembered<Row[]>('ecdc_erviss:'+f,12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+ const p=await d.dumpFile(B+f,{maxAgeHours:12,maxMB:40,key:'erviss-'+f});const rows=csvRows(await readFile(p,'utf8')) as Row[];if(rows.length<1000||!('yearweek' in rows[0]))throw Error('ERVISS '+f+' not as expected.');return rows;});
 const PATH=['Influenza','RSV','SARS-CoV-2'];
 const nm=(x:string)=>Number(x);
 // One record per country-week: positivity and detections per pathogen, ILI / ARI / SARI rates (all ages).

@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Scholarly publishing: retractions and open-access journals. Specs: app/raw/sources/scholarly.ts.
 
 const scTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -10,13 +11,12 @@ const scTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef
 export const retractionWatch:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 type R={title:string;journal:string;publisher:string;countries:string[];reasons:string[];subjects:string[];nature:string;type:string;retracted:string|null;published:string|null;doi:string;retractionDoi:string;institution:string;authors:string};
-let memo:{at:number;rows:R[]}|null=null;
 const dt=(s:string)=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s||'');return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):null;};
 const split=(s:string)=>String(s||'').split(';').map(x=>x.trim().replace(/^\+/,'')).filter(Boolean);
-const load=async():Promise<R[]>=>{if(memo&&Date.now()-memo.at<24*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+const load=():Promise<R[]>=>remembered<R[]>('retraction_watch',24*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
  const path=await d.dumpFile('https://api.labs.crossref.org/data/retractionwatch',{maxAgeHours:168,maxMB:400,key:'retractionwatch.csv'});
  const rows=csvRows(await readFile(path,'utf8')).map(x=>({title:x.Title,journal:x.Journal,publisher:x.Publisher,countries:[...new Set(split(x.Country))],reasons:split(x.Reason),subjects:split(x.Subject),nature:x.RetractionNature,type:x.ArticleType,retracted:dt(x.RetractionDate),published:dt(x.OriginalPaperDate),doi:x.OriginalPaperDOI,retractionDoi:x.RetractionDOI,institution:split(x.Institution)[0]||'',authors:x.Author}));
- if(rows.length<50000)throw Error('Retraction Watch file parsed to only '+rows.length+' notices.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<50000)throw Error('Retraction Watch file parsed to only '+rows.length+' notices.');return rows;});
 const filt=(r:R[],a:any)=>{let x=r.filter(n=>n.nature===(a.nature||'Retraction'));if(a.since)x=x.filter(n=>(n.retracted||'')>=String(a.since));if(a.until)x=x.filter(n=>n.retracted&&n.retracted.slice(0,4)<=String(a.until));if(a.country){const c=a.country.toLowerCase();x=x.filter(n=>n.countries.some(k=>k.toLowerCase()===c));}if(a.publisher){const p=a.publisher.toLowerCase();x=x.filter(n=>n.publisher.toLowerCase().includes(p));}return x;};
 const NAT=['Retraction','Expression of concern','Correction','Reinstatement'];
 const common={nature:opt(oneOf(NAT,'Notice kind (default Retraction).')),since:opt(int('Retracted in or after this year.',1900,2100)),until:opt(int('Retracted in or before this year.',1900,2100)),country:opt(str('Author country (e.g. China, United States, India).',40)),publisher:opt(str('Publisher text (e.g. Elsevier, Hindawi, IEEE).',60))};
@@ -39,12 +39,11 @@ return {id:'retraction_watch',name:'Retraction Watch database',description:'The 
 // at most daily.
 export const doaj:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
-let memo:{at:number;rows:any[]}|null=null;
 const usd=(s:string)=>{const m=/(\d[\d,.]*)\s*USD/.exec(s||'');return m?Number(m[1].replace(/,/g,'')):null;};
-const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+const load=()=>remembered<any[]>('doaj',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
  const path=await d.dumpFile('https://doaj.org/csv',{maxAgeHours:24,maxMB:200,key:'doaj-journals.csv'});
  const rows=csvRows(await readFile(path,'utf8')).map(x=>({journal:x['Journal title'],publisher:x.Publisher,country:x['Country of publisher'],subjects:x.Subjects,languages:x['Languages in which the journal accepts manuscripts'],license:x['Journal license'],apc:x.APC==='Yes'?'yes':'no',apcAmount:x['APC amount']||null,apcUSD:usd(x['APC amount']),weeksToPublication:Number(x['Average number of weeks between article submission and publication'])||null,review:x['Review process'],articles:Number(x['Number of Article Records'])||0,openSince:Number(x['When did the journal start to publish all content using an open license?'])||null,added:String(x['Added on Date']||'').slice(0,10)||null,issn:x['Journal EISSN (online version)']||x['Journal ISSN (print version)']||null,url:x['URL in DOAJ']||x['Journal URL']}));
- if(rows.length<15000)throw Error('DOAJ CSV parsed to only '+rows.length+' journals.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<15000)throw Error('DOAJ CSV parsed to only '+rows.length+' journals.');return rows;});
 const med=(v:number[])=>{if(!v.length)return null;const s=[...v].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
 return {id:'doaj',name:'Directory of Open Access Journals',description:'The Directory of Open Access Journals (DOAJ): about 23,700 vetted open-access journals with publisher, country, subjects, languages, licence, article processing charge (APC) and its amount, peer-review type, weeks from submission to publication, articles indexed and date added.',tools:[
  scTool('journals','Journals ranked by articles indexed, APC, speed or newest, with filters.',{country:opt(str('Publisher country (e.g. Indonesia, United Kingdom, Brazil).',40)),subject:opt(str('Subject text (e.g. Medicine, Agriculture, Computer science).',60)),apc:opt(oneOf(['yes','no'],'Charges an APC or not.')),query:opt(str('Title or publisher text.',60)),order:opt(oneOf(['articles','apc','fastest','newest'],'Order (default articles).')),count:opt(int('How many (default 50).',1,2000))},

@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // UK Parliament open APIs (studied 2026-12-03; Open Parliament Licence, no key): members-api.parliament.uk Members/Search
 // (20 per page), commonsvotes-api.parliament.uk divisions.json/search and lordsvotes-api.parliament.uk Divisions/search.
 
@@ -9,10 +10,9 @@ export const ukParliament:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const H:Record<string,number>={commons:1,lords:2};
 type Mem={id:number;name:string;party:string;gender:string;seat:string;since:string|null;thumb:string};
-const memo=new Map<number,{at:number;rows:Mem[]}>();
-const members=async(http:any,house:number):Promise<Mem[]>=>{const c=memo.get(house);if(c&&Date.now()-c.at<6*3600_000)return c.rows;const out:Mem[]=[];
+const members=(http:any,house:number):Promise<Mem[]>=>remembered<Mem[]>('uk_parliament:'+house,6*3600_000,async()=>{const out:Mem[]=[];
  for(let skip=0;skip<2000;skip+=20){const r=await http.json('https://members-api.parliament.uk/api/Members/Search?House='+house+'&IsCurrentMember=true&skip='+skip+'&take=20',{cacheMs:24*3600_000,timeoutMs:60_000});for(const it of r.items||[]){const v=it.value;out.push({id:v.id,name:v.nameDisplayAs,party:v.latestParty?.name||'',gender:v.gender,seat:v.latestHouseMembership?.membershipFrom||'',since:v.latestHouseMembership?.membershipStartDate?String(v.latestHouseMembership.membershipStartDate).slice(0,10):null,thumb:v.thumbnailUrl});}if(skip+20>=(r.totalResults||0))break;}
- if(out.length<(house===1?600:500))throw Error('UK Parliament returned only '+out.length+' members.');memo.set(house,{at:Date.now(),rows:out});return out;};
+ if(out.length<(house===1?600:500))throw Error('UK Parliament returned only '+out.length+' members.');return out;});
 return {id:'uk_parliament',name:'UK Parliament members and votes',description:'The UK Parliament\'s open APIs: every current MP and member of the House of Lords with party, constituency or peerage type, gender and start date; party strength in each House; and recorded divisions (votes) of the Commons and Lords with ayes, noes and margins.',tools:[
  upTool('parties','Party strength in the Commons or Lords: current members, women and share.',{house:opt(oneOf(Object.keys(H),'House (default commons).'))},
   async(a,{http})=>{const m=await members(http,H[a.house||'commons']);const g=new Map<string,{n:number;f:number}>();for(const x of m){const o=g.get(x.party)||{n:0,f:0};o.n++;if(x.gender==='F')o.f++;g.set(x.party,o);}

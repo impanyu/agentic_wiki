@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Sanctions lists. Specs: app/raw/sources/sanctions.ts.
 
 const snTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -11,13 +12,12 @@ export const ofacSdn:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const B='https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/';
 type E={id:string;name:string;type:string;programs:string[];countries:string[];nationality:string|null;vesselFlag:string|null;vesselType:string|null};
-let memo:{at:number;rows:E[]}|null=null;
 const v=(s:string)=>{const t=String(s||'').trim();return t===''||t==='-0-'?null:t;};
-const load=async():Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+const load=():Promise<E[]>=>remembered<E[]>('ofac_sdn',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
  const rd=async(f:string)=>{const p=await d.dumpFile(B+f,{maxAgeHours:24,maxMB:100,key:'ofac-'+f.toLowerCase()});return csvRows('h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,h10,h11\n'+(await readFile(p,'latin1')));};
  const [sdn,add]=await Promise.all([rd('SDN.CSV'),rd('ADD.CSV')]);const cs=new Map<string,Set<string>>();for(const a of add){const c=v(a.h4);if(!c)continue;const s=cs.get(a.h0.trim())||new Set<string>();s.add(c);cs.set(a.h0.trim(),s);}
  const rows=sdn.filter(x=>v(x.h1)).map(x=>({id:x.h0.trim(),name:v(x.h1)!,type:v(x.h2)||'entity',programs:String(x.h3||'').replace(/^\s*\[|\]\s*$/g,'').split(/\]\s*\[/).map(p=>p.trim()).filter(Boolean),countries:[...(cs.get(x.h0.trim())||[])],nationality:(/nationality ([^;.]+)/.exec(x.h11||'')||[])[1]?.trim()||null,vesselFlag:v(x.h9),vesselType:v(x.h6)}));
- if(rows.length<10000)throw Error('OFAC SDN list parsed to only '+rows.length+' entries.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<10000)throw Error('OFAC SDN list parsed to only '+rows.length+' entries.');return rows;});
 const TYPES=['entity','individual','vessel','aircraft'];
 return {id:'ofac_sdn',name:'OFAC sanctions list (SDN)',description:'The US Treasury Office of Foreign Assets Control\'s Specially Designated Nationals and Blocked Persons list: about 19,600 sanctioned companies, individuals, vessels and aircraft, with sanctions programs (Russia, Iran, counter-terrorism, narcotics, cyber...), address countries, nationality and vessel flag.',tools:[
  snTool('programs','Sanctions programs ranked by listed entries, split by type.',{},
@@ -41,18 +41,17 @@ const {str,int,opt,oneOf}=A;
 const URL='https://scsanctions.un.org/resources/xml/en/consolidated.xml';
 const REG:Record<string,string>={'Al-Qaida':'ISIL (Da\'esh) and Al-Qaida (resolution 1267)','Taliban':'Taliban (resolution 1988)',DRC:'Democratic Republic of the Congo (1533)',DPRK:'North Korea (1718)',Iraq:'Iraq (1518)',Libya:'Libya (1970)',Somalia:'Al-Shabaab (2713)','Al-Shabaab':'Al-Shabaab (2713)',Sudan:'Sudan (1591)','South Sudan':'South Sudan (2206)',CAR:'Central African Republic (2127)',Yemen:'Yemen (2140)',Mali:'Mali (2374)',Haiti:'Haiti (2653)',GB:'Guinea-Bissau (2048)'};
 type E={id:string;ref:string;name:string;type:'individual'|'entity';list:string;listedOn:string|null;updated:string|null;nationality:string[];countries:string[];aliases:number;interpol:boolean;designation:string|null};
-let memo:{at:number;rows:E[]}|null=null;
 const tag=(b:string,t:string)=>{const m=new RegExp('<'+t+'>([\\s\\S]*?)</'+t+'>').exec(b);return m?m[1].trim():'';};
 const all=(b:string,t:string)=>[...b.matchAll(new RegExp('<'+t+'>([\\s\\S]*?)</'+t+'>','g'))].map(m=>m[1].trim()).filter(Boolean);
 const dec=(s:string)=>s.replace(/&amp;/g,'&').replace(/&apos;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
-const load=async(http:any):Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;
+const load=(http:any):Promise<E[]>=>remembered<E[]>('un_sanctions',12*3600_000,async()=>{
  const x:string=await http.text(URL,{cacheMs:24*3600_000,timeoutMs:120_000});const rows:E[]=[];
  for(const [type,re] of [['individual',/<INDIVIDUAL>([\s\S]*?)<\/INDIVIDUAL>/g],['entity',/<ENTITY>([\s\S]*?)<\/ENTITY>/g]] as const)for(const m of x.matchAll(re)){const b=m[1];
   const name=dec(['FIRST_NAME','SECOND_NAME','THIRD_NAME','FOURTH_NAME'].map(t=>tag(b,t)).filter(Boolean).join(' '));if(!name)continue;
   const nat=/<NATIONALITY>([\s\S]*?)<\/NATIONALITY>/.exec(b);const addr=[...b.matchAll(/<(?:INDIVIDUAL|ENTITY)_ADDRESS>([\s\S]*?)<\/(?:INDIVIDUAL|ENTITY)_ADDRESS>/g)].map(a=>tag(a[1],'COUNTRY')).filter(Boolean);
   const des=/<DESIGNATION>([\s\S]*?)<\/DESIGNATION>/.exec(b);
   rows.push({id:tag(b,'DATAID'),ref:tag(b,'REFERENCE_NUMBER'),name,type,list:tag(b,'UN_LIST_TYPE'),listedOn:tag(b,'LISTED_ON')||null,updated:all(/<LAST_DAY_UPDATED>([\s\S]*?)<\/LAST_DAY_UPDATED>/.exec(b)?.[1]||'','VALUE').sort().pop()||null,nationality:nat?all(nat[1],'VALUE').map(dec):[],countries:[...new Set(addr.map(dec))],aliases:all(b,'ALIAS_NAME').length,interpol:tag(b,'HAS_INTERPOL_LINK')==='YES',designation:des?all(des[1],'VALUE').map(dec).join('; ')||null:null});}
- if(rows.length<700)throw Error('UN consolidated list parsed to only '+rows.length+' entries.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<700)throw Error('UN consolidated list parsed to only '+rows.length+' entries.');return rows;});
 const reg=(l:string)=>REG[l]||l;
 return {id:'un_sanctions',name:'UN Security Council sanctions list',description:'The UN Security Council Consolidated List: about 1,000 individuals and entities under the Council\'s sanctions regimes (ISIL and Al-Qaida, Taliban, North Korea, Libya, Somalia, Yemen, Haiti…), with date listed, nationality, address countries, number of aliases and INTERPOL special notices.',tools:[
  snTool('regimes','Sanctions regimes ranked by listed individuals and entities.',{},
@@ -78,10 +77,9 @@ export const ukSanctions:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const URL='https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv';
 type E={id:string;name:string;type:string;regime:string;source:string;measures:string[];designated:string|null;updated:string|null;nationality:string[];countries:string[];flag:string|null;shipType:string|null;imo:string|null;aliases:number;fallback?:string};
-let memo:{at:number;rows:E[]}|null=null;
 const iso=(d:string)=>{const m=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(String(d||'').trim());return m?m[3]+'-'+m[2]+'-'+m[1]:null;};
 const split=(s:string)=>String(s||'').split('|').map(x=>x.trim()).filter(Boolean);
-const load=async():Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+const load=():Promise<E[]>=>remembered<E[]>('uk_sanctions',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
  const p=await d.dumpFile(URL,{maxAgeHours:24,maxMB:150,key:'uk-sanctions'});let t=await readFile(p,'utf8');t=t.replace(/^﻿/,'');if(t.startsWith('Report Date'))t=t.slice(t.indexOf('\n')+1);
  const m=new Map<string,E>();for(const x of csvRows(t)){const id=String(x['Unique ID']||'').trim();if(!id)continue;let e=m.get(id);
   if(!e){e={id,name:'',type:x['Designation Type']||'',regime:String(x['Regime Name']||'').replace(/^The /,'').replace(/ Regulations \d{4}$/,'').replace(/ \((Sanctions|EU Exit)\)/g,''),source:x['Designation source']||'',measures:split(x['Sanctions Imposed']).map(s=>s.replace(/:.*$/,'').trim()),designated:iso(x['Date Designated']),updated:iso(x['Last Updated']),nationality:[],countries:[],flag:null,shipType:null,imo:null,aliases:0};m.set(id,e);}
@@ -90,7 +88,7 @@ const load=async():Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return
   for(const c of split(x['Nationality(/ies)']))if(!e.nationality.includes(c))e.nationality.push(c);for(const c of split(x['Address Country']))if(!e.countries.includes(c))e.countries.push(c);
   e.flag=e.flag||String(x['Current believed flag of ship']||'').trim()||null;e.shipType=e.shipType||String(x['Type of ship']||'').trim()||null;e.imo=e.imo||String(x['IMO number']||'').trim()||null;}
  for(const e of m.values()){if(e.fallback&&(!e.name||(e.type==='Ship'&&/^IMO\s*\d/i.test(e.name)))){e.name=e.fallback;e.aliases--;}delete e.fallback;}const rows=[...m.values()].filter(e=>e.name);for(const e of rows)e.measures=[...new Set(e.measures)];
- if(rows.length<5000)throw Error('UK Sanctions List parsed to only '+rows.length+' designations.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<5000)throw Error('UK Sanctions List parsed to only '+rows.length+' designations.');return rows;});
 const TYPES=['Individual','Entity','Ship'];
 return {id:'uk_sanctions',name:'UK Sanctions List',description:'The UK Foreign, Commonwealth and Development Office\'s Sanctions List: about 6,500 individuals, entities and ships designated under UK sanctions regimes (Russia, Afghanistan, global human rights, Iran, cyber, Myanmar, counter-terrorism…), with measures imposed (asset freeze, travel ban, trust services, director disqualification, shipping), date designated, nationality, address countries and ship flag.',tools:[
  snTool('regimes','Sanctions regimes ranked by designations, split by type.',{},
@@ -120,9 +118,8 @@ const {str,int,opt,oneOf}=A;
 const URL='https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw';
 const PROG:Record<string,string>={UKR:'Russia: Ukraine territorial integrity',RUSDA:'Russia: destabilising activities',RUS:'Russia: internal repression',BLR:'Belarus',IRN:'Iran',SYR:'Syria',PRK:'North Korea',TAQA:'ISIL (Da\'esh) and Al-Qaida (UN)',EUAQ:'ISIL (Da\'esh) and Al-Qaida (EU)',TERR:'Terrorist list',HAM:'Hamas and Palestinian Islamic Jihad',HR:'Global human rights',CYB:'Cyber-attacks',CHEM:'Chemical weapons',AFG:'Afghanistan (Taliban)',MMR:'Myanmar',COD:'DR Congo',IRQ:'Iraq',VEN:'Venezuela',LBY:'Libya',MDA:'Moldova',TUN:'Tunisia',SDN:'Sudan (UN)',SDNZ:'Sudan (EU)',SSD:'South Sudan',SOM:'Somalia',NIC:'Nicaragua',CAF:'Central African Republic',HTI:'Haiti',YEM:'Yemen',GTM:'Guatemala',GIN:'Guinea',MLI:'Mali',UNLI:'UN listings'};
 type E={id:string;ref:string;name:string;type:'person'|'entity';programme:string;designated:string|null;regulation:string|null;un:boolean;countries:string[];role:string|null;aliases:number};
-let memo:{at:number;rows:E[];generated:string|null}|null=null;
 const cc=(s:string)=>s.toLowerCase().replace(/(^|[\s(-])([a-z])/g,(m,p,c)=>p+c.toUpperCase()).replace(/\b(Of|And|The)\b/g,w=>w.toLowerCase());
-const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+const load=()=>remembered<{rows:E[];generated:string|null}>('eu_sanctions',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
  const p=await d.dumpFile(URL,{maxAgeHours:24,maxMB:120,key:'eu-sanctions'});const t=(await readFile(p,'utf8')).replace(/^﻿/,'');
  const m=new Map<string,E&{names:Set<string>;en:string|null}>();let generated:string|null=null;
  for(const x of csvRows(t,';')){const id=String(x.Entity_LogicalId||'').trim();if(!id)continue;if(!generated&&x.fileGenerationDate){const g=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(x.fileGenerationDate.trim());generated=g?g[3]+'-'+g[2]+'-'+g[1]:null;}
@@ -131,7 +128,7 @@ const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const d
   const f=String(x.NameAlias_Function||'').trim();if(f&&!e.role&&e.type==='person')e.role=f.length>200?f.slice(0,197)+'...':f;
   const c=String(x.Address_CountryDescription||'').trim();if(c&&c!=='UNKNOWN'){const k=cc(c);if(!e.countries.includes(k))e.countries.push(k);}}
  const rows:E[]=[];for(const e of m.values()){if(!e.name)continue;const {names,en,...r}=e;r.name=en||e.name;r.aliases=Math.max(0,names.size-1);rows.push(r);}
- if(rows.length<4000)throw Error('EU sanctions list parsed to only '+rows.length+' entries.');memo={at:Date.now(),rows,generated};return memo;};
+ if(rows.length<4000)throw Error('EU sanctions list parsed to only '+rows.length+' entries.');return {rows,generated};});
 const prog=(c:string)=>PROG[c]||c;
 const pick=(r:E[],a:any)=>{if(a.programme){const t=a.programme.toLowerCase();r=r.filter(e=>e.programme.toLowerCase()===t||prog(e.programme).toLowerCase().includes(t));}if(a.type)r=r.filter(e=>e.type===a.type);return r;};
 const SRC='EU consolidated financial sanctions list';
@@ -160,16 +157,15 @@ export const canadaSanctions:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const URL='https://www.international.gc.ca/world-monde/assets/office_docs/international_relations-relations_internationales/sanctions/sema-lmes.xml';
 type E={regime:string;type:'individual'|'entity'|'ship';name:string;title:string|null;shipType:string|null;imo:string|null;aliases:string|null;schedule:string|null;item:string;listed:string|null};
-let memo:{at:number;rows:E[]}|null=null;
 const tag=(b:string,t:string)=>{const m=new RegExp('<'+t+'>([\\s\\S]*?)</'+t+'>').exec(b);return m?m[1].replace(/&amp;/g,'&').replace(/&apos;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ').trim():'';};
-const load=async(http:any):Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;
+const load=(http:any):Promise<E[]>=>remembered<E[]>('canada_sanctions',12*3600_000,async()=>{
  const x:string=await http.text(URL,{cacheMs:24*3600_000,timeoutMs:120_000});const rows:E[]=[];
  for(const m of x.matchAll(/<record>([\s\S]*?)<\/record>/g)){const b=m[1];let reg=tag(b,'Country-Pays');if(/JVCFOR/.test(reg))reg='Corrupt foreign officials (JVCFOR)';else reg=reg.split(' / ')[0].replace(/\s*\(Burma\)/,'').trim();
   const last=tag(b,'LastName-NomDeFamille'),given=tag(b,'GivenName-Prenom'),ent=tag(b,'EntityOrShip-EntiteOuNavire'),imo=tag(b,'ShipIMONumber-NumeroOMIDuNavire'),ts=tag(b,'TitleOrShipType-TitreOuTypeDeNavire').split(' | ')[0].trim();
   const type:E['type']=imo?'ship':(last||given)&&!ent?'individual':'entity';const name=type==='individual'?[given,last].filter(Boolean).join(' '):ent||[given,last].filter(Boolean).join(' ');if(!name)continue;
   const ld=tag(b,'DateOfListing-DateDinscription');
   rows.push({regime:reg,type,name,title:type==='ship'?null:ts||null,shipType:type==='ship'?ts||null:null,imo:imo||null,aliases:tag(b,'Aliases-Alias')||null,schedule:tag(b,'Schedule-Annexe')||null,item:tag(b,'Item-NumeroDarticle'),listed:/^\d{4}-\d\d-\d\d/.test(ld)?ld.slice(0,10):null});}
- if(rows.length<4000)throw Error('Canadian sanctions list parsed to only '+rows.length+' records.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<4000)throw Error('Canadian sanctions list parsed to only '+rows.length+' records.');return rows;});
 const TYPES=['individual','entity','ship'];
 const pick=(r:E[],a:any)=>{if(a.regime){const t=a.regime.toLowerCase();r=r.filter(e=>e.regime.toLowerCase().includes(t));}if(a.type)r=r.filter(e=>e.type===a.type);return r;};
 const SRC='Canada Consolidated Autonomous Sanctions List (Global Affairs Canada)';
@@ -195,13 +191,12 @@ export const swissSanctions:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const URL='https://www.sesam.search.admin.ch/sesam-search-web/pages/downloadXmlGesamtliste.xhtml?lang=en&action=downloadXmlGesamtlisteAction';
 type E={id:string;name:string;type:string;programme:string;listed:string|null;delisted:string|null;current:boolean;nationality:string[];countries:string[];aliases:number;justification:string|null};
-let memo:{at:number;rows:E[];date:string|null}|null=null;
 const dec=(s:string)=>s.replace(/&amp;/g,'&').replace(/&apos;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ').trim();
 // Outer blocks of one element, nesting-aware (de-listing records repeat whole <target>s inside <modification>s).
 const blocks=(s:string,t:string)=>{const out:string[]=[];const re=new RegExp('<(/?)'+t+'\\b[^>]*?(/?)>','g');let depth=0,start=-1;let m:RegExpExecArray|null;
  while((m=re.exec(s))){if(m[2]==='/'){if(depth===0)out.push(m[0]);continue;}if(m[1]!=='/'){if(depth===0)start=m.index;depth++;}else{depth--;if(depth===0&&start>=0){out.push(s.slice(start,re.lastIndex));start=-1;}}}return out;};
 const attr=(b:string,a:string)=>(new RegExp('\\b'+a+'="([^"]*)"').exec(b)||[])[1]||'';
-const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
+const load=()=>remembered<{rows:E[];date:string|null}>('swiss_sanctions',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
  const p=await d.dumpFile(URL,{maxAgeHours:24,maxMB:200,key:'seco-sanctions'});const x=await readFile(p,'utf8');
  const date=attr(x.slice(0,400),'date')||null;const sets=new Map<string,string>();
  for(const pr of blocks(x,'sanctions-program')){const k=dec((/<program-key lang="eng">([\s\S]*?)<\/program-key>/.exec(pr)||[])[1]||'');for(const s of pr.matchAll(/<sanctions-set ssid="(\d+)"/g))sets.set(s[1],k);}
@@ -221,7 +216,7 @@ const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const d
   const j=(/<justification[^>]*>([\s\S]*?)<\/justification>/.exec(core)||[])[1];const jt=j?dec(j):null;
   const current=!last||last.type!=='de-listed';
   rows.push({id:attr(tb.slice(0,40),'ssid'),name,type:kind,programme:sets.get((/<sanctions-set-id>(\d+)<\/sanctions-set-id>/.exec(core)||[])[1]||'')||'Other',listed:lst?lst.date:null,delisted:current?null:last.date,current,nationality:nat,countries:cs,aliases:names.length-1,justification:jt&&jt.length>240?jt.slice(0,237)+'...':jt});}
- if(rows.length<6000)throw Error('SECO sanctions list parsed to only '+rows.length+' targets.');memo={at:Date.now(),rows,date};return memo;};
+ if(rows.length<6000)throw Error('SECO sanctions list parsed to only '+rows.length+' targets.');return {rows,date};});
 const TYPES=['individual','entity','vessel'];
 const pick=(r:E[],a:any)=>{if(a.programme){const t=a.programme.toLowerCase();r=r.filter(e=>e.programme.toLowerCase().includes(t));}if(a.type)r=r.filter(e=>e.type===a.type);if(a.status!=='all')r=r.filter(e=>a.status==='delisted'?!e.current:e.current);return r;};
 const SRC='SECO Swiss sanctions list';

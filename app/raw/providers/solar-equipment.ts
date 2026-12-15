@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-03 (live downloads): California Energy Commission Solar Equipment Lists, workbooks from
 // solarequipment.energy.ca.gov/Home/DownloadtoExcel?filename=PVModuleList | InvertersList | BatteryList (about 6, 1.7 and
 // 0.1 MB; updated about monthly; each has a Data_Key sheet explaining the columns). PV modules: header row starting
@@ -19,12 +20,11 @@ const s=(v:any)=>{const x=cell(v);if(x==null)return null;const t=String(x).trim(
 const n=(v:any)=>{const x=cell(v);const k=typeof x==='number'?x:Number(String(x??'').replace(/[^\d.\-]/g,''));return x==null||x===''||!Number.isFinite(k)?null:k;};
 const d=(v:any)=>{const x=s(v);if(!x)return null;if(/^\d{4}-\d\d-\d\d/.test(x))return x.slice(0,10);const m=/(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(x);return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):null;};
 const yn=(v:any)=>{const x=s(v);return x==null?null:/^Y/i.test(x)?'yes':/^N/i.test(x)?'no':x;};
-const memo=new Map<string,{at:number;rows:any[]}>();
-const sheet=async(file:string,pick:(ws:any)=>boolean,map:(v:any[])=>any)=>{const k=file+pick.toString().length;const m=memo.get(k);if(m&&Date.now()-m.at<12*3600_000)return m.rows;
+const sheet=async(file:string,pick:(ws:any)=>boolean,map:(v:any[])=>any)=>{const k=file+pick.toString().length;return remembered<any[]>('cec_solar:'+k,12*3600_000,async()=>{
  const dm=await import('@/app/raw/dump');const path=await dm.dumpFile(B+file,{maxAgeHours:7*24,maxMB:40,key:'cec-'+file+'.xlsx'});const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);
  const rows:any[]=[];for(const ws of wb.worksheets.filter(pick)){let start=0;ws.eachRow((r:any,i:number)=>{if(!start&&/^Manufacturer/.test(String(cell(r.values[1])||'')))start=i;});if(!start)throw Error('CEC '+file+' sheet '+ws.name+' has no header row.');
   if(cell((ws.getRow(start+1).values as any[])[1])==null)start++;ws.eachRow((r:any,i:number)=>{if(i>start&&s(r.values[1])&&s(r.values[file==='BatteryList'?3:2])){const x=map(r.values);if(x)rows.push({...x,_sheet:ws.name});}});}
- if(rows.length<(file==='PVModuleList'?10000:file==='InvertersList'?1500:500))throw Error('CEC '+file+' parsed to only '+rows.length+' rows.');memo.set(k,{at:Date.now(),rows});return rows;};
+ if(rows.length<(file==='PVModuleList'?10000:file==='InvertersList'?1500:500))throw Error('CEC '+file+' parsed to only '+rows.length+' rows.');return rows;});};
 const modules=()=>sheet('PVModuleList',ws=>!/Data_Key/i.test(ws.name),v=>{const p=n(v[5]),a=n(v[12]);const e=p&&a?p/(a*10):null;return {manufacturer:s(v[1]),model:s(v[2]),description:s(v[3]),powerW:p,ptcW:n(v[6]),efficiencyPercent:e!=null&&e<=26?Math.round(e*100)/100:null,areaM2:a!=null?Math.round(a*1000)/1000:null,family:s(v[10]),technology:s(v[11]),bipv:yn(v[15]),cellsInSeries:n(v[13]),tempCoeffPmaxPercentPerC:n(v[21]),noctC:n(v[20]),safetyCertification:s(v[4]),listed:d(v[36]),updated:d(v[37])};});
 const inverters=()=>sheet('InvertersList',ws=>/Inverters/i.test(ws.name),v=>({manufacturer:s(v[1]),model:s(v[2]),description:s(v[11]),powerKw:n(v[12]),nominalVoltageVac:n(v[13]),weightedEfficiencyPercent:n(v[14]),hybrid:yn(v[3]),microinverter:yn(v[28]),builtInMeter:yn(v[27]),ul1741SB:yn(v[4]),nightTareLossW:n(v[29]),listed:d(v[62])||d(v[20])}));
 const batteries=()=>sheet('BatteryList',ws=>/Battery/i.test(ws.name)&&!/Data_Key/i.test(ws.name),v=>({manufacturer:s(v[1]),brand:s(v[2]),model:s(v[3]),technology:s(v[4]),description:s(v[5]),capacityKwh:n(v[9]),continuousDischargeKw:n(v[10]),roundTripEfficiencyPercent:n(v[11]),ul1973CertifiedBy:s(v[6]),listed:d(v[15]),updated:d(v[16])}));

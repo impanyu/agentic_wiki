@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Courts and judges. Specs: app/raw/sources/courts.ts.
 
 const ctTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -12,14 +13,13 @@ export const fjcJudges:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const URL='https://www.fjc.gov/sites/default/files/history/judges.csv';
 type P={jid:string;name:string;gender:string;race:string;courtType:string;court:string;title:string;president:string;party:string;aba:string|null;nominated:string|null;confirmed:string|null;commissioned:string|null;vote:string|null;ayes:number|null;nays:number|null;senior:string|null;ended:string|null;endReason:string|null};
-let memo:{at:number;rows:P[]}|null=null;
 const v=(s:any)=>{const t=String(s??'').trim();return t?t:null;};
-const load=async():Promise<P[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
+const load=():Promise<P[]>=>remembered<P[]>('fjc_judges',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
  const p=await d.dumpFile(URL,{maxAgeHours:24,maxMB:40,key:'fjc-judges'});const rows:P[]=[];
  for(const x of csvRows((await readFile(p,'utf8')).replace(/^﻿/,''))){const name=[x['First Name'],x['Middle Name'],x['Last Name']].map(s=>String(s||'').trim()).filter(Boolean).join(' ')+(v(x.Suffix)?' '+x.Suffix.trim():'');
   for(let i=1;i<=6;i++){const g=(k:string)=>v(x[k+' ('+i+')']);const court=g('Court Name');if(!court)continue;const an=/(\d+)\s*\/\s*(\d+)/.exec(g('Ayes/Nays')||'');
    rows.push({jid:x.jid,name,gender:x.Gender||'',race:x['Race or Ethnicity']||'',courtType:g('Court Type')||'',court,title:g('Appointment Title')||'',president:g('Appointing President')||'',party:g('Party of Appointing President')||'',aba:g('ABA Rating'),nominated:g('Nomination Date'),confirmed:g('Confirmation Date'),commissioned:g('Commission Date'),vote:g('Senate Vote Type'),ayes:an?+an[1]:null,nays:an?+an[2]:null,senior:g('Senior Status Date'),ended:g('Termination Date'),endReason:g('Termination')});}}
- if(rows.length<4000)throw Error('FJC judges file parsed to only '+rows.length+' appointments.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<4000)throw Error('FJC judges file parsed to only '+rows.length+' appointments.');return rows;});
 const days=(a:string|null,b:string|null)=>a&&b?Math.round((Date.parse(b)-Date.parse(a))/864e5):null;
 const kind=(t:string)=>t==='Supreme Court'?'supreme':t==='U.S. Court of Appeals'?'appeals':t==='U.S. District Court'?'district':'other';
 const active=(p:P)=>!p.ended&&!p.senior;

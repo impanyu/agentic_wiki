@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Human spaceflight. Specs: app/raw/sources/spaceflight.ts.
 
 const sfTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -10,11 +11,10 @@ const sfTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef
 export const astronauts:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const dur=(s:any)=>{const m=/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/.exec(String(s||''));if(!m)return 0;return (+(m[1]||0))+(+(m[2]||0))/24+(+(m[3]||0))/1440+(+(m[4]||0))/86400;};
-let memo:{at:number;rows:any[]}|null=null;
-const load=async(http:any)=>{if(memo&&Date.now()-memo.at<24*3600_000)return memo.rows;const out:any[]=[];let url='https://ll.thespacedevs.com/2.3.0/astronauts/?mode=normal&limit=100&ordering=id';
+const load=(http:any)=>remembered<any[]>('astronauts',24*3600_000,async()=>{const out:any[]=[];let url='https://ll.thespacedevs.com/2.3.0/astronauts/?mode=normal&limit=100&ordering=id';
  for(let p=0;p<20&&url;p++){const r=await http.json(url,{cacheMs:7*24*3600_000,timeoutMs:60_000});out.push(...(r.results||[]));url=r.next;}
  const rows=out.filter(x=>x.type?.name!=='Non-Human').map(x=>({name:x.name,nationality:(x.nationality||[]).map((n:any)=>n.name).join(', '),countryCode:x.nationality?.[0]?.alpha_2_code??null,agency:x.agency?.name??null,type:x.type?.name??null,status:x.status?.name??null,inSpaceNow:x.in_space?'yes':'no',daysInSpace:Math.round(10*dur(x.time_in_space))/10,evaHours:Math.round(10*dur(x.eva_time)*24)/10,flights:x.flights_count??0,spacewalks:x.spacewalks_count??0,firstFlight:x.first_flight?String(x.first_flight).slice(0,10):null,lastFlight:x.last_flight?String(x.last_flight).slice(0,10):null,born:x.date_of_birth??null,died:x.date_of_death??null,wiki:x.wiki||null}));
- if(rows.length<500)throw Error('Launch Library returned only '+rows.length+' astronauts.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<500)throw Error('Launch Library returned only '+rows.length+' astronauts.');return rows;});
 return {id:'astronauts',name:'Astronauts (Launch Library 2)',description:'The Space Devs\' Launch Library 2 astronaut database: about 870 astronauts, cosmonauts, taikonauts and private flyers with nationality, agency, status, total time in space, spacewalks and spacewalk hours, flights, first and last flight, and who is in space right now.',tools:[
  sfTool('ranking','Space travellers ranked by days in space, spacewalk hours, spacewalks or flights.',{order:opt(oneOf(['days','evaHours','spacewalks','flights'],'Measure (default days).')),country:opt(str('Two-letter nationality code (e.g. US, RU, CN, JP).',2)),count:opt(int('How many (default 50).',1,1000))},
   async(a,{http})=>{const o=a.order||'days';const k=o==='days'?'daysInSpace':o;let r=(await load(http)).filter((x:any)=>x.flights>0);if(a.country)r=r.filter((x:any)=>x.countryCode===a.country.toUpperCase());

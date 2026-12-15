@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Product recalls and safety alerts outside the US (US: cpsc, nhtsa, openfda). Specs: app/raw/sources/product-safety.ts.
 
 const psTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -15,12 +16,11 @@ const {str,int,opt,oneOf}=A;
 const URL='https://recalls-rappels.canada.ca/sites/default/files/opendata-donneesouvertes/HCRSAMOpenData.json';
 const ORG:Record<string,string>={TC:'Transport Canada (vehicles)',CFIA:'Canadian Food Inspection Agency (food)','Consumer product safety':'Health Canada (consumer products)','Medical devices':'Health Canada (medical devices)','Drugs and health products':'Health Canada (drugs and health products)','Marketed health products':'Health Canada (marketed health products)','Controlled substances and cannabis':'Health Canada (controlled substances and cannabis)','Communications and Public Affairs Branch':'Health Canada (public advisories)',HC:'Health Canada'};
 type E={id:string;title:string;product:string;issue:string|null;category:string|null;organization:string;recallClass:string|null;updated:string|null;archived:boolean;url:string};
-let memo:{at:number;rows:E[]}|null=null;
-const load=async():Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
+const load=():Promise<E[]>=>remembered<E[]>('health_canada_recalls',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
  const p=await d.dumpFile(URL,{maxAgeHours:24,maxMB:80,key:'hc-recalls.json'});const j=JSON.parse((await readFile(p,'utf8')).replace(/^﻿/,''));
  const v=(s:any)=>{const t=String(s??'').trim();return t&&t!=='--'?t:null;};
  const rows:E[]=(j as any[]).map(x=>({id:String(x.NID),title:String(x.Title||'').replace(/\s+/g,' ').trim(),product:String(x.Product||x.Title||'').replace(/\s+/g,' ').trim(),issue:v(x.Issue),category:v(x.Category),organization:ORG[x.Organization]||String(x.Organization||''),recallClass:v(x['Recall class']),updated:v(x['Last updated']),archived:String(x.Archived)==='1',url:String(x.URL||'')})).filter(e=>e.title);
- if(rows.length<20000)throw Error('Health Canada recalls parsed to only '+rows.length+' entries.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<20000)throw Error('Health Canada recalls parsed to only '+rows.length+' entries.');return rows;});
 const ORGS=['vehicles','food','consumer','medical','drugs'];
 const orgOk=(e:E,o?:string)=>!o||e.organization.toLowerCase().includes(o==='consumer'?'consumer products':o==='medical'?'medical devices':o==='drugs'?'drugs':o==='food'?'food':'vehicles');
 const filt=(r:E[],a:any)=>{if(a.organization)r=r.filter(e=>orgOk(e,a.organization));if(a.category){const c=a.category.toLowerCase();r=r.filter(e=>(e.category||'').toLowerCase()===c);}if(a.since)r=r.filter(e=>(e.updated||'')>=a.since);if(a.current)r=r.filter(e=>!e.archived);return r;};
@@ -45,13 +45,12 @@ export const ukProductSafety:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const B='https://www.gov.uk/api/search.json?filter_format=product_safety_alert_report_recall&order=-public_timestamp&fields=title,link,public_timestamp,description,product_alert_type,product_category,product_risk_level,product_measure_type,product_recall_alert_date&count=1000&start=';
 type E={title:string;product:string;type:string;category:string;risk:string;measures:string[];date:string|null;description:string;url:string};
-let memo:{at:number;rows:E[]}|null=null;
 const lab=(s:any)=>String(s||'').replace(/-/g,' ').replace(/^./,c=>c.toUpperCase());
-const load=async(http:any):Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const rows:E[]=[];
+const load=(http:any):Promise<E[]>=>remembered<E[]>('uk_product_safety',12*3600_000,async()=>{const rows:E[]=[];
  for(let s=0;s<20000;s+=1000){const j=await http.json(B+s,{cacheMs:12*3600_000,timeoutMs:60_000});const res:any[]=j.results||[];
   for(const x of res){const t=String(x.title||'').trim();rows.push({title:t,product:t.replace(/^(Product (Recall|Safety Alert|Safety Report|Report)|Recall|Alert)\s*:\s*/i,'').replace(/\s*\([^)]*\)\s*$/,'').trim(),type:lab(x.product_alert_type)||'Not stated',category:lab(x.product_category)||'Not stated',risk:lab(x.product_risk_level)||'Not provided',measures:(x.product_measure_type||[]).map(lab),date:x.product_recall_alert_date||String(x.public_timestamp||'').slice(0,10)||null,description:String(x.description||'').trim(),url:'https://www.gov.uk'+x.link});}
   if(res.length<1000||s+1000>=Number(j.total||0))break;}
- if(rows.length<3000)throw Error('UK product safety finder returned only '+rows.length+' documents.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<3000)throw Error('UK product safety finder returned only '+rows.length+' documents.');return rows;});
 const TYPES=['product-recall','product-safety-alert','product-safety-report'];
 const filt=(r:E[],a:any)=>{if(a.type){const t=lab(a.type).toLowerCase();r=r.filter(e=>e.type.toLowerCase()===t);}if(a.category){const c=a.category.toLowerCase().replace(/-/g,' ');r=r.filter(e=>e.category.toLowerCase().includes(c));}if(a.risk){const c=a.risk.toLowerCase();r=r.filter(e=>e.risk.toLowerCase().startsWith(c));}if(a.since)r=r.filter(e=>(e.date||'')>=a.since);return r;};
 const common={type:opt(oneOf(TYPES,'Only recalls, safety alerts or safety reports.')),risk:opt(oneOf(['serious','high','medium','low','not provided'],'Risk level.')),since:opt(str('Only from this date (YYYY-MM-DD).',10,/^\d{4}(-\d\d(-\d\d)?)?$/))};
@@ -118,13 +117,12 @@ const {str,int,opt,oneOf}=A;
 const URL='https://data.food.gov.uk/food-alerts/id?_limit=5000';
 const TYPE:Record<string,string>={AA:'Allergy alert',PRIN:'Product recall',FAFA:'Food alert for action'};
 type E={id:string;title:string;type:string;business:string|null;date:string;products:string[];allergens:string[];pathogens:string[];risk:string|null;nations:string[];update:boolean;url:string};
-let memo:{at:number;rows:E[]}|null=null;
 const lbl=(x:any)=>Array.isArray(x?.label)?x.label[0]:x?.label||(typeof x==='string'?x:null);
-const load=async(http:any):Promise<E[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const j=await http.json(URL,{cacheMs:12*3600_000,timeoutMs:120_000});
+const load=(http:any):Promise<E[]>=>remembered<E[]>('fsa_food_alerts',12*3600_000,async()=>{const j=await http.json(URL,{cacheMs:12*3600_000,timeoutMs:120_000});
  const rows:E[]=(j.items||[]).map((x:any)=>{const t=(x.type||[]).map((s:string)=>s.split('/').pop()).find((s:string)=>TYPE[s])||'';const pr:any[]=x.problem||[];
   return {id:String(x.notation||''),title:String(x.title||'').trim(),type:TYPE[t]||'Alert',business:x.reportingBusiness?.commonName?String(x.reportingBusiness.commonName).replace(/^Update \d+\s*-\s*/i,'').trim():null,date:String(x.created||'').slice(0,10),products:(x.productDetails||[]).map((p:any)=>String(p.productName||'').trim()).filter(Boolean),
    allergens:[...new Set(pr.flatMap(p=>(p.allergen||[]).map(lbl)).filter(Boolean))] as string[],pathogens:[...new Set(pr.flatMap(p=>[].concat(p.pathogenRisk||[]).map(lbl)).filter(Boolean))] as string[],risk:pr.map(p=>String(p.riskStatement||'').replace(/\s+/g,' ').trim()).filter(Boolean).join(' ')||null,nations:[...new Set((x.country||[]).map(lbl).filter(Boolean))] as string[],update:/-update-\d+$/i.test(String(x.notation||'')),url:String(x.alertURL||'')};});
- if(rows.length<1000)throw Error('FSA food alerts returned only '+rows.length+' alerts.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<1000)throw Error('FSA food alerts returned only '+rows.length+' alerts.');return rows;});
 const TYPES=['allergy','recall','action'];
 const filt=(r:E[],a:any)=>{if(!a.includeUpdates)r=r.filter(e=>!e.update);if(a.type)r=r.filter(e=>e.type===(a.type==='allergy'?TYPE.AA:a.type==='recall'?TYPE.PRIN:TYPE.FAFA));if(a.since)r=r.filter(e=>e.date>=a.since);if(a.allergen){const c=a.allergen.toLowerCase();r=r.filter(e=>e.allergens.some(x=>x.toLowerCase().includes(c)));}return r;};
 const common={type:opt(oneOf(TYPES,'Allergy alerts, product recalls or food alerts for action.')),since:opt(str('Only from this date (YYYY-MM-DD).',10,/^\d{4}(-\d\d(-\d\d)?)?$/)),includeUpdates:opt(A.bool('Count updates to an alert as separate alerts (default no).'))};

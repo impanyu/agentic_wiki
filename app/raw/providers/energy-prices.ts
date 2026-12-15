@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 const epTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 // EU Weekly Oil Bulletin (studied 2026-12-03): European Commission DG Energy, price history workbook
 // energy.ec.europa.eu/document/download/906e60ca-8b6a-44e7-8589-652854d2fd3f_en (about 4.5 MB, every Monday since 2005;
@@ -10,16 +11,15 @@ const {str,int,opt,oneOf}=A;
 const URL='https://energy.ec.europa.eu/document/download/906e60ca-8b6a-44e7-8589-652854d2fd3f_en?filename=Weekly_Oil_Bulletin_Prices_History_maticni_4web.xlsx';
 const FUELS:Record<string,string>={petrol:'euro95',diesel:'diesel',heating_oil:'heating_oil',lpg:'LPG'};
 type Wk={date:string;v:Record<string,number>};
-let memo:{at:number;with:Wk[];wo:Wk[]}|null=null;
 const val=(c:any)=>{const v=c&&typeof c==='object'&&'result' in c?c.result:c;return typeof v==='number'&&Number.isFinite(v)?v:null;};
 const sheet=(ws:any):Wk[]=>{const head=(ws.getRow(1).values as any[]).map(x=>typeof x==='string'?x:'');const out:Wk[]=[];
  ws.eachRow((row:any,i:number)=>{if(i<4)return;const vals=row.values as any[];const d=vals[1];const date=d instanceof Date?d.toISOString().slice(0,10):typeof d==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d)?d.slice(0,10):null;if(!date)return;const v:Record<string,number>={};
   for(let c=2;c<head.length;c++){const h=head[c];const m=/^([A-Z]+)_price_(?:with_tax|wo_tax)_(euro95|diesel|heating_oil|LPG)$/.exec(h||'');if(!m)continue;const x=val(vals[c]);if(x!=null&&x>0)v[m[1]+'|'+m[2]]=x;}
   out.push({date,v});});
  return out.sort((x,z)=>z.date.localeCompare(x.date));};
-const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:24,maxMB:60,key:'eu-weekly-oil-bulletin-history.xlsx'});
+const load=()=>remembered<{with:Wk[];wo:Wk[]}>('eu_oil_bulletin',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:24,maxMB:60,key:'eu-weekly-oil-bulletin-history.xlsx'});
  const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);const w=wb.worksheets.find(s=>/with taxes/i.test(s.name)),o=wb.worksheets.find(s=>/wo taxes/i.test(s.name));if(!w||!o)throw Error('Oil Bulletin workbook sheets not found.');
- memo={at:Date.now(),with:sheet(w),wo:sheet(o)};if(memo.with.length<500)throw Error('Oil Bulletin parsed to only '+memo.with.length+' weeks.');return memo;};
+ const v={with:sheet(w),wo:sheet(o)};if(v.with.length<500)throw Error('Oil Bulletin parsed to only '+v.with.length+' weeks.');return v;});
 const names=new Intl.DisplayNames(['en'],{type:'region'});
 const cname=(c:string)=>c==='EU'?'EU average (27)':c==='EUR'?'Euro area average':c==='EL'?'Greece':(()=>{try{return names.of(c)||c;}catch{return c;}})();
 const perL=(v:number|undefined,f:string)=>v==null?null:f==='heating_oil'||f==='LPG'||f==='euro95'||f==='diesel'?Math.round(v)/1000:v;
@@ -83,8 +83,7 @@ export const pinkSheet:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const PAGE='https://www.worldbank.org/en/research/commodity-markets';
 type S={name:string;unit:string;data:Map<string,number>};
-let memo:{at:number;series:S[];months:string[];updated:string}|null=null;
-const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;
+const load=(http:any)=>remembered<{series:S[];months:string[];updated:string}>('pink_sheet',12*3600_000,async()=>{
  const page=String(await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000}));const url=(/https:\/\/thedocs\.worldbank\.org\/[^"' ]*CMO-Historical-Data-Monthly\.xlsx/.exec(page)||[])[0];if(!url)throw Error('Pink Sheet link not found on the World Bank commodity markets page.');
  const d=await import('@/app/raw/dump');const path=await d.dumpFile(url,{maxAgeHours:24,maxMB:30,key:'worldbank-pink-sheet-'+url.split('/').slice(-3,-2)[0]+'.xlsx'});
  const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);const ws=wb.worksheets.find(s=>s.name==='Monthly Prices');if(!ws)throw Error('No Monthly Prices sheet.');
@@ -93,7 +92,7 @@ const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo
  const cols:number[]=[];for(let c=2;c<names.length;c++){const n=v(names[c]);if(typeof n==='string'&&n.trim())cols.push(c);}
  const months:string[]=[];ws.eachRow((row:any,i:number)=>{if(i<=hr+1)return;const vals=row.values as any[];const m=/^(\d{4})M(\d{2})$/.exec(String(v(vals[1])||''));if(!m)return;const k=m[1]+'-'+m[2];months.push(k);cols.forEach((c,j)=>{const x=v(vals[c]);if(typeof x==='number'&&Number.isFinite(x))series[j].data.set(k,x);});});
  const upd=String(v((ws.getRow(4).values as any[])[1])||'').replace(/^Updated on /,'');
- if(series.length<50||months.length<700)throw Error('Pink Sheet parsed to '+series.length+' series and '+months.length+' months.');memo={at:Date.now(),series,months,updated:upd};return memo;};
+ if(series.length<50||months.length<700)throw Error('Pink Sheet parsed to '+series.length+' series and '+months.length+' months.');return {series,months,updated:upd};});
 const pct=(a?:number,b?:number)=>a!=null&&b!=null&&b!==0?Math.round(1000*(a-b)/b)/10:null;
 const shift=(k:string,n:number)=>{const [y,m]=k.split('-').map(Number);const t=y*12+(m-1)-n;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0');};
 const find=(ss:S[],q:string)=>{const t=q.toLowerCase();return ss.find(s=>s.name.toLowerCase()===t)||ss.find(s=>s.name.toLowerCase().includes(t));};
