@@ -21,7 +21,11 @@ if (!dev && process.env.RANKWIKI_ROLE === 'teams') {
   cpSync(resolve('.next/standalone'), snap, { recursive: true, verbatimSymlinks: true });
   server = resolve(snap, 'server.js');
 }
-const child = spawn(process.execPath, dev ? ['node_modules/next/dist/bin/next', 'dev', '-H', process.env.HOSTNAME || '0.0.0.0', '-p', process.env.PORT || '3000'] : [server], { stdio: 'inherit', env: process.env });
+// The server's memory has a ceiling (NODE_HEAP_MB, 3 GB): without one a process that holds on to what it should let go
+// grows until the database has no memory left for its cache and the whole site slows; with one it stops and the
+// service starts it again.
+const heap = '--max-old-space-size=' + (Number(process.env.NODE_HEAP_MB) || 3072);
+const child = spawn(process.execPath, dev ? ['node_modules/next/dist/bin/next', 'dev', '-H', process.env.HOSTNAME || '0.0.0.0', '-p', process.env.PORT || '3000'] : [heap, server], { stdio: 'inherit', env: process.env });
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => child.kill(signal));
 child.on('exit', code => process.exit(code ?? 1));
 const tick = () => fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/api/live-agents/tick', { method: 'POST', headers: { 'x-live-agent-token': process.env.LIVE_AGENT_TICK_TOKEN }, signal: AbortSignal.timeout(20000) }).catch(() => {});
