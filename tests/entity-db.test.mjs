@@ -440,6 +440,23 @@ test('metric_table period "all": long form, one row per entity and period',async
  writeFileSync(new URL('teams-config.mjs',out),js);
 }
 const teams=await import(new URL('teams-config.mjs',out));
+test('a topic\'s decisions are records of their own: all kept, a reading carries the latest with the total, and the old list moves over',async()=>{
+ const id=(await db.query(`insert into topics(slug,name,scope) values ('dec-topic','Decisions','{"brief":"b"}'::jsonb) returning id`)).rows[0].id;
+ for(let i=1;i<=103;i++)await teams.recordDecision(db,id,{by:'manager',conflict:'c'+i,decision:'d'+i,why:'w'});
+ const b=await teams.topicBrief(db,id);
+ assert.equal(b.decisionsTotal,103);assert.equal(b.decisions.length,100);
+ assert.equal(b.decisions[0].conflict,'c4');assert.equal(b.decisions[99].decision,'d103');assert.match(b.decisions[99].at,/^\d{4}-\d{2}-\d{2}T/);
+ assert.equal((await db.query('select scope from topics where id=$1',[id])).rows[0].scope.decisions,undefined);
+ // The move of an old list (schema version 74), run again on a database whose list is still in the settings.
+ const {MIGRATIONS}=await import(new URL('schema.mjs',out));const move=MIGRATIONS.find(m=>m.version===74).statements(DIM);
+ await db.query('delete from topic_decisions');
+ await db.query(`update topics set scope=scope||'{"decisions":[{"at":"2026-01-02T03:04:05.000Z","by":"reviewer","conflict":"x","decision":"y","why":"z"},{"by":"manager","decision":"second"}]}'::jsonb where id=$1`,[id]);
+ for(const st of move)await db.query(st);
+ const m=await teams.topicBrief(db,id);
+ assert.deepEqual(m.decisions.map(d=>[d.by,d.decision]),[['reviewer','y'],['manager','second']]);assert.equal(m.decisions[0].at,'2026-01-02T03:04:05Z');assert.equal(m.brief,'b');
+ assert.equal((await db.query('select scope from topics where id=$1',[id])).rows[0].scope.decisions,undefined);
+});
+
 test('team config: entity type templates validated and merged; ranking definitions checked; recipes; team runs',async()=>{
  await assert.rejects(()=>teams.saveEntityType(db,{type:'realm',template:{sections:[{kind:'nonsense'}]},updatedBy:'t'}),/Unknown section kind/);
  const t1=await teams.saveEntityType(db,{type:'Realm',label:'realm',plural:'realms',schema:{identity:{ids:['iso3']}},updatedBy:'collector'});

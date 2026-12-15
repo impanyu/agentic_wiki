@@ -150,22 +150,27 @@ export async function teamRunCalls(db:Queryable,id:string){
 }
 
 // ───────────── topic brief and decisions ─────────────
-// The brief (topics.description) says what the topic covers; decisions (topics.scope.decisions) record how the
+// The brief (topics.description) says what the topic covers; decisions (topic_decisions, one record each) record how the
 // team resolved conflicts between the brief, the platform rules and the data — the reviewer judges against
 // the rules and these decisions; the manager's rulings are decisions too and bind the team.
 export type Decision={at:string;by:string;conflict:string;decision:string;why:string};
+// A reading of the topic carries its latest decisions (all are kept; the count says how many there are).
+const DECISIONS_READ=Math.max(1,Number(process.env.TOPIC_DECISIONS_READ)||100);
 export async function topicBrief(db:Queryable,topicId:string){
  const r=(await db.query('select name, description, scope from topics where id=$1::uuid',[topicId])).rows[0];
  const sc=obj(r?.scope);
+ const ds=(await db.query<Decision&{total:number}>(`select to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') at, by, conflict, decision, why, (select count(*)::int from topic_decisions where topic_id=$1::uuid) total
+   from topic_decisions where topic_id=$1::uuid order by n desc limit $2::int`,[topicId,DECISIONS_READ])).rows;
+ const decisionsTotal=ds[0]?.total||0;const decisions:Decision[]=ds.reverse().map(({at,by,conflict,decision,why})=>({at,by,conflict,decision,why}));
  // The topic's predefined entity type (from the tree's class schema) and, for a subset such as a country's cities,
  // the filter that narrows the global type; the type's effective schema is in team_state → types.
  const type=typeof sc.type==='string'?sc.type:undefined;let schema:Record<string,unknown>|undefined;
  if(type){const {effectiveType}=await import('@/app/entity-db/inherit');const e=await effectiveType(db,type).catch(()=>null);if(e)schema={type,extends:e.extends,...e.schema};}
- return {name:String(r?.name||''),brief:String(sc.brief||r?.description||''),decisions:((sc.decisions as Decision[])||[]),...(type?{entityType:type}:{}),...(sc.filter?{filter:sc.filter}:{}),...(schema?{schema}:{})};
+ return {name:String(r?.name||''),brief:String(sc.brief||r?.description||''),decisions,decisionsTotal,...(type?{entityType:type}:{}),...(sc.filter?{filter:sc.filter}:{}),...(schema?{schema}:{})};
 }
 export async function recordDecision(db:Queryable,topicId:string,d:Omit<Decision,'at'>){
  const entry={...d,at:new Date().toISOString()};
- await db.query(`update topics set scope=jsonb_set(scope,'{decisions}',coalesce(scope->'decisions','[]'::jsonb)||jsonb_build_array($2::jsonb)), updated_at=now() where id=$1::uuid`,[topicId,JSON.stringify(entry)]);
+ await db.query('insert into topic_decisions(topic_id, at, by, conflict, decision, why) values ($1::uuid, $2::timestamptz, $3, $4, $5, $6)',[topicId,entry.at,entry.by,entry.conflict,entry.decision,entry.why]);
  return entry;
 }
 export async function setTopicBrief(db:Queryable,topicId:string,brief:string){

@@ -826,6 +826,19 @@ export const MIGRATIONS:Migration[]=[
   'drop index if exists entities_embedding_page','drop index if exists entities_embed_pending',
  ]}, // The vector column of the entity row is read by nothing since version 72 (8.7 GB).
  {version:73,name:'entity vector column removed',statements:()=>['alter table entities drop column if exists embedding']},
+ // A topic's decisions are records of their own. They were one list inside the topic's settings: each new decision
+ // rewrote the whole list (4,099 decisions and 4.4 MB on the general topic), the topic's history kept a full copy per
+ // change (about 1 GB a day) and every reading of the topic carried them all.
+ {version:74,name:'topic decisions as records',statements:()=>[
+  `create table if not exists topic_decisions(n bigserial primary key, topic_id uuid not null references topics(id) on delete cascade, at timestamptz not null default now(),
+    by text not null default '', conflict text not null default '', decision text not null default '', why text not null default '')`,
+  'create index if not exists topic_decisions_topic on topic_decisions(topic_id, n desc)',
+  `insert into topic_decisions(topic_id, at, by, conflict, decision, why)
+    select t.id, case when d->>'at' ~ '^\\d{4}-\\d{2}-\\d{2}T' then (d->>'at')::timestamptz else now() end, coalesce(d->>'by',''), coalesce(d->>'conflict',''), coalesce(d->>'decision',''), coalesce(d->>'why','')
+    from topics t, jsonb_array_elements(case when jsonb_typeof(t.scope->'decisions')='array' then t.scope->'decisions' else '[]'::jsonb end) with ordinality x(d, i)
+    where not exists (select 1 from topic_decisions) order by t.id, x.i`,
+  "update topics set scope = scope - 'decisions' where scope ? 'decisions'",
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 
