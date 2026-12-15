@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // US disasters, storms, dams and toxic releases, studied 2026-12-02 (open federal data; live calls): OpenFEMA,
 // NOAA Storm Events, USACE National Inventory of Dams, EPA Toxics Release Inventory. Helpers are scoped inside each source.
 
@@ -54,10 +55,9 @@ export const nidDams:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const URL='https://nid.sec.usace.army.mil/api/nation/csv';
-let cache:{at:number;rows:any[]}|null=null;
-const load=async()=>{if(cache&&Date.now()-cache.at<6*3600_000)return cache.rows;const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:300,key:'nid-nation.csv'});const rows:any[]=[];
+const load=()=>remembered<any[]>('nid_dams',6*3600_000,async()=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:300,key:'nid-nation.csv'});const rows:any[]=[];
  for await(const r of d.records(path,{skip:1}))rows.push({dam:r['Dam Name'],nidId:r['NID ID'],state:r.State,county:r.County,city:r.City||null,river:r['River or Stream Name']||null,owner:r['Owner Names']||null,ownerType:r['Primary Owner Type']||null,purpose:r['Primary Purpose']||null,purposes:r.Purposes||null,damType:r['Primary Dam Type']||null,heightFt:d.num(r['NID Height (Ft)']),lengthFt:d.num(r['Dam Length (Ft)']),volumeCuYd:d.num(r['Volume (Cubic Yards)']),storageAcreFt:d.num(r['NID Storage (Acre-Ft)']),surfaceAcres:d.num(r['Surface Area (Acres)']),drainageSqMi:d.num(r['Drainage Area (Sq Miles)']),yearCompleted:d.num(r['Year Completed']),hazard:r['Hazard Potential Classification']||null,condition:r['Condition Assessment']||null,lat:d.num(r.Latitude),lon:d.num(r.Longitude)});
- cache={at:Date.now(),rows};return rows;};
+ return rows;});
 const filt=(rows:any[],a:any)=>rows.filter(r=>(!a.state||String(r.state).toLowerCase()===a.state.toLowerCase())&&(!a.purpose||String(r.purpose).toLowerCase()===a.purpose.toLowerCase())&&(!a.ownerType||String(r.ownerType).toLowerCase()===a.ownerType.toLowerCase())&&(!a.hazard||r.hazard===a.hazard));
 const F={state:opt(str('State name (e.g. "Nebraska").',40)),purpose:opt(str('Primary purpose (Flood Risk Reduction, Recreation, Irrigation, Hydroelectric, Water Supply, Fire Protection, Stock, Or Small Fish Pond, Tailings…).',60)),ownerType:opt(str('Primary owner type (Private, Local Government, State, Federal, Public Utility…).',40)),hazard:opt(oneOf(['High','Significant','Low','Undetermined'],'Hazard potential if the dam failed.'))};
 const BY:Record<string,string>={height:'heightFt',storage:'storageAcreFt',length:'lengthFt',volume:'volumeCuYd',surface:'surfaceAcres',age:'yearCompleted'};
@@ -77,11 +77,10 @@ export const epaTri:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const url=(y:number)=>'https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/'+y+'_US/csv';
-const cache=new Map<number,{at:number;rows:any[]}>();
-const load=async(year:number)=>{const c=cache.get(year);if(c&&Date.now()-c.at<6*3600_000)return c.rows;const d=await import('@/app/raw/dump');const path=await d.dumpFile(url(year),{maxAgeHours:30*24,maxMB:600,key:'tri-basic-'+year+'.csv'});const rows:any[]=[];
+const load=(year:number)=>remembered<any[]>('epa_tri:'+year,6*3600_000,async()=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(url(year),{maxAgeHours:30*24,maxMB:600,key:'tri-basic-'+year+'.csv'});const rows:any[]=[];
  for await(const r0 of d.records(path)){const r:any={};for(const k in r0)r[k.replace(/^\d+\.\s*/,'')]=r0[k];const g=r['UNIT OF MEASURE']==='Grams'?1/453.59237:1;
   rows.push({facility:r['FACILITY NAME'],trifd:r.TRIFD,city:r.CITY,county:r.COUNTY,state:r.ST,parent:r['STANDARD PARENT CO NAME']||r['PARENT CO NAME']||null,industry:r['INDUSTRY SECTOR']||null,naics:r['PRIMARY NAICS']||null,chemical:r.CHEMICAL,carcinogen:r.CARCINOGEN==='YES',pfas:r.PFAS==='YES',pbt:r.PBT==='YES',onSite:(d.num(r['ON-SITE RELEASE TOTAL'])||0)*g,offSite:(d.num(r['OFF-SITE RELEASE TOTAL'])||0)*g,air:((d.num(r['5.1 - FUGITIVE AIR'])||0)+(d.num(r['5.2 - STACK AIR'])||0))*g,water:(d.num(r['5.3 - WATER'])||0)*g,total:(d.num(r['TOTAL RELEASES'])||0)*g,lat:d.num(r.LATITUDE),lon:d.num(r.LONGITUDE)});}
- if(!rows.length)throw Error('No TRI data for '+year+'.');cache.set(year,{at:Date.now(),rows});return rows;};
+ if(!rows.length)throw Error('No TRI data for '+year+'.');return rows;});
 const filt=(rows:any[],a:any)=>rows.filter(r=>(!a.state||r.state===a.state)&&(!a.chemical||String(r.chemical).toLowerCase().includes(a.chemical.toLowerCase()))&&(!a.industry||String(r.industry).toLowerCase().includes(a.industry.toLowerCase()))&&(!a.carcinogens||r.carcinogen));
 const F={year:int('Reporting year (data appear about 10 months after the year ends).',1987,2100),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),chemical:opt(str('Chemical name contains (e.g. "lead", "ammonia", "PFAS" names).',80)),industry:opt(str('Industry sector contains (e.g. "Metal Mining", "Chemicals", "Electric Utilities").',80)),carcinogens:opt(A.bool('Only OSHA carcinogens.'))};
 const sum=(rows:any[],key:(r:any)=>string,init:(r:any)=>any)=>{const g=new Map<string,any>();for(const r of rows){const k=key(r);const x=g.get(k)||{...init(r),chemicals:new Set<string>(),total:0,onSite:0,offSite:0,air:0,water:0};x.chemicals.add(r.chemical);x.total+=r.total;x.onSite+=r.onSite;x.offSite+=r.offSite;x.air+=r.air;x.water+=r.water;g.set(k,x);}
@@ -149,15 +148,14 @@ return {id:'nbi_bridges',name:'National Bridge Inventory',description:'The Feder
 export const epaAirData:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
-const cache=new Map<string,{at:number;rows:any[]}>();
-const load=async(kind:'county'|'cbsa',y:number)=>{const k=kind+y;const c=cache.get(k);if(c&&Date.now()-c.at<12*3600_000)return c.rows;const d=await import('@/app/raw/dump');
+const load=async(kind:'county'|'cbsa',y:number)=>{const k=kind+y;return remembered<any[]>('epa_air:'+k,12*3600_000,async()=>{const d=await import('@/app/raw/dump');
  let path:string;try{path=await d.dumpFile('https://aqs.epa.gov/aqsweb/airdata/annual_aqi_by_'+kind+'_'+y+'.zip',{maxAgeHours:30*24,maxMB:50,key:'epa-aqi-'+k+'.zip'});}catch{throw Error('EPA has no annual AQI file for '+y+' (years 1980 on; the current year fills in through the year).');}
  const rows:any[]=[];for await(const r of d.records(path,{zipEntry:'annual_aqi_by_*'})){const n=(x:string)=>Number(r[x])||0;const days=n('Days with AQI');
   const bad=n('Unhealthy for Sensitive Groups Days')+n('Unhealthy Days')+n('Very Unhealthy Days')+n('Hazardous Days');
   rows.push({...(kind==='county'?{state:r.State,county:r.County}:{metro:r.CBSA,cbsaCode:r['CBSA Code']}),year:y,daysMeasured:days,medianAqi:n('Median AQI'),p90Aqi:n('90th Percentile AQI'),maxAqi:n('Max AQI'),
    goodDays:n('Good Days'),moderateDays:n('Moderate Days'),unhealthyDays:bad,veryUnhealthyOrWorseDays:n('Very Unhealthy Days')+n('Hazardous Days'),goodShare:days?Math.round(n('Good Days')/days*1000)/10:null,
    ozoneDays:n('Days Ozone'),pm25Days:n('Days PM2.5'),pm10Days:n('Days PM10'),no2Days:n('Days NO2'),coDays:n('Days CO')});}
- cache.set(k,{at:Date.now(),rows});return rows;};
+ return rows;});};
 const BY=['medianAqi','p90Aqi','maxAqi','unhealthyDays','goodShare'];
 const F={year:int('Year (1980 on).',1980,2100),by:oneOf(BY,'Rank by: median, 90th-percentile or maximum daily AQI, days unhealthy for sensitive groups or worse, or share of good days.'),order:opt(oneOf(['worst','best'],'Worst air first (default) or best.')),minDays:opt(int('Only places measured on at least this many days (default 300).',1,366)),count:opt(int('How many (default 100).',1,2000))};
 const rank=(rows:any[],a:any)=>{const worst=a.order!=='best';const sign=(a.by==='goodShare'?-1:1)*(worst?1:-1);

@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Appliance energy-label registries (model-level efficiency). Specs: app/raw/sources/appliance-labels.ts.
 // (US ENERGY STAR: energystar; California solar equipment: cec_solar.)
 
@@ -30,17 +31,16 @@ const T:Record<string,{name:string;eff:string;effName:string;higher:boolean;size
  giwh:{name:'Gas instantaneous water heaters',eff:'Thermal Efficiency (%) at 100% Load Condition',effName:'thermal efficiency % (full load)',higher:true,size:'Rated Heat Input (kW)',sizeName:'heat input kW'},
 };
 type R={type:string;provider:string;ref:string;year:number|null;brand:string;model:string;grade:number|null;annualKwh:number|null;eff:number|null;size:number|null;madeIn:string|null;supplied:string;updated:string|null;specs:Record<string,string|number>};
-const memo=new Map<string,{at:number;rows:R[]}>();
 const camel=(s:string)=>s.replace(/\(([^)]*)\)/g,' $1').replace(/%/g,' pct').replace(/[^A-Za-z0-9]+/g,' ').trim().split(' ').map((w,i)=>i?w[0].toUpperCase()+w.slice(1):w.toLowerCase()).join('');
 const SKIP=/Chinese|^Information Provider|^Reference Number|^Year$|^Brand English|^Model$|^Energy Efficiency Grade|^Annual Energy Consumption|^Place of Manufacture|^Product being Supplied|^Supply Information Last Updated/;
 const num=(v:any)=>{const t=String(v??'').trim();if(!t)return null;const x=Number(t);return Number.isFinite(x)?x:null;};
-const load=async(http:any,type:string):Promise<R[]>=>{const hit=memo.get(type);if(hit&&Date.now()-hit.at<12*3600_000)return hit.rows;const {csvRows}=await import('@/app/raw/formats');const t=T[type];
+const load=(http:any,type:string):Promise<R[]>=>remembered<R[]>('hk_energy_label:'+type,12*3600_000,async()=>{const {csvRows}=await import('@/app/raw/formats');const t=T[type];
  const x:string=await http.text(B+type+'.csv',{cacheMs:24*3600_000,timeoutMs:60_000});const rows:R[]=[];
  for(const r of csvRows(x.replace(/^﻿/,''))){const brand=String(r['Brand English']||'').trim();const model=String(r.Model||'').trim();if(!brand&&!model)continue;
   const gk=Object.keys(r).find(k=>/^Energy Efficiency Grade/.test(k)&&!/Heating/.test(k));const ak=Object.keys(r).find(k=>/^Annual (Standby Loss )?Energy Consumption/.test(k)&&!/Heating/.test(k));
   const specs:Record<string,string|number>={};for(const [k,v] of Object.entries(r)){if(SKIP.test(k)||String(v).trim()==='')continue;const n=num(v);specs[camel(k)]=n??String(v).trim();}
   rows.push({type,provider:String(r['Information Provider English']||'').trim(),ref:String(r['Reference Number']||'').trim(),year:num(r.Year),brand,model,grade:gk?num(r[gk]):null,annualKwh:ak?num(r[ak]):null,eff:num(r[t.eff]),size:t.size?num(r[t.size]):null,madeIn:String(r['Place of Manufacture English']||'').trim()||null,supplied:String(r['Product being Supplied by Information Provider']||'').trim()||'No Information',updated:String(r['Supply Information Last Updated Date']||'').trim()||null,specs});}
- if(rows.length<100)throw Error('EMSD '+type+' list parsed to only '+rows.length+' models.');memo.set(type,{at:Date.now(),rows});return rows;};
+ if(rows.length<100)throw Error('EMSD '+type+' list parsed to only '+rows.length+' models.');return rows;});
 const TYPES=Object.keys(T);
 const type=oneOf(TYPES,'Product type: rac air conditioners, ref refrigerators, wm washing machines, tv televisions, dh dehumidifiers, stewh storage water heaters, ic induction cookers, led LED lamps, cfl compact fluorescent lamps, gc gas cookers, giwh gas water heaters.');
 const filt=(r:R[],a:any)=>{if(a.brand){const t=a.brand.toLowerCase();r=r.filter(x=>x.brand.toLowerCase()===t);}if(a.grade)r=r.filter(x=>x.grade===a.grade);if(a.onSale)r=r.filter(x=>x.supplied==='Yes');if(a.minSize!=null)r=r.filter(x=>x.size!=null&&x.size>=a.minSize);if(a.maxSize!=null)r=r.filter(x=>x.size!=null&&x.size<=a.maxSize);if(a.query){const t=a.query.toLowerCase();r=r.filter(x=>(x.brand+' '+x.model).toLowerCase().includes(t));}return r;};

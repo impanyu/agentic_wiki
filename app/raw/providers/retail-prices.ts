@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Retail price observations from statistics offices. Specs: app/raw/sources/retail-prices.ts.
 
 const rpTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -17,16 +18,14 @@ const {str,int,opt,oneOf}=A;
 const PAGE='https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/consumerpriceindicescpiandretailpricesindexrpiitemindicesandpricequotes';
 const REGION:Record<string,string>={'2':'London','3':'South East','4':'South West','5':'East Anglia','6':'East Midlands','7':'West Midlands','8':'Yorkshire and the Humber','9':'North West','10':'North','11':'Wales','12':'Scotland','13':'Northern Ireland'};
 type Q={item:string;id:string;price:number;region:string;shopType:string;sale:boolean};
-const months=new Map<string,{at:number;rows:Q[]}>();
-let linkMemo:{at:number;m:Map<string,string>}|null=null;
-const links=async(http:any):Promise<Map<string,string>>=>{if(linkMemo&&Date.now()-linkMemo.at<12*3600_000)return linkMemo.m;const t:string=await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000});const m=new Map<string,string>();
+const links=(http:any):Promise<Map<string,string>>=>remembered<Map<string,string>>('ons_price_quotes:links',12*3600_000,async()=>{const t:string=await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000});const m=new Map<string,string>();
  for(const x of t.matchAll(/href="(\/file\?uri=[^"]*\/upload-pricequotes(\d{6})\.csv)"/g))if(!m.has(x[2]))m.set(x[2],'https://www.ons.gov.uk'+x[1].replace(/&amp;/g,'&'));
- if(m.size<12)throw Error('ONS price quotes page lists only '+m.size+' monthly files.');linkMemo={at:Date.now(),m};return m;};
-const load=async(http:any,ym:string):Promise<Q[]>=>{const hit=months.get(ym);if(hit&&Date.now()-hit.at<12*3600_000)return hit.rows;const L=await links(http);const u=L.get(ym);if(!u)throw Error('No ONS price quotes file for '+ym+'. Months available: '+[...L.keys()].sort()[0]+' to '+[...L.keys()].sort().pop()+' (not every month is linked).');
+ if(m.size<12)throw Error('ONS price quotes page lists only '+m.size+' monthly files.');return m;});
+const load=(http:any,ym:string):Promise<Q[]>=>remembered<Q[]>('ons_price_quotes:'+ym,12*3600_000,async()=>{const L=await links(http);const u=L.get(ym);if(!u)throw Error('No ONS price quotes file for '+ym+'. Months available: '+[...L.keys()].sort()[0]+' to '+[...L.keys()].sort().pop()+' (not every month is linked).');
  const d=await import('@/app/raw/dump');const p=await d.dumpFile(u,{maxAgeHours:30*24,maxMB:60,key:'ons-pricequotes-'+ym+'.csv'});const rows:Q[]=[];
  for await(const x of d.records(p)){if(!/^(true|3|4)$/i.test(String(x.VALIDITY||'').trim()))continue;const price=Number(x.PRICE);if(!(price>0))continue;const item=String(x.CS_DESC??x.ITEM_DESC??'').replace(/\s+/g,' ').trim();if(!item)continue;
   rows.push({item,id:String(x.CS_ID??x.ITEM_ID??''),price,region:REGION[String(x.REGION||'').trim()]||String(x.REGION||''),shopType:x.SHOP_TYPE==='1'?'multiple':x.SHOP_TYPE==='2'?'independent':'other',sale:String(x.INDICATOR_BOX||'').trim()==='S'});}
- if(rows.length<20000)throw Error('ONS price quotes '+ym+' parsed to only '+rows.length+' valid quotes.');months.set(ym,{at:Date.now(),rows});return rows;};
+ if(rows.length<20000)throw Error('ONS price quotes '+ym+' parsed to only '+rows.length+' valid quotes.');return rows;});
 const latest=async(http:any)=>[...(await links(http)).keys()].sort().pop()!;
 const q=(s:number[],p:number)=>{if(!s.length)return null;const i=(s.length-1)*p;const lo=Math.floor(i),hi=Math.ceil(i);return Math.round((s[lo]+(s[hi]-s[lo])*(i-lo))*100)/100;};
 const stats=(rows:Q[])=>{const m=new Map<string,{id:string;p:number[];sale:number}>();for(const r of rows){const o=m.get(r.item)||{id:r.id,p:[],sale:0};o.p.push(r.price);if(r.sale)o.sale++;m.set(r.item,o);}

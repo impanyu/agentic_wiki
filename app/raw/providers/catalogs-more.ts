@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Product and collectible catalogues: fonts and trading cards. Specs: app/raw/sources/catalogs-more.ts.
 
 const cmTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -31,12 +32,11 @@ return {id:'google_fonts',name:'Google Fonts',description:'The Google Fonts cata
 // credit. Views are YGOPRODeck page views (all-time and this week), prices the lowest listed per marketplace.
 export const ygoprodeck:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
-let memo:{at:number;rows:any[]}|null=null;
 const num=(v:any)=>{const x=Number(v);return Number.isFinite(x)&&x>0?x:null;};
-const load=async()=>{if(memo&&Date.now()-memo.at<24*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
+const load=()=>remembered<any[]>('ygoprodeck',24*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
  const path=await d.dumpFile('https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes',{maxAgeHours:168,maxMB:200,key:'ygoprodeck-cardinfo.json'});const data=JSON.parse(await readFile(path,'utf8')).data||[];
  const rows=data.map((c:any)=>{const m=c.misc_info?.[0]||{};const p=c.card_prices?.[0]||{};return {card:c.name,type:c.humanReadableCardType||c.type,race:c.race??null,attribute:c.attribute??null,archetype:c.archetype??null,level:c.level??null,atk:c.atk==null||c.atk<0?null:c.atk,def:c.def==null||c.def<0?null:c.def,views:m.views??0,viewsThisWeek:m.viewsweek??0,tcgDate:m.tcg_date??null,ocgDate:m.ocg_date??null,formats:(m.formats||[]).join(', '),tcgBan:c.banlist_info?.ban_tcg??null,ocgBan:c.banlist_info?.ban_ocg??null,sets:(c.card_sets||[]).length,tcgplayerUSD:num(p.tcgplayer_price),cardmarketEUR:num(p.cardmarket_price),ebayUSD:num(p.ebay_price),cardId:c.id,url:c.ygoprodeck_url}; });
- if(rows.length<12000)throw Error('YGOPRODeck returned only '+rows.length+' cards.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<12000)throw Error('YGOPRODeck returned only '+rows.length+' cards.');return rows;});
 return {id:'ygoprodeck',name:'YGOPRODeck Yu-Gi-Oh! cards',description:'YGOPRODeck\'s Yu-Gi-Oh! card database: about 14,700 cards with type, attribute, archetype, level, ATK/DEF, release dates (TCG and OCG), ban-list status, number of printings, lowest prices on TCGplayer, Cardmarket and eBay, and YGOPRODeck page views all-time and this week.',tools:[
  cmTool('cards','Cards ranked by views, views this week, price or newest, with filters.',{order:opt(oneOf(['views','week','price','newest','atk'],'Order (default views).')),type:opt(str('Type text (e.g. Effect Monster, Spell, Trap, Link Monster, XYZ).',30)),archetype:opt(str('Archetype (e.g. Blue-Eyes, Branded, Snake-Eye).',40)),banned:opt(oneOf(['Forbidden','Limited','Semi-Limited'],'TCG ban-list status.')),query:opt(str('Text in the name.',60)),count:opt(int('How many (default 50).',1,2000))},
   async(a)=>{let r=await load();if(a.type){const t=a.type.toLowerCase();r=r.filter((x:any)=>String(x.type).toLowerCase().includes(t));}if(a.archetype){const t=a.archetype.toLowerCase();r=r.filter((x:any)=>String(x.archetype||'').toLowerCase()===t);}if(a.banned)r=r.filter((x:any)=>x.tcgBan===a.banned);if(a.query){const t=a.query.toLowerCase();r=r.filter((x:any)=>x.card.toLowerCase().includes(t));}

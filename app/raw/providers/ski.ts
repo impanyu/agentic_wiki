@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-03 (live calls): OpenSkiMap (openskimap.org) daily GeoJSON export of every ski area, built from
 // OpenStreetMap runs and lifts plus Skimap.org (tiles.openskimap.org/geojson/ski_areas.geojson, about 21 MB, ODbL).
 // Statistics (run and lift counts, lengths, elevations) are computed by OpenSkiMap from the mapped runs and lifts.
@@ -10,9 +11,8 @@ export const openSkiMap:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const URL='https://tiles.openskimap.org/geojson/ski_areas.geojson';
 type Area={id:string;name:string;country:string;countryCode:string;region:string;status:string;activities:string[];downhillRuns:number;downhillKm:number;nordicKm:number;lifts:number;liftKm:number;topM:number|null;bottomM:number|null;verticalM:number|null;snowmakingKm:number;website:string|null;wikidata:string|null;lat:number|null;lon:number|null};
-let memo:{at:number;rows:Area[]}|null=null;
 const r1=(v:number)=>Math.round(v*10)/10;
-const load=async():Promise<Area[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;
+const load=():Promise<Area[]>=>remembered<Area[]>('openskimap',12*3600_000,async()=>{
  const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:200,key:'openskimap-ski-areas.geojson'});
  const g=JSON.parse(await readFile(path,'utf8'));const rows:Area[]=[];
  for(const f of g.features||[]){const p=f.properties||{};if(p.type!=='skiArea')continue;const pl=(p.places||[])[0]||{};const loc=pl.localized?.en||{};const st=p.statistics||{};
@@ -21,7 +21,7 @@ const load=async():Promise<Area[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)ret
   let lifts=0,lkm=0;for(const v of Object.values(st.lifts?.byType||{}) as any[]){lifts+=v.count||0;lkm+=v.lengthInKm||0;}
   const top=st.maxElevation??null,bot=st.minElevation??null;const c=p.viewportHint?.center||(f.geometry?.type==='Point'?f.geometry.coordinates:null);
   rows.push({id:p.id,name:p.name||'(unnamed)',country:loc.country||'',countryCode:pl.iso3166_1Alpha2||'',region:loc.region||'',status:p.status||'',activities:p.activities||[],downhillRuns:runs,downhillKm:r1(km),nordicKm:r1(nkm),lifts,liftKm:r1(lkm),topM:top!=null?Math.round(top):null,bottomM:bot!=null?Math.round(bot):null,verticalM:top!=null&&bot!=null?Math.round(top-bot):null,snowmakingKm:r1(snow),website:(p.websites||[])[0]||null,wikidata:p.wikidataID||null,lat:c?Math.round(c[1]*1e4)/1e4:null,lon:c?Math.round(c[0]*1e4)/1e4:null});}
- if(rows.length<5000)throw Error('OpenSkiMap export parsed to only '+rows.length+' ski areas.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<5000)throw Error('OpenSkiMap export parsed to only '+rows.length+' ski areas.');return rows;});
 const inCountry=(a:Area,c?:string)=>{if(!c)return true;const t=c.trim().toLowerCase();return a.countryCode.toLowerCase()===t||a.country.toLowerCase()===t;};
 const BY:Record<string,keyof Area>={runKm:'downhillKm',vertical:'verticalM',lifts:'lifts',runs:'downhillRuns',topElevation:'topM',liftKm:'liftKm',nordicKm:'nordicKm',snowmakingKm:'snowmakingKm'};
 return {id:'openskimap',name:'OpenSkiMap ski areas',description:'Every ski area in the world mapped in OpenStreetMap and Skimap.org (about 12,000), with statistics computed from the mapped runs and lifts: number and length of downhill runs, nordic trail length, lifts, top and bottom elevation, vertical drop and snowmaking, by country and region.',tools:[

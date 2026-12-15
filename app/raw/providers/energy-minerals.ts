@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Minerals, oil and wind power, studied 2026-12-02 (open files and APIs; live calls): USGS Mineral Commodity Summaries
 // data release (ScienceBase), JODI-Oil World Database, the US Wind Turbine Database. Helpers are scoped inside each.
 
@@ -105,10 +106,9 @@ export const mshaMines:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const DS='https://arlweb.msha.gov/OpenGovernmentData/DataSets/';
-let mc:{at:number;rows:Map<string,any>}|null=null;
-const mines=async()=>{if(mc&&Date.now()-mc.at<6*3600_000)return mc.rows;const d=await import('@/app/raw/dump');const path=await d.dumpFile(DS+'Mines.zip',{maxAgeHours:7*24,maxMB:100,key:'msha-mines.zip'});const m=new Map<string,any>();
+const mines=()=>remembered<Map<string,any>>('msha_mines',6*3600_000,async()=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(DS+'Mines.zip',{maxAgeHours:7*24,maxMB:100,key:'msha-mines.zip'});const m=new Map<string,any>();
  for await(const r of d.records(path,{sep:'|',zipEntry:'*'}))m.set(String(r.MINE_ID),{mineId:r.MINE_ID,mine:r.CURRENT_MINE_NAME,type:r.COAL_METAL_IND==='C'?'Coal':'Metal/nonmetal',setting:r.CURRENT_MINE_TYPE,status:r.CURRENT_MINE_STATUS,controller:r.CURRENT_CONTROLLER_NAME||null,operator:r.CURRENT_OPERATOR_NAME||null,state:r.STATE,county:r.FIPS_CNTY_NM||null,commodity:r.PRIMARY_SIC||null,canvass:r.PRIMARY_CANVASS||null,employees:d.num(r.NO_EMPLOYEES),nearestTown:r.NEAREST_TOWN||null,lat:d.num(r.LATITUDE),lon:d.num(r.LONGITUDE)});
- mc={at:Date.now(),rows:m};return m;};
+ return m;});
 const prod=async(year:number)=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(DS+'MinesProdQuarterly.zip',{maxAgeHours:7*24,maxMB:200,key:'msha-prod.zip'});const g=new Map<string,{tons:number;hours:number;emp:number;q:Set<string>}>();
  for await(const r of d.records(path,{sep:'|',zipEntry:'*'})){if(Number(r.CAL_YR)!==year)continue;const k=String(r.MINE_ID);const x=g.get(k)||{tons:0,hours:0,emp:0,q:new Set<string>()};x.tons+=d.num(r.COAL_PRODUCTION)||0;x.hours+=d.num(r.HOURS_WORKED)||0;x.emp+=d.num(r.AVG_EMPLOYEE_CNT)||0;x.q.add(String(r.CAL_QTR));g.set(k,x);}
  return g;};
@@ -137,10 +137,9 @@ const manifest=async(http:any)=>JSON.parse(await http.text!(BULK+'manifest.txt',
 const file=async(http:any,ds:string)=>{const m=await manifest(http);const e=m[ds];if(!e)throw Error('No EIA bulk dataset '+ds+'; see datasets.');const d=await import('@/app/raw/dump');
  return {d,path:await d.dumpFile(e.accessURL,{maxAgeHours:7*24,maxMB:400,key:'eia-'+ds.toLowerCase()+'.zip'}),updated:e.last_updated};};
 const lines=async function*(path:string){const d=await import('@/app/raw/dump');const {createInterface}=await import('readline');for await(const l of createInterface({input:await d.zipEntryStream(path,'*'),crlfDelay:Infinity}))if(l)yield l as string;};
-const idx=new Map<string,{at:number;measures:Map<string,{name:string;units:string;f:string;series:number;sample:string[]}>}>();
-const measures=async(http:any,ds:string)=>{const c=idx.get(ds);if(c&&Date.now()-c.at<12*3600_000)return c.measures;const {path}=await file(http,ds);const m=new Map<string,any>();
+const measures=(http:any,ds:string)=>remembered<Map<string,{name:string;units:string;f:string;series:number;sample:string[]}>>('eia_bulk:measures:'+ds,12*3600_000,async()=>{const {path}=await file(http,ds);const m=new Map<string,any>();
  for await(const l of lines(path)){if(!l.startsWith('{"series_id"'))continue;const s=JSON.parse(l.replace(/,"data":\[.*\]\}$/,'}'));const k=s.geoset_id||s.series_id;const x=m.get(k)||{name:s.name,units:s.units,f:s.f,series:0,sample:[]};x.series++;if(x.sample.length<3)x.sample.push(s.name);m.set(k,x);}
- idx.set(ds,{at:Date.now(),measures:m});return m;};
+ return m;});
 const common=(names:string[])=>{if(names.length<2)return {pre:'',suf:''};let pre=names[0],suf=names[0];for(const n of names){while(!n.startsWith(pre))pre=pre.slice(0,-1);while(!n.endsWith(suf))suf=suf.slice(1);}
  const cut=(x:string)=>Math.max(x.lastIndexOf(', ')+2,x.lastIndexOf(' : ')+3,0);pre=pre.slice(0,cut(pre));
  const j=[suf.indexOf(', '),suf.indexOf(' : ')].filter(x=>x>=0);suf=j.length?suf.slice(Math.min(...j)):'';return {pre,suf};};

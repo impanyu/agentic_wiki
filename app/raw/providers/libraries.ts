@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-02 (live download): IMLS Public Libraries Survey, administrative-entity public-use file (latest
 // fiscal year zip found on the survey page). Negative codes (-1, -3, -4, -9) mean not reported / suppressed.
 
@@ -12,13 +13,12 @@ const M:Record<string,{col:string;means:string}>={visits:{col:'VISITS',means:'Vi
  operatingExpenditure:{col:'TOTOPEXP',means:'Operating expenditure (USD)'},collectionExpenditure:{col:'TOTEXPCO',means:'Collection expenditure (USD)'},staff:{col:'TOTSTAFF',means:'Paid staff (FTE)'},librarians:{col:'LIBRARIA',means:'Librarians (FTE)'},books:{col:'BKVOL',means:'Print volumes'},
  registeredUsers:{col:'REGBOR',means:'Registered users'},programs:{col:'TOTPRO',means:'Programs'},programAttendance:{col:'TOTATTEN',means:'Program attendance'},branches:{col:'BRANLIB',means:'Branch libraries'},computerSessions:{col:'PITUSR',means:'Public computer sessions'},wifiSessions:{col:'WIFISESS',means:'Wi-Fi sessions'},hoursOpen:{col:'HRS_OPEN',means:'Hours open (all outlets)'}};
 type L={state:string;name:string;city:string;county:string;id:string;pop:number|null;v:Record<string,number|null>;lat:number|null;lon:number|null};
-let cache:{at:number;year:string;v:L[]}|null=null;
-const load=async(http:any)=>{if(cache&&Date.now()-cache.at<24*3600_000)return cache;const html=await http.text(PAGE,{cacheMs:24*3600_000}) as string;
+const load=(http:any)=>remembered<{year:string;v:L[]}>('imls_libraries',24*3600_000,async()=>{const html=await http.text(PAGE,{cacheMs:24*3600_000}) as string;
  const m=html.match(/\/sites\/default\/files\/[\w-]+\/pls_fy(\d{4})_csv\.zip/i);if(!m)throw new Error('IMLS: no PLS CSV link on the survey page');
  const d=await import('@/app/raw/dump');const path=await d.dumpFile('https://www.imls.gov'+m[0],{maxAgeHours:30*24,maxMB:120,key:'imls-pls-'+m[1]+'.zip'});
  const val=(x:string|null)=>{const n=d.num(x);return n==null||n<0?null:n;};const v:L[]=[];
  for await(const r of d.records(path,{zipEntry:'pls_fy'+m[1]!.slice(2)+'_ae*'}))v.push({state:r.STABR!,name:r.LIBNAME!,city:r.CITY||'',county:r.CNTY||'',id:r.FSCSKEY!,pop:val(r.POPU_LSA),v:Object.fromEntries(Object.entries(M).map(([k,c])=>[k,val(r[c.col]??null)])),lat:d.num(r.LATITUDE),lon:d.num(r.LONGITUD)});
- cache={at:Date.now(),year:m[1]!,v};return cache;};
+ return {year:m[1]!,v};});
 const KEYS=Object.keys(M);
 const title=(s:string)=>s.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 return {id:'imls_libraries',name:'IMLS Public Libraries Survey',description:'The US Institute of Museum and Library Services\' annual census of about 9,200 public library systems: population served, visits, circulation (print and e-books), programs and attendance, staff, collections, budgets, computer and Wi-Fi use.',tools:[

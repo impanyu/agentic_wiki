@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Storms, credit unions, development projects and public-domain books, studied 2026-12-02 (open files and APIs; live
 // calls): NOAA IBTrACS, NOAA SPC tornado database, NCUA call reports, World Bank projects, Gutendex (Project Gutenberg).
 // Helpers are scoped inside each source.
@@ -120,13 +121,12 @@ export const eada:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const API='https://ope.ed.gov/athletics/api/dataFiles/';
-const cache=new Map<string,{at:number;rows:any[]}>();
-const sheet=async(http:any,year:number,which:'inst'|'sport')=>{const key=year+which;const c=cache.get(key);if(c&&Date.now()-c.at<6*3600_000)return c.rows;
+const sheet=async(http:any,year:number,which:'inst'|'sport')=>{const key=year+which;return remembered<any[]>('eada:'+key,6*3600_000,async()=>{
  const list=await http.json(API+'fileList',{cacheMs:24*3600_000}) as any[];const f=(list||[]).find(x=>x.Year===year&&!/combined/i.test(x.FileName));if(!f)throw Error('No EADA file for academic year '+(year-1)+'-'+year+'.');
  const d=await import('@/app/raw/dump');const path=await d.dumpFile(API+'file?fileName='+encodeURIComponent(f.FileName),{maxAgeHours:30*24,maxMB:200,key:'eada-'+year+'.zip'});
  const JSZip=(await import('jszip')).default;const z=await JSZip.loadAsync(await (await import('fs/promises')).readFile(path));
  const e=Object.values(z.files).find(x=>(which==='inst'?/instlevel\.xlsx$/i:/schools\.xlsx$/i).test(x.name));if(!e)throw Error('EADA '+year+' has no '+(which==='inst'?'institution':'sport')+'-level .xlsx (older years ship .xls).');
- const rows=await d.tableFromBytes(await e.async('uint8array'),{name:e.name});cache.set(key,{at:Date.now(),rows});return rows;};
+ const rows=await d.tableFromBytes(await e.async('uint8array'),{name:e.name});return rows;});};
 const n=(v:any)=>v==null||v===''?null:Number(v);
 const base=(r:any)=>({institution:r.institution_name,unitid:n(r.unitid),city:r.city_txt,state:r.state_cd,classification:r.classification_name||r.ClassificationOther||null,enrollment:n(r.EFTotalCount)});
 const F={year:int('Academic year by its end (2025 = 2024-25).',2016,2100),state:opt(str('State (two letters).',2,/^[A-Z]{2}$/)),classification:opt(str('Classification contains (e.g. "Division I-FBS", "Division II", "NAIA", "NJCAA").',60))};

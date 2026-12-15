@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // UK transport statistics: rail stations, airports, road casualties. Specs: app/raw/sources/uk-transport.ts.
 
 const utTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -31,20 +32,19 @@ const P='https://dataportal.orr.gov.uk/statistics/usage/estimates-of-station-usa
 const PAGES={t1410:P+'table-1410-passenger-entries-and-exits-and-interchanges-by-station/',t1415:P+'table-1415-time-series-of-passenger-entries-and-exits-and-interchanges-by-station/'};
 type S={station:string;entriesExits:number|null;fullPrice:number|null;reduced:number|null;season:number|null;officialRank:number|null;interchanges:number|null;mainDestination:string|null;mainDestinationJourneys:number|null;tlc:string|null;nlc:string|null;region:string|null;owner:string|null};
 type H={station:string;tlc:string|null;region:string|null;localAuthority:string|null;values:(number|null)[]};
-let m1410:{at:number;year:string;rows:S[]}|null=null,m1415:{at:number;years:string[];rows:H[]}|null=null;
 const odsUrl=async(http:any,page:string,re:RegExp)=>{const h:string=await http.text(page,{cacheMs:24*3600_000,timeoutMs:60_000});const m=re.exec(h);if(!m)throw Error('ORR page no longer links the .ods table: '+page);return 'https://dataportal.orr.gov.uk'+m[1].replace(/&amp;/g,'&');};
 const clean=(v:string|undefined)=>v==null||v===''||/^\[[a-z]\]$/.test(v)?null:v;
-const load1410=async(http:any)=>{if(m1410&&Date.now()-m1410.at<12*3600_000)return m1410;const d=await import('@/app/raw/dump');
+const load1410=(http:any)=>remembered<{year:string;rows:S[]}>('orr_station_usage:1410',12*3600_000,async()=>{const d=await import('@/app/raw/dump');
  const p=await d.dumpFile(await odsUrl(http,PAGES.t1410,/"(\/media\/[^"]*table-1410[^"]*\.ods)[^"]*"/),{maxAgeHours:7*24,maxMB:50,key:'orr-table-1410.ods'});const g=await utOdsSheet(p,/^1410/);
  const title=g[0]?.[0]||'';const hi=g.findIndex(r=>r[0]==='Station name');if(hi<0)throw Error('ORR table 1410 header not found.');const H=g[hi];const ix=(re:RegExp)=>H.findIndex(h=>re.test(h));
  const c={ee:ix(/All tickets/),fp:ix(/Full price/),rp:ix(/Reduced/),st:ix(/Season/),rk:ix(/:Rank/),ic:ix(/^Interchanges/),md:ix(/^Main origin/),mj:ix(/^Number of journeys/),tlc:ix(/TLC/),nlc:ix(/NLC/),rg:ix(/^Region/),ow:ix(/facility owner/)};
  const rows=g.slice(hi+1).filter(r=>r[0]).map(r=>({station:r[0],entriesExits:utNum(clean(r[c.ee])),fullPrice:utNum(clean(r[c.fp])),reduced:utNum(clean(r[c.rp])),season:utNum(clean(r[c.st])),officialRank:utNum(clean(r[c.rk])),interchanges:utNum(clean(r[c.ic])),mainDestination:clean(r[c.md]),mainDestinationJourneys:utNum(clean(r[c.mj])),tlc:clean(r[c.tlc]),nlc:clean(r[c.nlc]),region:clean(r[c.rg]),owner:clean(r[c.ow])}));
- if(rows.length<2000)throw Error('ORR table 1410 parsed to only '+rows.length+' stations.');m1410={at:Date.now(),year:(/(April \d{4} to March \d{4})/.exec(title)||[])[1]||'latest year',rows};return m1410;};
-const load1415=async(http:any)=>{if(m1415&&Date.now()-m1415.at<12*3600_000)return m1415;const d=await import('@/app/raw/dump');
+ if(rows.length<2000)throw Error('ORR table 1410 parsed to only '+rows.length+' stations.');return {year:(/(April \d{4} to March \d{4})/.exec(title)||[])[1]||'latest year',rows};});
+const load1415=(http:any)=>remembered<{years:string[];rows:H[]}>('orr_station_usage:1415',12*3600_000,async()=>{const d=await import('@/app/raw/dump');
  const p=await d.dumpFile(await odsUrl(http,PAGES.t1415,/"(\/media\/[^"]*table-1415[^"]*\.ods)[^"]*"/),{maxAgeHours:7*24,maxMB:50,key:'orr-table-1415.ods'});const g=await utOdsSheet(p,/^1415a/);
  const hi=g.findIndex(r=>r[1]==='Station name');if(hi<0)throw Error('ORR table 1415a header not found.');const H=g[hi];const y0=H.findIndex(h=>/^Apr \d{4}/.test(h));const years=H.slice(y0).filter(h=>/^Apr \d{4}/.test(h)).map(h=>{const m=/Apr (\d{4}) to Mar (\d{4})/.exec(h)!;return m[1]+'-'+m[2].slice(2);});
  const rows=g.slice(hi+1).filter(r=>r[1]).map(r=>({station:r[1],tlc:clean(r[2]),region:clean(r[4]),localAuthority:clean(r[5]),values:years.map((_,i)=>{const v=utNum(clean(r[y0+i]));return v==null?null:Math.round(v);})}));
- if(rows.length<2000)throw Error('ORR table 1415a parsed to only '+rows.length+' stations.');m1415={at:Date.now(),years,rows};return m1415;};
+ if(rows.length<2000)throw Error('ORR table 1415a parsed to only '+rows.length+' stations.');return {years,rows};});
 const find=<T extends {station:string;tlc:string|null}>(rows:T[],q:string)=>{const t=q.trim().toLowerCase();return rows.find(r=>(r.tlc||'').toLowerCase()===t)||rows.find(r=>r.station.toLowerCase()===t)||rows.find(r=>r.station.toLowerCase().includes(t));};
 return {id:'orr_station_usage',name:'ORR estimates of station usage (Great Britain)',description:'The Office of Rail and Road\'s official estimates of passenger use of every railway station in Great Britain (about 2,580): entries and exits by ticket type (full price, reduced, season), interchanges, region, station operator and main destination for the latest April-March year, and each station\'s entries and exits every year since 1997-98.',tools:[
  utTool('stations','Stations ranked by passenger entries and exits (or interchanges) in the latest year, optionally one region or station operator.',{by:opt(oneOf(['entries_exits','interchanges','season_tickets'],'Order (default entries_exits).')),region:opt(str('Region (e.g. London, Scotland, Wales, North West, South East).',40)),operator:opt(str('Station facility owner text (e.g. Network Rail, Northern, Elizabeth line, TfW Rail).',60)),order:opt(oneOf(['busiest','least_used'],'Busiest first (default) or least used first.')),count:opt(int('How many (default 50).',1,3000))},
@@ -73,11 +73,11 @@ return {id:'orr_station_usage',name:'ORR estimates of station usage (Great Brita
 export const caaAirports:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const PAGE=(y:number)=>'https://www.caa.co.uk/data-and-analysis/uk-aviation-market/airports/uk-airport-data/uk-airport-data-'+y+'/annual-'+y+'/';
-const links=new Map<number,{at:number;map:Map<string,string>}>();
+// A year whose page fails or lists too few files throws inside the load, so nothing is kept for it and the next year is tried.
 const tableLinks=async(http:any,year?:number):Promise<{year:number;map:Map<string,string>}>=>{const now=new Date().getUTCFullYear();const tries=year?[year]:[now-1,now-2];
- for(const y of tries){const c=links.get(y);if(c&&Date.now()-c.at<24*3600_000)return {year:y,map:c.map};let h:string;try{h=await http.text(PAGE(y),{cacheMs:24*3600_000,timeoutMs:60_000});}catch{continue;}
+ for(const y of tries){try{return {year:y,map:await remembered<Map<string,string>>('caa_airports:links:'+y,24*3600_000,async()=>{const h:string=await http.text(PAGE(y),{cacheMs:24*3600_000,timeoutMs:60_000});
   const map=new Map<string,string>();for(const m of h.matchAll(/<a[^>]*href="(\/Documents\/Download\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)){const t=m[2].replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();if(/\(CSV/i.test(t))map.set(t.replace(/\s*\(CSV.*$/i,'').toLowerCase(),'https://www.caa.co.uk'+m[1]);}
-  if(map.size>5){links.set(y,{at:Date.now(),map});return {year:y,map};}}
+  if(map.size>5)return map;throw Error('too few files');})};}catch{continue;}}
  throw Error('No CAA annual airport data page for '+tries.join(' or ')+'.');};
 const table=async(http:any,year:number|undefined,title:RegExp)=>{const {year:y,map}=await tableLinks(http,year);const k=[...map.keys()].find(t=>title.test(t));if(!k)throw Error('CAA '+y+' page has no CSV table like '+title);
  const {csvRows}=await import('@/app/raw/formats');const txt:string=await http.text(map.get(k)!,{cacheMs:7*24*3600_000,timeoutMs:90_000});return {year:y,rows:csvRows(txt.replace(/^﻿/,''))};};
@@ -123,18 +123,17 @@ const LABELS:Record<string,Record<string,string>>={
  urban_or_rural_area:{1:'Urban',2:'Rural',3:'Unallocated'},day_of_week:{1:'Sunday',2:'Monday',3:'Tuesday',4:'Wednesday',5:'Thursday',6:'Friday',7:'Saturday'},hour:{}};
 const FACTOR:Record<string,string>={speed_limit:'speed_limit',road_type:'road_type',light:'light_conditions',weather:'weather_conditions',surface:'road_surface_conditions',urban_rural:'urban_or_rural_area',day_of_week:'day_of_week',hour:'hour',month:'month'};
 type C={la:string;pf:string;sev:number;cas:number;f:Record<string,string>};type K={la:string;pf:string;sev:number;type:string};
-const memo=new Map<number,{at:number;col:C[];cas:K[]}>();let lad:{at:number;m:Map<string,string>}|null=null;
-const ladNames=async(http:any)=>{if(lad&&Date.now()-lad.at<7*24*3600_000)return lad.m;const m=new Map<string,string>([['E08000038','Barnsley'],['E08000039','Sheffield'],['EHEATHROW','Heathrow Airport']]);
+const ladNames=(http:any)=>remembered<Map<string,string>>('uk_road_safety:lad',7*24*3600_000,async()=>{const m=new Map<string,string>([['E08000038','Barnsley'],['E08000039','Sheffield'],['EHEATHROW','Heathrow Airport']]);
  try{const r=await http.json('https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LAD_DEC_2024_UK_NC/FeatureServer/0/query?where=1%3D1&outFields=LAD24CD,LAD24NM&returnGeometry=false&resultRecordCount=2000&f=json',{cacheMs:30*24*3600_000,timeoutMs:60_000});for(const f of r.features||[])m.set(f.attributes.LAD24CD,f.attributes.LAD24NM);}catch{}
- lad={at:Date.now(),m};return m;};
+ return m;});
 const latestYear=()=>new Date().getUTCFullYear()-1;
-const load=async(year:number)=>{const c=memo.get(year);if(c&&Date.now()-c.at<12*3600_000)return c;const d=await import('@/app/raw/dump');
+const load=(year:number)=>remembered<{col:C[];cas:K[]}>('uk_road_safety:'+year,12*3600_000,async()=>{const d=await import('@/app/raw/dump');
  const get=async(kind:string)=>d.dumpFile(B+kind+'-'+year+'.csv',{maxAgeHours:7*24,maxMB:120,key:'dft-'+kind+'-'+year+'.csv'});
  const col:C[]=[];const where=new Map<string,[string,string]>();
  for await(const r of d.records(await get('collision'))){const la=String(r.local_authority_ons_district||''),pf=String(r.police_force||'');where.set(String(r.collision_index),[la,pf]);const date=String(r.date||'');
   col.push({la,pf,sev:Number(r.collision_severity),cas:Number(r.number_of_casualties)||0,f:{speed_limit:String(r.speed_limit),road_type:String(r.road_type),light_conditions:String(r.light_conditions),weather_conditions:String(r.weather_conditions),road_surface_conditions:String(r.road_surface_conditions),urban_or_rural_area:String(r.urban_or_rural_area),day_of_week:String(r.day_of_week),hour:String(r.time||'').slice(0,2),month:date.slice(3,5)}});}
  const cas:K[]=[];for await(const r of d.records(await get('casualty'))){const w=where.get(String(r.collision_index))||['',''];cas.push({la:w[0],pf:w[1],sev:Number(r.casualty_severity),type:String(r.casualty_type)});}
- if(col.length<50000)throw Error('DfT '+year+' collision file has only '+col.length+' rows.');const v={at:Date.now(),col,cas};memo.set(year,v);return v;};
+ if(col.length<50000)throw Error('DfT '+year+' collision file has only '+col.length+' rows.');return {col,cas};});
 const pickYear=async(y?:number)=>{if(y){if(y<2021)throw Error('Per-year files start in 2021.');return {year:y,...await load(y)};}const ly=latestYear();try{return {year:ly,...await load(ly)};}catch{return {year:ly-1,...await load(ly-1)};}};
 const areaFilter=async(http:any,area:string|undefined)=>{if(!area)return null;const t=area.trim().toLowerCase();const pf=Object.entries(PF).find(([,n])=>n.toLowerCase()===t);if(pf)return (x:{pf:string;la:string})=>x.pf===pf[0];
  const names=await ladNames(http);const codes=new Set([...names.entries()].filter(([c,n])=>c.toLowerCase()===t||n.toLowerCase()===t).map(([c])=>c));if(!codes.size)throw Error('No police force or local authority named '+area+'.');return (x:{pf:string;la:string})=>codes.has(x.la);};

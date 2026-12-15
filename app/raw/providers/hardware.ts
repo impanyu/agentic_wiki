@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-03 (live calls): SPEC CPU2017 published results. Every accepted result is listed on one page
 // (www.spec.org/cpu2017/results/cpu2017.html, about 39 MB, four tables: FP rate, FP speed, INT rate, INT speed);
 // /cgi-bin/ is disallowed by robots.txt so the search interface is not used. The processor is not a column: it is
@@ -16,8 +17,7 @@ const PAT=/((?:Intel(?:\(R\))? (?:Xeon|Core|Pentium|Celeron|Atom))[^,()]*?|AMD (
 const normCpu=(s:string)=>s.replace(/\((?:R|TM)\)/gi,'').replace(/\b\d+ ?-Core\b/i,'').replace(/\b(?:CPU|Processor)\b/gi,'').replace(/@.*$/,'').replace(/\s+/g,' ').trim();
 const strip=(s:string)=>s.replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ').trim();
 const n=(s?:string)=>{if(s==null)return null;const v=Number(strip(s));return Number.isFinite(v)&&strip(s)!==''?v:null;};
-let memo:{at:number;rows:Row[]}|null=null;
-const load=async():Promise<Row[]>=>{if(memo&&Date.now()-memo.at<24*3600_000)return memo.rows;
+const load=():Promise<Row[]>=>remembered<Row[]>('spec_cpu',24*3600_000,async()=>{
  const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:200,key:'spec-cpu2017.html'});
  const html=await readFile(path,'utf8');const rows:Row[]=[];
  const parts=html.split(/<h2><a name="/).slice(1);
@@ -27,7 +27,7 @@ const load=async():Promise<Row[]>=>{if(memo&&Date.now()-memo.at<24*3600_000)retu
    rows.push({suite,sponsor:strip(cell('test_sponsor')||''),system:sys,processor:pm?normCpu(pm[1]):null,cores:n(cell('hw_ncores')),chips:n(cell('hw_nchips')),threadsPerCore:n(cell('hw_nthreadspercore')),copies:n(cell('base_copies')),base:n(cell('basemean')),peak:n(cell('peakmean')),energyBase:n(cell('baseenergymean')),
     published:href?(/res(\d{4})(q\d)/.exec(href)||[]).slice(1).join('').toUpperCase()||null:null,url:href?'https://www.spec.org/cpu2017/results/'+href:null});}}
  if(rows.length<20000)throw Error('SPEC CPU2017 results page parsed to only '+rows.length+' rows.');
- memo={at:Date.now(),rows};return rows;};
+ return rows;});
 const match=(r:Row,t?:string)=>{if(!t)return true;const q=t.toLowerCase();return (r.processor||'').toLowerCase().includes(q)||r.system.toLowerCase().includes(q)||r.sponsor.toLowerCase().includes(q);};
 return {id:'spec_cpu',name:'SPEC CPU2017 benchmark results',description:'Every result published by the Standard Performance Evaluation Corporation for SPEC CPU2017, the industry benchmark of processor, memory and compiler performance: about 41,000 audited results for servers, workstations and PCs from all major vendors since 2017, in four suites (integer and floating point, rate = throughput and speed = single task).',tools:[
  hwTool('results','Published results ranked by score.',{suite:opt(oneOf(Object.keys(SUITES),'Suite (default int_rate).')),query:opt(str('Text in processor, system or sponsor (e.g. EPYC 9965, Dell, Xeon 6980P).',80)),chips:opt(int('Only systems with this many processor chips.',1,64)),by:opt(oneOf(['base','peak','perCore'],'Order by base score (default), peak, or base per core.')),count:opt(int('How many (default 50, up to 1000).',1,1000))},

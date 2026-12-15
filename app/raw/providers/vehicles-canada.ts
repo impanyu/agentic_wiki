@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Canadian vehicle data from Natural Resources Canada and Transport Canada. Specs: app/raw/sources/vehicles-canada.ts.
 
 const cvTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -18,12 +19,11 @@ const FUEL:Record<string,string>={X:'Regular gasoline',Z:'Premium gasoline',D:'D
 const TRANS:Record<string,string>={A:'Automatic',AM:'Automated manual',AS:'Automatic with select shift',AV:'Continuously variable',M:'Manual'};
 type V={year:number;make:string;model:string;vehicleClass:string;kind:'conventional'|'battery-electric'|'plug-in hybrid';engineL:number|null;cylinders:number|null;motorKw:number|null;transmission:string|null;fuel:string|null;
  cityL:number|null;highwayL:number|null;combinedL:number|null;combinedMpg:number|null;combinedKwh:number|null;combinedLe:number|null;rangeKm:number|null;rechargeH:number|null;co2:number|null;co2Rating:number|null;smogRating:number|null};
-const files=new Map<string,{at:number;rows:V[]}>();
 const n=(v:any)=>{const t=String(v??'').trim();if(!t||/^n\/?a$/i.test(t))return null;const x=Number(t);return Number.isFinite(x)?x:null;};
 const trans=(t:string)=>{const m=/^([A-Z]+?)(\d+)?$/.exec(String(t||'').trim());if(!m)return t||null;const k=TRANS[m[1]]||m[1];return m[2]?k+(m[2]==='1'?', single speed':', '+m[2]+' gears'):k;};
 const links=async(http:any):Promise<Record<string,string>>=>{const j=await http.json(PKG,{cacheMs:24*3600_000,timeoutMs:60_000});const o:Record<string,string>={};
  for(const r of j.result?.resources||[]){const u=String(r.url||'');const f=u.split('/').pop()||'';if(!/^my.*\.csv$/i.test(f))continue;o[f.toLowerCase()]=u.startsWith('http')?u:'https://open.canada.ca'+u;}return o;};
-const read=async(http:any,url:string):Promise<V[]>=>{const hit=files.get(url);if(hit&&Date.now()-hit.at<12*3600_000)return hit.rows;const {csvRows}=await import('@/app/raw/formats');
+const read=(http:any,url:string):Promise<V[]>=>remembered<V[]>('nrcan_fuel_consumption:'+url,12*3600_000,async()=>{const {csvRows}=await import('@/app/raw/formats');
  const t:string=await http.text(url,{cacheMs:7*24*3600_000,timeoutMs:120_000});const rows:V[]=[];
  for(const x0 of csvRows(t.replace(/^﻿/,''))){const x:Record<string,string>={};for(const [k,v] of Object.entries(x0))x[k.trim()]=v;const year=n(x['Model year']);if(!year||!x.Make)continue;
   const bev=('Range (km)' in x)&&!('Fuel type 2' in x);const phev='Fuel type 2' in x;
@@ -33,7 +33,7 @@ const read=async(http:any,url:string):Promise<V[]>=>{const hit=files.get(url);if
    cityL:bev?null:n(x['City (L/100 km)']),highwayL:bev?null:n(x['Highway (L/100 km)']),combinedL:bev?null:n(x['Combined (L/100 km)']),combinedMpg:n(x['Combined (mpg)']),
    combinedKwh:bev?n(x['Combined (kWh/100 km)']):le?Number(le[2]):null,combinedLe:bev?n(x['Combined (Le/100 km)']):le?Number(le[1]):null,
    rangeKm:bev?n(x['Range (km)']):phev?n(x['Range 1 (km)']):null,rechargeH:n(x['Recharge time (h)']),co2:n(x['CO2 emissions (g/km)']),co2Rating:n(x['CO2 rating']),smogRating:n(x['Smog rating'])});}
- if(rows.length<50)throw Error('NRCan file parsed to only '+rows.length+' rows: '+url);files.set(url,{at:Date.now(),rows});return rows;};
+ if(rows.length<50)throw Error('NRCan file parsed to only '+rows.length+' rows: '+url);return rows;});
 const load=async(http:any,a:any):Promise<V[]>=>{const L=await links(http);const names=Object.keys(L);const years=names.map(f=>/^my(\d{4})-fuel/.exec(f)).filter(Boolean).map(m=>Number(m![1]));const latest=Math.max(...years);
  const year=a.year||latest;const want:string[]=[];const kind=a.kind;
  if(!kind||kind==='conventional'){const f=names.find(f=>new RegExp('^my'+year+'-fuel').test(f))||names.find(f=>{const m=/^my(\d{4})-(\d{4})-fuel/.exec(f);return m&&+m[1]<=year&&year<=+m[2]&&!/original/.test(f);});if(f)want.push(f);}
@@ -72,16 +72,15 @@ const {str,int,opt,oneOf}=A;
 const URL='https://opendatatc.tc.canada.ca/vrdb_full_monthly.csv';
 type R={no:string;date:string;year:number;mfrNo:string|null;category:string|null;system:string|null;notice:string|null;units:number;comment:string;makes:Set<string>;models:Set<string>;years:Set<number>};
 type M={make:string;model:string;recalls:Set<string>;units:number;years:Set<number>};
-let memo:{at:number;recalls:R[];models:M[]}|null=null;
 const nv=(s:string|null|undefined)=>{const t=String(s??'').trim();return t&&t!=='Not Entered'?t:null;};
-const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const d=await import('@/app/raw/dump');const p=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:500,key:'tc-vrdb.csv'});
+const load=()=>remembered<{recalls:R[];models:M[]}>('tc_vehicle_recalls',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const p=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:500,key:'tc-vrdb.csv'});
  const rec=new Map<string,R>();const mod=new Map<string,M>();
  for await(const x of d.records(p)){const no=nv(x.RECALL_NUMBER_NUM);if(!no)continue;let r=rec.get(no);const units=Number(x.UNIT_AFFECTED_NBR||0)||0;
   if(!r){r={no,date:String(x.RECALL_DATE_DTE||'').slice(0,10),year:Number(String(x.RECALL_DATE_DTE||'').slice(0,4))||0,mfrNo:nv(x.MANUFACTURER_RECALL_NO_TXT),category:nv(x.CATEGORY_ETXT),system:nv(x.SYSTEM_TYPE_ETXT),notice:nv(x.NOTIFICATION_TYPE_ETXT),units:0,comment:String(x.COMMENT_ETXT||'').replace(/\s+/g,' ').trim(),makes:new Set(),models:new Set(),years:new Set()};rec.set(no,r);}
   r.units=Math.max(r.units,units);const mk=nv(x.MAKE_NAME_NM),md=nv(x.MODEL_NAME_NM),y=Number(x.YEAR)||0;if(mk)r.makes.add(mk);if(mk&&md)r.models.add(mk+' '+md);if(y)r.years.add(y);
   if(mk&&md){const k=mk+'|'+md;const m=mod.get(k)||{make:mk,model:md,recalls:new Set(),units:0,years:new Set()};m.recalls.add(no);if(y)m.years.add(y);mod.set(k,m);}}
  for(const m of mod.values())m.units=[...m.recalls].reduce((s,no)=>s+(rec.get(no)?.units||0),0);
- const recalls=[...rec.values()];if(recalls.length<15000)throw Error('Transport Canada recalls parsed to only '+recalls.length+' recalls.');memo={at:Date.now(),recalls,models:[...mod.values()]};return memo;};
+ const recalls=[...rec.values()];if(recalls.length<15000)throw Error('Transport Canada recalls parsed to only '+recalls.length+' recalls.');return {recalls,models:[...mod.values()]};});
 const filt=(r:R[],a:any)=>{if(a.make){const t=a.make.toUpperCase();r=r.filter(x=>x.makes.has(t));}if(a.category){const t=a.category.toLowerCase();r=r.filter(x=>(x.category||'').toLowerCase().includes(t));}if(a.system){const t=a.system.toLowerCase();r=r.filter(x=>(x.system||'').toLowerCase().includes(t));}if(a.since)r=r.filter(x=>x.year>=a.since);if(a.until)r=r.filter(x=>x.year<=a.until);if(a.modelYear)r=r.filter(x=>x.years.has(a.modelYear));if(a.safetyOnly)r=r.filter(x=>/^safety/i.test(x.notice||''));return r;};
 const common={make:opt(str('Make as Transport Canada writes it, e.g. "FORD", "TOYOTA".',40)),category:opt(str('Category contains, e.g. "Car", "SUV", "Motorcycle", "Bus", "Truck".',40)),system:opt(str('System contains, e.g. "Airbag", "Brakes", "Electrical", "Fuel".',40)),since:opt(int('Recalls from this year.',1975,2100)),until:opt(int('Recalls up to this year.',1975,2100)),modelYear:opt(int('Only recalls covering this model year.',1950,2100)),safetyOnly:opt(A.bool('Only safety recalls (not compliance or service campaigns).'))};
 const BY=['make','category','system','notice','year'];

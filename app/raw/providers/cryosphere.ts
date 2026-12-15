@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Glaciers and snow. Specs: app/raw/sources/cryosphere.ts. NSIDC sea ice is left out: the noaadata.apps.nsidc.org host
 // disallows all crawling in robots.txt.
 
@@ -17,8 +18,7 @@ const {str,int,opt,oneOf}=A;
 const URL='https://wgms.ch/downloads/DOI-WGMS-FoG-2026-02-10.zip';
 type MB={year:number;annual:number|null;winter:number|null;summer:number|null;ela:number|null;aar:number|null;areaKm2:number|null};
 type G={id:string;name:string;country:string;region:string|null;lat:number|null;lon:number|null;mb:MB[];front:{end:string;change:number}[]};
-let memo:{at:number;rows:Map<string,G>}|null=null;
-const load=async():Promise<Map<string,G>>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const d=await import('@/app/raw/dump');
+const load=():Promise<Map<string,G>>=>remembered<Map<string,G>>('wgms_glaciers',12*3600_000,async()=>{const d=await import('@/app/raw/dump');
  const p=await d.dumpFile(URL,{maxAgeHours:168,maxMB:120,key:'wgms-fog.zip'});const m=new Map<string,G>();
  const g=(x:Record<string,string|null>)=>{const id=String(x.glacier_id);let o=m.get(id);if(!o){o={id,name:String(x.glacier_name||''),country:String(x.country||''),region:null,lat:null,lon:null,mb:[],front:[]};m.set(id,o);}return o;};
  for await(const x of d.records(p,{zipEntry:'mass_balance.csv'})){if(!x.glacier_id||!x.year)continue;const o=g(x);o.mb.push({year:+x.year,annual:d.num(x.annual_balance),winter:d.num(x.winter_balance),summer:d.num(x.summer_balance),ela:d.num(x.ela),aar:d.num(x.aar),areaKm2:x.area?Math.round(Number(x.area)/1e4)/100:null});}
@@ -29,7 +29,7 @@ const load=async():Promise<Map<string,G>>=>{if(memo&&Date.now()-memo.at<12*3600_
  for await(const x of d.records(p,{zipEntry:'glacier.csv'})){const o=m.get(String(x.id));if(!o)continue;o.region=x.gtng_region?String(x.gtng_region).replace(/^\d+_/,'').replace(/_/g,' '):null;o.lat=d.num(x.latitude);o.lon=d.num(x.longitude);
   const nm=String(x.names||'').split('|')[0].trim();if(nm)o.name=nm;}
  for(const o of m.values())o.mb.sort((p,q)=>p.year-q.year);
- if([...m.values()].filter(o=>o.mb.length).length<400)throw Error('WGMS mass balance table parsed to too few glaciers.');memo={at:Date.now(),rows:m};return m;};
+ if([...m.values()].filter(o=>o.mb.length).length<400)throw Error('WGMS mass balance table parsed to too few glaciers.');return m;});
 const r3=(x:number)=>Math.round(1000*x)/1000;
 const base=(o:G)=>({glacier:o.name,country:cyCountry(o.country),countryCode:o.country,region:o.region,latitude:o.lat,longitude:o.lon,wgmsId:o.id});
 const filt=(r:G[],a:any)=>{if(a.country){const c=a.country.toLowerCase();r=r.filter(o=>o.country.toLowerCase()===c||(cyCountry(o.country)||'').toLowerCase()===c);}if(a.region){const t=a.region.toLowerCase();r=r.filter(o=>(o.region||'').includes(t));}return r;};

@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // The ocean: marine biodiversity, sea level and coral reef heat stress. Specs: app/raw/sources/ocean.ts.
 
 const ocTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -22,10 +23,9 @@ const stats=async(http:any,q:string)=>http.json(B+'statistics?'+q,{cacheMs:7*24*
 const label=(a:Area)=>a.name.replace(/: all$/,'');
 // Countries: "X: all" is the whole EEZ with overseas parts; parts ("X: Y") and joint regimes ("X - Y") are left out.
 const pick=(r:Area[],type:string)=>{let x=r.filter(a=>a.type===TYPES[type]);if(type==='country'){const whole=new Set(x.filter(a=>/: all$/.test(a.name)).map(label));x=x.filter(a=>/: all$/.test(a.name)||(!a.name.includes(':')&&!a.name.includes(' - ')&&!whole.has(a.name)));}return x;};
-const memo=new Map<string,{at:number;rows:any[]}>();
-const ranked=async(http:any,type:string)=>{const m=memo.get(type);if(m&&Date.now()-m.at<24*3600_000)return m.rows;const list=pick(await areas(http),type);const out:any[]=[];
+const ranked=(http:any,type:string)=>remembered<any[]>('obis:ranked:'+type,24*3600_000,async()=>{const list=pick(await areas(http),type);const out:any[]=[];
  for(let i=0;i<list.length;i+=4)await Promise.all(list.slice(i,i+4).map(async a=>{const s=await stats(http,'areaid='+a.id);out.push({area:label(a),areaId:a.id,species:s.species,taxa:s.taxa,records:s.records,datasets:s.datasets,firstYear:s.yearrange?.[0]??null,lastYear:s.yearrange?.[1]??null});}));
- memo.set(type,{at:Date.now(),rows:out});return out;};
+ return out;});
 const q=(o:Record<string,any>)=>Object.entries(o).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>k+'='+encodeURIComponent(String(v))).join('&');
 const hab=(t:any)=>['marine','brackish','freshwater','terrestrial'].filter(k=>t['is_'+k]).join(', ')||null;
 return {id:'obis',name:'OBIS (Ocean Biodiversity Information System)',description:'IOC-UNESCO\'s Ocean Biodiversity Information System: about 260 million occurrence records of 169,000 marine species from 7,300 datasets. Species counts for every exclusive economic zone, sea, large marine ecosystem and marine World Heritage site; species ranked by records in an area or taxon; IUCN Red List species; contributing institutions; records per year.',tools:[
@@ -57,11 +57,10 @@ return {id:'obis',name:'OBIS (Ocean Biodiversity Information System)',descriptio
 export const psmsl:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 type S={id:number;gloss:number|null;years:number;from:number;to:number;trend:number;unc:number;lat:number;lon:number;country:string;name:string};
-let memo:{at:number;rows:S[]}|null=null;
-const load=async(http:any):Promise<S[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;const t=String(await http.text('https://psmsl.org/products/trends/trends.txt',{cacheMs:7*24*3600_000,timeoutMs:60_000}));
+const load=(http:any):Promise<S[]>=>remembered<S[]>('psmsl',12*3600_000,async()=>{const t=String(await http.text('https://psmsl.org/products/trends/trends.txt',{cacheMs:7*24*3600_000,timeoutMs:60_000}));
  const re=/^\s*(\d+)\s+(\d+)?\s+(\d+)\s+(\d{4})\s*-\s*(\d{4})\s+(-?[\d.]+)\s+\+-\s+([\d.]+)\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+(-?[\d.]+)\s+(-?[\d.]+)\s+([A-Z]{3})\s+(.+?)\s*$/;
  const rows:S[]=[];for(const l of t.split(/\r?\n/)){const m=re.exec(l);if(!m)continue;rows.push({id:+m[1],gloss:m[2]?+m[2]:null,years:+m[3],from:+m[4],to:+m[5],trend:+m[6],unc:+m[7],lat:+m[8],lon:+m[9],country:m[10],name:m[11]});}
- if(rows.length<500)throw Error('PSMSL trends table parsed to only '+rows.length+' stations.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<500)throw Error('PSMSL trends table parsed to only '+rows.length+' stations.');return rows;});
 const out=(s:S)=>({station:s.name,country:s.country,stationId:s.id,trendMmPerYear:s.trend,uncertaintyMm:s.unc,yearsOfData:s.years,firstYear:s.from,lastYear:s.to,latitude:s.lat,longitude:s.lon,glossCode:s.gloss,url:'https://psmsl.org/data/obtaining/stations/'+s.id+'.php'});
 const med=(a:number[])=>{const s=[...a].sort((p,q)=>p-q);const n=s.length;return n?Math.round(100*(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2))/100:null;};
 return {id:'psmsl',name:'PSMSL tide gauge sea level trends',description:'The Permanent Service for Mean Sea Level\'s relative sea level trends for about 830 tide gauges worldwide (mm per year, not corrected for land movement), with record length, uncertainty and location, countries ranked by their median station trend, and each station\'s annual mean sea level series.',tools:[

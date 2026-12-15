@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Elections, parties and governments. Specs: app/raw/sources/elections.ts.
 
 const elTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -13,15 +14,14 @@ const {str,int,opt,oneOf}=A;
 const B='https://parlgov.org/data/parlgov-development_csv-utf-8/';
 type R={country:string;code:string;type:string;date:string;share:number|null;seats:number|null;seatsTotal:number|null;party:string;partyShort:string;leftRight:number|null};
 type C={id:string;country:string;start:string;name:string;caretaker:boolean;election:string;seatsTotal:number|null;parties:{short:string;name:string;seats:number;pm:boolean;lr:number|null}[];opposition:number};
-let memo:{at:number;el:R[];cab:C[];fam:Map<string,string>}|null=null;
 const n=(s:string)=>{const v=String(s??'').trim();if(v==='')return null;const x=Number(v);return Number.isFinite(x)?x:null;};
-const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const {csvRows}=await import('@/app/raw/formats');
+const load=(http:any)=>remembered<{el:R[];cab:C[];fam:Map<string,string>}>('parlgov',12*3600_000,async()=>{const {csvRows}=await import('@/app/raw/formats');
  const [e,c,p]=await Promise.all(['view_election','view_cabinet','view_party'].map(f=>http.text(B+f+'.csv',{cacheMs:24*3600_000,timeoutMs:90_000}) as Promise<string>));
  const el:R[]=csvRows(e).map(x=>({country:x.country_name,code:x.country_name_short,type:x.election_type==='ep'?'european':'parliament',date:x.election_date,share:n(x.vote_share),seats:n(x.seats),seatsTotal:n(x.seats_total),party:x.party_name_english||x.party_name,partyShort:x.party_name_short,leftRight:n(x.left_right)}));
  const cm=new Map<string,C>();for(const x of csvRows(c)){let o=cm.get(x.cabinet_id);if(!o){o={id:x.cabinet_id,country:x.country_name,start:x.start_date,name:x.cabinet_name,caretaker:x.caretaker==='1',election:x.election_date,seatsTotal:n(x.election_seats_total),parties:[],opposition:0};cm.set(x.cabinet_id,o);}
   if(x.cabinet_party==='1')o.parties.push({short:x.party_name_short,name:x.party_name_english||x.party_name,seats:n(x.seats)||0,pm:x.prime_minister==='1',lr:n(x.left_right)});else o.opposition+=n(x.seats)||0;}
  const fam=new Map<string,string>();for(const x of csvRows(p))fam.set(x.country_name_short+'|'+x.party_name_short,x.family_name);
- if(el.length<5000||cm.size<1000)throw Error('ParlGov files parsed to too few rows.');memo={at:Date.now(),el,cab:[...cm.values()].sort((p,q)=>p.start.localeCompare(q.start)),fam};return memo;};
+ if(el.length<5000||cm.size<1000)throw Error('ParlGov files parsed to too few rows.');return {el,cab:[...cm.values()].sort((p,q)=>p.start.localeCompare(q.start)),fam};});
 const elections=(rows:R[])=>{const m=new Map<string,R[]>();for(const r of rows){const k=r.country+'|'+r.type+'|'+r.date;const a=m.get(k)||[];a.push(r);m.set(k,a);}return [...m.values()];};
 const cmatch=(r:{country:string;code?:string},c?:string)=>!c||r.country.toLowerCase()===c.toLowerCase()||(r.code||'').toLowerCase()===c.toLowerCase();
 const SRC='ParlGov (Döring and Manow), development version';
@@ -94,9 +94,8 @@ const {str,int,opt,oneOf}=A;
 const URL='https://www.bundeswahlleiterin.de/bundestagswahlen/2025/ergebnisse/opendata/btw25/csv/kerg2.csv';
 type Area={kind:'Bund'|'Land'|'Wahlkreis';no:string;name:string;land:string|null;electorate:number|null;voters:number|null;turnout:number|null;turnoutPrev:number|null;elected:string|null;
  parties:Map<string,{v1:number|null;p1:number|null;v2:number|null;p2:number|null;prev2:number|null;d2:number|null}>};
-let memo:{at:number;areas:Area[]}|null=null;
 const de=(s:any)=>{const t=String(s??'').trim();if(!t||t==='–')return null;const x=Number(t.replace(/\./g,'').replace(',','.'));return Number.isFinite(x)?x:null;};
-const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;const {csvRows}=await import('@/app/raw/formats');
+const load=(http:any)=>remembered<{areas:Area[]}>('bundeswahl',12*3600_000,async()=>{const {csvRows}=await import('@/app/raw/formats');
  const t:string=(await http.text(URL,{cacheMs:24*3600_000,timeoutMs:90_000})).replace(/^﻿/,'');const lines=t.split(/\r?\n/);const h=lines.findIndex(l=>l.startsWith('Wahlart;'));if(h<0)throw Error('Unexpected Bundeswahlleiterin file layout.');
  const m=new Map<string,Area>();const lands=new Map<string,string>();
  for(const x of csvRows(lines.slice(h).join('\n'),';')){const k=x.Gebietsart+'|'+x.Gebietsnummer;let a=m.get(k);if(!a){a={kind:x.Gebietsart as Area['kind'],no:x.Gebietsnummer,name:x.Gebietsname,land:x.UegGebietsart==='LAND'?x.UegGebietsnummer:null,electorate:null,voters:null,turnout:null,turnoutPrev:null,elected:null,parties:new Map()};m.set(k,a);}
@@ -104,7 +103,7 @@ const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo
   if(x.Gruppenart==='System-Gruppe'){if(x.Gruppenname==='Wahlberechtigte')a.electorate=de(x.Anzahl);if(x.Gruppenname==='Wählende'){a.voters=de(x.Anzahl);a.turnout=de(x.Prozent);a.turnoutPrev=de(x.VorpProzent);}continue;}
   const p=a.parties.get(x.Gruppenname)||{v1:null,p1:null,v2:null,p2:null,prev2:null,d2:null};if(x.Stimme==='1'){p.v1=de(x.Anzahl);p.p1=de(x.Prozent);}else if(x.Stimme==='2'){p.v2=de(x.Anzahl);p.p2=de(x.Prozent);p.prev2=de(x.VorpProzent);p.d2=de(x.DiffProzentPkt);}a.parties.set(x.Gruppenname,p);}
  const areas=[...m.values()];for(const a of areas)if(a.kind==='Wahlkreis'&&a.land)a.land=lands.get(a.land)||a.land;
- if(areas.filter(a=>a.kind==='Wahlkreis').length<290)throw Error('Bundeswahlleiterin file parsed to too few constituencies.');memo={at:Date.now(),areas};return memo;};
+ if(areas.filter(a=>a.kind==='Wahlkreis').length<290)throw Error('Bundeswahlleiterin file parsed to too few constituencies.');return {areas};});
 const r1=(x:number|null)=>x==null?null:Math.round(x*100)/100;
 const top=(a:Area,s:1|2)=>[...a.parties.entries()].filter(([,p])=>(s===1?p.v1:p.v2)!=null).sort((x,y)=>((s===1?y[1].v1:y[1].v2)||0)-((s===1?x[1].v1:x[1].v2)||0));
 const SRC='Die Bundeswahlleiterin, Bundestag election 2025 (final result)';

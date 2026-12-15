@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Lobbying registers and political donations. Specs: app/raw/sources/lobbying.ts. (US federal lobbying disclosures are in consumer-finance.ts.)
 
 const lgTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -11,7 +12,6 @@ const lgTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef
 export const euTransparencyRegister:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 type L={name:string;acronym:string;id:string;category:string;country:string;city:string;fte:number;persons:number;epPasses:number;interests:string[];costMin:number|null;costMax:number|null;budget:number|null;intermediaries:number;viaIntermediaries:number;clients:number;year:string|null;registered:string|null;website:string|null};
-let memo:{at:number;rows:L[]}|null=null;
 const tag=(b:string,t:string)=>{const m=new RegExp('<'+t+'>([^<]*)</'+t+'>').exec(b);return m?m[1].replace(/&amp;/g,'&').replace(/&apos;/g,"'").replace(/&quot;/g,'"').trim():'';};
 const range=(b:string)=>{const mi=/<min>(\d+)<\/min>/.exec(b),ma=/<max>(\d+)<\/max>/.exec(b);return {min:mi?Number(mi[1]):(ma?0:null),max:ma?Number(ma[1]):(mi?Number(mi[1]):null)};};
 const parse=(b:string):L=>{const fin=(/<closedYear[\s\S]*?<\/closedYear>/.exec(b)||[''])[0];const inter=(/<intermediaries>[\s\S]*?<\/intermediaries>/.exec(fin)||[''])[0];const rest=fin.replace(inter,'').replace(/<clients>[\s\S]*?<\/clients>/,'');
@@ -19,10 +19,10 @@ const parse=(b:string):L=>{const fin=(/<closedYear[\s\S]*?<\/closedYear>/.exec(b
  const tb=/<totalBudget[^>]*>[\s\S]*?<absoluteCost>([\d.]+)<\/absoluteCost>/.exec(rest);const mem=(/<members>([\s\S]*?)<\/members>\s*<EPAccredited/.exec(b)||['',''])[1];
  return {name:tag(b,'originalName'),acronym:tag(b,'acronym'),id:tag(b,'identificationCode'),category:tag(b,'registrationCategory'),country:tag((/<headOffice>[\s\S]*?<\/headOffice>/.exec(b)||[''])[0],'country'),city:tag((/<headOffice>[\s\S]*?<\/headOffice>/.exec(b)||[''])[0],'city'),fte:Number(tag(mem,'membersFTE'))||0,persons:Number(tag(mem,'members'))||0,epPasses:Number(tag(b,'EPAccreditedNumber'))||0,
   interests:[...((/<interests>([\s\S]*?)<\/interests>/.exec(b)||['',''])[1]).matchAll(/<name>([^<]*)<\/name>/g)].map(m=>m[1].replace(/&amp;/g,'&')),costMin:c.min,costMax:c.max,budget:tb?Number(tb[1]):null,intermediaries:(inter.match(/<intermediary>/g)||[]).length,viaIntermediaries:Math.round(via),clients:(fin.match(/<client>/g)||[]).length,year:tag(fin,'startDate').slice(0,4)||null,registered:tag(b,'registrationDate').slice(0,10)||null,website:tag(b,'webSiteURL')||null};};
-const load=async():Promise<L[]>=>{if(memo&&Date.now()-memo.at<24*3600_000)return memo.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
+const load=():Promise<L[]>=>remembered<L[]>('eu_transparency_register',24*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
  const path=await d.dumpFile('https://transparency-register.europa.eu/odplastorganisationxml_en',{maxAgeHours:168,maxMB:600,key:'eu-transparency-register.xml'});const s=await readFile(path,'utf8');const rows:L[]=[];
  let i=0;for(;;){const a=s.indexOf('<interestRepresentative>',i);if(a<0)break;const e=s.indexOf('</interestRepresentative>',a);if(e<0)break;rows.push(parse(s.slice(a,e)));i=e;}
- if(rows.length<12000)throw Error('Transparency Register parsed to only '+rows.length+' registrants.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<12000)throw Error('Transparency Register parsed to only '+rows.length+' registrants.');return rows;});
 const mid=(x:L)=>x.costMax==null?null:Math.round(((x.costMin??0)+x.costMax)/2);
 const out=(x:L)=>({organisation:x.name,acronym:x.acronym||null,category:x.category,country:x.country,lobbyingCostMinEUR:x.costMin,lobbyingCostMaxEUR:x.costMax,consultantsPaidEUR:x.viaIntermediaries||null,consultants:x.intermediaries,clients:x.clients||null,totalBudgetEUR:x.budget,staffFTE:Math.round(10*x.fte)/10,epAccessPasses:x.epPasses,interests:x.interests.length,financialYear:x.year,registered:x.registered,registerId:x.id,url:'https://transparency-register.europa.eu/searchregister-or-update/organisation-detail_en?id='+x.id});
 const CAT=['Companies & groups','Trade and business associations','Non-governmental organisations, platforms and networks and similar','Professional consultancies','Trade unions and professional associations','Think tanks and research institutions','Law firms','Academic institutions','Other organisations, public or mixed entities'];

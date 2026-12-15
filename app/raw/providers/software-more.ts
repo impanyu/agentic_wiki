@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-03 (live calls): F-Droid (f-droid.org/repo/index-v2.json, the official repository index, about
 // 76 MB, about 5,100 free and open-source Android apps) and Can I use (github.com/Fyrd/caniuse fulldata-json, CC BY 4.0,
 // browser feature support tables and browser version usage shares from StatCounter).
@@ -10,15 +11,14 @@ export const fdroid:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const URL='https://f-droid.org/repo/index-v2.json';
 type App={id:string;name:string;summary:string;categories:string[];license:string;added:string|null;updated:string|null;author:string|null;website:string|null;source:string|null;version:string|null;minSdk:number|null;targetSdk:number|null;permissions:number;antiFeatures:string[];donate:boolean};
-let memo:{at:number;rows:App[]}|null=null;
 const en=(o:any)=>o?(o['en-US']??o['en']??Object.values(o)[0]??''):'';
 const day=(ms:any)=>ms?new Date(Number(ms)).toISOString().slice(0,10):null;
-const load=async():Promise<App[]>=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.rows;
+const load=():Promise<App[]>=>remembered<App[]>('fdroid',12*3600_000,async()=>{
  const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const path=await d.dumpFile(URL,{maxAgeHours:24,maxMB:400,key:'fdroid-index-v2.json'});
  const g=JSON.parse(await readFile(path,'utf8'));const rows:App[]=[];
  for(const [id,p] of Object.entries<any>(g.packages||{})){const m=p.metadata||{};const vs=Object.values<any>(p.versions||{}).sort((x,z)=>(z.manifest?.versionCode||0)-(x.manifest?.versionCode||0));const v=vs[0]||{};const mf=v.manifest||{};
   rows.push({id,name:String(en(m.name)||id),summary:String(en(m.summary)||''),categories:m.categories||[],license:m.license||'',added:day(m.added),updated:day(m.lastUpdated),author:m.authorName??null,website:m.webSite??null,source:m.sourceCode??null,version:mf.versionName??null,minSdk:mf.usesSdk?.minSdkVersion??null,targetSdk:mf.usesSdk?.targetSdkVersion??null,permissions:(mf.usesPermission||[]).length,antiFeatures:Object.keys(v.antiFeatures||{}),donate:!!(m.donate||[]).length});}
- if(rows.length<3000)throw Error('F-Droid index parsed to only '+rows.length+' apps.');memo={at:Date.now(),rows};return rows;};
+ if(rows.length<3000)throw Error('F-Droid index parsed to only '+rows.length+' apps.');return rows;});
 const out=(x:App,i:number)=>({rank:i+1,app:x.name,appId:x.id,summary:x.summary,categories:x.categories.join(', '),license:x.license,author:x.author,added:x.added,lastUpdated:x.updated,version:x.version,minAndroidSdk:x.minSdk,targetSdk:x.targetSdk,permissions:x.permissions,antiFeatures:x.antiFeatures.join(', ')||null,acceptsDonations:x.donate?'yes':'no',sourceCode:x.source,website:x.website,url:'https://f-droid.org/packages/'+x.id+'/'});
 return {id:'fdroid',name:'F-Droid (Android open-source app store)',description:'F-Droid, the catalogue of free and open-source Android apps built from source: about 5,100 apps with category, licence, author, date added, last update, current version, target Android version, permission count and anti-features (tracking, ads, non-free network services). F-Droid publishes no download counts.',tools:[
  smTool('apps','Apps listed newest, most recently updated, or by fewest permissions, optionally by category, licence or text.',{order:opt(oneOf(['updated','added','permissions','name'],'Order: last update (default), date added, fewest permissions, or name.')),category:opt(str('Category (e.g. Internet, Multimedia, Navigation, Security, Games, Science & Education, System, Writing).',40)),license:opt(str('Licence identifier text (e.g. GPL-3.0, Apache-2.0, MIT).',40)),query:opt(str('Text in name, summary or id.',60)),noAntiFeatures:opt(A.bool('Only apps without anti-features.')),count:opt(int('How many (default 50, up to 1000).',1,1000))},

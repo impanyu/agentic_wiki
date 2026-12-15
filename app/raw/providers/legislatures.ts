@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // National parliaments' own open data (members, parties, votes, questions). Specs: app/raw/sources/legislatures.ts.
 
 const lsTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -45,11 +46,10 @@ const B='https://data.stortinget.no/eksport/';
 const msDate=(s:any)=>{const m=/\/Date\((-?\d+)/.exec(String(s||''));return m?new Date(+m[1]).toISOString().slice(0,10):null;};
 const period=async(http:any,p?:string)=>{if(p)return p;const j=await http.json(B+'stortingsperioder?format=json',{cacheMs:24*3600_000});return j.innevaerende_stortingsperiode.id as string;};
 const reps=async(http:any,p:string)=>{const j=await http.json(B+'representanter?stortingsperiodeid='+encodeURIComponent(p)+'&format=json',{cacheMs:24*3600_000,timeoutMs:90_000});return (j.representanter_liste||[]) as any[];};
-const qmemo=new Map<string,{at:number;rows:any[]}>();
-const questions=async(s:string)=>{const h=qmemo.get(s);if(h&&Date.now()-h.at<12*3600_000)return h.rows;const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
+const questions=(s:string)=>remembered<any[]>('stortinget:questions:'+s,12*3600_000,async()=>{const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');
  const p=await d.dumpFile(B+'skriftligesporsmal?sesjonid='+encodeURIComponent(s)+'&format=json',{maxAgeHours:24,maxMB:60,key:'stortinget-q-'+s});const j=JSON.parse(await readFile(p,'utf8'));
  const rows=(j.sporsmal_liste||[]).map((q:any)=>({from:q.sporsmal_fra?{name:(q.sporsmal_fra.fornavn+' '+q.sporsmal_fra.etternavn).trim(),id:q.sporsmal_fra.id,party:q.sporsmal_fra.parti?.navn||null,county:q.sporsmal_fra.fylke?.navn||null}:null,to:q.sporsmal_til_minister_tittel||null,sent:msDate(q.sendt_dato),answered:msDate(q.besvart_dato),title:String(q.tittel||'').replace(/\s+/g,' ').trim()}));
- qmemo.set(s,{at:Date.now(),rows});return rows;};
+ return rows;});
 const sess=(s?:string)=>{if(s){const m=/^(\d{4})/.exec(s.trim());if(!m)throw Error('Session like 2025-2026.');return m[1]+'-'+(+m[1]+1);}const d=new Date();const y=d.getUTCMonth()>=9?d.getUTCFullYear():d.getUTCFullYear()-1;return y+'-'+(y+1);};
 const gender=(k:any)=>k===1?'female':k===2?'male':null;
 const SRC='Stortinget open data';

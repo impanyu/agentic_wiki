@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-02 (live calls): New York DMV registrations (below) and Washington State Department of Licensing "Electric Vehicle Population Data"
 // (data.wa.gov Socrata f6w7-q2d2), one row per registered battery-electric or plug-in hybrid vehicle; grouped on the server.
 
@@ -52,10 +53,9 @@ export const bnetzaCharging:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const PAGE='https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/start.html';
 type C={id:string;operator:string;name:string;fast:boolean;points:number;kw:number;since:string|null;postcode:string;city:string;district:string;state:string;lat:number|null;lon:number|null;payment:string;hours:string;plugs:string[];pointKw:number[]};
-let memo:{at:number;rows:C[];stand:string}|null=null;
 const de=(s:string)=>{const t=String(s||'').trim();if(!t)return null;const x=Number(t.replace(/\./g,'').replace(',','.'));return Number.isFinite(x)?x:null;};
 const iso=(s:string)=>{const m=/^(\d\d)\.(\d\d)\.(\d{4})$/.exec(String(s||'').trim());return m?m[3]+'-'+m[2]+'-'+m[1]:null;};
-const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo;
+const load=(http:any)=>remembered<{rows:C[];stand:string}>('bnetza_charging',12*3600_000,async()=>{
  const page:string=await http.text(PAGE,{cacheMs:24*3600_000,timeoutMs:60_000});const m=/https:\/\/data\.bundesnetzagentur\.de\/[^"']*Ladesaeulenregister_BNetzA_(\d{4}-\d\d-\d\d)\.csv/.exec(page);
  if(!m)throw Error('No link to the Ladesäulenregister CSV on the Bundesnetzagentur page.');
  const d=await import('@/app/raw/dump');const {readFile}=await import('fs/promises');const {csvRows}=await import('@/app/raw/formats');
@@ -63,7 +63,7 @@ const load=async(http:any)=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo
  const rows:C[]=[];for(const x of csvRows(t,';')){const id=String(x['Ladeeinrichtungs-ID']||'').trim();if(!id)continue;const plugs:string[]=[];const pk:number[]=[];
   for(let i=1;i<=6;i++){const s=String(x['Steckertypen'+i]||'').trim();if(!s)continue;for(const q of s.split(/\s*;\s*/))if(q)plugs.push(q);const k=de(x['Nennleistung Stecker'+i]);if(k!=null)pk.push(k);}
   rows.push({id,operator:String(x.Betreiber||'').trim(),name:String(x['Anzeigename (Karte)']||'').trim(),fast:/schnell/i.test(x['Art der Ladeeinrichtung']||''),points:Number(x['Anzahl Ladepunkte'])||0,kw:de(x['Nennleistung Ladeeinrichtung [kW]'])||0,since:iso(x.Inbetriebnahmedatum),postcode:String(x.Postleitzahl||'').trim(),city:String(x.Ort||'').trim(),district:String(x['Kreis/kreisfreie Stadt']||'').trim(),state:String(x.Bundesland||'').trim(),lat:de(x['Breitengrad']),lon:de(x['Längengrad']),payment:String(x.Bezahlsysteme||'').trim(),hours:String(x['Öffnungszeiten']||'').trim(),plugs,pointKw:pk});}
- if(rows.length<80000)throw Error('Ladesäulenregister parsed to only '+rows.length+' charging devices.');memo={at:Date.now(),rows,stand:m[1]};return memo;};
+ if(rows.length<80000)throw Error('Ladesäulenregister parsed to only '+rows.length+' charging devices.');return {rows,stand:m[1]};});
 // Power class of a device = its most powerful charging point (a 2 x 22 kW AC pillar is rated 44 kW as a device).
 const pclass=(k:number)=>k<=22?'up to 22 kW (AC)':k<50?'23-49 kW':k<150?'50-149 kW':k<300?'150-299 kW':'300 kW and more';
 const BY=['operator','state','district','city','powerClass','plug','year'];

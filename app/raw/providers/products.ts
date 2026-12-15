@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Product sources, studied 2026-12-01 (live calls): EPA fuel economy (fueleconomy.gov vehicles.csv, every US model since
 // 1984), NHTSA 5-Star Safety Ratings API, and the Open Food Facts family (food, beauty, pet food, other products).
 
@@ -74,14 +75,13 @@ const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['
 const PAGE='https://www.gov.uk/government/statistical-data-sets/vehicle-licensing-statistics-data-files';
 const TABLE={licensed:'VEH0120_UK',new:'VEH0160_UK'} as const;
 const BODY=['Cars','Motorcycles','Light goods vehicles','Heavy goods vehicles','Buses and coaches','Other vehicles'];
-const cache=new Map<string,{at:number;cols:string[];rows:{body:string;make:string;genModel:string;model:string;fuel:string;status:string;v:number[]}[]}>();
-const load=async(http:any,kind:'licensed'|'new')=>{const c=cache.get(kind);if(c&&Date.now()-c.at<12*3600_000)return c;
+const load=(http:any,kind:'licensed'|'new')=>remembered<{cols:string[];rows:{body:string;make:string;genModel:string;model:string;fuel:string;status:string;v:number[]}[]}>('uk_vehicles:'+kind,12*3600_000,async()=>{
  const html=await http.text(PAGE,{cacheMs:24*3600_000}) as string;const url=html.match(new RegExp('https://assets\\.publishing\\.service\\.gov\\.uk/[^"]*df_'+TABLE[kind]+'\\.csv'))?.[0];
  if(!url)throw Error('DfT vehicle licensing page no longer links table '+TABLE[kind]+'.');const d=await import('@/app/raw/dump');
  const path=await d.dumpFile(url,{maxAgeHours:30*24,maxMB:120,key:'dft-'+url.split('/').slice(-2).join('-')});let cols:string[]=[];const rows:any[]=[];
  for await(const r of d.records(path)){if(!cols.length)cols=Object.keys(r).filter(k=>/^\d{4}( Q\d)?$/.test(k));
   rows.push({body:r.BodyType,make:r.Make,genModel:r.GenModel,model:r.Model,fuel:r.Fuel,status:r.LicenceStatus||'',v:cols.map(k=>Number(r[k])||0)});}
- const e={at:Date.now(),cols,rows};cache.set(kind,e);return e;};
+ return {cols,rows};});
 const GROUP=['make','genModel','model','fuel'];
 return {id:'uk_vehicles',name:'UK vehicle licensing statistics (DfT)',description:'The UK Department for Transport\'s vehicle licensing statistics from the DVLA register: every licensed vehicle and every new registration in the UK by body type, make, model and fuel, quarterly since the mid-1990s — the most-owned and best-selling cars, motorbikes, vans and their electric shares.',tools:[
  tool('ranking','Makes, models or fuels ranked by vehicles on the road (licensed) or new registrations in a quarter or year.',{kind:oneOf(['licensed','new'],'licensed = vehicles on the road at the end of a quarter; new = first registrations during a quarter or year.'),bodyType:opt(oneOf(BODY,'Body type (default Cars).')),groupBy:opt(oneOf(GROUP,'Rank makes, model ranges (genModel, e.g. FORD FIESTA), exact models or fuels (default genModel).')),period:opt(str('Quarter ("2025 Q4") or, for new registrations, a year ("2025"); default the latest quarter (licensed) or latest full year (new).',7,/^\d{4}( Q[1-4])?$/)),make:opt(str('Only this make.',60)),fuel:opt(str('Only this fuel (Petrol, Diesel, Battery electric, Hybrid electric (petrol), Plug-in hybrid electric (petrol)…).',60)),includeSorn:opt(oneOf(['yes','no'],'Licensed only: also count vehicles declared off the road (SORN); default no.')),count:opt(int('How many (default 100, up to 5000).',1,5000))},
@@ -136,15 +136,14 @@ const BASE='https://www.kba.de';const PAGE=BASE+'/DE/Statistik/Produktkatalog/pr
 const COLS={total:3,diesel:6,hybrid:9,phev:27,bev:36,awd:39,convertible:42} as const;
 const files=async(http:any)=>{const h=await http.text(PAGE,{cacheMs:12*3600_000}) as string;
  return [...h.matchAll(/href="(\/SharedDocs\/Downloads\/DE\/Statistik\/Fahrzeuge\/FZ10\/fz10_(\d{4})_(\d\d)\.xlsx[^"]*)"/g)].map(m=>({url:BASE+m[1].replace(/&amp;/g,'&'),month:m[2]+'-'+m[3]})).sort((p,q)=>q.month.localeCompare(p.month));};
-const cache=new Map<string,{at:number;rows:any[]}>();
 const load=async(http:any,month?:string)=>{const fs=await files(http);if(!fs.length)throw Error('KBA FZ10 page lists no files.');const f=month?fs.find(x=>x.month===month):fs[0];
- if(!f)throw Error('KBA lists FZ10 for '+fs.map(x=>x.month).join(', ')+' only.');const c=cache.get(f.month);if(c&&Date.now()-c.at<24*3600_000)return {month:f.month,rows:c.rows};
+ if(!f)throw Error('KBA lists FZ10 for '+fs.map(x=>x.month).join(', ')+' only.');const rows=await remembered<any[]>('kba_new_cars:'+f.month,24*3600_000,async()=>{
  const d=await import('@/app/raw/dump');const path=await d.dumpFile(f.url,{maxAgeHours:30*24,maxMB:20,key:'kba-fz10-'+f.month+'.xlsx'});
  const ExcelJS=(await import('exceljs')).default;const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(path);const ws=wb.worksheets.find(w=>/FZ 10/.test(w.name));if(!ws)throw Error('FZ10 workbook has no FZ 10 sheet.');
  const rows:any[]=[];ws.eachRow({includeEmpty:false},r=>{const v=(r.values as any[]).slice(1).map(x=>x&&typeof x==='object'?(x.result??x.richText?.map((t:any)=>t.text).join('')??null):x);const make=String(v[1]??'').trim(),model=String(v[2]??'').trim();
   if(!make||typeof v[3]!=='number'&&v[3]!=='-')return;if(/^(Marke|NEUZULASSUNGEN INSGESAMT)/.test(make))return;const n=(i:number)=>typeof v[i]==='number'?v[i]:0;
   const total=/ ZUSAMMEN$/.test(make);rows.push({make:total?make.replace(/ ZUSAMMEN$/,''):make,model:total?null:model,makeTotal:total,...Object.fromEntries(Object.entries(COLS).flatMap(([k,i])=>[[k+'Month',n(i)],[k+'Ytd',n(i+1)]]))});});
- cache.set(f.month,{at:Date.now(),rows});return {month:f.month,rows};};
+ return rows;});return {month:f.month,rows};};
 return {id:'kba_new_cars',name:'KBA new car registrations by model (Germany)',description:'Germany\'s Federal Motor Transport Authority (Kraftfahrt-Bundesamt) monthly table FZ 10: new passenger car registrations by make and model series for the month and the year to date, with diesel, hybrid, plug-in hybrid, battery-electric, four-wheel-drive and convertible counts — Germany\'s official best-selling-car figures.',tools:[
  tool('ranking','Makes or models ranked by new registrations in a month or the year to date, optionally only one drive type.',{groupBy:opt(oneOf(['model','make'],'Rank models (default) or makes.')),month:opt(str('Month (YYYY-MM; default the latest published).',7,/^\d{4}-\d\d$/)),period:opt(oneOf(['month','ytd'],'The month alone or January to that month (default ytd).')),drive:opt(oneOf(Object.keys(COLS),'Only cars of this kind: total (default), diesel, hybrid (incl. plug-in), phev, bev (battery electric), awd, convertible.')),make:opt(str('Only this make.',40)),count:opt(int('How many (default 100).',1,1000))},
   async(a,{http})=>{const {month,rows}=await load(http,a.month);const k=(a.drive||'total')+(a.period==='month'?'Month':'Ytd');const tk='total'+(a.period==='month'?'Month':'Ytd');

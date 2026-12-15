@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Introduced and invasive species. Specs: app/raw/sources/invasive-species.ts.
 
 const grTool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
@@ -23,10 +24,9 @@ const lists=async(http:any):Promise<D[]>=>{const j=await http.json(G+'dataset/se
 type C={taxa:number;terrestrial:number;freshwater:number;marine:number};
 const counts=async(http:any,key:string):Promise<C>=>{const j=await http.json(G+'species/search?datasetKey='+key+'&origin=SOURCE&limit=0&facet=habitat',{cacheMs:7*24*3600_000,timeoutMs:60_000});
  const h:Record<string,number>={};for(const f of j.facets||[])for(const c of f.counts||[])h[c.name]=c.count;return {taxa:j.count||0,terrestrial:h.TERRESTRIAL||0,freshwater:h.FRESHWATER||0,marine:h.MARINE||0};};
-const memo=new Map<string,{at:number;rows:any[]}>();
-const ranked=async(http:any,kinds:string[])=>{const k=kinds.join(',');const m=memo.get(k);if(m&&Date.now()-m.at<24*3600_000)return m.rows;const l=(await lists(http)).filter(d=>kinds.includes(d.kind));const out:any[]=[];
+const ranked=async(http:any,kinds:string[])=>{const k=kinds.join(',');return remembered<any[]>('griis:ranked:'+k,24*3600_000,async()=>{const l=(await lists(http)).filter(d=>kinds.includes(d.kind));const out:any[]=[];
  for(let i=0;i<l.length;i+=4)await Promise.all(l.slice(i,i+4).map(async d=>{const c=await counts(http,d.key);out.push({area:d.area,kind:d.kind,introducedTaxa:c.taxa,terrestrial:c.terrestrial,freshwater:c.freshwater,marine:c.marine,checklistUpdated:d.modified,datasetKey:d.key,url:'https://www.gbif.org/dataset/'+d.key});}));
- memo.set(k,{at:Date.now(),rows:out});return out;};
+ return out;});};
 const findList=async(http:any,name:string)=>{const l=await lists(http);const t=name.trim().toLowerCase();const d=l.find(x=>x.area.toLowerCase()===t&&x.kind==='country')||l.find(x=>x.area.toLowerCase()===t)||l.find(x=>x.area.toLowerCase().startsWith(t))||l.find(x=>x.area.toLowerCase().includes(t));if(!d)throw Error('No GRIIS checklist for "'+name+'".');return d;};
 return {id:'griis',name:'GRIIS (Global Register of Introduced and Invasive Species)',description:'The IUCN Invasive Species Specialist Group\'s Global Register of Introduced and Invasive Species: verified checklists of introduced (alien) plants, animals, fungi and microbes for about 200 countries plus islands, overseas territories and protected areas, published on GBIF. Countries ranked by registered introduced taxa (terrestrial, freshwater, marine), each country\'s checklist, and every country where a given species is registered as introduced.',tools:[
  grTool('countries','Countries (or territories and protected areas) ranked by introduced taxa registered in GRIIS.',{kind:opt(oneOf(['country','part','protected_area','all'],'Checklists: whole countries (default), islands and territories, protected areas, or all.')),order:opt(oneOf(['taxa','terrestrial','freshwater','marine'],'Rank by (default all taxa).')),count:opt(int('How many (default 50).',1,400))},

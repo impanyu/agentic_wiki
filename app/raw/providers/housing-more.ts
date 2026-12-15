@@ -1,5 +1,6 @@
 import type {ProviderDef,ToolDef,Arg} from '@/app/public-data/sources';
 import {A} from '@/app/public-data/sources';
+import {remembered} from '@/app/raw/memory';
 // Studied 2026-12-03 (live download): FHFA House Price Index master file www.fhfa.gov/hpi/download/monthly/hpi_master.csv
 // (about 17 MB, public domain). Columns hpi_type,hpi_flavor,frequency,level,place_name,place_id,yr,period,index_nsa,
 // index_sa. Used here: traditional purchase-only (monthly USA and divisions; quarterly states, divisions and the 100
@@ -13,12 +14,11 @@ const {str,int,opt,oneOf}=A;
 const URL='https://www.fhfa.gov/hpi/download/monthly/hpi_master.csv';
 type Pt={t:string;v:number};type Series={flavor:string;freq:string;level:string;place:string;id:string;pts:Pt[]};
 const LEVEL:Record<string,string>={state:'State',metro:'MSA',division:'USA or Census Division'};
-let memo:{at:number;s:Map<string,Series>}|null=null;
-const load=async()=>{if(memo&&Date.now()-memo.at<12*3600_000)return memo.s;const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:60,key:'fhfa-hpi-master.csv'});const s=new Map<string,Series>();
+const load=()=>remembered<Map<string,Series>>('fhfa_hpi',12*3600_000,async()=>{const d=await import('@/app/raw/dump');const path=await d.dumpFile(URL,{maxAgeHours:7*24,maxMB:60,key:'fhfa-hpi-master.csv'});const s=new Map<string,Series>();
  for await(const r of d.records(path)){if(r.hpi_type!=='traditional'||(r.hpi_flavor!=='purchase-only'&&r.hpi_flavor!=='all-transactions'))continue;const v=d.num(r.index_sa)??d.num(r.index_nsa);if(v==null)continue;
   const k=r.hpi_flavor+'|'+r.frequency+'|'+r.place_id;let x=s.get(k);if(!x){x={flavor:r.hpi_flavor!,freq:r.frequency!,level:r.level!,place:r.place_name!,id:r.place_id!,pts:[]};s.set(k,x);}
   x.pts.push({t:r.frequency==='monthly'?r.yr+'-'+String(r.period).padStart(2,'0'):r.yr+'-Q'+r.period,v});}
- if(s.size<400)throw Error('FHFA HPI file parsed to only '+s.size+' series.');for(const x of s.values())x.pts.sort((a,b)=>a.t.localeCompare(b.t));memo={at:Date.now(),s};return s;};
+ if(s.size<400)throw Error('FHFA HPI file parsed to only '+s.size+' series.');for(const x of s.values())x.pts.sort((a,b)=>a.t.localeCompare(b.t));return s;});
 const ch=(p:Pt[],back:number)=>p.length>back?Math.round(1000*(p[p.length-1].v/p[p.length-1-back].v-1))/10:null;
 const pick=(s:Map<string,Series>,level:string,flavor:string)=>[...s.values()].filter(x=>x.level===LEVEL[level]&&x.flavor===flavor&&x.freq==='quarterly');
 return {id:'fhfa_hpi',name:'FHFA House Price Index',description:'The US Federal Housing Finance Agency\'s repeat-sales House Price Index for single-family homes with Fannie Mae or Freddie Mac mortgages: quarterly indexes for every state and about 400 metro areas (many from 1975), a monthly national index, and price changes over one, five and ten years.',tools:[
