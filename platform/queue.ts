@@ -10,7 +10,7 @@ export type Pool=string;
 export type Task={id:string;kind:string;pool:Pool;target:string;priority:number;status:string;payload:Record<string,unknown>;parent_id:string|null;requested_by:string;attempts:number;result:Record<string,unknown>|null;created_at:string};
 // In SQL: the work of agents (and people), not the runs of jobs.
 export const AGENT_WORK="position('.' in pool)=0";
-export const INSTANCE=process.env.RANKWIKI_INSTANCE||(process.env.RANKWIKI_ROLE||'app')+':'+(process.env.PORT||'');
+export const INSTANCE=process.env.PLATFORM_INSTANCE||process.env.RANKWIKI_INSTANCE||(process.env.PLATFORM_ROLE||process.env.RANKWIKI_ROLE||'app')+':'+(process.env.PORT||'');
 
 export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string;message?:number}):Promise<{id:string;created:boolean}>{
  const payload=t.payload||{};

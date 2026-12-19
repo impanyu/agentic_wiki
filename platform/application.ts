@@ -1,6 +1,6 @@
 import type {Db,Queryable,Row} from './db';import type {Kind} from './classes';import type {Caller,Layer} from './layers';import {seenFrom} from './layers';import type {Value} from './language/interpreter';
 // What an application gives the platform. The platform is general: it knows classes, objects, methods, jobs, messages
-// and layers, and nothing of any one application. An application (RankWiki is one) is installed into it: its native
+// and layers, and nothing of any one application. An application is installed into it: its native
 // operations (methods written in the host language, for what the platform's language is not allowed to do), and the
 // kinds of work its agents know. The platform reads an application only through what is installed here.
 //
