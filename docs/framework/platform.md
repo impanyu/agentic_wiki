@@ -42,7 +42,13 @@
 
 代理没有文件、没有外部库、没有宿主语言；只能用平台的原生类和自己建的类。
 
-**语言**（一段文本，用 `class.define({source, reason})` 提交；整段生效或整段不生效；不讲书写先后；出错指出行号）：
+**语言**（一段文本，用 `class.define({source, reason})` 提交；不讲书写先后；出错指出行号）：
+
+- **按块生效（2026-12-18）**：文本里每个类、每个作业各自独立。对的照存，错的不存并在 `problems` 里逐条给出行号和原因；一个新类的字段对、方法错，就先存成不带方法的类。整段没有一块能存时才算出错。块内从严：方法有错就不存，运行出错就停在那一步，已做的改动记在同一个任务下可撤回。
+- **对象（2026-12-18）**：`<类>.get`、`list`、`create`、`new` 给出的是对象：`b.height` 读字段，`b.raise(2)` 或 `b.raise({by_m: 2})` 调方法（按参数顺序或按名字），`new tower({id, floors}, "原因")` 建对象；方法里 `this` 是对象本身，`super.raise(1)` 调所继承的类的同名方法。
+- **读得宽（2026-12-18）**：同一个意思的常见写法都认：`let/const/var`、`function`、箭头函数、`for (… of …)`、计数循环、`+=`、`++`、模板字符串、`throw`、`try/catch/finally`、`typeof`、`?.`；列表有 `map/filter/find/some/every/reduce/includes/join/sort/push`，文本有 `trim/split/includes/replace/toLowerCase` 等；`Object.keys`、`Math.round`、`JSON.parse` 等名字也认。这些都是解释器自己的清单，宿主语言的任何东西都碰不到。
+
+写法：
 
 ```
 class building {

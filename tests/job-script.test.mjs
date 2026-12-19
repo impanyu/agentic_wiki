@@ -85,7 +85,10 @@ test('only the agent\'s tools can be called; nothing of the host is reachable',a
  const r=await run('view.set({})',host());assert.equal(r.ok,false);assert.match(r.error.message,/not one of your tools/);
  for(const src of ['let o = {}\nreturn o.constructor','let o = {}\nreturn o["__proto__"]','let s = "a"\nreturn s.constructor','return process','return globalThis','let o = {}\no.__proto__ = 1','let f = len\nreturn f']){
   const x=await run(src,host());assert.equal(x.ok,false,src);}
- const m=await run('let s = "abc"\nreturn s.toUpperCase()',host());assert.equal(m.ok,false);
+ // The methods of texts and lists are the interpreter's own list of names, never the host's.
+ const m=await run('let s = "abc"\nreturn s.toUpperCase()',host());assert.equal(m.returned,'ABC');
+ for(const src of ['return "a".constructor("return process")()','return [1].constructor','return [1].map.call(1)','return "a".__proto__','let o = {}\nreturn o.hasOwnProperty("a")','return (x => x).constructor("return 1")()','return [1].at(0)']){
+  const x=await run(src,host());assert.equal(x.ok,false,src);}
 });
 
 test('check accepts a correct script and reports what it uses',()=>{
@@ -164,4 +167,40 @@ return {first: b.height, top: building.tallest(1), made: t.id}`,h);
  // In a method: this is the object.
  const m=await run('let this = args.this; this.raise(5)\nreturn this.height',h,{args:{class:'building',id:'b2',this:{id:'b2',height:30}}});
  assert.equal(m.returned,30);assert.deepEqual(calls.at(-1),['building.raise','{"by_m":5,"id":"b2"}']);
+});
+
+test('the language reads the usual ways of writing the same thing: const, function, arrows, list and text methods, +=, ++, counted loops, template texts, throw and finally',async()=>{
+ const h=host({'data.read':()=>({rows:[{id:'a',n:3,tags:['x','y']},{id:'b',n:10,tags:[]},{id:'c',n:7,tags:['y']}]})});
+ const r=await run(`const rows = data.read({class: "c"}).rows;
+var total = 0;
+for (let i = 0; i < rows.length; i++) { total += rows[i].n; }
+let count = 0; for (const r of rows) count++;
+function double(x) { return x * 2; }
+const big = rows.filter(r => r.n > 5).map((r, i) => \`\${i}:\${r.id.toUpperCase()}=\${double(r.n)}\`);
+const sum = rows.reduce((a, r) => a + r.n, 0);
+const byN = rows.map(r => r.id).sort((a, b) => a < b ? 1 : -1);
+const tagged = rows.find(r => r.tags.includes("y") && r.tags.length === 1);
+let names = []; for (k in rows[0]) { names.push(k) }
+let caught = null, done = false;
+try { if (typeof sum === "number") throw new Error("too " + "big"); } catch (e) { caught = e.message } finally { done = true }
+const add = function (a, b) { return a + b };
+const deep = rows[0]?.missing?.deeper ?? "none";
+return {total, count, big, sum, byN, tagged: tagged.id, names, caught, done, added: add(2, 3), deep,
+  some: rows.some(r => r.n === 10), every: rows.every(r => r.n > 5), keys: Object.keys({a: 1, b: 2}), round: Math.round(2.6),
+  text: " A,b ".trim().toLowerCase().split(","), json: JSON.parse(JSON.stringify({a: [1, 2]})).a[1], undef: undefined, joined: [1, 2, 3].map(x => x * x).join("-")}`,h);
+ assert.equal(r.ok,true,JSON.stringify(r.error));
+ assert.deepEqual(r.returned,{total:20,count:3,big:['0:B=20','1:C=14'],sum:20,byN:['c','b','a'],tagged:'c',names:['id','n','tags'],caught:'too big',done:true,added:5,deep:'none',
+  some:true,every:false,keys:['a','b'],round:3,text:['a','b'],json:2,undef:null,joined:'1-4-9'});
+ assert.equal(h.calls.length,1);
+ // The checks follow: names set by const, function and arrow parameters are known; a tool not held is still refused.
+ assert.equal(check('const f = (a, b) => a + b\nfunction g(x) { return f(x, 1) }\nfor (let i = 0; i < 3; i++) { g(i) }\nreturn [1].map(x => g(x))',TOOLS).ok,true);
+ assert.match(check('return [1].map(x => page.rebuild({}))',TOOLS).problems[0],/"page.rebuild" is not one of your tools/);
+ assert.match(check('return [1].map(x => y)',TOOLS).problems[0],/"y" is used before it is set/);
+ // A loop that does not end is still stopped by the budget; a thrown error not caught fails the run with its line.
+ assert.match((await run('for (let i = 0; i >= 0; i++) { }',h,{budget:{maxSteps:5000}})).error.message,/budget of 5000 steps/);
+ const t=await run('let a = 1\nthrow "no good"',h);assert.equal(t.ok,false);assert.deepEqual(t.error,{line:2,message:'no good'});
+ assert.match((await run('let n = 5\nn.map(x => x)',h)).error.message,/"map" is called on a number/);
+ assert.match((await run('let n = 5\nn(1)',h)).error.message,/"n" is a number, not a function/);
+ // A function given to a tool does not leave the run as code.
+ const g=host();await run('data.write({f: x => x})',g);assert.deepEqual(g.calls[0].args,{f:'[function]'});
 });

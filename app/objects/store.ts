@@ -897,17 +897,21 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
 // (app/objects/define.ts): each is made or brought up to what the text says, through the same writes as everything else.
 export async function define(db:EntityDb,c:Caller,a:{source?:unknown;reason?:unknown}):Promise<unknown>{
  const {parseDefs}=await import('./define');const defs=parseDefs(String(a.source||''));const reason=reasonOf(a.reason);
- // One text is one change: all of it is defined or none of it.
- return await db.tx(async t=>defineAll({...db,query:t.query} as EntityDb,c,defs,reason));
+ // Each class and each job of the text stands on its own: what is right is defined, what is not is left out and
+ // reported with why (problems). When nothing of the text can be defined, that is an error.
+ return await db.tx(async t=>defineAll({...db,query:t.query} as EntityDb,c,defs as never,reason));
 }
-async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[]},reason:string):Promise<unknown>{const done:Row[]=[];
+async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[];problems?:string[]},reason:string):Promise<unknown>{const done:Row[]=[];const problems=[...(defs.problems||[])];
+ // One part of the text: its writes are kept, or undone together when it fails.
+ let n=0;const part=async(what:string,fn:()=>Promise<void>):Promise<boolean>=>{const sp='def_'+(++n);await db.query('savepoint '+sp);
+  try{await fn();await db.query('release savepoint '+sp);return true;}catch(e){await db.query('rollback to savepoint '+sp);problems.push(what+': '+String((e as Error).message));return false;}};
  // The order things are written in does not matter: a class comes after the class it extends, and a new class exists
  // (without its methods) before any method is checked, so methods may call classes written further down.
  const all=defs.classes as never[] as import('./define').Defs['classes'];const sorted:typeof all=[];
  const place=(k:typeof all[number],seen:string[]=[])=>{if(sorted.includes(k)||seen.includes(k.name))return;const up=all.find(x=>x.name===k.extends);if(up)place(up,[...seen,k.name]);sorted.push(k);};
  for(const k of all)place(k);
  const made=new Set<string>();
- for(const k of sorted){const cur=await kindOf(db,k.name);
+ for(const k of sorted)await part('class '+k.name+' is not defined',async()=>{const cur=await kindOf(db,k.name);
   // A class with no layer named belongs where it is already, else where the class it extends is (if the caller works there), else to the caller's layer.
   const up=k.extends?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes[0];
   // In the shape the class is kept in, so that the same text again is no change.
@@ -917,9 +921,10 @@ async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[]},re
    ...(k.title?{title:k.title}:{}),...(k.means?{means:k.means}:{}),...(k.history?{history:k.history}:{}),extends:k.extends||null};
   if(!cur&&k.methods.length&&sorted.length>1){await put(db,c,META,k.name,{...data,methods:null},reason,'save');made.add(k.name);}
   else done.push({class:k.name,...await put(db,c,META,k.name,data,reason,'save'),data});
-  if(made.has(k.name))done.push({class:k.name,created:true,data});}
- for(const d of done)if(made.has(String(d.class)))await put(db,c,META,String(d.class),d.data as Row,reason,'save');
+  if(made.has(k.name))done.push({class:k.name,created:true,data});});
+ for(const d of done)if(made.has(String(d.class)))await part('class '+String(d.class)+' is defined without its methods',()=>put(db,c,META,String(d.class),d.data as Row,reason,'save').then(()=>{}));
  const jobKind=await need(db,'job');
- for(const j of defs.jobs as never[] as import('./define').Defs['jobs'])done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});
- return {defined:done.map(d=>({...(d.class?{class:d.class}:{job:d.job}),...(d.unchanged?{unchanged:true}:d.created?{created:true}:{changed:d.changed})}))};
+ for(const j of defs.jobs as never[] as import('./define').Defs['jobs'])await part('job '+j.id+' is not defined',async()=>{done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});});
+ if(!done.length)throw new Error(problems.join(' '));
+ return {...(problems.length?{problems,note:'The rest of the text is defined. Correct what is listed in problems and define it again (what is already defined is not changed by the same text).'}:{}),defined:done.map(d=>({...(d.class?{class:d.class}:{job:d.job}),...(d.unchanged?{unchanged:true}:d.created?{created:true}:{changed:d.changed})}))};
 }

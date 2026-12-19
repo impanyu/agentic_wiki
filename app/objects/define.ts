@@ -24,11 +24,12 @@ export type FieldDef={key:string;type:string;means?:string;required?:boolean;uni
 export type MethodDef={name:string;means:string;script:string;static?:boolean;params?:string[]};
 export type ClassDef={name:string;extends?:string;layer?:string;title?:string;means?:string;history?:string;fields:FieldDef[];methods:MethodDef[]};
 export type JobDef={id:string;title:string;triggers:{every?:string;on?:string;action?:string;field?:string}[];script:string};
-export type Defs={classes:ClassDef[];jobs:JobDef[]};
+// problems: the classes and jobs of the text that could not be read, each with its line and why — the rest is defined.
+export type Defs={classes:ClassDef[];jobs:JobDef[];problems:string[]};
 const WORD=/^[a-z][a-z0-9_]*$/,TYPES=['text','number','date','flag','list','json','ref'],DIRECTIVES=['layer','title','means','history'];
 
 export function parseDefs(src:string):Defs{
- const out:Defs={classes:[],jobs:[]};let i=0;
+ const out:Defs={classes:[],jobs:[],problems:[]};let i=0;
  const lineAt=(p:number)=>src.slice(0,p).split('\n').length;
  const fail=(msg:string,p=i):never=>{throw new Error('Line '+lineAt(p)+': '+msg);};
  const skip=(inLine=false)=>{for(;;){const c=src[i];if(c===' '||c==='\t'||c==='\r'||(!inLine&&c==='\n')){i++;continue;}if((c==='/'&&src[i+1]==='/')||c==='#'){while(i<src.length&&src[i]!=='\n')i++;continue;}return;}};
@@ -99,8 +100,14 @@ export function parseDefs(src:string):Defs{
    else break;}
   j.title=str()||'';j.script=block();out.jobs.push(j);};
 
- for(;;){skip();if(i>=src.length)break;const at=i;const w=word('"class" or "job"',/[a-z]/);
-  if(w==='class')klass();else if(w==='job')job();else fail('expected "class" or "job" (got "'+w+'")',at);}
- if(!out.classes.length&&!out.jobs.length)throw new Error('Nothing is defined: write "class <name> { … }" or "job <layer>.<name> … { … }".');
+ // Each class and each job is read on its own: one that cannot be read is left out and reported, and reading goes on
+ // after it (past its { … }, or at the next line that starts a class or a job).
+ for(;;){skip();if(i>=src.length)break;const at=i;
+  try{const w=word('"class" or "job"',/[a-z]/);
+   if(w==='class')klass();else if(w==='job')job();else fail('expected "class" or "job" (got "'+w+'")',at);}
+  catch(e){const what=/^\s*(class|job)\s+([A-Za-z0-9_.]+)/.exec(src.slice(at));out.problems.push((what?what[1]+' '+what[2]+' is not defined — ':'')+String((e as Error).message));
+   i=at;const open=src.indexOf('{',at),next=src.slice(at+1).search(/\n\s*(class|job)\s/);
+   if(open>=0&&(next<0||open<at+1+next)){i=open;try{block();}catch{i=src.length;}}else i=next<0?src.length:at+1+next;}}
+ if(!out.classes.length&&!out.jobs.length)throw new Error(out.problems.length?out.problems.join(' '):'Nothing is defined: write "class <name> { … }" or "job <layer>.<name> … { … }".');
  return out;
 }

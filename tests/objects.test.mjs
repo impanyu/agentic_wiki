@@ -400,8 +400,19 @@ job data.tower_watch on changed where class = tower { return args.message.target
  await assert.rejects(o.act(db,data,{class:'building',action:'demolish',id:'hall'}),/"approved" is not true/);
  // The same text again changes nothing; an edited text brings the class up to it.
  {const again=await o.define(db,data,{source,reason:'again'});assert.deepEqual(again.defined.map(d=>d.unchanged),[true,true,true,true],JSON.stringify(again)+JSON.stringify((await o.history(db,data,{class:'class',id:'building'})).versions[0]));}
- await assert.rejects(o.define(db,data,{source:'class half_a {\n size: number\n}\nclass half_b extends nothing_there {\n size: number\n}',reason:'half'}),/no class "nothing_there"/);
- await assert.rejects(o.list(db,data,{class:'half_a'}),/No class/);
+ // Each class and job of a text stands on its own: what is right is defined, what is wrong is left out and said, with its line.
+ {const half=await o.define(db,data,{source:'class half_a {\n size: number\n}\nclass half_b extends nothing_there {\n size: number\n}\nclass half_c {\n size: metres\n}\nclass half_d {\n size: number\n method grow() { return page.rebuild({}) }\n method ok() { return 1 }\n}\njob data.half_e every 1d { return half_a.list({}) }\njob data.half_f every 1d { return nothing.at_all({}) }\nclass half_g {\n size: number\n',reason:'half'});
+  assert.deepEqual(half.defined.map(d=>d.class||d.job),['half_a','half_d','data.half_e']);
+  assert.equal(half.problems.length,5);
+  assert.match(half.problems.join('\n'),/class half_c is not defined — Line 8: field "size": type is one of/);
+  assert.match(half.problems.join('\n'),/class half_g is not defined — Line 18: a { is not closed|class half_g is not defined — Line \d+:/);
+  assert.match(half.problems.join('\n'),/class half_b is not defined: .*no class "nothing_there"/i);
+  assert.match(half.problems.join('\n'),/class half_d is defined without its methods: Method "grow" of class "half_d"/);
+  assert.match(half.problems.join('\n'),/job data.half_f is not defined: /);
+  assert.equal((await o.list(db,data,{class:'half_a'})).rows.length,0);await assert.rejects(o.list(db,data,{class:'half_b'}),/No class/);await assert.rejects(o.list(db,data,{class:'half_c'}),/No class/);
+  assert.deepEqual((await o.describe(db,data,{name:'half_d'})).actions.filter(x=>x.by==='method'),[]);
+  // When nothing of a text can be defined, that is an error with every reason.
+  await assert.rejects(o.define(db,data,{source:'class half_x {\n size: metres\n}\njob data.half_y every 1d { return nothing.at_all({}) }',reason:'none'}),/half_x is not defined — Line 2[\s\S]*job data.half_y is not defined/);}
  const more=await o.define(db,data,{source:'class tower extends building {\n floors: number\n lift: flag\n}',reason:'towers get lifts'});assert.deepEqual(more.defined[0].changed.sort(),['fields','methods']);
  assert.deepEqual((await o.describe(db,data,{name:'tower'})).actions.map(a=>a.action),['raise','demolish','ask','tallest']);
  // What is wrong is said with its line; rights are those of every other write.
