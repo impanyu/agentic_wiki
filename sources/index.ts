@@ -17,7 +17,7 @@ const address=(s:SourceSpec):string=>{
 };
 // What the platform's source object says of it.
 export function describe(s:SourceSpec):Row{
- return {title:s.name,publisher:s.publisher,base:address(s),...(s.docs?{docs:s.docs}:{}),licence:s.terms.licence,terms:s.terms.use+(s.terms.attribution?' Attribution: '+s.terms.attribution+'.':''),
+ return {title:s.name,publisher:s.publisher,base:s.base||address(s),...(s.access.perUser?{per_user:true}:{}),...(s.docs?{docs:s.docs}:{}),licence:s.terms.licence,terms:s.terms.use+(s.terms.attribution?' Attribution: '+s.terms.attribution+'.':''),
   first_hand:s.firstHand,...(s.copyOf?{copy_of:s.copyOf}:{}),coverage:s.coverage,updates:s.updates,...(s.access.keyEnv?{key_name:s.access.keyEnv}:{}),
   ...(s.access.rateLimit||s.access.notes?{note:[s.access.rateLimit,s.access.notes].filter(Boolean).join(' ')}:{}),
   operations:Object.fromEntries(Object.entries(s.operations).map(([name,o])=>[name,{native:true,means:o.means,
@@ -38,7 +38,7 @@ export function sourceLibrary():Record<string,NativeSource>{
    const tool=p.tools.find(t=>t.name===operation);if(!tool)throw new Error('The source "'+s.id+'" has no code for "'+operation+'".');
    // A source served through a shared adapter (an open data portal) is that adapter with the portal fixed.
    const args=parseToolArgs(s.id,tool,{...params,...(s.via?.args||{})});
-   return throughDoor({text:(u,o)=>exits.http.text(u,o).catch(known),post:(u,b,o)=>exits.http.post(u,b,o).catch(known),download:(u,f,o)=>exits.http.download(u,f,o)},()=>tool.run(args,{http:httpOf(exits),env:exits.env}));}};
+   return throughDoor({text:(u,o)=>exits.http.text(u,o).catch(known),post:(u,b,o)=>exits.http.post(u,b,o).catch(known),download:(u,f,o)=>exits.http.download(u,f,o)},()=>tool.run(args,{http:httpOf(exits),env:exits.env,settings:exits.settings||{}}));}};
  }
  return built=out;
 }

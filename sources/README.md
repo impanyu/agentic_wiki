@@ -33,6 +33,12 @@ source.ask({id: "openmeteo", operation: "forecast", params: {…}})
 source.check({id: "openmeteo"})         // is it still as described
 ```
 
+A few sources hold what belongs to a user — their Stripe account, their Shopify or WooCommerce shop. Their
+specification says so (`access.perUser`, and a `base` that may name settings of the account, as in
+`https://{shop}.myshopify.com`), the platform asks them only through a connection the user made with their own key
+(`connection.connect`), and their code is handed that key under the name the source says, with the connection's
+settings (`ToolCtx.settings`). Their tests run against a stand-in door only (`tests/per-user.test.mjs`).
+
 A source says nothing of where its rows go. The data layer writes a `feed` for that: which class, which column is
 which field, which column names the object, how often.
 
