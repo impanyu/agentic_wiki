@@ -9,7 +9,7 @@ test('the platform imports nothing of an application',()=>{
  const files=walk(root).filter(u=>/\.tsx?$/.test(u.pathname));assert.ok(files.length>=3);
  const bad=[];
  for(const u of files){const src=readFileSync(u,'utf8');
-  for(const m of src.matchAll(/(?:^\s*(?:import|export)\b[^'"\n;]*?\bfrom\s*|^\s*import\s*|\bimport\(\s*|\brequire\(\s*)(['"])([^'"\n]+)\1/gm)){const spec=m[2];
+  for(const m of src.matchAll(/(?:^\s*(?:import|export)\b[^'"\n;]*?\bfrom\s*|^\s*import\s*|(?<![.\w])import\(\s*|(?<![.\w])require\(\s*)(['"])([^'"\n]+)\1/gm)){const spec=m[2];
    if(!ALLOWED.test(spec))bad.push(u.pathname.slice(root.pathname.length)+' imports '+spec);
    if(spec.startsWith('.')&&!new URL(spec,u).pathname.startsWith(root.pathname))bad.push(u.pathname.slice(root.pathname.length)+' leaves the platform: '+spec);}
   for(const m of src.matchAll(/['"`](@\/[^'"`\n]+)['"`]/g))bad.push(u.pathname.slice(root.pathname.length)+' names '+m[1]);}
