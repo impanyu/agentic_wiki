@@ -36,7 +36,9 @@ export async function connect(db:Db,c:Caller,a:{source?:unknown;secret?:unknown;
  const cur=await o.get(db,w,{class:'connection',id}).catch(()=>null);
  if(cur)await o.update(db,w,{class:'connection',id,data,reason:'connected again'});else await o.create(db,w,{class:'connection',id,data,reason:'account connected',readers:[user],writers:[user]});
  await db.query('insert into secrets(id,sealed) values ($1,$2) on conflict (id) do update set sealed=excluded.sealed, at=now()',['connection:'+id,sealed]);
- return {connected:shown({id,...data}),note:'The key is kept sealed and is not shown again. What is asked through this connection is '+user+'\'s alone to read.'};
+ // the classes here that are filled from this source get a feed for this account
+ const feeds=(await (await import('./packs')).feedsOfAccounts(db,(await import('./layers')).callerFor('data',c.by),{connection:id})).feeds;
+ return {connected:shown({id,...data}),...(feeds.length?{feeds}:{}),note:'The key is kept sealed and is not shown again. What is asked through this connection is '+user+'\'s alone to read.'};
 }
 async function mineOrThrow(db:Db,c:Caller,id:string):Promise<{w:Caller;row:Row}>{
  const o=await import('./objects');const w=await writer(c.by);const row=await o.get(db,w,{class:'connection',id}).catch(()=>null) as Row|null;const me=personOf(c);

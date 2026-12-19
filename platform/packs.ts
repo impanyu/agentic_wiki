@@ -14,6 +14,21 @@ export async function library(db:Db,c:Caller,a:{q?:unknown}={}):Promise<Row>{
 }
 // A class that is already here is left as the platform has it — it may have been changed since — and only what is
 // missing is added; {renew: true} brings its definition and feeds back to what the library says.
+// A feed of the library from a source asked per user is a pattern: each connected account gets its own
+// ("<feed>.<user>"), when the class is brought in and whenever a user connects — so a person who connects their shop
+// finds their orders here without anyone writing a feed. Only missing ones are made.
+export async function feedsOfAccounts(db:Db,c:Caller,a:{classes?:string[];connection?:string;status?:string}={}):Promise<{created:number;feeds:string[]}>{
+ const o=await import('./objects');const packs=(await (await import('./application')).installed()).packs;
+ const here=new Set((await db.query<{name:string}>('select name from object_kinds')).rows.map(r=>r.name));
+ const conns=(await db.query<{id:string;data:Row}>(`select id, data from objects where kind='connection' and data->>'status'='on'`)).rows.filter(r=>!a.connection||r.id===a.connection);
+ const made:string[]=[];
+ for(const p of Object.values(packs)){if(!here.has(p.id)||(a.classes&&!a.classes.includes(p.id)))continue;
+  for(const f of p.feeds||[])for(const conn of conns.filter(x=>x.data.source===f.source)){
+   const {id:fid,...rest}=f as Row&{id:string};const id=fid+'.'+String(conn.data.user);
+   if((await db.query(`select 1 from objects where kind='feed' and id=$1`,[id])).rows.length)continue;
+   await o.create(db,c,{class:'feed',id,data:{class:p.id,...rest,connection:conn.id,status:a.status||'on'},reason:'the account '+conn.id+' was connected'});made.push(id);}}
+ return {created:made.length,feeds:made};
+}
 export async function install(db:Db,c:Caller,a:{ids?:unknown;all?:unknown;feeds?:unknown;renew?:unknown;reason?:unknown}):Promise<Row>{
  const o=await import('./objects');const packs=(await (await import('./application')).installed()).packs;
  const asked=a.all===true?Object.keys(packs):(Array.isArray(a.ids)?a.ids:a.ids?[a.ids]:[]).map(String);if(!asked.length)throw new Error('Name the classes: {ids: ["…"]} — class.library({}) lists what the library offers — or {all: true}.');
@@ -24,15 +39,18 @@ export async function install(db:Db,c:Caller,a:{ids?:unknown;all?:unknown;feeds?
  for(const id of order){const p=packs[id];
   const sources=p.needs?.length?await (await import('./sources')).install(db,c,{ids:p.needs,reason}):{created:0,updated:0,same:0};
   const here=(await db.query('select 1 from object_kinds where name=$1',[id])).rows.length>0,renew=a.renew===true;
+  const perUser=new Set((await db.query<{id:string}>(`select id from objects where kind='source' and data->>'per_user'='true'`)).rows.map(r=>r.id));
   const defined=here&&!renew?{defined:[] as Row[]}:await o.define(db,c,{source:p.definition,reason}) as {defined?:Row[];problems?:string[]};
   if((defined as {problems?:string[]}).problems?.length)throw new Error('The class "'+id+'" of the library could not be defined: '+(defined as {problems:string[]}).problems.join('; '));
   let created=0,updated=0,same=0;
   for(const f of p.feeds||[]){const {id:fid,...rest}=f as Row&{id:string};const data:Row={class:id,...rest};
+   if(perUser.has(String(f.source)))continue;                         // one per connected account, below
    const cur=await o.get(db,c,{class:'feed',id:fid}).catch(()=>null) as Row|null;
    if(!cur){await o.create(db,c,{class:'feed',id:fid,data:{...data,status},reason});created++;continue;}
    if(!renew){same++;continue;}
    const diff:Row={};for(const [k,v] of Object.entries(data))if(canon(cur[k]??null)!==canon(v??null))diff[k]=v;
    if(Object.keys(diff).length){await o.update(db,c,{class:'feed',id:fid,data:diff,reason});updated++;}else same++;}
+  const accounts=await feedsOfAccounts(db,c,{classes:[id],status});created+=accounts.created;
   out.push({class:id,...(here&&!renew?{kept:true}:{defined:(defined.defined||[]).map(d=>d.class)}),sources,feeds:{created,updated,same}});}
  return {installed:out,next:status==='on'?'The feeds run by themselves when they are due (feed.due({}) runs them now).':'The feeds are off: turn one on with feed.update({id, data: {status: "on"}, reason}).'};
 }
