@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
-// Job script (app/jobs/script.ts): the language agents program the platform with. Only tool calls have effects;
+// Job script (platform/language/interpreter.ts): the language agents program the platform with. Only tool calls have effects;
 // control flow is general; runs are bounded by budgets.
 const out=new URL('../node_modules/.cache/job-script-test/',import.meta.url);mkdirSync(out,{recursive:true});
-writeFileSync(new URL('script.mjs',out),ts.transpileModule(readFileSync(new URL('../app/jobs/script.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+writeFileSync(new URL('script.mjs',out),ts.transpileModule(readFileSync(new URL('../platform/language/interpreter.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 const {run,check,parse}=await import(new URL('script.mjs',out).href);
 const TOOLS=['source.call','data.read','data.write','refine.transform'];
 const host=(impl={},jobs={})=>{const calls=[];return {calls,tools:TOOLS,job:async id=>jobs[id]??null,call:async(tool,args)=>{calls.push({tool,args});if(impl[tool])return impl[tool](args);return {ok:true};}};};

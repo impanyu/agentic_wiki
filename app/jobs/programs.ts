@@ -1,5 +1,5 @@
 import type {EntityDb} from '@/app/entity-db/client';
-import type {Value} from './script';
+import type {Value} from '@/platform/language/interpreter';
 // The platform's own operations: each an action of a class, named "<class>.<action>". Every background program the platform runs is one of these operations (the
 // work itself, written in the host language) called from a job script (app/jobs/builtin.ts: when it runs, in what
 // order, with what parameters). Nothing runs in the background outside a job, so every program can be seen, run by

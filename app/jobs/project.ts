@@ -1,6 +1,6 @@
 import type {Op} from './programs';
 import type {Builtin} from './builtin';
-import type {Value} from './script';
+import type {Value} from '@/platform/language/interpreter';
 import {TOOL_OPS} from './project-tools';
 // This project's own operations and jobs (RankWiki). The framework (./programs.ts, ./builtin.ts) holds what any project
 // on the platform has; a project registers what only it does here, with the same mechanism: operations are tools,

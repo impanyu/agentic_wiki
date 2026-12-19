@@ -1,6 +1,6 @@
 import type {EntityDb,Queryable} from '@/app/entity-db/client';
 import {authored} from '@/app/entity-db/client';
-import {check,run,type RunResult,type Value} from './script';
+import {check,run,type RunResult,type Value} from '@/platform/language/interpreter';
 import {toolsFor,callerFor,LAYERS,type Layer} from './programs';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
 // (./builtin.ts) and the scripts agents write. Three ways a job starts:

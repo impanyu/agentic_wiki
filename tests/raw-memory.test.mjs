@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
-// The memory with a ceiling (app/framework/memory.ts; the sources' instance is app/raw/memory.ts): one load per key, age limits, and a ceiling that drops what was used longest ago.
+// The memory with a ceiling (platform/memory.ts; the sources' instance is app/raw/memory.ts): one load per key, age limits, and a ceiling that drops what was used longest ago.
 const out=new URL('../node_modules/.cache/raw-memory-test/',import.meta.url);mkdirSync(out,{recursive:true});
-writeFileSync(new URL('memory.mjs',out),ts.transpileModule(readFileSync(new URL('../app/framework/memory.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+writeFileSync(new URL('memory.mjs',out),ts.transpileModule(readFileSync(new URL('../platform/memory.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 const mem=(await import(new URL('memory.mjs',out).href)).createMemory(1e6);const m={remembered:mem.remembered,forget:mem.forget,memoryUse:mem.use};
 const rows=n=>Array.from({length:n},(_,i)=>({id:'row-'+i,name:'A name of some length '+i,value:i}));
 

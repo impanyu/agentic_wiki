@@ -679,7 +679,7 @@ export const MIGRATIONS:Migration[]=[
   'create index if not exists raw_source_aliases_raw on raw_source_aliases(raw_id)',
  ]},
  // Jobs: every background program of the platform and every program an agent writes is a job — a script of tool calls
- // (app/jobs/script.ts) with triggers (a timer, an event, by hand). job_runs keeps each run's report; platform_events is
+ // (platform/language/interpreter.ts) with triggers (a timer, an event, by hand). job_runs keeps each run's report; platform_events is
  // the event log the triggers read.
  {version:54,name:'jobs, runs and events',statements:()=>[
   `create table if not exists jobs(id text primary key, layer text not null, title text not null default '', description text not null default '',

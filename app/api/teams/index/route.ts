@@ -32,7 +32,7 @@ async function handlePost(request:Request){
    if(b.action==='job_set')return Response.json(await m.setJob(db,{id:String(x.id||''),layer:x.layer,title:x.title,script:x.script,triggers:x.triggers,status:x.status,restore:x.restore,by:'operator'}));
    const job=await m.getJob(db,String(x.id||''));if(!job)return Response.json({error:'No such job.'},{status:404});
    if(b.action==='job')return Response.json({job,queue:await m.jobQueue(db,job.id),runs:await m.jobRuns(db,job.id,Number(x.runs)||5)});
-   const args=(x.args??{trigger:'manual',message:null}) as import('@/app/jobs/script').Value;
+   const args=(x.args??{trigger:'manual',message:null}) as import('@/platform/language/interpreter').Value;
    if(x.wait===false){void m.runJob(db,job,{trigger:'manual',args,by:'operator'}).catch(()=>{});return Response.json({started:job.id});}
    const r=await m.runJob(db,job,{trigger:'manual',args,by:'operator'});return Response.json(r??{error:'The job is already running.'});
   }

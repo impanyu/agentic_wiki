@@ -36,7 +36,7 @@ const TTL:Record<string,number>={ranking_view:600,entity_view:600,nav:300,topic:
 export async function pagePart(name:string,params:Params,{fresh=false}:{fresh?:boolean}={}):Promise<Answer>{
  if(!LOAD[name]){const {dataApi}=await import('./data-api');return dataApi(name,params,{fresh});}
  const key=name+'?'+Object.entries(params).sort().map(([a,b])=>a+'='+b).join('&');
- const {answers}=await import('./memory');
+ const {answers}=await import('@/platform/memory');
  return answers.remembered('part:'+key,(TTL[name]??300)*1000,async():Promise<Answer>=>{const {entityDb}=await import('@/app/entity-db/client');const r=await LOAD[name](await entityDb(),params,fresh);return r?{status:200,body:r}:{status:404,body:null};},{fresh,keep:r=>r.status===200});
 }
 

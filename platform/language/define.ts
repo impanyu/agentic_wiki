@@ -1,5 +1,5 @@
 // The platform's language, the part that defines things: classes (fields, methods) and jobs. The bodies of
-// methods and jobs are scripts (app/jobs/script.ts); this file reads the definitions around them.
+// methods and jobs are scripts (platform/language/interpreter.ts); this file reads the definitions around them.
 //
 //   class building {
 //     @means "A building of the city"

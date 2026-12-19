@@ -1,5 +1,5 @@
-import {sharedMemory} from '@/app/framework/memory';
-// One memory for what the sources parse out of their files and listings (app/framework/memory.ts). A source that
+import {sharedMemory} from '@/platform/memory';
+// One memory for what the sources parse out of their files and listings (platform/memory.ts). A source that
 // reads a whole file (a registry of 90,000 mines, a year of road accidents) keeps the parsed rows so the next call does
 // not parse again — but each source kept its own copy for as long as the process lived, in every process, and together
 // they held gigabytes. Here they share one budget (RAW_MEMORY_MB, 400 MB a process). The file itself stays on disk

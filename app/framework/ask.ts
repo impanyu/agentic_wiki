@@ -28,7 +28,7 @@ export function queryParams(q:Row):Record<string,string>{
 }
 
 export async function ask(text:string,limit=20):Promise<{status:number;body:unknown}>{
- const {answers}=await import('./memory');
+ const {answers}=await import('@/platform/memory');
  return answers.remembered('ask:'+text.trim().toLowerCase()+'|'+limit,3600_000,()=>answer(text,limit),{keep:r=>r.status===200});
 }
 

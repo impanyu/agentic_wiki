@@ -120,7 +120,7 @@ export async function saveProjectApi(db:EntityDb,def:ApiDef,by:string):Promise<{
 // Answers a data API by name and parameters (the one door: the REST endpoint and pages both call it).
 export async function dataApi(name:string,params:Params,{fresh=false}:{fresh?:boolean}={}):Promise<ApiAnswer>{
  const key=name+'?'+Object.entries(params).sort().map(([a,b])=>a+'='+b).join('&');
- const ttl=DATA_APIS.find(a=>a.name===name)?.cacheSeconds??300;const {answers}=await import('./memory');
+ const ttl=DATA_APIS.find(a=>a.name===name)?.cacheSeconds??300;const {answers}=await import('@/platform/memory');
  return answers.remembered('api:'+key,ttl*1000,async():Promise<ApiAnswer>=>{const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
   const h=HANDLERS[name];if(h)return h(db,params);
   const api=(await projectApis(db)).find(a=>a.name===name);

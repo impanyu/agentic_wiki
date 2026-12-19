@@ -1,5 +1,5 @@
 import type {Op,Layer,Caller} from './programs';
-import type {Value} from './script';
+import type {Value} from '@/platform/language/interpreter';
 // This project's working operations (RankWiki), as methods of its classes: what its agents do to a class, a source,
 // a page or a measure is "<class>.<action>" like everything else on the platform, reached with the one tool, call.
 // Each row: [the name the work is written under (app/teams/tools.ts), method, layer, open to every layer, the role
