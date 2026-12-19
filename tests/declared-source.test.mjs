@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
 // A source the source layer's agent declares (app/raw/declared.ts): a complete spec whose operations say how they are
 // called; no code. The pure parts: what makes a spec complete, and how a call's address is filled.
-const load=async(f,pre='')=>import('data:text/javascript;base64,'+Buffer.from(ts.transpile(pre+readFileSync(f,'utf8').replace(/^import .*;$/gm,''),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
-const spec=await load('app/raw/spec.ts');globalThis.__specProblems=spec.specProblems;
+const load=async(f,pre='')=>import('data:text/javascript;base64,'+Buffer.from(ts.transpile(pre+readFileSync(f,'utf8').replace(/^import .*;$/gm,'').replace(/^export (type )?\{[^}]*\} from .*;$/gm,''),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
+const spec=await load('sources/spec.ts');globalThis.__specProblems=spec.specProblems;
 const m=await load('app/raw/declared.ts','const specProblems=globalThis.__specProblems;\n');
 const good=()=>({id:'example_stats',name:'Example Statistics',publisher:'Example Office',firstHand:true,homepage:'https://stats.example.org',terms:{licence:'CC BY 4.0',use:'Any use with attribution.'},access:{auth:'none'},
  updates:'Yearly.',coverage:'Every region, from 2000.',

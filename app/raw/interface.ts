@@ -1,4 +1,4 @@
-import type {SourceSpec} from './spec';
+import type {SourceSpec} from '@/sources/spec';
 // The Raw data layer's one interface over its studied sources. Every studied source — a dedicated provider, an open
 // data portal ("portal:<host>") or a private platform the user connects ("private:<id>") — is described by its spec and
 // called the same way: describe it (operations, parameters with meaning and allowed values, returned fields with meaning

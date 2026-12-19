@@ -99,9 +99,13 @@ async function paced<T>(key:string,ms:number,fn:()=>Promise<T>):Promise<T>{
 // studied: a source a library brought, whose publisher's terms for programs were read when it was written — the
 // rules for crawling pages (robots.txt) are not what governs its documented interface.
 export type Fetched={bytes:Uint8Array;type:string;status:number;headers:Record<string,string>;url:string;fetched_at:string;cached:boolean};
-export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;freshS?:number;key?:{name:string;where:string};headers?:Record<string,string>;studied?:boolean;timeoutMs?:number;retries?:number;maxBytes?:number}):Promise<Fetched>{
+export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;freshS?:number;key?:{name:string;where:string};headers?:Record<string,string>;studied?:boolean;timeoutMs?:number;retries?:number;maxBytes?:number;post?:string;toFile?:string}):Promise<Fetched>{
  let u=new URL(o.url);const shown=u.toString()+(o.headers?.Range?' '+o.headers.Range:''),max=o.maxBytes||MAX();
- const fresh=had.get(shown);if(fresh&&Date.now()-fresh.at<(o.freshS??300)*1000)return {...fresh.got,cached:true};
+ // post: a question sent as a body (some publishers answer queries only so); toFile: a large file written straight to disk.
+ // Both are for a library's code only, and neither is remembered.
+ if((o.post!==undefined||o.toFile)&&!o.studied)throw new Error('Only a source a library brought sends a body or takes a file to disk.');
+ const plain=o.post===undefined&&!o.toFile;
+ const fresh=plain?had.get(shown):undefined;if(fresh&&Date.now()-fresh.at<(o.freshS??300)*1000)return {...fresh.got,cached:true};
  const once=async():Promise<Fetched>=>{
   const headers:Record<string,string>={'user-agent':AGENT,accept:'application/json, text/csv;q=0.9, */*;q=0.5'};
   for(const [k,v] of Object.entries(o.headers||{}))headers[k.toLowerCase()]=String(v);
@@ -110,17 +114,22 @@ export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;fre
   let res:Response|null=null;
   for(let hop=0;hop<5;hop++){
    await publicHost(u);if(!o.studied&&!await allowedByRobots(u))throw new Error('The site\'s robots.txt does not allow fetching '+u.pathname+'.');
-   res=await fetch(u,{headers,redirect:'manual',signal:AbortSignal.timeout(o.timeoutMs||60_000)});
+   if(o.post!==undefined&&!headers['content-type'])headers['content-type']='application/json';
+   res=await fetch(u,{headers,redirect:'manual',signal:AbortSignal.timeout(o.timeoutMs||60_000),...(o.post!==undefined?{method:'POST',body:o.post}:{})});
    if(res.status>=300&&res.status<400&&res.headers.get('location')){const next=new URL(res.headers.get('location')!,u);if(next.origin!==u.origin){delete headers.authorization;delete headers['x-api-key'];}u=next;res=null;continue;}
    break;}
   if(!res)throw new Error('Too many redirections.');
   if(!res.ok){const detail=(await res.text().catch(()=>'')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);const e=new FetchError(res.status,u.hostname,o.studied?detail:'');(e as FetchError&{after?:number}).after=Math.min(10_000,(Number(res.headers.get('retry-after'))||0)*1000);throw e;}
   const declared=Number(res.headers.get('content-length')||0);if(declared>max)throw new Error('The answer is larger than '+Math.round(max/1048576)+' MB.');
-  const parts:Uint8Array[]=[];let n=0;const reader=res.body?.getReader();
+  const parts:Uint8Array[]=[];let n=0;
+  if(o.toFile&&res.body){const {createWriteStream}=await import('node:fs');const {Readable}=await import('node:stream');const {pipeline}=await import('node:stream/promises');
+   const body=Readable.fromWeb(res.body as never);body.on('data',(c:Buffer)=>{n+=c.length;if(n>max)body.destroy(new Error('The file is larger than '+Math.round(max/1048576)+' MB.'));});
+   await pipeline(body,createWriteStream(o.toFile));}
+  const reader=o.toFile?undefined:res.body?.getReader();
   if(reader)for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw new Error('The answer is larger than '+Math.round(max/1048576)+' MB.');}parts.push(value);}
   const bytes=new Uint8Array(n);let at=0;for(const p of parts){bytes.set(p,at);at+=p.byteLength;}
   const got:Fetched={bytes,type:res.headers.get('content-type')||'',status:res.status,headers:Object.fromEntries(res.headers.entries()),url:u.toString().replace(/([?&](?:api_?key|key|token)=)[^&]+/gi,'$1…'),fetched_at:new Date().toISOString(),cached:false};
-  if(n<=16*1024*1024){had.set(shown,{at:Date.now(),got});hadBytes+=n;
+  if(plain&&n<=16*1024*1024){had.set(shown,{at:Date.now(),got});hadBytes+=n;
    for(const [k,v] of had){if(hadBytes<=64*1024*1024)break;had.delete(k);hadBytes-=v.got.bytes.byteLength;}}       // a ceiling on what is remembered
   return got;
  };
@@ -140,6 +149,9 @@ export function exitsFor(lib:import('./application').NativeSource,keys:string[])
  const text=async(url:string,o?:import('./application').SourceHttpOptions)=>new TextDecoder().decode((await get(url,o)).bytes);
  return {env:name=>keys.includes(name)?process.env[name]||undefined:undefined,
   http:{text,raw:async(url,o)=>{const g=await get(url,o);return {status:g.status,headers:g.headers,bytes:g.bytes,url:g.url};},
+   post:async(url,body,o={})=>{const g=await fetchFrom({url,studied:true,post:typeof body==='string'?body:JSON.stringify(body),headers:{accept:'application/json','accept-language':'en',...(o.headers||{})},timeoutMs:o.timeoutMs,retries:o.retries??1,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||8)*1024*1024});
+    const t=new TextDecoder().decode(g.bytes);try{return JSON.parse(t);}catch{throw new Error('Invalid JSON from '+new URL(url).hostname+'.');}},
+   download:async(url,path,o={})=>{await fetchFrom({url,studied:true,toFile:path,headers:o.headers,timeoutMs:o.timeoutMs||20*60_000,retries:0,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||1500)*1024*1024});},
    json:async(url,o)=>{const t=await text(url,{...o,headers:{accept:'application/json',...(o?.headers||{})}});if(!t.trim())return null;try{return JSON.parse(t);}catch{throw new Error('Invalid JSON from '+new URL(url).hostname+'.');}}}};
 }
 // The rows in an answer: the list named by the operation, or the answer itself when it is a table.
@@ -170,7 +182,8 @@ function given(s:Source,name:string,params:Row):{op:Operation;values:Row}{
  if(extra.length)throw new Error('Operation "'+name+'" has no parameter '+extra.map(e=>'"'+e+'"').join(', ')+'. Its parameters: '+(ps.map(p=>p.name).join(', ')||'(none)')+'.');
  const values:Row={};
  for(const p of ps){let v=params[p.name]??p.default;
-  if(v===undefined||v===null||v===''){if(p.required||String(op.path||'').includes('{'+p.name+'}'))throw new Error('Operation "'+name+'" needs "'+p.name+'"'+(p.means?' ('+p.means+')':'')+'.');continue;}
+  // An empty text a library's code was given on purpose is a value ("" for all); anywhere else it is nothing.
+  if(v===undefined||v===null||(v===''&&!(op.native&&params[p.name]===''))){if(p.required||String(op.path||'').includes('{'+p.name+'}'))throw new Error('Operation "'+name+'" needs "'+p.name+'"'+(p.means?' ('+p.means+')':'')+'.');continue;}
   if(p.type==='integer'||p.type==='number'){const n=typeof v==='number'?v:typeof v==='string'&&v.trim()!==''?Number(v):NaN;if(!Number.isFinite(n)||(p.type==='integer'&&!Number.isInteger(n)))throw new Error('"'+p.name+'" is a '+(p.type==='integer'?'whole ':'')+'number.');v=n;}
   else if(p.type==='list'){if(!Array.isArray(v))v=[v];}
   else if(p.type==='boolean'){if(typeof v!=='boolean')v=v==='true'||v===1||v==='1';}

@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // Built-in public data sources: pure normalizers, the HTTP layer (limiter, cache, retries) and
 // tool argument validation, loaded without the server runtime or the network.
 globalThis.publicSourcesTest={z};
-const src=['fetcher.ts','normalize.ts','sources.ts'].map(f=>readFileSync('app/public-data/'+f,'utf8').replace(/^import .*;$/gm,'')).join('\n');
+const src=['sources/http.ts','sources/paces.ts','app/public-data/fetcher.ts','sources/normalize.ts','sources/base.ts'].map(f=>readFileSync(f,'utf8').replace(/^import .*;$/gm,'').replace(/^export (type )?\{[^}]*\} from .*;$/gm,'')).join('\n');
 const m=await import('data:text/javascript;base64,'+Buffer.from('const {z}=globalThis.publicSourcesTest;\n'+ts.transpile(src,{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
 const tool=(source,name)=>m.FIXED_SOURCES.find(s=>s.id===source).tools.find(t=>t.name===name);
 const fakeHttp=(responses)=>{const calls=[];return {calls,json:async(url,o)=>{calls.push({url,o});const r=typeof responses==='function'?responses(url):responses[Object.keys(responses).find(k=>url.includes(k))];if(r instanceof Error)throw r;return structuredClone(r);}};};

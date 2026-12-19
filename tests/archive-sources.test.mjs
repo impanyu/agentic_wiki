@@ -2,11 +2,11 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // Web-archive source (Wayback Machine, Common Crawl), challenge-page detection and the
 // robots.txt switch — pure parts and the tools over a fake HTTP client, no network.
 const js=(src)=>ts.transpile(src,{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022});
-const strip=(file)=>readFileSync(file,'utf8').replace(/^import .*;$/gm,'');
+const strip=(file)=>readFileSync(file,'utf8').replace(/^import .*;$/gm,'').replace(/^export (type )?\{[^}]*\} from .*;$/gm,'');
 const load=async(src,prelude='')=>import('data:text/javascript;base64,'+Buffer.from(prelude+js(src)).toString('base64'));
 globalThis.__archiveTest={z,isIP,gunzipSync};
-const sources=await load(['app/public-data/fetcher.ts','app/public-data/normalize.ts','app/public-data/sources.ts'].map(strip).join('\n'),'const {z}=globalThis.__archiveTest;\n');
-const html=await load(strip('app/data-tools/html.ts'));
+const sources=await load(['sources/http.ts','sources/paces.ts','app/public-data/fetcher.ts','sources/normalize.ts','sources/base.ts'].map(strip).join('\n'),'const {z}=globalThis.__archiveTest;\n');
+const html=await load(strip('sources/html.ts'));
 const parse=await load(strip('app/data-tools/parse.ts'));
 const robots=await load(strip('app/data-tools/robots.ts'));
 const fetchMod=await load(strip('app/url-content/fetch.ts'),'const {isIP}=globalThis.__archiveTest;const lookup=null,httpRequest=null,httpsRequest=null,gunzipSync=null,inflateSync=null,brotliDecompressSync=null;\n');

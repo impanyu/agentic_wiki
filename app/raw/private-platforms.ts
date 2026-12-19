@@ -1,4 +1,4 @@
-import type {SourceSpec} from './spec';
+import type {SourceSpec} from '@/sources/spec';
 // Private-domain platforms: data that belongs to a user or an organisation (their drives, CRM, shop, analytics,
 // databases, finance, projects). The platform never reads them on its own: a signed-in user connects their own account
 // (app/connectors: a token, or OAuth where the platform requires it; credentials encrypted in the vault), and values read

@@ -4,7 +4,7 @@ import {saveDataset,datasetScope} from '@/app/data-tools/datasets';
 import {createFetcher} from '@/app/public-data/fetcher';
 import {httpsTransport} from '@/app/public-data/transport';
 import '@/app/public-data/archive';
-import {FIXED_SOURCES,REGISTERED_SOURCES,toolSchema,toolSignature,parseToolArgs,type ProviderDef,type ToolCtx} from '@/app/public-data/sources';
+import {FIXED_SOURCES,REGISTERED_SOURCES,toolSchema,toolSignature,parseToolArgs,type ProviderDef,type ToolCtx} from '@/sources/base';
 // Public data sources built into the public edition: no user accounts, keys or connector
 // setup. MCP sources are discovered live; the others (sources.ts) have fixed tools.
 // Platform credentials (YOUTUBE_API_KEY, GITHUB_TOKEN, OPENALEX_API_KEY, COINGECKO_API_KEY)
@@ -17,7 +17,7 @@ const MCP_SOURCES:McpSource[]=[
 ];
 // archive.ts registers the web-archive source (REGISTERED_SOURCES) when imported above.
 // Sources studied for the Raw data layer (app/raw/providers): each with its spec beside its code.
-import {RAW_PROVIDERS} from '@/app/raw/providers/index';
+import {RAW_PROVIDERS} from '@/sources/providers/index';
 export const PUBLIC_SOURCES:Source[]=[...FIXED_SOURCES,...RAW_PROVIDERS,...REGISTERED_SOURCES,...MCP_SOURCES];
 export const INLINE_ROWS=25;
 const env=(name:string)=>process.env[name]||undefined;
@@ -64,7 +64,7 @@ async function deliver(result:unknown,s:ProviderDef,tool:string,ctx:{userId:stri
 }
 export async function callPublicSource(sourceId:string,tool:string,args:unknown,ctx:{userId:string;agent?:{id:string}|null},signal?:AbortSignal){
  // A studied source served through an adapter ("portal:data.gov.uk"): the adapter is called with the portal fixed.
- if(sourceId.startsWith('portal:')){const m=await import('@/app/raw/portal-specs');const spec=m.portalSpecs().find(x=>x.id===sourceId);
+ if(sourceId.startsWith('portal:')){const m=await import('@/sources/portal-specs');const spec=m.portalSpecs().find(x=>x.id===sourceId);
   if(!spec?.via)throw Error('Unknown portal '+sourceId+'. raw_spec lists the studied portals.');
   return callPublicSource(spec.via.provider,tool,{...(args&&typeof args==='object'?args as Record<string,unknown>:{}),...spec.via.args},ctx,signal);}
  const s=PUBLIC_SOURCES.find(x=>x.id===sourceId);if(!s||!available(s))throw Error('Unknown public source '+sourceId+'. Call list_public_sources first.');

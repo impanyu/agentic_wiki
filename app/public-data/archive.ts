@@ -1,5 +1,5 @@
 import {gunzipSync} from 'node:zlib';
-import {A,registerSource,type ProviderDef,type ToolCtx,type ToolDef,type Arg} from '@/app/public-data/sources';
+import {A,registerSource,type ProviderDef,type ToolCtx,type ToolDef,type Arg} from '@/sources/base';
 import {PublicHttpError,type Http,type RawResponse} from '@/app/public-data/fetcher';
 import {extractTables,htmlTitle} from '@/app/data-tools/html';
 import {sourceText} from '@/app/url-content/fetch';

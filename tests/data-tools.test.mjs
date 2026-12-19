@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {isIP} from 'node:net';import ts from 'typescript';import jsonata from 'jsonata';
 // Data acquisition tools (rankwiki): pure parsing, table extraction, crawl rules, queries and address checks.
-const load=async(file,prelude='')=>import('data:text/javascript;base64,'+Buffer.from(prelude+ts.transpile(readFileSync(file,'utf8').replace(/^import .*;$/gm,''),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
-const html=await load('app/data-tools/html.ts');
+const load=async(file,prelude='')=>import('data:text/javascript;base64,'+Buffer.from(prelude+ts.transpile(readFileSync(file,'utf8').replace(/^import .*;$/gm,'').replace(/^export (type )?\{[^}]*\} from .*;$/gm,''),{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})).toString('base64'));
+const html=await load('sources/html.ts');
 const parse=await load('app/data-tools/parse.ts');
 const robots=await load('app/data-tools/robots.ts');
 const paging=await load('app/data-tools/paging.ts');

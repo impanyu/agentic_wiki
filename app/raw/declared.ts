@@ -7,7 +7,7 @@
 // automated access, rate limits and keys apply as for every request). No code is written: the call is data.
 // A declared source can be used by the other layers only once its spec is complete and its live check passes.
 import type {Queryable} from '@/app/entity-db/client';
-import {specProblems,type SourceSpec} from './spec';
+import {specProblems,type SourceSpec} from '@/sources/spec';
 type Row=Record<string,unknown>;
 export type Call={url:string;format?:string;select?:string;pages?:number;nextPage?:string};
 const FORMATS=['auto','json','csv','tsv','xml','html_table','jsonl'];
