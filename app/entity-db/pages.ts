@@ -399,20 +399,22 @@ async function topicBuild(db:Queryable,topic:TopicNode):Promise<TopicBuild>{
 // Read at most once a minute: a node moved in the tree moves its pages within a minute.
 type NodeInfo={path:string;kind:'topic'|'ranking';slug:string;name:string;description:string;parent:string|null;live?:boolean;group?:string};
 export type AddressTree=PathMaps&{nodes:Map<string,NodeInfo>;children:Map<string,string[]>;mainOf:Map<string,string>};
-let mapsCache:{at:number;maps:AddressTree}|null=null;
+// One address tree for the life of the process (kept on the process: the server's bundles may load this module more
+// than once), brought up to date in place. A rebuild used to make a new tree each minute, and whatever still held an
+// old one kept all of it: after two hours a web process held 82 trees.
+const held=((globalThis as {__adpPaths?:{cache:{at:number;maps:AddressTree}|null;loading:Promise<AddressTree>|null}}).__adpPaths??={cache:null,loading:null});
 const filterEntries=(f:unknown):[string,string][]=>Object.entries(f&&typeof f==='object'?f as Record<string,unknown>:{})
  .map(([k,v])=>[k,typeof v==='string'||typeof v==='number'?String(v):Array.isArray(v)?v.map(String).sort().join(','):JSON.stringify(v)] as [string,string]).sort();
 const segmentOf=(extra:[string,string][])=>slugify(extra.map(([k,v])=>/^[{[]/.test(v)?k+' '+v.replace(/[^\p{L}\p{N}.]+/gu,' '):v).join(' ')).replace(/-and-/g,'-');
 // The address map is held in memory (every request needs it to resolve its path) and rebuilt in the background
 // once a minute: readers are served the current map while the next one is built.
-let mapsLoading:Promise<AddressTree>|null=null;
 export async function pathMaps(db:Queryable,{fresh=false}:{fresh?:boolean}={}):Promise<AddressTree>{
- if(!fresh&&mapsCache){
-  if(Date.now()-mapsCache.at>=60_000&&!mapsLoading){mapsLoading=buildPathMaps(db).catch(e=>{console.warn('[paths] rebuild failed',(e as Error).message);return mapsCache!.maps;}).finally(()=>{mapsLoading=null;});}
-  return mapsCache.maps;
+ if(!fresh&&held.cache){
+  if(Date.now()-held.cache.at>=60_000&&!held.loading){held.loading=buildPathMaps(db).catch(e=>{console.warn('[paths] rebuild failed',(e as Error).message);return held.cache!.maps;}).finally(()=>{held.loading=null;});}
+  return held.cache.maps;
  }
- if(!fresh&&mapsLoading)return mapsLoading;
- const p=buildPathMaps(db);if(!fresh){mapsLoading=p;p.finally(()=>{mapsLoading=null;}).catch(()=>{});}
+ if(!fresh&&held.loading)return held.loading;
+ const p=buildPathMaps(db);if(!fresh){held.loading=p;p.finally(()=>{held.loading=null;}).catch(()=>{});}
  return p;
 }
 async function buildPathMaps(db:Queryable):Promise<AddressTree>{
@@ -451,7 +453,11 @@ async function buildPathMaps(db:Queryable):Promise<AddressTree>{
  // A node is live when it is a ranking or has one below it; the others (no data yet) are not listed.
  for(const n of nodes.values())if(n.kind==='ranking')for(let p:string|null=n.path;p&&!nodes.get(p)!.live;p=nodes.get(p)!.parent)nodes.get(p)!.live=true;
  const roots=[...nodes.values()].filter(n=>!n.parent).map(n=>n.path);children.set('',roots);
- const maps={topics:paths,rankings,types:new Map<string,string>(),nodes,children,mainOf};mapsCache={at:Date.now(),maps};return maps;
+ const maps={topics:paths,rankings,types:new Map<string,string>(),nodes,children,mainOf};
+ if(held.cache){const cur=held.cache.maps as unknown as Record<string,Map<unknown,unknown>>;
+  for(const [k,m] of Object.entries(maps)){cur[k].clear();for(const [a,b] of m as Map<unknown,unknown>)cur[k].set(a,b);}
+  held.cache.at=Date.now();return held.cache.maps;}
+ held.cache={at:Date.now(),maps};return maps;
 }
 export type ResolvedPath={kind:'topic';slug:string}|{kind:'ranking';slug:string}|{kind:'redirect';to:string};
 // An address in the tree → its page. An address that no longer matches (a node moved, an older form) redirects
