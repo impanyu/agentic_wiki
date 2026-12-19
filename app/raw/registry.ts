@@ -167,14 +167,14 @@ export async function checkRawSources(db:Queryable,{only}:{only?:string[]}={}):P
    await db.query(`update raw_sources set checked_at=now(), status='needs_key', error=$2::text where id=$1::text`,[s.id,'set '+s.access.keyEnv]);continue;}
   await db.query(`update raw_sources set checked_at=now(), status=$2::text, error=$3::text, rows_seen=$4::int, ok_at=case when $2::text='ok' then now() else ok_at end where id=$1::text`,[s.id,error?'failing':'ok',error,rows]);
   if(error){failed.push({id:s.id,error});
-   const {send}=await import('@/app/jobs/store');
+   const {send}=await import('@/platform/jobs');
    await send(db,{topic:'source_upkeep',target:'source:'+s.id,priority:7,from:'raw-check',body:{check:s.check,error}}).catch(()=>{});}
  }
  // The declared sources: the same check, through their declared calls.
  const d=await import('./declared');
  for(const [id,x] of await d.declared(db)){if(only?.length&&!only.includes(id))continue;checked++;
   const error=await d.checkDeclared(db,x.spec);
-  if(error){failed.push({id,error});const {send}=await import('@/app/jobs/store');
+  if(error){failed.push({id,error});const {send}=await import('@/platform/jobs');
    await send(db,{topic:'source_upkeep',target:'source:'+id,priority:7,from:'raw-check',body:{check:x.spec.check,error}}).catch(()=>{});}}
  return {checked,failed};
 }

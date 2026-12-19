@@ -98,7 +98,7 @@ export async function resolveIsolatedExtremes(db:Queryable,{dryRun=false,limit=5
    found.push({type:c.type,metric:c.metric,name:c.name,value:c.v1,next:c.v2});
    if(dryRun)continue;
    // A record can be real (the largest national park, the most-viewed channel): the value stays and is only flagged.
-   const {send}=await import('@/app/jobs/store');
+   const {send}=await import('@/platform/jobs');
    await send(db,{topic:'data_verify',target:c.type,priority:5,from:'refinery',body:{finding:`${c.name}'s ${c.metric} is ${c.v1}, more than five times the next largest (${c.v2}), from one source. Check it against the source: keep it if it is a real record, correct it if it is a recording error (a wrong unit or scale).`}}).catch(()=>{});
   }
   break;// flagged only: one round

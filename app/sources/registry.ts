@@ -125,7 +125,7 @@ type Stuck={host:string;status:string;classes:string[];needs:string;backups:{cla
 // Failing rules are already repaired through source_repair (triggers); this handles hosts that refuse or stopped
 // answering, a few classes per pass so the collectors' queue is not flooded.
 async function escalateStuck(db:Queryable,stuck:Stuck[],max=10){
- const {send}=await import('@/app/jobs/store');
+ const {send}=await import('@/platform/jobs');
  let n=0;
  for(const s of stuck){
   for(const b of s.backups.slice(0,8)){

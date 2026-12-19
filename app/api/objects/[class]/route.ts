@@ -2,7 +2,7 @@
 //   /api/objects/{class}            the objects the caller may read (where = JSON conditions, sort, limit, fields)
 //   /api/objects/{class}?id=…       one object
 // The caller is the signed-in user, or a guest. An object with no readers list is public; one with a list is given
-// only to the users on it (app/objects/store.ts keeps the lists: derived data carries the narrowest of its sources).
+// only to the users on it (platform/objects.ts keeps the lists: derived data carries the narrowest of its sources).
 // Only classes of the way out (io_out) are served here: the rest is the platform's inside.
 import {getActor} from '@/app/actor';
 export async function GET(request:Request,{params}:{params:Promise<{class:string}>}){
@@ -10,7 +10,7 @@ export async function GET(request:Request,{params}:{params:Promise<{class:string
  const send=(body:unknown,status=200)=>actor.finish(new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'private, no-store'}}));
  try{
   const name=(await params).class;const url=new URL(request.url);
-  const o=await import('@/app/objects/store');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
+  const o=await import('@/platform/objects');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
   const k=await o.kindOf(db,name);
   if(!k||k.layer!=='io_out'||k.table||k.layerField)return send({error:'No such class.'},404);
   // A guest has an identity of its own that is on nobody's list: it reads what is public.

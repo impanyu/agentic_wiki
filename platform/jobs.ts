@@ -1,6 +1,6 @@
-import {authored,type Db as EntityDb,type Queryable} from '@/platform/db';
-import {check,run,type RunResult,type Value} from '@/platform/language/interpreter';
-import {callerFor,LAYERS,type Layer} from '@/platform/layers';import {installed,operationsFor} from '@/platform/application';
+import {authored,type Db as EntityDb,type Queryable} from './db';
+import {check,run,type RunResult,type Value} from './language/interpreter';
+import {callerFor,LAYERS,type Layer} from './layers';import {installed,operationsFor} from './application';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
 // (./builtin.ts) and the scripts agents write. Three ways a job starts:
 //   {every:"15m"}        a timer (m, h, d)
@@ -16,7 +16,7 @@ import {callerFor,LAYERS,type Layer} from '@/platform/layers';import {installed,
 //   merge "none"              never: every arrival is its own message
 //   settle "30s"              deliver only this long after the last arrival, so a burst merges first
 // A "<class>.changed" trigger may narrow what it hears: action (create, update or delete) and field (one that changed).
-export type {Trigger} from '@/platform/application';import type {Trigger} from '@/platform/application';
+export type {Trigger} from './application';import type {Trigger} from './application';
 const need=<T,>(v:T|undefined,what:string):T=>{if(!v)throw new Error('No application is installed that can '+what+'.');return v;};
 
 export type Job={id:string;layer:Layer;title:string;description:string;script:string;triggers:Trigger[];status:'active'|'paused';owner:string;
@@ -207,7 +207,7 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
  if(!LAYERS.includes(layer))return {ok:false,problems:['layer is one of '+LAYERS.join(', ')+'.']};
  const script=input.script??cur?.script;if(!script)return {ok:false,problems:['A new job needs a script.']};
  const problems:string[]=[];
- const c=check(script,await (await import('@/app/objects/store')).scriptTools(db,layer));if(!c.ok)problems.push(...c.problems);
+ const c=check(script,await (await import('./objects')).scriptTools(db,layer));if(!c.ok)problems.push(...c.problems);
  for(const j of c.jobs)if(!await getJob(db,j))problems.push('run("'+j+'"): no such job.');
  const triggers=input.triggers??cur?.triggers??[];problems.push(...triggerProblems(triggers));
  if(input.status&&!['active','paused'].includes(input.status))problems.push('status is active or paused.');
@@ -263,7 +263,7 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  const runId=o.task||String((await db.query(`insert into work_tasks(kind,pool,target,status,payload,requested_by,started_at,attempts,messages) values ($2,$1,'','running',$3::jsonb,$4,now(),1,jsonb_build_array($5::bigint)) returning id`,
   [job.id,o.trigger,JSON.stringify({...(o.detail||{}),...(o.by?{by:o.by}:{})}),o.by||o.trigger,await record(db,{topic:o.trigger,about:job.id,body:(o.detail||{}) as Row,from:o.by||'platform'})])).rows[0].id);
  const lease=setInterval(()=>{void db.query(`update jobs set running_until=now()+interval '10 minutes' where id=$1`,[job.id]).catch(()=>{});},120_000);
- const {callTool,scriptTools,methodParams}=await import('@/app/objects/store');const tools=await scriptTools(db,job.layer);
+ const {callTool,scriptTools,methodParams}=await import('./objects');const tools=await scriptTools(db,job.layer);
  // One caller for the whole run: it remembers what the run has read, which bounds who may read what it writes.
  const caller={...callerFor(job.layer,'job:'+job.id),seen:{readers:null},task:runId};
  let report:RunResult;

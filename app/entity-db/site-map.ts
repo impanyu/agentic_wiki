@@ -99,7 +99,7 @@ export async function importSiteMap(db:EntityDb,spec:SiteMapSpec,{dryRun=true,lo
   out.retired++;
  }
  // 4. Attributes views need: declared on the class, and a collector task to load them.
- const {send}=await import('@/app/jobs/store');
+ const {send}=await import('@/platform/jobs');
  for(const a of spec.attributes_needed){
   if(!classes.has(a.class)||!/^[a-z][a-z0-9_]{0,63}$/.test(a.attribute))continue;
   await db.query(`update entity_types set schema=jsonb_set(schema,'{attributes}',coalesce(schema->'attributes','[]'::jsonb)||jsonb_build_array($2::jsonb))

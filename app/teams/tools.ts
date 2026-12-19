@@ -282,49 +282,49 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
   case 'tool_get':{const {OPS,toolsFor,isProjectOp}=await import('@/app/jobs/programs');const q=String(args.name||'').trim().toLowerCase();
    // Every tool is an action of a class: "<class>.<action>". The general actions are on every class (obj_class).
    const mine=[...new Set(layers.flatMap(l=>toolsFor(l as 'data')))].sort();const line=(k:string)=>({tool:k,class:k.split('.')[0],layer:OPS[k].layer,does:OPS[k].title,on:OPS[k].id?'one object ({id})':'the whole class',...(isProjectOp(k)?{project:true}:{})});
-   if(OPS[q]&&mine.includes(q))return {data:{...line(q),call:q+'({…}) inside a job script; arguments in braces are named in the description',usedBy:(await (await import('@/app/jobs/store')).listJobs(db)).filter(j=>j.script.includes(q+'(')).map(j=>j.id)}};
+   if(OPS[q]&&mine.includes(q))return {data:{...line(q),call:q+'({…}) inside a job script; arguments in braces are named in the description',usedBy:(await (await import('@/platform/jobs')).listJobs(db)).filter(j=>j.script.includes(q+'(')).map(j=>j.id)}};
    const found=mine.filter(k=>!q||k.includes(q)||OPS[k].title.toLowerCase().includes(q)).map(line);
    return {data:{tools:found,general:'Besides these, every class has the general actions: <class>.get, .list, .history, and on classes of your layer .create, .update, .delete, .restore (obj_class lists the classes and their fields).',note:found.length?undefined:'Nothing matches "'+q+'"; call tool_get with name "" for the whole list.'}};}
-  case 'msg_send':{const {send}=await import('@/app/jobs/store');const body=String(args.bodyJson||'').trim()?json(args.bodyJson,'bodyJson'):{};
+  case 'msg_send':{const {send}=await import('@/platform/jobs');const body=String(args.bodyJson||'').trim()?json(args.bodyJson,'bodyJson'):{};
    return {data:await send(db,{topic:String(args.topic||''),to:String(args.to||'').trim()||undefined,target:String(args.target||''),body,priority:Number(args.priority)||undefined,from:who})};}
   case 'msg_queue':{const pool=role;const lim=Math.min(100,Math.max(1,Number(args.limit)||30));
    const rows=(await db.query(`select kind topic, target, status, priority, requested_by "from", jsonb_array_length(coalesce(payload->'requests','[]'::jsonb)) merged, created_at, started_at
     from work_tasks where pool=$1 and status in ('queued','running') order by (status='running') desc, priority desc, created_at limit $2`,[pool,lim])).rows;
    const n=(await db.query<{status:string;n:number}>(`select status, count(*)::int n from work_tasks where pool=$1 and status in ('queued','running') group by 1`,[pool])).rows;
    return {data:{waiting:n.find(x=>x.status==='queued')?.n||0,processing:n.find(x=>x.status==='running')?.n||0,messages:rows}};}
-  case 'job_get':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();
+  case 'job_get':{const m=await import('@/platform/jobs');const id=String(args.id||'').trim();
    if(!id)return {data:{jobs:(await m.jobBoard(db)).filter(j=>ROLE_SEES[role].includes(j.layer)),yours:layers}};
    const job=await m.getJob(db,id);if(!job||!ROLE_SEES[role].includes(job.layer))throw Error('No job "'+id+'" in your layer or below (job_get with id "" lists them).');
    return {data:{job,queue:await m.jobQueue(db,id),runs:(await m.jobRuns(db,id,3)).map(r=>({...r,report:r.report?{...(r.report as Record<string,unknown>),log:((r.report as {log?:unknown[]}).log||[]).slice(-30)}:null}))}};}
-  case 'job_set':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();const cur=await m.getJob(db,id);const layer=cur?.layer||id.split('.')[0];
+  case 'job_set':{const m=await import('@/platform/jobs');const id=String(args.id||'').trim();const cur=await m.getJob(db,id);const layer=cur?.layer||id.split('.')[0];
    if(!layers.includes(layer))throw Error('You write jobs of '+layers.join(' and ')+' only ("'+layers[0]+'.<name>"); for another layer, send it a message (msg_send).');
    if(args.restore===true){const r=await m.setJob(db,{id,restore:true,by:who});if(!r.ok)throw Error('The job was not restored. '+(r.problems||[]).join(' '));return {data:{saved:id,triggers:r.job!.triggers,status:r.job!.status}};}
    // A job is an object of class "job": the change goes through the object store, which keeps its history.
    const data:Record<string,unknown>={};if(String(args.title||''))data.title=String(args.title);if(String(args.script||'').trim())data.script=String(args.script);
    if(String(args.triggersJson||'').trim())data.triggers=json(args.triggersJson,'triggersJson');if(String(args.status||''))data.status=String(args.status);
-   await (await import('@/app/objects/store')).save(db,caller,{class:'job',id,data,reason:String(args.reason||'').trim()||'job_set by '+who});
+   await (await import('@/platform/objects')).save(db,caller,{class:'job',id,data,reason:String(args.reason||'').trim()||'job_set by '+who});
    const job=(await m.getJob(db,id))!;return {data:{saved:id,triggers:job.triggers,status:job.status}};}
-  case 'job_run':{const m=await import('@/app/jobs/store');const id=String(args.id||'').trim();const job=await m.getJob(db,id);
+  case 'job_run':{const m=await import('@/platform/jobs');const id=String(args.id||'').trim();const job=await m.getJob(db,id);
    if(!job||!layers.includes(job.layer))throw Error('No job "'+id+'" of your layer (job_get with id "" lists the jobs; you run those of '+layers.join(' and ')+').');
    const a=String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{};
    const r=await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...a},by:who});
    if(!r)return {data:{running:true,note:'The job is already running; see job_get for its report when it ends.'}};
    return {data:{...r,log:r.log.slice(-40)}};}
-  case 'obj_class':return {data:await (await import('@/app/objects/store')).describe(db,caller,{name:String(args.name||'').trim()||undefined})};
-  case 'obj_get':return {data:await (await import('@/app/objects/store')).get(db,caller,{class:String(args.class||''),id:String(args.id||'')})};
-  case 'obj_list':return {data:await (await import('@/app/objects/store')).list(db,caller,{...(String(args.queryJson||'').trim()?json(args.queryJson,'queryJson'):{}),class:String(args.class||'')})};
-  case 'obj_create':{const d=json(args.dataJson,'dataJson');return {data:await (await import('@/app/objects/store')).create(db,caller,{class:String(args.class||''),id:String(args.id||'').trim()||undefined,...(Array.isArray(d)?{items:d}:{data:d}),reason:String(args.reason||'')})};}
-  case 'obj_update':return {data:await (await import('@/app/objects/store')).update(db,caller,{class:String(args.class||''),id:String(args.id||''),data:json(args.dataJson,'dataJson'),reason:String(args.reason||'')})};
-  case 'obj_delete':return {data:await (await import('@/app/objects/store')).remove(db,caller,{class:String(args.class||''),id:String(args.id||''),reason:String(args.reason||'')})};
-  case 'obj_history':{const o=await import('@/app/objects/store');const v=Number(args.restoreVersion)||0;
+  case 'obj_class':return {data:await (await import('@/platform/objects')).describe(db,caller,{name:String(args.name||'').trim()||undefined})};
+  case 'obj_get':return {data:await (await import('@/platform/objects')).get(db,caller,{class:String(args.class||''),id:String(args.id||'')})};
+  case 'obj_list':return {data:await (await import('@/platform/objects')).list(db,caller,{...(String(args.queryJson||'').trim()?json(args.queryJson,'queryJson'):{}),class:String(args.class||'')})};
+  case 'obj_create':{const d=json(args.dataJson,'dataJson');return {data:await (await import('@/platform/objects')).create(db,caller,{class:String(args.class||''),id:String(args.id||'').trim()||undefined,...(Array.isArray(d)?{items:d}:{data:d}),reason:String(args.reason||'')})};}
+  case 'obj_update':return {data:await (await import('@/platform/objects')).update(db,caller,{class:String(args.class||''),id:String(args.id||''),data:json(args.dataJson,'dataJson'),reason:String(args.reason||'')})};
+  case 'obj_delete':return {data:await (await import('@/platform/objects')).remove(db,caller,{class:String(args.class||''),id:String(args.id||''),reason:String(args.reason||'')})};
+  case 'obj_history':{const o=await import('@/platform/objects');const v=Number(args.restoreVersion)||0;
    return {data:v>0?await o.restore(db,caller,{class:String(args.class||''),id:String(args.id||''),version:v,reason:String(args.reason||'')}):await o.history(db,caller,{class:String(args.class||''),id:String(args.id||'')})};}
   case 'call':{const m=String(args.method||'').trim();if(!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(m))throw Error('method is "<class>.<action>", for example city.list or class.get.');
    const a=String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{};if(!a||typeof a!=='object'||Array.isArray(a))throw Error('argsJson is a JSON object of arguments.');
    // A working method is about a page: the task's own, unless the call names another.
    const {isToolMethod}=await import('@/app/jobs/project-tools');
    if(topicId&&isToolMethod(m)&&!a.page){const slug=(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0]?.slug;if(slug)a.page=slug;}
-   return {data:await (await import('@/app/objects/store')).callTool(db,caller,m,a)};}
-  case 'obj_act':return {data:await (await import('@/app/objects/store')).act(db,caller,{class:String(args.class||''),action:String(args.action||''),id:String(args.id||'').trim()||undefined,args:String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{}})};
+   return {data:await (await import('@/platform/objects')).callTool(db,caller,m,a)};}
+  case 'obj_act':return {data:await (await import('@/platform/objects')).act(db,caller,{class:String(args.class||''),action:String(args.action||''),id:String(args.id||'').trim()||undefined,args:String(args.argsJson||'').trim()?json(args.argsJson,'argsJson'):{}})};
   case 'site_search':{const {siteSearch}=await import('@/app/search/site-index');return {data:await siteSearch(db,String(args.site||''),String(args.query||''),Number(args.count)||10)};}
   case 'web_search':{const {searchWeb}=await import('./sources');return {data:await searchWeb(String(args.query||''),Number(args.count)||8,signal)};}
   case 'source_catalog':{const {searchCatalog}=await import('@/app/framework/source-catalog');return {data:await searchCatalog(db,{what:String(args.what||''),kind:String(args.kind||''),country:String(args.country||''),curated:role!=='keeper'},20)};}
@@ -409,7 +409,7 @@ export async function runTeamTool(role:Role,name:string,args:Record<string,unkno
    return {data:{requested:true,id:r.issue.id,alreadyRequested:!r.isNew,note:'The manager is told and decides whether people must act; keep working with the sources available meanwhile.'}};}
   case 'propose_check':{const {proposeCheck}=await import('@/app/work/checks');return {data:await proposeCheck(db,args as {title:string;object:string;kind:string;sql:string;why:string;severity?:number},'agent:'+role)};}
  // Only the manager writes to the people who administer the site; every other agent's report goes to the manager.
- case 'report_issue':{const {send}=await import('@/app/jobs/store');const t=topicId?(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0]?.slug??'':'';
+ case 'report_issue':{const {send}=await import('@/platform/jobs');const t=topicId?(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0]?.slug??'':'';
    const sev=['blocker','major','minor'].includes(String(args.severity))?String(args.severity):'major';const title=String(args.title||'').slice(0,300);if(!title.trim())throw Error('title: the problem in one line.');
    const about=t||title.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60);const mine=role==='manager';
    const r=await send(db,{topic:'request',to:mine?'admin':'work',target:about,from:'agent:'+role,priority:sev==='blocker'?80:sev==='major'?60:40,

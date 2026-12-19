@@ -70,7 +70,7 @@ export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit
  // A name typed as it is, or a word or two that found pages: a lookup, not a question.
  const all=[...a.nodes,...a.entities];
  if(all.some(h=>h.score===0)||(key.split(' ').length<=2&&all.length))return null;
- const o=await import('@/app/objects/store');
+ const o=await import('@/platform/objects');
  // Two callers: the reader (reads only, and only what is theirs or public) and the guide itself (its two writes).
  // seen: what was read for this answer bounds who may read what is kept of it.
  const who=a.user||'guest',seen:{readers:string[]|null}={readers:null};

@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';import {emitPlatform,spec as platformSpec} from './_platform.mjs';
-// Jobs (app/jobs/store.ts) against in-memory PGlite: saving with checks, the three triggers (timer, event, by hand),
+// Jobs (platform/jobs.ts) against in-memory PGlite: saving with checks, the three triggers (timer, event, by hand),
 // run reports, failures coming back, and the platform's own jobs keeping an operator's or agent's change.
 const out=new URL('../node_modules/.cache/job-store-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
-const stubs={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
-for(const [f,path] of Object.entries({programs:'jobs/programs',project:'jobs/project','project-tools':'jobs/project-tools',builtin:'jobs/builtin',store:'jobs/store',objects:'objects/store','system-classes':'framework/system-classes',classes:'classes'})){
+const stubs={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/jobs/programs':'./programs.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
+for(const [f,path] of Object.entries({programs:'jobs/programs',project:'jobs/project','project-tools':'jobs/project-tools',builtin:'jobs/builtin','system-classes':'framework/system-classes',classes:'classes'})){
  let js=ts.transpileModule(readFileSync(new URL(`../app/${path}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:platformSpec(spec)?`${pre}'${platformSpec(spec)}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
@@ -18,7 +18,7 @@ const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
  for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time','platform classes are rows of the class table']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
-const m=await import(new URL('store.mjs',out).href);const {raised}=await import(new URL('stub-issues.mjs',out).href);const {tasks}=await import(new URL('stub-queue.mjs',out).href);
+const m=await import(new URL('platform/jobs.mjs',out).href);const {raised}=await import(new URL('stub-issues.mjs',out).href);const {tasks}=await import(new URL('stub-queue.mjs',out).href);
 const settle=async id=>{for(let i=0;i<200;i++){const j=await m.getJob(db,id);if(j.lastStatus&&!j.runningUntil)return j;await new Promise(r=>setTimeout(r,10));}throw new Error('job did not finish: '+id);};
 
 test('the built-in jobs are stored; a change survives the next start and can be restored',async()=>{

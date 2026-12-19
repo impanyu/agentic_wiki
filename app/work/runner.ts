@@ -1,6 +1,6 @@
 import {entityDb,type Queryable} from '@/app/entity-db/client';
 import {claim,enqueue,finish,renew,INSTANCE,type Pool,type Task} from './queue';
-import {send} from '@/app/jobs/store';
+import {send} from '@/platform/jobs';
 import {authored} from '@/app/entity-db/client';
 import {KINDS,MAY_REQUEST,classInfo,pageInfo,kindOf} from './kinds';
 // The pools: each takes the next task of its kind of work, by priority, as long as it has free workers
@@ -98,7 +98,7 @@ async function runTask(db:Queryable,t:Task,log:(e:Row)=>void){
  // An agent the manager added: it works with the tools of the layer it works in, as itself, for what its object says.
  const me=BUILT_IN.includes(def.pool)?null:(await agentsOf(db)).find(a=>a.id===def.pool)||null;
  if(!BUILT_IN.includes(def.pool)&&!me){await finish(db,t.id,'failed',{error:'no agent "'+def.pool+'"'});return;}
- const {QUEUES}=await import('@/app/jobs/store');
+ const {QUEUES}=await import('@/platform/jobs');
  const role=(me?QUEUES[me.works_in[0]]||'manager':def.pool) as 'collector'|'editor'|'reviewer'|'manager'|'keeper';
  const base=me?'You are "'+me.id+'", an agent of this platform. What you are there for: '+(me.does||'(not said)')+' You work in the '+me.works_in.join(' and ')+' layer'+(me.works_in.length>1?'s':'')+': you write only '+(me.works_in.length>1?'those':'that one')+', and read what '+(me.works_in.length>1?'they reach':'it reaches')+' (layers meet only in the data layer: the way in, the way out and the refinery do not read each other). '+HOW
   :{collector:COLLECTOR,editor:EDITOR_BUILD,reviewer:REVIEWER,manager:MANAGER,keeper:KEEPER}[role];

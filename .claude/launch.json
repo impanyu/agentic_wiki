@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "agentic-wiki-dev",
+      "runtimeExecutable": "./.claude/dev-server.sh",
+      "runtimeArgs": [],
+      "port": 3210
+    },
+    {
+      "name": "aisoup-company-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--directory",
+        "/Users/yp/git_repo/agentic_services/company-site/dist"
+      ],
+      "port": 8765
+    }
+  ]
+}

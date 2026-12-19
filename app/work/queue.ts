@@ -4,7 +4,7 @@ import type {Queryable} from '@/app/entity-db/client';
 // again adds the request to the waiting task (its payload's requests). Work being processed is never joined: what is
 // asked meanwhile waits as a new task, taken only after the one in progress ends (one agent per object at a time).
 // A pool is the queue of one recipient: an agent (its id: the five the platform starts with, and any agent object the
-// manager adds), a job (its id, which always has a dot: layer.name — app/jobs/store.ts fills and empties those), or
+// manager adds), a job (its id, which always has a dot: layer.name — platform/jobs.ts fills and empties those), or
 // "admin" (the people who administer the site). One waiting task per pool, kind and target.
 export type Pool=string;
 export type Task={id:string;kind:string;pool:Pool;target:string;priority:number;status:string;payload:Record<string,unknown>;parent_id:string|null;requested_by:string;attempts:number;result:Record<string,unknown>|null;created_at:string};
@@ -30,7 +30,7 @@ export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:strin
   }
  }
  // Every task comes from a message: the one the router is delivering, or (asked for directly by a program) one recorded now.
- const mid=t.message??await (await import('@/app/jobs/store')).record(db,{topic:t.kind,about:t.target,body:payload,from:t.requestedBy||'trigger',priority:t.priority});
+ const mid=t.message??await (await import('@/platform/jobs')).record(db,{topic:t.kind,about:t.target,body:payload,from:t.requestedBy||'trigger',priority:t.priority});
  const r=await db.query<{id:string}>(`insert into work_tasks(kind,pool,target,priority,payload,parent_id,requested_by,messages) values ($1,$2,$3,$4,$5::jsonb,$6::uuid,$7,jsonb_build_array($8::bigint))
   on conflict (pool, kind, target) where status = 'queued' do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger',mid]);
  // Arrived while the same work is being processed: it waits as a message of its own (marked, so that before an agent
@@ -71,7 +71,7 @@ export async function finish(db:Queryable,id:string,status:'done'|'failed'|'retu
  const t=(await db.query<{kind:string;target:string;pool:string;requested_by:string;chain:string|null}>(`update work_tasks set status=$2, result=$3::jsonb, finished_at=case when $2='queued' then null else now() end, worker=null, lease_until=null where id=$1::uuid
   returning kind, target, pool, requested_by, payload->>'chain' chain`,[id,status,JSON.stringify(result)])).rows[0];
  // The outcome is a message too: whoever asked, or any job, can follow up on task.done / task.failed.
- if(t&&(status==='done'||status==='failed'||status==='returned')){const {emit}=await import('@/app/jobs/store');
+ if(t&&(status==='done'||status==='failed'||status==='returned')){const {emit}=await import('@/platform/jobs');
   await emit(db as import('@/app/entity-db/client').EntityDb,'task.'+(status==='done'?'done':'failed'),{task:id,kind:t.kind,target:t.target,queue:t.pool,agent:t.pool,from:t.requested_by,status,chain:Number(t.chain)||0});}
 }
 export async function comment(db:Queryable,id:string,by:string,text:string){

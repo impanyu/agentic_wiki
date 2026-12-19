@@ -13,7 +13,7 @@ async function handlePost(request:Request){
   if(process.env.RANKWIKI_ROLE==='teams'){void import('@/app/teams/schedule').then(m=>m.runTeams()).catch(e=>console.error('team tick failed',e instanceof Error?e.message:e));return reply({started:0});}
   // Every background program is a job (app/jobs): the dispatcher starts the ones whose timer or event is due.
   const jobs=process.env.JOBS!=='0'&&process.env.WORK_TASKS==='1';
-  if(jobs)void (async()=>{const {entityDb}=await import('@/app/entity-db/client');const {dispatch}=await import('@/app/jobs/store');await dispatch(await entityDb());
+  if(jobs)void (async()=>{const {entityDb}=await import('@/app/entity-db/client');const {dispatch}=await import('@/platform/jobs');await dispatch(await entityDb());
    if(process.env.WORK_IN_WORKER==='1'){const {runWork}=await import('@/app/work/runner');await runWork();}})().catch(e=>console.error('job tick failed',e instanceof Error?e.message:e));
   return reply({started:0});
  }catch(e){console.error('Tick failed',e instanceof Error?e.message:e);return reply({error:'tick failed'},503);}

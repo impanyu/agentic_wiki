@@ -17,7 +17,7 @@ async function handlePost(request:Request){
   // {action:"message", name, payload?} publish a message.
   // Operator: the object model (app/objects). {action:"obj", op:"class|get|list|create|update|delete|history|restore|act", args:{…}}
   if(b.action==='obj'){
-   const o=await import('@/app/objects/store');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
+   const o=await import('@/platform/objects');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
    const all=['source','data','refine','present','audit','work'];const bo=b as {op?:string;args?:unknown;user?:string};
    // user: the call is made for that outside user (what the platform's exit does): they read and change only what is theirs.
    const c={writes:all,sees:all,by:bo.user?'user:'+String(bo.user):'operator',...(bo.user?{user:String(bo.user)}:{})};const args=(bo.args||{}) as never;
@@ -26,7 +26,7 @@ async function handlePost(request:Request){
    try{return Response.json({result:await (fn as (d:typeof db,c:unknown,a:unknown)=>Promise<unknown>)(db,c,args)});}catch(e){return Response.json({error:String((e as Error).message)},{status:400});}
   }
   if(b.action==='jobs'||b.action==='job'||b.action==='job_run'||b.action==='job_set'||b.action==='message'){
-   const m=await import('@/app/jobs/store');const x=b as {id?:string;layer?:string;args?:unknown;wait?:boolean;script?:string;triggers?:unknown;status?:string;restore?:boolean;title?:string;name?:string;payload?:Record<string,unknown>;runs?:number};
+   const m=await import('@/platform/jobs');const x=b as {id?:string;layer?:string;args?:unknown;wait?:boolean;script?:string;triggers?:unknown;status?:string;restore?:boolean;title?:string;name?:string;payload?:Record<string,unknown>;runs?:number};
    if(b.action==='jobs'){await m.syncBuiltins(db);return Response.json({jobs:await m.jobBoard(db,x.layer)});}
    if(b.action==='message'){if(!x.name)return Response.json({error:'name'},{status:400});await m.emit(db,String(x.name),x.payload||{});return Response.json({emitted:x.name});}
    if(b.action==='job_set')return Response.json(await m.setJob(db,{id:String(x.id||''),layer:x.layer,title:x.title,script:x.script,triggers:x.triggers,status:x.status,restore:x.restore,by:'operator'}));
@@ -80,7 +80,7 @@ async function handlePost(request:Request){
   if(b.action==='audit'){const {classGaps}=await import('@/app/work/audit');return Response.json(await classGaps(db));}
   if(b.action==='enqueue'){
    // Operator-created work: [{kind, target, priority, payload}].
-   const {send}=await import('@/app/jobs/store');const {KINDS}=await import('@/app/work/kinds');const made:string[]=[];
+   const {send}=await import('@/platform/jobs');const {KINDS}=await import('@/app/work/kinds');const made:string[]=[];
    for(const t of ((b as {tasks?:{kind:string;target:string;priority?:number;payload?:Record<string,unknown>}[]}).tasks||[]).slice(0,5000)){
     const k=KINDS[t.kind];if(!k||!t.target)continue;const r=await send(db,{topic:t.kind,target:t.target,priority:t.priority,body:t.payload,from:'operator'});if(r.queued.created)made.push(t.kind+':'+t.target);}
    return Response.json({created:made.length,made:made.slice(0,50)});

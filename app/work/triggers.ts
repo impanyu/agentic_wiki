@@ -1,5 +1,5 @@
 import type {Queryable} from '@/app/entity-db/client';
-import {send} from '@/app/jobs/store';
+import {send} from '@/platform/jobs';
 // Events that create work (reader reports, issues, readers' queries, the calendar, spending), besides tasks finishing
 // and agents asking each other. States that can be seen in the data are checks (./checks), run in the same sweep.
 // Run every 15 minutes.

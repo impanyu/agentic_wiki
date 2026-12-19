@@ -47,7 +47,7 @@ async function runOne(db:Awaited<ReturnType<typeof entityDb>>,r:Recipe){
  if(!result.ok)await reportFailure(r,result).catch(e=>console.error('crawler: report failed',(e as Error).message));
  // Fresh data: the editors' indices over this type are recomputed from it at once.
  // The event data.changed starts the job refine.on_new_data, which recomputes them.
- else if(!(result as {partial?:boolean}).partial){const {emit}=await import('@/app/jobs/store');
+ else if(!(result as {partial?:boolean}).partial){const {emit}=await import('@/platform/jobs');
   await emit(db,'data.changed',{class:r.type,rule:r.name,by:'rule'});}
  console.log('[crawler]',r.type+'/'+r.name,result.ok?((result as {partial?:boolean}).partial?'partial (continues next tick)':'ok'):'failed');
 }

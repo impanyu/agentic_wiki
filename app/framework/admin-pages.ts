@@ -4,7 +4,7 @@
 // block one read of a class. The platform draws every block the same way (a table), reading AS the administrator
 // who opened the page, so what that person may not read is left out by the platform's exit like anywhere else.
 import type {EntityDb} from '@/app/entity-db/client';
-import {list,get,LAYERS,type AdminBlock,type ListArgs} from '@/app/objects/store';
+import {list,get,LAYERS,type AdminBlock,type ListArgs} from '@/platform/objects';
 type Row=Record<string,unknown>;
 export type AdminTab={id:string;title:string};
 export type DrawnBlock={title:string;cols:string[];rows:Row[];more?:boolean;error?:string};

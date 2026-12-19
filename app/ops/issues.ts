@@ -22,7 +22,7 @@ export async function raiseIssue(db:Queryable,{source,topic='',severity='major',
  const now=new Date().toISOString();
  const issue:Issue={id:0,source,topic,severity,title:title.slice(0,300),detail:detail.slice(0,8000),status:'open',occurrences:1,resolution:'',resolvedBy:'',createdAt:now,lastSeenAt:now,resolvedAt:null};
  if(handled)return {issue,isNew:false};
- const {send}=await import('@/app/jobs/store');
+ const {send}=await import('@/platform/jobs');
  const r=await send(db as never,{topic:'request',to,target:'problem:'+fp.slice(0,80),from:'platform',priority:severity==='blocker'?75:severity==='major'?55:35,
   body:{what:'A program of the platform found a problem that belongs to your layer. Settle it: fix it, or ask the layer that can (a request). What you cannot settle goes to the manager'+(to==='work'?'; you are the manager: only what a person must do goes to the administrators':'')+'.',found_by:source,about:topic,title:issue.title,detail:issue.detail.slice(0,3000),severity}})
   .catch(e=>{console.warn('problem not sent',(e as Error).message);return null;});

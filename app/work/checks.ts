@@ -1,6 +1,6 @@
 import type {Queryable,EntityDb} from '@/app/entity-db/client';
 import {type Pool} from './queue';
-import {send} from '@/app/jobs/store';
+import {send} from '@/platform/jobs';
 // Desired state, checked. Every object of the site (a class of the class tree, a page of the site map) should satisfy
 // a set of checks; one loop runs them and turns every object that fails into a task for its owner (classes →
 // collectors, pages → editors). A check is a row: a read-only query that returns the failing targets, the kind of

@@ -1,5 +1,5 @@
-import type {Db as EntityDb} from '@/platform/db';
-import {installed,operationsFor} from '@/platform/application';import {callerFor} from '@/platform/layers';
+import type {Db as EntityDb} from './db';
+import {installed,operationsFor} from './application';import {callerFor} from './layers';
 // The object model. Everything the platform holds is an object of a class; a class is its fields (data), its actions
 // (what can be done to its objects) and the messages its changes send. One set of general actions serves every class:
 //   get · list · create · update · delete · history · restore
@@ -18,8 +18,8 @@ import {installed,operationsFor} from '@/platform/application';import {callerFor
 // kept for good unless the class says none. A record holds what each changed field was before; the task that made the
 // change; when. From these: an object's history, a class as it was at any moment (get and list with at), and going
 // back — one object to a version or a moment, a whole class to a moment, everything one task changed.
-export {LAYERS,type Layer,type Caller} from '@/platform/layers';export type {FieldType,Field,History,Kind} from '@/platform/classes';
-import {LAYERS,type Layer,type Caller} from '@/platform/layers';import type {FieldType,Field,History,Kind} from '@/platform/classes';
+export {LAYERS,type Layer,type Caller} from './layers';export type {FieldType,Field,History,Kind} from './classes';
+import {LAYERS,type Layer,type Caller} from './layers';import type {FieldType,Field,History,Kind} from './classes';
 const TYPES:FieldType[]=['text','number','date','flag','list','json','ref'];
 // Who is acting: the layers it writes, the layers it reads, and its name for the change record.
 // user: the call is made for an outside user, at the platform's exit: it reads what that user may read and changes
@@ -385,7 +385,7 @@ const jobStore:Store={
  layer:d=>String(d.layer||''),
  save:async(db,id,data,cur,by)=>{
   for(const t of (Array.isArray(data.triggers)?data.triggers:[]) as {on?:string}[])if(t?.on)await mayListen(db,String(data.layer||''),String(t.on));
-  const {setJob}=await import('@/app/jobs/store');
+  const {setJob}=await import('./jobs');
   const r=await setJob(db,{id,layer:String(data.layer||''),title:String(data.title||''),description:String(data.description||''),script:String(data.script||''),triggers:data.triggers??[],status:String(data.status||'active'),by});
   if(!r.ok)throw new Error('The job was not saved. '+(r.problems||[]).join(' '));
   void cur;},
@@ -437,7 +437,7 @@ export async function methodParams(db:EntityDb,tool:string):Promise<string[]|nul
 async function methodsIn(db:EntityDb,k:Kind,v:unknown):Promise<Method[]>{
  if(v===undefined||v===null)return [];if(!Array.isArray(v)||v.length>50)throw new Error('methods is a list of up to 50: [{name, means, script, static}].');
  if((v as unknown[]).length&&k.layerField)throw new Error('Class "'+k.name+'" takes no methods.');
- const {operations:OPS}=await installed();const {check}=await import('@/platform/language/interpreter');const out:Method[]=[];
+ const {operations:OPS}=await installed();const {check}=await import('./language/interpreter');const out:Method[]=[];
  for(const m of v as Row[]){const name=String(m?.name||''),script=String(m?.script||'');
   if(!NAME.test(name))throw new Error('A method name is a lowercase word, for example scale.');
   if(GENERAL.includes(name)||OPS[k.name+'.'+name])throw new Error('Class "'+k.name+'" already has "'+name+'" from the platform.');
@@ -506,7 +506,7 @@ async function checkAdminPage(db:EntityDb,a:Row):Promise<void>{
  }
 }
 async function checkAgent(db:EntityDb,id:string,a:Row,isNew:boolean):Promise<void>{
- const {QUEUES}=await import('@/app/jobs/store');const ids=[...new Set(Object.values(QUEUES))];
+ const {QUEUES}=await import('./jobs');const ids=[...new Set(Object.values(QUEUES))];
  void ids;void isNew;if(!NAME.test(id))throw new Error('An agent\'s id is a lowercase word, for example translator.');
  if(a.workers!==undefined&&a.workers!==null&&!(Number.isInteger(a.workers)&&Number(a.workers)>=1&&Number(a.workers)<=4))throw new Error('workers is 1 to 4.');
  const layers=(a.works_in as unknown[]||[]).map(String);if(!layers.length||layers.some(l=>!LAYERS.includes(l as Layer)))throw new Error('works_in is a list of layers: '+LAYERS.join(', ')+'.');
@@ -554,7 +554,7 @@ async function nextVersion(db:EntityDb,k:Kind,id:string,cur:Row|null):Promise<nu
  return Number((await db.query<{v:number}>('select coalesce(max(version),0)::int v from object_changes where kind=$1 and object_id=$2',[k.name,id])).rows[0]?.v||0)+1;
 }
 async function announce(db:EntityDb,k:Kind,id:string,action:string,by:string,fields?:string[]){
- try{const {emit}=await import('@/app/jobs/store');await emit(db,k.name+'.changed',{target:id,action,from:by,...(fields?{fields}:{})},40);}catch(e){console.error('[objects] message not sent',(e as Error).message);}
+ try{const {emit}=await import('./jobs');await emit(db,k.name+'.changed',{target:id,action,from:by,...(fields?{fields}:{})},40);}catch(e){console.error('[objects] message not sent',(e as Error).message);}
 }
 const reasonOf=(r:unknown)=>{const s=String(r||'').trim();if(s.length<3)throw new Error('Every change names its reason: reason: "why this change".');return s;};
 // The full new state of an object from a patch (null removes a field), checked against the class.
@@ -816,7 +816,7 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
  if(c.user)throw new Error('Methods are not open to outside users yet.');
  args=await gated(db,k,action,args,a.id);
  if(!m.static&&!a.id&&!Array.isArray(args.ids))throw new Error(k.name+'.'+action+' acts on one object: name its id.');
- const {run}=await import('@/platform/language/interpreter');
+ const {run}=await import('./language/interpreter');
  const from=c.readonly||(c.writes.includes(k.layer)?'':c.writes.join(' and '));const json=(v:unknown)=>JSON.parse(JSON.stringify(v??null));
  const tools=[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g)];
  // The class that wrote a method (the class itself, or one it extends): super starts above it.
@@ -883,7 +883,7 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
 // class <name> [extends <class>] { fields, methods } and job <layer>.<name> [on <message>] [every <period>] { script }
 // (platform/language/define.ts): each is made or brought up to what the text says, through the same writes as everything else.
 export async function define(db:EntityDb,c:Caller,a:{source?:unknown;reason?:unknown}):Promise<unknown>{
- const {parseDefs}=await import('@/platform/language/define');const defs=parseDefs(String(a.source||''));const reason=reasonOf(a.reason);
+ const {parseDefs}=await import('./language/define');const defs=parseDefs(String(a.source||''));const reason=reasonOf(a.reason);
  // Each class and each job of the text stands on its own: what is right is defined, what is not is left out and
  // reported with why (problems). When nothing of the text can be defined, that is an error.
  return await db.tx(async t=>defineAll({...db,query:t.query} as EntityDb,c,defs as never,reason));
@@ -894,7 +894,7 @@ async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[];pro
   try{await fn();await db.query('release savepoint '+sp);return true;}catch(e){await db.query('rollback to savepoint '+sp);problems.push(what+': '+String((e as Error).message));return false;}};
  // The order things are written in does not matter: a class comes after the class it extends, and a new class exists
  // (without its methods) before any method is checked, so methods may call classes written further down.
- const all=defs.classes as never[] as import('@/platform/language/define').Defs['classes'];const sorted:typeof all=[];
+ const all=defs.classes as never[] as import('./language/define').Defs['classes'];const sorted:typeof all=[];
  const place=(k:typeof all[number],seen:string[]=[])=>{if(sorted.includes(k)||seen.includes(k.name))return;const up=all.find(x=>x.name===k.extends);if(up)place(up,[...seen,k.name]);sorted.push(k);};
  for(const k of all)place(k);
  const made=new Set<string>();
@@ -911,7 +911,7 @@ async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[];pro
   if(made.has(k.name))done.push({class:k.name,created:true,data});});
  for(const d of done)if(made.has(String(d.class)))await part('class '+String(d.class)+' is defined without its methods',()=>put(db,c,META,String(d.class),d.data as Row,reason,'save').then(()=>{}));
  const jobKind=await need(db,'job');
- for(const j of defs.jobs as never[] as import('@/platform/language/define').Defs['jobs'])await part('job '+j.id+' is not defined',async()=>{done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});});
+ for(const j of defs.jobs as never[] as import('./language/define').Defs['jobs'])await part('job '+j.id+' is not defined',async()=>{done.push({job:j.id,...await put(db,c,jobKind,j.id,{script:j.script,triggers:j.triggers,...(j.title?{title:j.title}:{})},reason,'save')});});
  if(!done.length)throw new Error(problems.join(' '));
  return {...(problems.length?{problems,note:'The rest of the text is defined. Correct what is listed in problems and define it again (what is already defined is not changed by the same text).'}:{}),defined:done.map(d=>({...(d.class?{class:d.class}:{job:d.job}),...(d.unchanged?{unchanged:true}:d.created?{created:true}:{changed:d.changed})}))};
 }

@@ -181,7 +181,7 @@ export async function qaSweep(db:Queryable,log:(e:Record<string,unknown>)=>void=
  // The page's editor fixes them through the work queue (the topic teams that used to take these are retired): a
  // held ranking is a page_fix with the gate's findings; a fix already open for the page is not doubled.
  const queued:string[]=[];
- const {send}=await import('@/app/jobs/store');
+ const {send}=await import('@/platform/jobs');
  for(const [topicId,slugs] of [...topics].sort((a,b)=>Number(b[1].some(x=>blockedSet.has(x)))-Number(a[1].some(x=>blockedSet.has(x))))){
   const t=(await db.query<{slug:string}>('select slug from topics where id=$1::uuid',[topicId])).rows[0];if(!t)continue;
   const r=await send(db,{topic:'page_fix',target:t.slug,priority:slugs.some(x=>blockedSet.has(x))?6:3,from:'qa',

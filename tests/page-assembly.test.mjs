@@ -374,7 +374,7 @@ test('search: suggestions by name with no model (entities, rankings, criterion v
 });
 
 test('a problem a program finds is a message to the layer it belongs to, once; admin queries run',async()=>{
- writeFileSync(new URL('issues.mjs',out),tr(readFileSync('app/ops/issues.ts','utf8')).replace("await import('./notify')","({notifyIssue:async()=>false})").replace("await import('@/app/jobs/store')","({send:async(_d,m)=>{const t=(globalThis.__told??=[]);const created=!t.some(x=>x.target===m.target);t.push(m);return {queued:{created}};}})"));
+ writeFileSync(new URL('issues.mjs',out),tr(readFileSync('app/ops/issues.ts','utf8')).replace("await import('./notify')","({notifyIssue:async()=>false})").replace("await import('@/platform/jobs')","({send:async(_d,m)=>{const t=(globalThis.__told??=[]);const created=!t.some(x=>x.target===m.target);t.push(m);return {queued:{created}};}})"));
  const {raiseIssue}=await import(new URL('issues.mjs',out));globalThis.__told=[];
  // A problem a program finds is a message to the layer it belongs to (the manager when nobody else owns it); a repeat while it waits is not a second one.
  const a=await raiseIssue(db,{source:'checks',topic:'countries',severity:'major',title:'Check paused: 3 flagged',detail:'tried 3 times'});

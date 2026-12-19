@@ -3,7 +3,7 @@
 // platform checks the sender's layer); every other agent tells the manager, who decides what people must see.
 // An administrator answers on the page: the message is closed, and the answer goes back to the manager as a request.
 import type {EntityDb} from '@/app/entity-db/client';
-import {ADMIN,send} from '@/app/jobs/store';
+import {ADMIN,send} from '@/platform/jobs';
 type Row=Record<string,unknown>;
 export type Letter={id:string;about:string;from:string;title:string;detail:string;body:Row;at:string;answered?:{reply:string;by:string;at:string}};
 const iso=(d:unknown)=>d instanceof Date?d.toISOString():String(d??'');
