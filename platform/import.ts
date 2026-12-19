@@ -41,9 +41,9 @@ export async function inspect(db:Db,c:Caller,a:{id?:unknown;class?:unknown}):Pro
 // there is made, one that is there is changed where it differs, one that is the same is left. Only columns the class has
 // as fields are taken (or as {map} says, field ← column); values are read as the field's type. The same rows again
 // change nothing. origin goes into every change record, so each object says where it came from.
-export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:unknown;map?:unknown;reason?:unknown;dry?:unknown;origin:string;numbered:string}):Promise<Row>{
+export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:unknown;map?:unknown;reason?:unknown;dry?:unknown;origin:string;numbered:string;create?:unknown;match?:unknown;refs?:unknown}):Promise<Row>{
  const o=await import('./objects');const table=a.table,columns=columnsOf(table);
- const k=await o.describe(db,c,{name:String(a.class)}) as {class:string;fields:{key:string;type:string}[]};
+ const k=await o.describe(db,c,{name:String(a.class)}) as {class:string;fields:{key:string;type:string;ref?:string}[]};
  const reason=String(a.reason||'').trim();if(reason.length<3)throw new Error('Say why (reason): every change names its reason.');
  const map={...(a.map&&typeof a.map==='object'&&!Array.isArray(a.map)?a.map:{})} as Record<string,string>;           // field ← column
  // A column may be named as the source wrote it (iso2Code, region.value): it is read as the table names it.
@@ -57,19 +57,37 @@ export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:
  const left=table.columns.filter(col=>col!==key&&!taken.some(f=>from(f.key)===col));
  if(table.rows.length>50_000)throw new Error('More than 50,000 rows at once: split it.');
  let created=0,updated=0,same=0;const failed:Row[]=[];const dry=a.dry===true;const why=reason+' ('+a.origin+')';
+ // Several sources fill one class: a row is matched to the object it is about by the key (the object's id) or, when
+ // another source names things otherwise, by a field (match: the key column holds that field's value). A source that
+ // only adds to what is there makes no objects (create: false). A ref the source gives by a code (a country as "GB")
+ // is found through the field of the class it points to (refs: {country: {by: "iso2"}}); one not found is left empty.
+ const norm=(v:unknown)=>String(v??'').trim().toLowerCase();
+ const lookup=async(kind:string,by:string):Promise<Map<string,string>>=>{await o.describe(db,c,{name:kind});     // only a class the caller reads
+  const rows=by==='id'?(await db.query<{id:string;v:string}>('select id, id as v from objects where kind=$1',[kind])).rows:(await db.query<{id:string;v:string}>('select id, data->>$2 as v from objects where kind=$1 and data ? $2',[kind,by])).rows;
+  return new Map(rows.filter(r=>r.v!==null&&r.v!=='').map(r=>[norm(r.v),r.id]));};
+ const match=a.match?String(a.match):'';if(match&&!fields.some(f=>f.key===match))throw new Error('match names "'+match+'", which is not a field of '+k.class+'.');
+ if(match&&!key)throw new Error('match needs the key column: the column that holds the value of "'+match+'".');
+ const matched=match?await lookup(k.class,match):null;
+ const refSpec=(a.refs&&typeof a.refs==='object'&&!Array.isArray(a.refs)?a.refs:{}) as Record<string,{by?:string}>;const refMaps=new Map<string,Map<string,string>>();
+ for(const [f,spec] of Object.entries(refSpec)){const fd=fields.find(x=>x.key===f);if(!fd||fd.type!=='ref'||!fd.ref)throw new Error('refs names "'+f+'", which is not a ref field of '+k.class+'.');
+  refMaps.set(f,await lookup(fd.ref,String(spec?.by||'id')));}
+ let unmatched=0,absent=0,unresolved=0;
  for(const [i,row] of table.rows.entries()){
   try{
-   const id=key?idOf(row[key]):a.numbered+':'+(i+1);if(!id)throw new Error('the key column "'+key+'" is empty');
-   const data:Row={};for(const f of taken){const v=valueAs(row[from(f.key)],f.type==='number'?'number':f.type==='flag'?'flag':f.type==='date'?'date':'text');
+   const id=matched&&key?matched.get(norm(row[key]))||'':key?idOf(row[key]):a.numbered+':'+(i+1);
+   if(!id){if(matched){unmatched++;continue;}throw new Error('the key column "'+key+'" is empty');}
+   const data:Row={};for(const f of taken){
+    const refs=refMaps.get(f.key);if(refs){const raw=row[from(f.key)];if(raw===undefined||raw===null||raw==='')continue;const to=refs.get(norm(raw));if(to)data[f.key]=to;else unresolved++;continue;}
+    const v=valueAs(row[from(f.key)],f.type==='number'?'number':f.type==='flag'?'flag':f.type==='date'?'date':'text');
     if(v!==undefined){if(f.type==='number'&&!Number.isFinite(v as number))throw new Error('"'+String(row[from(f.key)])+'" is not a number ('+f.key+')');data[f.key]=v;}}
    const cur=await o.get(db,c,{class:k.class,id}).catch(()=>null) as Row|null;
-   if(!cur){if(!dry)await o.create(db,c,{class:k.class,id,data,reason:why});created++;}
+   if(!cur){if(a.create===false){absent++;continue;}if(!dry)await o.create(db,c,{class:k.class,id,data,reason:why});created++;}
    else{const diff:Row={};for(const f of taken){const v=data[f.key];if(v===undefined)continue;const was=cur[f.key];
      const equal=f.type==='date'?was!==undefined&&was!==null&&Date.parse(String(was))===Date.parse(String(v)):JSON.stringify(was)===JSON.stringify(v);if(!equal)diff[f.key]=v;}
     if(Object.keys(diff).length){if(!dry)await o.update(db,c,{class:k.class,id,data:diff,reason:why});updated++;}else same++;}
   }catch(e){if(failed.length<50)failed.push({row:i+1,error:String((e as Error).message)});else if(failed.length===50)failed.push({row:i+1,error:'… and more'});}
  }
- return {class:k.class,rows:table.rows.length,created,updated,same,failed,...(dry?{dry:true}:{}),fields_taken:taken.map(f=>f.key),...(left.length?{columns_left:left,columns_note:'These columns are not fields of '+k.class+': add the fields to the class, or name them with {map}.'}:{}),key:key||'(numbered by row)'};
+ return {class:k.class,rows:table.rows.length,created,updated,same,failed,...(matched?{unmatched}:{}),...(a.create===false?{absent}:{}),...(refMaps.size?{unresolved}:{}),...(dry?{dry:true}:{}),fields_taken:taken.map(f=>f.key),...(left.length?{columns_left:left,columns_note:'These columns are not fields of '+k.class+': add the fields to the class, or name them with {map}.'}:{}),key:key||'(numbered by row)'};
 }
 
 // Take the rows of a file into a class.

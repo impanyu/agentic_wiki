@@ -42,6 +42,12 @@ export function sourceLibrary():Record<string,NativeSource>{
  }
  return built=out;
 }
+// Would the source's code take these parameters: what its own check of them says ('' when it would).
+export function argsProblem(id:string,operation:string,params:Row):string{
+ const s=LIBRARY_SPECS.find(x=>x.id===id);const p=s&&[...FIXED_SOURCES,...RAW_PROVIDERS].find(x=>x.id===(s.via?.provider||s.id));const tool=p?.tools.find(t=>t.name===operation);
+ if(!s||!tool)return 'no such source or operation';
+ try{parseToolArgs(id,tool,{...params,...(s.via?.args||{})});return '';}catch(e){return String((e as Error).message);}
+}
 // The specs with no implementation here, and the implementations with no spec: both should be empty.
 export function unmatched():{specs:string[];providers:string[]}{
  const providers=new Map<string,ProviderDef>([...FIXED_SOURCES,...RAW_PROVIDERS].map(p=>[p.id,p]));const used=new Set(LIBRARY_SPECS.map(s=>s.via?.provider||s.id));

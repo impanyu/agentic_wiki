@@ -138,10 +138,15 @@ export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;fre
  for(let attempt=0;attempt<=(o.retries||0);attempt++){
   if(attempt)await new Promise(r=>setTimeout(r,Math.max(1000*3**(attempt-1),(last as {after?:number})?.after||0)));
   try{u=new URL(o.url);return await paced(o.paceKey||'host:'+u.hostname,Math.max(0,o.paceMs??1000),once);}
-  catch(e){last=e;if(e instanceof FetchError?!(e.status===429||e.status>=500):!/fetch failed|timeout|aborted|ECONN|socket/i.test(String((e as Error).message)))throw e;}
+  catch(e){last=e;const code=causeOf(e);
+   // a certificate that cannot be checked is not a busy source: asking again changes nothing
+   if(/CERT|SELF_SIGNED|ALTNAME/.test(code))throw new Error('The certificate of '+u.hostname+' could not be checked ('+code+'): the source is not asked over a connection that cannot be trusted.');
+   if(e instanceof FetchError?!(e.status===429||e.status>=500):!/fetch failed|timeout|aborted|ECONN|socket/i.test(String((e as Error).message)))throw e;}
  }
+ const code=causeOf(last);if(code&&last instanceof Error&&!(last instanceof FetchError)&&/fetch failed/i.test(last.message))throw new Error('No connection to '+u.hostname+' ('+code+').');
  throw last;
 }
+function causeOf(e:unknown):string{let c=(e as {cause?:unknown})?.cause as {code?:string;cause?:unknown}|undefined;for(let i=0;c&&i<3;i++){if(c.code)return String(c.code);c=c.cause as typeof c;}return '';}
 // What a library's code is handed to reach the outside: this door, and the keys its source names.
 export function exitsFor(lib:import('./application').NativeSource,keys:string[]):import('./application').SourceExits{
  const get=(url:string,o:import('./application').SourceHttpOptions={})=>fetchFrom({url,studied:true,headers:o.headers,timeoutMs:o.timeoutMs,freshS:o.noCache?0:(o.cacheMs??600_000)/1000,retries:o.retries??2,

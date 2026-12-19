@@ -17,6 +17,8 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
   run:async(db,a,by)=>(await import('./objects')).backTo(db,by||{writes:[],sees:[],by:'?'},{at:a.at,reason:a.reason as string,dry:a.dry===true})},
  'class.define':{layer:'work',open:true,args:'{source, reason}',title:'Define classes and jobs in the platform\'s language: class <name> [extends <class>] { fields, methods } and job <layer>.<name> [on <message>] [every <period>] { script }; each is made, or brought up to what the text says',
   run:async(db,a,by)=>(await import('./objects')).define(db,by||{writes:[],sees:[],by:'?'},{source:a.source,reason:a.reason})},
+ 'class.library':{layer:'data',open:true,args:'{q?}',title:'The classes the installed library offers ready-made ({q} finds by words), and which of them are here',run:async(db,a,by)=>(await import('./packs')).library(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'class.install':{layer:'work',args:'{ids?, all?, feeds?, renew?, reason?}',title:'Bring classes of the library here ({ids: ["…"]}): the sources they need, the class, and the feeds that fill it ({feeds: "off"} leaves them off). A class already here is left as it is and only what is missing is added; {renew: true} brings it back to what the library says',run:async(db,a,by)=>(await import('./packs')).install(db,by||{writes:[],sees:[],by:'?'},a)},
  'message.map':{layer:'work',open:true,title:'Who listens to what: every notice jobs wait for (a class\'s changes, the platform\'s own), which jobs, and what does not connect',
   run:async db=>(await import('./objects')).messageMap(db)},
  'job.run':{layer:'work',open:true,id:'required',title:'Run a job of your layer now ({id, args?}) and return its report',

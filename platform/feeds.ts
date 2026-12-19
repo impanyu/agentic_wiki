@@ -6,13 +6,13 @@ import type {Db,Row} from './db';import type {Caller} from './layers';
 //
 // Running a feed is the same step as taking in a file (import.ts takeRows): objects not there are made, those there
 // are changed where they differ, the same rows again change nothing; every change says which source it came from.
-// A source on trial feeds at most 200 rows at a time. When a feed last ran is kept beside it (feed_runs), not in
+// A feed that is off does not run by itself; it can still be run by hand. A source on trial feeds at most 200 rows at a time. When a feed last ran is kept beside it (feed_runs), not in
 // the feed itself, so running it does not make a new version of what the data layer wrote.
 const EVERY=/^(\d{1,4})(m|h|d)$/;
 const msOf=(every:string):number=>{const m=EVERY.exec(every);return m?Number(m[1])*({m:60_000,h:3600_000,d:86400_000})[m[2] as 'm'|'h'|'d']:0;};
 export async function checkFeed(db:Db,c:Caller,next:Row):Promise<void>{
  const o=await import('./objects');
- const k=await o.describe(db,c,{name:String(next.class||'')}).catch(()=>null) as {class:string;layer:string;by:string;fields:{key:string}[]}|null;
+ const k=await o.describe(db,c,{name:String(next.class||'')}).catch(()=>null) as {class:string;layer:string;by:string;fields:{key:string;type?:string}[]}|null;
  if(!k)throw new Error('class names the class this feed fills (no class "'+String(next.class||'')+'").');
  if(k.layer!=='data'&&k.layer!=='refine')throw new Error('A feed fills a class of the data layer; "'+k.class+'" is of the '+k.layer+' layer.');
  const s=await o.get(db,c,{class:'source',id:String(next.source||'')}).catch(()=>null) as Row|null;
@@ -23,19 +23,21 @@ export async function checkFeed(db:Db,c:Caller,next:Row):Promise<void>{
   for(const p of Object.keys(next.params as Row))if(!(op.params||[]).some(x=>x.name===p))throw new Error('The operation has no parameter "'+p+'". Its parameters: '+((op.params||[]).map(x=>x.name).join(', ')||'(none)')+'.');}
  if(next.map!==undefined&&next.map!==null){if(typeof next.map!=='object'||Array.isArray(next.map))throw new Error('map is an object, field ← column: {"name": "title"}.');
   for(const f of Object.keys(next.map as Row))if(!k.fields.some(x=>x.key===f))throw new Error('map names "'+f+'", which is not a field of '+k.class+'.');}
+ if(next.match!==undefined&&next.match!==null&&String(next.match)!==''&&!k.fields.some(x=>x.key===String(next.match)))throw new Error('match names the field the key column is matched against; "'+String(next.match)+'" is not a field of '+k.class+'.');
+ if(next.refs!==undefined&&next.refs!==null){if(typeof next.refs!=='object'||Array.isArray(next.refs))throw new Error('refs is an object: {"country": {"by": "iso2"}} — the ref field, and the field of the class it points to that the source gives.');
+  for(const f of Object.keys(next.refs as Row))if(!(k.fields as {key:string;type?:string}[]).some(x=>x.key===f&&x.type==='ref'))throw new Error('refs names "'+f+'", which is not a ref field of '+k.class+'.');}
  if(next.every!==undefined&&next.every!==null&&String(next.every)!==''&&!msOf(String(next.every)))throw new Error('every is how often it runs: "30m", "6h", "1d" — or leave it out to run it by hand.');
  if(next.status!==undefined&&next.status!==null&&!['on','off'].includes(String(next.status)))throw new Error('status is on or off.');
 }
 export async function run(db:Db,c:Caller,a:{id?:unknown;dry?:unknown;reason?:unknown}):Promise<Row>{
  const o=await import('./objects');const {ask}=await import('./sources');const {takeRows}=await import('./import');
  const f=await o.get(db,c,{class:'feed',id:String(a.id||'')}) as Row;
- if(String(f.status||'on')==='off'&&!a.dry)throw new Error('The feed "'+f.id+'" is turned off.');
  const started=new Date().toISOString();let result:Row;
  try{
   const got=await ask(db,c,{id:f.source,operation:f.operation,params:f.params,limit:1});
   const src=await o.get(db,c,{class:'source',id:String(f.source)}) as Row;const trial=String(src.status||'trial')==='trial';
   const table=trial&&got.table.rows.length>200?{...got.table,rows:got.table.rows.slice(0,200)}:got.table;
-  const taken=await takeRows(db,c,{class:String(f.class),table,key:f.key||undefined,map:f.map||undefined,reason:String(a.reason||'fed from the source'),dry:a.dry===true,
+  const taken=await takeRows(db,c,{class:String(f.class),table,key:f.key||undefined,map:f.map||undefined,match:f.match||undefined,refs:f.refs||undefined,...(f.create===false?{create:false}:{}),reason:String(a.reason||'fed from the source'),dry:a.dry===true,
    origin:'from the source '+f.source+', '+f.operation+'; feed '+f.id+(got.licence?'; licence: '+got.licence:''),numbered:String(f.source)+'.'+String(f.operation)});
   result={ok:true,feed:f.id,source:f.source,operation:f.operation,url:got.url,fetched_at:got.fetched_at,licence:got.licence,...taken,...(trial&&got.table.rows.length>200?{trial:'The source is on trial: 200 of '+got.table.rows.length+' rows were taken. Turn the source on to take them all.'}:{})};
  }catch(e){result={ok:false,feed:f.id,source:f.source,operation:f.operation,problem:String((e as Error).message)};}
