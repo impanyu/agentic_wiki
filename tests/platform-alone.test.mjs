@@ -10,13 +10,13 @@ const schema=await at('schema'),o=await at('objects'),jobs=await at('jobs'),app=
 const data=layers.callerFor('data','tester:1'),manager=layers.callerFor('work','tester:2');
 
 test('the platform starts on an empty database, with no application',async()=>{
- const m=await schema.migratePlatform(db);assert.deepEqual(m.applied,[1]);assert.deepEqual((await schema.migratePlatform(db)).applied,[]);
+ const m=await schema.migratePlatform(db);assert.deepEqual(m.applied,[1,2]);assert.deepEqual((await schema.migratePlatform(db)).applied,[]);
  const a=await app.installed();assert.deepEqual([Object.keys(a.classes),a.jobs],[[],[]]);
  // The native methods the platform itself brings: what its language cannot do for itself.
  assert.deepEqual(Object.keys(a.operations).sort(),['change.back_to','class.define','job.run','message.map','message.send','task.cleanup','task.undo']);
  // Only the classes the platform is made of exist.
  const names=(await o.describe(db,manager,{})).classes.map(c=>c.class);
- assert.deepEqual(names.sort(),['admin_page','agent','change','class','job','layer','message','task']);
+ assert.deepEqual(names.sort(),['admin_page','agent','change','class','job','layer','message','task','user']);
 });
 
 test('classes, objects, methods and inheritance are written in the platform\'s language alone',async()=>{

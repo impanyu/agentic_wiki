@@ -54,6 +54,11 @@ const STEPS:Step[]=[
   'create index if not exists work_tasks_pool_started on work_tasks(pool, started_at desc)',
   'create index if not exists work_tasks_messages on work_tasks using gin (messages jsonb_path_ops)',
  ]},
+ // Keys: how a user proves who it is. Only a key's hash is kept; it is not an object and no class reads it.
+ {version:2,name:'keys',statements:[
+  `create table if not exists platform_keys(hash text primary key, user_id text not null, note text not null default '', made_at timestamptz not null default now(), last_used_at timestamptz, revoked_at timestamptz)`,
+  'create index if not exists platform_keys_user on platform_keys(user_id)',
+ ]},
 ];
 export async function migratePlatform(db:Db):Promise<{applied:number[];version:number}>{
  await db.query('create table if not exists platform_schema(version integer primary key, name text not null, applied_at timestamptz not null default now())');
