@@ -26,7 +26,13 @@ export type SourceSpec={
  firstHand:boolean;copyOf?:string;
  homepage:string;docs?:string;
  terms:{licence:string;use:string;attribution?:string};
- access:{auth:'none'|'key';keyEnv?:string;rateLimit?:string;notes?:string};
+ // perUser: the source holds what belongs to a user (their shop, their payments) and is asked with that user's own key,
+ // through a connection (platform/connections.ts): the code is handed that key under keyEnv, and the plain settings of
+ // the account the user gave (ToolCtx.settings).
+ access:{auth:'none'|'key';keyEnv?:string;perUser?:boolean;rateLimit?:string;notes?:string};
+ // The address its operations start from, when it is not the home page. A per-user source may name settings of the
+ // account in it ("https://{shop}.myshopify.com"): a connection must then give each of them.
+ base?:string;
  updates:string;coverage:string;
  operations:Record<string,OperationSpec>;
  check:{operation:string;args:Record<string,unknown>;expect:{minRows:number;fields:string[]}};
@@ -40,6 +46,9 @@ export function specProblems(s:SourceSpec):string[]{
  const p:string[]=[];
  if(!s.publisher)p.push('publisher');if(!s.terms?.licence)p.push('licence');if(!s.updates)p.push('updates');if(!s.coverage)p.push('coverage');
  if(!s.firstHand&&!s.copyOf)p.push('a copy must name the source it copies');
+ if(s.access?.perUser&&!s.access.keyEnv)p.push('a per-user source names the key it is handed (keyEnv)');
+ if(s.base!==undefined&&!/^https:\/\/[^?#@\s]+$/.test(s.base))p.push('base is an https address with no query');
+ if(!s.access?.perUser&&/[{}]/.test(s.base||''))p.push('only a per-user source names a setting in its address');
  const ops=Object.entries(s.operations||{});if(!ops.length)p.push('operations');
  for(const [n,o] of ops){
   if(!o.means)p.push(n+': means');

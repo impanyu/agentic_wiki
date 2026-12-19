@@ -6,8 +6,10 @@ import {flattenSparql,compactClaims,wikidataIds,labelIds,commonsFileUrl,wbCountr
 // JSON schema for list_public_sources) and returns compact, normalized output. Tabular
 // results come back as {rows,...}; the service saves large row sets as datasets.
 // save: stores extra tables (e.g. the tables of an archived page) as datasets of the caller.
+// settings: for a source asked per user, the plain settings of that user's account ({shop: "my-shop"}); env then gives
+// that user's own key under the name the source says.
 export type SavedTable={datasetId:string;rowCount:number;preview:unknown[]};
-export type ToolCtx={http:Http;env:(name:string)=>string|undefined;save?:(input:{title:string;source:string;rows:Record<string,unknown>[];notes?:string})=>Promise<SavedTable>};
+export type ToolCtx={http:Http;env:(name:string)=>string|undefined;settings?:Record<string,string>;save?:(input:{title:string;source:string;rows:Record<string,unknown>[];notes?:string})=>Promise<SavedTable>};
 export type Arg={zod:z.ZodTypeAny;json:Record<string,unknown>;optional?:boolean};
 export type ToolDef={name:string;description:string;args:Record<string,Arg>;run:(a:any,c:ToolCtx)=>Promise<unknown>};
 export type ProviderDef={id:string;name:string;description:string;tools:ToolDef[];available?:(env:(name:string)=>string|undefined)=>boolean};
