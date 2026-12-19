@@ -6,7 +6,8 @@ import {LIBRARY_SPECS} from '@/sources/registry';
 // the keeper writes notes (raw_note) when a source changes; the scheduled check runs each source's own call.
 import {privateSpecs} from './private-platforms';
 // Studied sources: each written spec, plus one per probed open data portal.
-export const SPECS:SourceSpec[]=[...privateSpecs(),...LIBRARY_SPECS];
+// (sources asked with a user's own account are the platform's to offer, through a connection: not listed here)
+export const SPECS:SourceSpec[]=[...privateSpecs(),...LIBRARY_SPECS.filter(s=>!s.access.perUser)];
 
 export async function syncRawSources(db:Queryable):Promise<{synced:number;incomplete:string[]}>{
  const incomplete:string[]=[];

@@ -100,13 +100,13 @@ async function paced<T>(key:string,ms:number,fn:()=>Promise<T>):Promise<T>{
 // studied: a source a library brought, whose publisher's terms for programs were read when it was written — the
 // rules for crawling pages (robots.txt) are not what governs its documented interface.
 export type Fetched={bytes:Uint8Array;type:string;status:number;headers:Record<string,string>;url:string;fetched_at:string;cached:boolean};
-export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;freshS?:number;key?:{name:string;where:string;value?:string};headers?:Record<string,string>;studied?:boolean;timeoutMs?:number;retries?:number;maxBytes?:number;post?:string;toFile?:string}):Promise<Fetched>{
+export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;freshS?:number;key?:{name:string;where:string;value?:string};own?:boolean;headers?:Record<string,string>;studied?:boolean;timeoutMs?:number;retries?:number;maxBytes?:number;post?:string;toFile?:string}):Promise<Fetched>{
  let u=new URL(o.url);const shown=u.toString()+(o.headers?.Range?' '+o.headers.Range:''),max=o.maxBytes||MAX();
  // post: a question sent as a body (some publishers answer queries only so); toFile: a large file written straight to disk.
  // Both are for a library's code only, and neither is remembered.
  if((o.post!==undefined||o.toFile)&&!o.studied)throw new Error('Only a source a library brought sends a body or takes a file to disk.');
  const plain=o.post===undefined&&!o.toFile;
- const own=o.key?.value!==undefined;                              // a user's own key: the answer is theirs and is not remembered for anyone else
+ const own=o.own===true||o.key?.value!==undefined;                              // a user's own key: the answer is theirs and is not remembered for anyone else
  const fresh=plain&&!own?had.get(shown):undefined;if(fresh&&Date.now()-fresh.at<(o.freshS??300)*1000)return {...fresh.got,cached:true};
  const once=async():Promise<Fetched>=>{
   const headers:Record<string,string>={'user-agent':AGENT,accept:'application/json, text/csv;q=0.9, */*;q=0.5'};
@@ -118,7 +118,7 @@ export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;fre
    await publicHost(u);if(!o.studied&&!await allowedByRobots(u))throw new Error('The site\'s robots.txt does not allow fetching '+u.pathname+'.');
    if(o.post!==undefined&&!headers['content-type'])headers['content-type']='application/json';
    res=await fetch(u,{headers,redirect:'manual',signal:AbortSignal.timeout(o.timeoutMs||60_000),...(o.post!==undefined?{method:'POST',body:o.post}:{})});
-   if(res.status>=300&&res.status<400&&res.headers.get('location')){const next=new URL(res.headers.get('location')!,u);if(next.origin!==u.origin){delete headers.authorization;delete headers['x-api-key'];}u=next;res=null;continue;}
+   if(res.status>=300&&res.status<400&&res.headers.get('location')){const next=new URL(res.headers.get('location')!,u);if(next.origin!==u.origin){for(const h of Object.keys(headers))if(!['user-agent','accept','accept-language','range'].includes(h))delete headers[h];}u=next;res=null;continue;}
    break;}
   if(!res)throw new Error('Too many redirections.');
   if(!res.ok){const detail=(await res.text().catch(()=>'')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);const e=new FetchError(res.status,u.hostname,o.studied?detail:'');(e as FetchError&{after?:number}).after=Math.min(10_000,(Number(res.headers.get('retry-after'))||0)*1000);throw e;}
@@ -131,7 +131,7 @@ export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;fre
   if(reader)for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw new Error('The answer is larger than '+Math.round(max/1048576)+' MB.');}parts.push(value);}
   const bytes=new Uint8Array(n);let at=0;for(const p of parts){bytes.set(p,at);at+=p.byteLength;}
   const got:Fetched={bytes,type:res.headers.get('content-type')||'',status:res.status,headers:Object.fromEntries(res.headers.entries()),url:u.toString().replace(/([?&](?:api_?key|key|token)=)[^&]+/gi,'$1…'),fetched_at:new Date().toISOString(),cached:false};
-  if(plain&&n<=16*1024*1024){had.set(shown,{at:Date.now(),got});hadBytes+=n;
+  if(plain&&!own&&n<=16*1024*1024){had.set(shown,{at:Date.now(),got});hadBytes+=n;
    for(const [k,v] of had){if(hadBytes<=64*1024*1024)break;had.delete(k);hadBytes-=v.got.bytes.byteLength;}}       // a ceiling on what is remembered
   return got;
  };
@@ -151,14 +151,15 @@ export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;fre
 function causeOf(e:unknown):string{let c=(e as {cause?:unknown})?.cause as {code?:string;cause?:unknown}|undefined;for(let i=0;c&&i<3;i++){if(c.code)return String(c.code);c=c.cause as typeof c;}return '';}
 // What a library's code is handed to reach the outside: this door, and the keys its source names.
 export function exitsFor(lib:import('./application').NativeSource,keys:string[],own:Record<string,string>={},settings:Record<string,string>={}):import('./application').SourceExits{
- const get=(url:string,o:import('./application').SourceHttpOptions={})=>fetchFrom({url,studied:true,headers:o.headers,timeoutMs:o.timeoutMs,freshS:o.noCache?0:(o.cacheMs??600_000)/1000,retries:o.retries??2,
+ const mine=Object.keys(own).length>0;                             // a user's own key is in play: nothing is remembered
+ const get=(url:string,o:import('./application').SourceHttpOptions={})=>fetchFrom({url,studied:true,own:mine,headers:o.headers,timeoutMs:o.timeoutMs,freshS:o.noCache?0:(o.cacheMs??600_000)/1000,retries:o.retries??2,
   paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(Number(process.env.PLATFORM_SOURCE_MAX_MB)||256)*1024*1024});
  const text=async(url:string,o?:import('./application').SourceHttpOptions)=>new TextDecoder().decode((await get(url,o)).bytes);
  return {settings,env:name=>own[name]!==undefined?own[name]:keys.includes(name)?process.env[name]||undefined:undefined,
   http:{text,raw:async(url,o)=>{const g=await get(url,o);return {status:g.status,headers:g.headers,bytes:g.bytes,url:g.url};},
-   post:async(url,body,o={})=>{const g=await fetchFrom({url,studied:true,post:typeof body==='string'?body:JSON.stringify(body),headers:{accept:'application/json','accept-language':'en',...(o.headers||{})},timeoutMs:o.timeoutMs,retries:o.retries??1,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||8)*1024*1024});
+   post:async(url,body,o={})=>{const g=await fetchFrom({url,studied:true,own:mine,post:typeof body==='string'?body:JSON.stringify(body),headers:{accept:'application/json','accept-language':'en',...(o.headers||{})},timeoutMs:o.timeoutMs,retries:o.retries??1,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||8)*1024*1024});
     const t=new TextDecoder().decode(g.bytes);try{return JSON.parse(t);}catch{throw new Error('Invalid JSON from '+new URL(url).hostname+'.');}},
-   download:async(url,path,o={})=>{await fetchFrom({url,studied:true,toFile:path,headers:o.headers,timeoutMs:o.timeoutMs||20*60_000,retries:0,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||1500)*1024*1024});},
+   download:async(url,path,o={})=>{await fetchFrom({url,studied:true,own:mine,toFile:path,headers:o.headers,timeoutMs:o.timeoutMs||20*60_000,retries:0,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||1500)*1024*1024});},
    json:async(url,o)=>{const t=await text(url,{...o,headers:{accept:'application/json',...(o?.headers||{})}});if(!t.trim())return null;try{return JSON.parse(t);}catch{throw new Error('Invalid JSON from '+new URL(url).hostname+'.');}}}};
 }
 // The rows in an answer: the list named by the operation, or the answer itself when it is a table.
@@ -233,10 +234,13 @@ export async function ask(db:Db,c:Caller,a:{id?:unknown;operation?:unknown;param
 }
 // Is the source still as it was described: its own check when it has one (a small real call and what it must give),
 // otherwise each operation that needs no parameter is asked once.
-export async function check(db:Db,c:Caller,a:{id?:unknown}):Promise<{source:string;ok:boolean;operations:Row[]}>{
+export async function check(db:Db,c:Caller,a:{id?:unknown;connection?:unknown}):Promise<{source:string;ok:boolean;operations:Row[]}>{
  const {get}=await import('./objects');const s=await get(db,c,{class:'source',id:String(a.id||'')}) as unknown as Source;const out:Row[]=[];
+ // one asked per user is checked through an account: {connection}
+ if(s.per_user&&!a.connection)return {source:s.id,ok:true,operations:[{operation:s.check?.operation||'*',asked:false,why:'it is asked with a user\'s own account: check it through one, {id, connection}'}]};
+ const via=a.connection?{connection:a.connection}:{};
  if(s.check?.operation){const k=s.check;
-  try{const r=await ask(db,c,{id:s.id,operation:k.operation,params:k.args||{},limit:1});const cols=(r.columns as Row[]).map(x=>String(x.key).toLowerCase());
+  try{const r=await ask(db,c,{id:s.id,operation:k.operation,params:k.args||{},limit:1,...via});const cols=(r.columns as Row[]).map(x=>String(x.key).toLowerCase());
    const missing=(k.expect?.fields||[]).filter(f=>!cols.some(col=>col===f.toLowerCase()||col===f.replace(/[^A-Za-z0-9]+/g,'_').toLowerCase()));
    const problem=r.total<(k.expect?.minRows||1)?'gave '+r.total+' rows, fewer than '+(k.expect?.minRows||1):missing.length?'no longer gives '+missing.join(', '):'';
    out.push({operation:k.operation,asked:true,ok:!problem,rows:r.total,...(problem?{problem}:{})});}
@@ -244,7 +248,7 @@ export async function check(db:Db,c:Caller,a:{id?:unknown}):Promise<{source:stri
   return {source:s.id,ok:out.every(x=>x.ok!==false),operations:out};}
  for(const [name,op] of Object.entries(s.operations||{}).sort((x,y)=>x[0].localeCompare(y[0]))){
   if((op.params||[]).some(p=>(p.required||String(op.path||'').includes('{'+p.name+'}'))&&p.default===undefined)){out.push({operation:name,asked:false,why:'it needs parameters'});continue;}
-  try{const r=await ask(db,c,{id:s.id,operation:name,limit:1});out.push({operation:name,asked:true,ok:true,rows:r.total,columns:(r.columns as Row[]).map(x=>x.key)});}
+  try{const r=await ask(db,c,{id:s.id,operation:name,limit:1,...via});out.push({operation:name,asked:true,ok:true,rows:r.total,columns:(r.columns as Row[]).map(x=>x.key)});}
   catch(e){out.push({operation:name,asked:true,ok:false,problem:String((e as Error).message)});}}
  return {source:s.id,ok:out.every(x=>x.ok!==false),operations:out};
 }
