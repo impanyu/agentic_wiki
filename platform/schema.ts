@@ -62,6 +62,46 @@ const STEPS:Step[]=[
  {version:3,name:'how much each model is used',statements:[
   `create table if not exists platform_usage(day date not null, resource text not null, purpose text not null, by text not null default '', calls integer not null default 0, tokens_in bigint not null default 0, tokens_out bigint not null default 0, primary key (day, resource, purpose, by))`,
  ]},
+ // What is kept beside the objects so they can be found: who points to whom (every ref field, every object of class
+ // "link"), and the words of the fields marked searchable. The database keeps both itself, on every write of an
+ // object whatever wrote it (a change, an undo, a restore), so they cannot fall behind.
+ {version:4,name:'relations and words, kept by the database on every write',statements:[
+  `create table if not exists object_links(by_kind text not null, by_id text not null, from_kind text not null, from_id text not null, rel text not null, to_kind text not null, to_id text not null,
+    primary key (by_kind, by_id, from_kind, from_id, rel, to_kind, to_id))`,
+  'create index if not exists object_links_from on object_links(from_kind, from_id)',
+  'create index if not exists object_links_to on object_links(to_kind, to_id)',
+  'create table if not exists object_search(kind text not null, id text not null, tsv tsvector not null, primary key (kind, id))',
+  'create index if not exists object_search_tsv on object_search using gin(tsv)',
+  `create table if not exists object_vectors(kind text not null, id text not null, vec real[] not null, model text not null default '', of text not null default '', at timestamptz not null default now(), primary key (kind, id))`,
+  `create or replace function adp_index() returns trigger language plpgsql as $f$
+declare f jsonb; fs jsonb; txt text := ''; v jsonb; a text; b text;
+begin
+ if tg_op <> 'INSERT' then delete from object_links where by_kind=old.kind and by_id=old.id; delete from object_search where kind=old.kind and id=old.id; end if;
+ if tg_op = 'DELETE' then delete from object_vectors where kind=old.kind and id=old.id; return old; end if;
+ if new.kind = 'link' then
+  a := new.data->>'from'; b := new.data->>'to';
+  if position(':' in coalesce(a,'')) > 1 and position(':' in coalesce(b,'')) > 1 then
+   insert into object_links values (new.kind, new.id, split_part(a,':',1), substr(a, position(':' in a)+1), coalesce(nullif(new.data->>'rel',''),'related'), split_part(b,':',1), substr(b, position(':' in b)+1)) on conflict do nothing;
+  end if;
+ end if;
+ with recursive up(name, fields, parent, n) as (select k.name, k.fields, k.parent, 0 from object_kinds k where k.name=new.kind
+   union all select k.name, k.fields, k.parent, up.n+1 from object_kinds k join up on k.name=up.parent where up.n < 8)
+  select jsonb_agg(e) into fs from up, jsonb_array_elements(up.fields) e;
+ if fs is null then return new; end if;
+ for f in select * from jsonb_array_elements(fs) loop
+  v := new.data->(f->>'key');
+  if v is null or jsonb_typeof(v)='null' then continue; end if;
+  if f->>'type'='ref' and jsonb_typeof(v)='string' and (v#>>'{}') <> '' then insert into object_links values (new.kind, new.id, new.kind, new.id, f->>'key', f->>'ref', v#>>'{}') on conflict do nothing; end if;
+  if coalesce((f->>'searchable')::boolean, false) then txt := txt||' '||(case when jsonb_typeof(v)='string' then v#>>'{}' else v::text end); end if;
+ end loop;
+ if txt <> '' then insert into object_search(kind, id, tsv) values (new.kind, new.id, to_tsvector('simple', new.id||' '||txt)); end if;
+ return new;
+end $f$`,
+  'drop trigger if exists objects_index on objects',
+  'create trigger objects_index after insert or update or delete on objects for each row execute function adp_index()',
+  // What was written before this step is read once.
+  'update objects set data = data',
+ ]},
 ];
 export async function migratePlatform(db:Db):Promise<{applied:number[];version:number}>{
  await db.query('create table if not exists platform_schema(version integer primary key, name text not null, applied_at timestamptz not null default now())');

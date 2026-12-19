@@ -33,6 +33,8 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
   run:async(db,a)=>(await import('./resources')).check(db,{id:a.id?String(a.id):undefined})},
  'file.inspect':{layer:'io_in',open:true,id:'required',args:'{id, class?}',title:'What a file holds ({id}): its columns with their types, the column that names each row, and a class definition written from them to read and change; then <class>.import({file, reason}) takes the rows in',
   run:async(db,a,by)=>(await import('./import')).inspect(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'class.embed':{layer:'data',args:'{class?, limit?}',title:'Bring up to date the vectors of the fields marked semantic (one class, or all): only what changed is read again; nothing is done when no model serves embed',
+  run:async(db,a,by)=>(await import('./find')).embedPending(db,by||{writes:[],sees:[],by:'?'},a)},
  // Models as tools: one question, an answer in a fixed form; they decide nothing and change nothing (platform/models.ts).
  'model.extract':{layer:'work',open:true,args:'{text, fields: [{key, type?, means?}], about?}',title:'Read a text and give the values of named fields found in it ({text, fields}): only those fields come back, each held to its type, with the model that gave them; what the text does not say is listed as missing',
   run:async(db,a,by)=>(await import('./models')).extract(db,by||{writes:[],sees:[],by:'?'},a as never)},
@@ -48,6 +50,7 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
 };
 // The jobs the platform itself brings: what keeps it in order with no one looking.
 export const PLATFORM_JOBS:OwnJob[]=[
+ {id:'data.vectors',layer:'data',title:'Every 15 minutes: bring up to date the vectors of what is found by meaning',triggers:[{every:'15m'}],script:'return class.embed({})'},
  {id:'work.resources',layer:'work',title:'Hourly: read again what the platform runs on, and tell the administrators when something does not answer',triggers:[{every:'1h'}],
   script:'const r = resource.check({})\nif (len(r.unreachable) > 0) { message.send({to: "admin", topic: "request", about: r.unreachable[0], body: {title: "A resource does not answer", resources: r.unreachable}}) }\nreturn r'},
 ];

@@ -55,6 +55,10 @@ const PLATFORM:Record<string,Kind>={
  // (platform/access.ts keeps them, hashed).
  user:{name:'user',layer:'work',title:'User',means:'A person or program that uses the platform: its name and its role. admin: works in every layer, like the manager. A layer\'s name (io_in, data, refine, io_out, audit): works in that layer. member: comes in from outside and gets what it may read. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('name','text','Who it is.',{required:true}),fl('role','text','admin, member, or the layer it works in.',{required:true}),fl('status','text','active or suspended: a suspended user is refused.')]},
+ // A relation said in so many words (platform/find.ts): two objects of any classes and how they are related. A ref
+ // field says a relation a class always has; a link says one nobody foresaw. Both are found the same way (related).
+ link:{name:'link',layer:'data',title:'Link',means:'A relation between two objects, said in so many words: from "<class>:<id>" to "<class>:<id>", and how they are related (rel). Use a ref field for a relation every object of a class has; a link for one nobody foresaw. <class>.related({id}) finds both.',origin:'platform',history:'full',writable:true,
+  fields:[fl('from','text','The object it starts from, "<class>:<id>".',{required:true}),fl('to','text','The object it points to, "<class>:<id>".',{required:true}),fl('rel','text','How they are related, a lowercase word: fits, supplied_by, same_as …'),fl('note','text','Why, or where it is said.')]},
  // A file someone sent (platform/import.ts): its bytes are in the file store, this object names them.
  file:{name:'file',layer:'io_in',title:'File',means:'A file that came in: its name, the key of its bytes in the file store, its size, and what kind of table it holds if any. The way in keeps it; the data layer decides what it becomes (file.inspect, then <class>.import).',origin:'platform',history:'full',writable:true,
   fields:[fl('name','text','The file\'s name as it was sent.',{required:true}),fl('key','text','The key of its bytes in the file store (the hash of its content).',{required:true}),fl('size','number','Its size in bytes.'),fl('format','text','csv, json or jsonl when it holds a table.'),fl('rows','number','How many rows it holds, when it holds a table.'),fl('note','text','What it is, in a few words.')]},
@@ -169,7 +173,7 @@ function fieldOf(x:Ctx,key:string):{f:Field;sql:string;cast:string}{
  return f.type==='number'?{f,sql:`(case when jsonb_typeof(${j})='number' then (${t})::float8 end)`,cast:'float8'}:f.type==='flag'?{f,sql:`(case when jsonb_typeof(${j})='boolean' then (${t})::boolean end)`,cast:'bool'}
   :f.type==='list'||f.type==='json'?{f,sql:j,cast:''}:{f,sql:t,cast:'text'};
 }
-export const GENERAL=['get','list','create','update','delete','history','restore','import'];
+export const GENERAL=['get','list','create','update','delete','history','restore','import','related'];
 const OPS_=['eq','ne','gt','gte','lt','lte','in','contains','prefix','empty'];
 function cond(x:Ctx,where:unknown):string{
  if(where===undefined||where===null)return 'true';
@@ -240,8 +244,8 @@ export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<un
  const k=await need(db,a.name);mayRead(c,k);
  const n=k.table?null:k.name==='class'?null:Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[k.name])).rows[0]?.n||0);
  return {class:k.name,layer:k.layerField?'each object names its layer ('+k.layerField+')':k.layer,is:k.title,means:k.means,by:k.origin,
-  fields:[...(k.table||k.name==='class'?[]:[{key:'id',type:'text',means:'The object id (given at create, or assigned).'}]),...k.fields.map(f=>({key:f.key,type:f.type,...(f.ref?{ref:f.ref}:{}),...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),means:f.means||''})),...(await checkedFields(db,k)).map(asField)],
-  general:{read:['get','list','history'],write:k.writable?(k.layerField||c.writes.includes(k.layer)?['create','update','delete','restore','import']:[]):[]},
+  fields:[...(k.table||k.name==='class'?[]:[{key:'id',type:'text',means:'The object id (given at create, or assigned).'}]),...k.fields.map(f=>({key:f.key,type:f.type,...(f.ref?{ref:f.ref}:{}),...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),...(f.indexed?{indexed:true}:{}),...(f.searchable?{searchable:true}:{}),...(f.semantic?{semantic:true}:{}),means:f.means||''})),...(await checkedFields(db,k)).map(asField)],
+  general:{read:['get','list','history','related'],write:k.writable?(k.layerField||c.writes.includes(k.layer)?['create','update','delete','restore','import']:[]):[]},
   history:k.history,...(n===null?{}:{objects:n}),...(await listeners(db,k)),actions:actions(k.name).map(x=>({...x,call:k.name+'.'+x.action+'({…})'})),
   call:'In a job script: '+k.name+'.list({where: {…}}), '+k.name+'.get({id: "…"})'+(k.writable?', '+k.name+'.create({id: "…", data: {…}, reason: "…"}), '+k.name+'.update({id, data, reason}), '+k.name+'.delete({id, reason}), '+k.name+'.restore({id, version, reason})':'')+', '+k.name+'.history({id}).'};
 }
@@ -279,7 +283,7 @@ export async function messageMap(db:EntityDb):Promise<unknown>{
  return {messages:[...topics.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([topic,v])=>({topic,...v})),problems,unheard};
 }
 const AGG=['count','sum','avg','min','max'];
-export type ListArgs={class?:string;at?:unknown;where?:unknown;q?:string;sort?:unknown;limit?:number;offset?:number;fields?:unknown;count?:boolean;group?:unknown;agg?:unknown};
+export type ListArgs={class?:string;at?:unknown;where?:unknown;q?:string;near?:string;sort?:unknown;limit?:number;offset?:number;fields?:unknown;count?:boolean;group?:unknown;agg?:unknown};
 export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  const k=await need(db,a.class);mayRead(c,k);
  if(k.name==='class'){const w=(a.where||{}) as Row;const all=((await describe(db,c,{})) as {classes:Row[]}).classes;
@@ -287,7 +291,24 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  const x=await ctxOf(db,k);const asAt=a.at!==undefined&&a.at!==null?asOf(x,k,c,a.at):null;const conds=[x.base,cond(x,a.where)];
  if(c.user&&!k.table){x.params.push(c.user);conds.push(`(readers is null or readers ? $${x.params.length})`);}
  if(k.layerField){x.params.push(c.sees);conds.push(`${fieldOf(x,k.layerField).sql} = any($${x.params.length}::text[])`);}
- if(a.q&&String(a.q).trim()){const texts=k.fields.filter(f=>f.type==='text'&&(!k.table||x.cols?.has(f.column||f.key)));
+ // Found by words: a class with fields marked searchable is asked through its word index (every word, the last by its
+ // start), best match first; any other class by looking for the text inside its text fields.
+ let rank='';const find=await import('./find');const words=a.q&&!k.table&&k.name!=='class'&&find.isSearchable(k.fields)?find.wordsOf(String(a.q)):null;
+ if(words){x.params.push(words);const n=x.params.length;conds.push(`exists (select 1 from object_search s where s.kind = objects.kind and s.id = objects.id and s.tsv @@ to_tsquery('simple', $${n}))`);
+  rank=`(select ts_rank(s.tsv, to_tsquery('simple', $${n})) from object_search s where s.kind = objects.kind and s.id = objects.id) desc`;}
+ // Found by meaning: nearest first, among the objects that have a vector; with no model to read the question, by its words.
+ let nearNote='';
+ if(a.near&&String(a.near).trim()&&!k.table&&k.name!=='class'){
+  if(!k.fields.some(f=>f.semantic))throw new Error('Class "'+k.name+'" has no field marked semantic to be found by meaning.');
+  const vec=await find.queryVector(db,c,String(a.near));
+  if(vec){x.params.push(vec);const n=x.params.length;conds.push('exists (select 1 from object_vectors v where v.kind = objects.kind and v.id = objects.id)');
+   rank=`(select ${find.NEAR_SQL('$'+n)} from object_vectors v where v.kind = objects.kind and v.id = objects.id) desc nulls last`;}
+  else{nearNote='No model serves "embed": found by the words instead.';const w=find.wordsOf(String(a.near));
+   if(w&&find.isSearchable(k.fields)){x.params.push(w.replace(/ & /g,' | '));const n=x.params.length;conds.push(`exists (select 1 from object_search s where s.kind = objects.kind and s.id = objects.id and s.tsv @@ to_tsquery('simple', $${n}))`);
+    rank=`(select ts_rank(s.tsv, to_tsquery('simple', $${n})) from object_search s where s.kind = objects.kind and s.id = objects.id) desc`;}
+   else if(!a.q)(a as ListArgs).q=String(a.near);}
+ }
+ if(!words&&a.q&&String(a.q).trim()){const texts=k.fields.filter(f=>f.type==='text'&&(!k.table||x.cols?.has(f.column||f.key)));
   if(!texts.length)throw new Error('Class "'+k.name+'" has no text field to search with q.');
   x.params.push('%'+String(a.q).trim().replace(/[\\%_]/g,m=>'\\'+m)+'%');const n=x.params.length;
   conds.push('('+[...(k.table?[]:['id']),...texts.map(f=>fieldOf(x,f.key).sql)].map(s=>`${s}::text ilike $${n}`).join(' or ')+')');}
@@ -311,12 +332,12 @@ export async function list(db:EntityDb,c:Caller,a:ListArgs):Promise<unknown>{
  }
  const sort=names(typeof a.sort==='string'?[a.sort]:a.sort,'sort').map(s=>{const desc=s.startsWith('-');const f=fieldOf(x,desc?s.slice(1):s);
   if(f.f.type==='json'||f.f.type==='list')throw new Error('Cannot sort by "'+s+'" (a '+f.f.type+').');return f.sql+(desc?' desc nulls last':' asc nulls last');});
- const order=sort.length?sort.join(', '):k.table?k.table.key.map(qi).join(', '):'updated_at desc';
+ const order=sort.length?sort.join(', '):rank?rank+', updated_at desc':k.table?k.table.key.map(qi).join(', '):'updated_at desc';
  const only=names(a.fields,'fields');for(const f of only)if(f!=='id')fieldOf(x,f);
  const lim=Math.min(500,Math.max(1,Number(a.limit)||50)),offs=Math.max(0,Math.floor(Number(a.offset)||0));
  const raw=(await db.query<Row>(`select * from ${x.from} where ${where} order by ${order} limit ${lim} offset ${offs}`,x.params)).rows;const set=await checkedOf(db,k,raw);saw(c,raw);
  const rows=raw.map(r=>({...shape(k,r,only.length?only:undefined),...Object.fromEntries(Object.entries(set.get(idOf(k,r))||{}).filter(([f])=>!only.length||only.includes(f)))}));
- const out:Row={rows};if(asAt){out.as_at=asAt;for(const r of rows){delete r.version;delete r.updated_at;delete r.updated_by;}}if(rows.length===lim)out.more='offset: '+(offs+lim);
+ const out:Row={rows};if(nearNote)out.note=nearNote;if(asAt){out.as_at=asAt;for(const r of rows){delete r.version;delete r.updated_at;delete r.updated_by;}}if(rows.length===lim)out.more='offset: '+(offs+lim);
  if(a.count)out.total=Number((await db.query<{n:number}>(`select count(*)::int n from ${x.from} where ${where}`,x.params)).rows[0]?.n||0);
  return out;
 }
@@ -370,7 +391,9 @@ const classStore:Store={
    if(!TYPES.includes(type))throw new Error('Field "'+key+'": type is one of '+TYPES.join(', ')+'.');
    if(type==='ref'){const to=String(raw.ref||'');if(to!==id&&!await kindOf(db,to))throw new Error('Field "'+key+'" is a ref: name the class it points to with ref (no class "'+to+'").');}
    if(raw.unique&&(type==='json'||type==='list'))throw new Error('Field "'+key+'": a '+type+' cannot be unique.');
-   clean.push({key,type,means:String(raw.means||'').slice(0,500),...(raw.required?{required:true}:{}),...(raw.unique?{unique:true}:{}),...(type==='ref'?{ref:String(raw.ref)}:{})});
+   if(raw.indexed&&(type==='json'||type==='list'))throw new Error('Field "'+key+'": a '+type+' cannot be indexed (indexed is for what is filtered and sorted by).');
+   if((raw.searchable||raw.semantic)&&type!=='text'&&type!=='list')throw new Error('Field "'+key+'": searchable and semantic are for texts (and lists of words).');
+   clean.push({key,type,means:String(raw.means||'').slice(0,500),...(raw.required?{required:true}:{}),...(raw.unique?{unique:true}:{}),...(raw.indexed?{indexed:true}:{}),...(raw.searchable?{searchable:true}:{}),...(raw.semantic?{semantic:true}:{}),...(type==='ref'?{ref:String(raw.ref)}:{})});
   }
   if(cur){const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
    if(n)for(const old of ((cur.fields as Field[])||[]).filter(f=>!f.by)){const now=clean.find(f=>f.key===old.key);
@@ -380,6 +403,7 @@ const classStore:Store={
   await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by,parent) values ($1,$2,$3,$4,$5::jsonb,$6,$7,$7,$8)
    on conflict (name) do update set title=excluded.title, means=excluded.means, fields=excluded.fields, history=excluded.history, updated_by=excluded.updated_by, updated_at=now()`,
    [id,data.layer,String(data.title||id).slice(0,120),String(data.means||'').slice(0,4000),JSON.stringify(clean),history,by,parent]);
+  await (await import('./find')).fieldsChanged(db,id,((cur?.fields as Field[])||[]),clean);
   // A new class whose methods are refused is not left behind half-made.
   try{await saveChecked(db,id,checkedIn(all,id,clean.map(f=>f.key)),await methodsIn(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true,...(parent?{parent}:{})},data.methods));}
   catch(e){if(!cur)await db.query('delete from object_kinds where name=$1',[id]);throw e;}void by;},
@@ -389,6 +413,7 @@ const classStore:Store={
   const heard=[...(await db.query<{id:string}>(`select id from jobs where exists (select 1 from jsonb_array_elements(triggers) t where t->>'on' in ($1,$2))`,[id,id+'.changed'])).rows.map(r=>'job '+r.id),
    ...(await db.query<{id:string}>(`select id from objects where kind='agent' and (data->'listens' ? $1 or data->'listens' ? $2)`,[id,id+'.changed'])).rows.map(r=>'agent '+r.id)];
   if(heard.length)throw new Error('Class "'+id+'" is listened to by '+heard.join(', ')+'; take it out of what they listen to first.');
+  {const find=await import('./find');await find.fieldsChanged(db,id,await find.fieldsOf(db,id),[]);}
   await db.query('delete from object_marks where kind=$1',[id]);await db.query('delete from class_wiring where name=$1',[id]);await db.query('delete from object_kinds where name=$1',[id]);},
 };
 const JOB_FIELDS=['layer','title','description','script','triggers','status'];
@@ -420,7 +445,7 @@ export type Mark={name:string;by:string;means:string;needed_for:string[]};
 const isChecked=(f:Row|Field|null|undefined)=>!!f&&(f as Row).by!==undefined&&(f as Row).by!==null&&(f as Row).by!=='';
 const asField=(m:Mark):Field=>({key:m.name,type:'flag',means:m.means,by:m.by,...(m.needed_for?.length?{needed_for:m.needed_for}:{})});
 // The fields of a class that are its own, as comparable text.
-const plain=(v:unknown)=>Array.isArray(v)?(v as Row[]).filter(f=>!isChecked(f)).map(f=>[f?.key,f?.type||'text',f?.means||'',!!f?.required,!!f?.unique,f?.ref||''].join('|')):[];
+const plain=(v:unknown)=>Array.isArray(v)?(v as Row[]).filter(f=>!isChecked(f)).map(f=>[f?.key,f?.type||'text',f?.means||'',!!f?.required,!!f?.unique,!!f?.indexed,!!f?.searchable,!!f?.semantic,f?.ref||''].join('|')):[];
 function checkedIn(fields:unknown,cls:string,taken:string[]=[]):Mark[]{
  if(!Array.isArray(fields))return [];const out:Mark[]=[];
  for(const m of (fields as Row[]).filter(isChecked)){const name=String(m.key||''),by=String(m.by);
@@ -618,6 +643,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  if(k.name==='agent')await checkAgent(db,id,next,!cur);
  if(k.name==='admin_page')await checkAdminPage(db,next);
  if(k.name==='resource')await (await import('./resources')).checkResource(id,next,cur);
+ if(k.name==='link')await (await import('./find')).checkLink(db,next);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null}:{};
  const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
  if(acl){const was={readers:cur?namesOf(cur.__readers):null,writers:cur?(namesOf(cur.__writers)||[]):[]};
@@ -873,6 +899,7 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
   case 'history':return history(db,c,{...args,class:cls});
   case 'restore':return restore(db,c,{...args,class:cls});
   case 'import':return (await import('./import')).importRows(db,c,{...args,class:cls});
+  case 'related':{const k=await need(db,cls);mayRead(c,k);return (await import('./find')).related(db,c,{...args,class:cls});}
  }
  const {id,...rest}=args;return act(db,c,{class:cls,action,id:id===undefined||id===null?undefined:String(id),args:rest});
 }
@@ -882,7 +909,7 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
  const c=callerFor(layer,'');const out=new Set([...operationsFor(await installed(),layer),'request.emit']);
  for(const k of await allKinds(db)){
   if(!k.layerField&&!sees(c,k.layer))continue;
-  for(const v of ['get','list','history'])out.add(k.name+'.'+v);
+  for(const v of ['get','list','history','related'])out.add(k.name+'.'+v);
   if((await checkedFields(db,k)).some(m=>c.writes.includes(m.by)))out.add(k.name+'.update');
   if(k.writable&&(k.layerField||c.writes.includes(k.layer)))for(const v of ['create','update','delete','restore','import'])out.add(k.name+'.'+v);
  }
@@ -915,7 +942,7 @@ async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[];pro
   // A class with no layer named belongs where it is already, else where the class it extends is (if the caller works there), else to the caller's layer.
   const up=k.extends?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes.includes('data')?'data':c.writes[0];
   // In the shape the class is kept in, so that the same text again is no change.
-  const fields=[...k.fields.filter(f=>!f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),...(f.type==='ref'?{ref:f.ref}:{})})),
+  const fields=[...k.fields.filter(f=>!f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),...(f.indexed?{indexed:true}:{}),...(f.searchable?{searchable:true}:{}),...(f.semantic?{semantic:true}:{}),...(f.type==='ref'?{ref:f.ref}:{})})),
    ...k.fields.filter(f=>f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',by:f.by,...(f.needed_for?.length?{needed_for:f.needed_for}:{})}))];
   const data:Row={name:k.name,layer:k.layer||home,fields,methods:k.methods.length?k.methods:null,
    ...(k.title?{title:k.title}:{}),...(k.means?{means:k.means}:{}),...(k.history?{history:k.history}:{}),extends:k.extends||null};

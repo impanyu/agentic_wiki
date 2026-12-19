@@ -20,7 +20,7 @@
 //
 // In a method: the parameters are variables, `this` is the object's fields, `self` is the class (so an inherited
 // method acts on the class it was called on). Dependency-free (tests transpile this file alone).
-export type FieldDef={key:string;type:string;means?:string;required?:boolean;unique?:boolean;ref?:string;by?:string;needed_for?:string[]};
+export type FieldDef={key:string;type:string;means?:string;required?:boolean;unique?:boolean;indexed?:boolean;searchable?:boolean;semantic?:boolean;ref?:string;by?:string;needed_for?:string[]};
 export type MethodDef={name:string;means:string;script:string;static?:boolean;params?:string[]};
 export type ClassDef={name:string;extends?:string;layer?:string;title?:string;means?:string;history?:string;fields:FieldDef[];methods:MethodDef[]};
 export type JobDef={id:string;title:string;triggers:{every?:string;on?:string;action?:string;field?:string}[];script:string};
@@ -53,10 +53,10 @@ export function parseDefs(src:string):Defs{
   const f:FieldDef={key,type,...(means?{means}:{})};
   if(type==='ref'){if(!to)fail('field "'+key+'": name the class it points to, for example "ref city"',at);f.ref=to;}
   for(const p of parts.slice(1)){const [w,...more]=p.split(/\s+/);
-   if(w==='required')f.required=true;else if(w==='unique')f.unique=true;
+   if(w==='required')f.required=true;else if(w==='unique')f.unique=true;else if(w==='indexed')f.indexed=true;else if(w==='searchable')f.searchable=true;else if(w==='semantic')f.semantic=true;
    else if(w==='by'&&more.length===1)f.by=more[0];
    else if(w==='needed_for'&&more.length)f.needed_for=more;
-   else fail('field "'+key+'": "'+p+'" is not understood (required, unique, by <layer>, needed_for <action> …)',at);}
+   else fail('field "'+key+'": "'+p+'" is not understood (required, unique, indexed, searchable, semantic, by <layer>, needed_for <action> …)',at);}
   return f;};
 
  const klass=()=>{

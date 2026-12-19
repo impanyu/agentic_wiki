@@ -107,7 +107,7 @@ function shellTab(m){
   if(e.key==='Tab'){e.preventDefault();var s=ta.selectionStart;ta.value=ta.value.slice(0,s)+'  '+ta.value.slice(ta.selectionEnd);ta.selectionStart=ta.selectionEnd=s+2}});
  m.appendChild(ta);m.appendChild(el('div',{class:'row'},[go,hist]));m.appendChild(out);
  var help=el('details',{},[el('summary',{text:'The language in a few lines'}),el('pre',{text:
-  'class item {                      // a class: fields, then methods\n  @layer data\n  name: text, required "What it is called"\n  count: number\n  method take(n) "Take some" {\n    if (n > this.count) { throw "only " + str(this.count) + " left" }\n    return self.update({id: args.id, data: {count: this.count - n}, reason: "taken"})\n  }\n  static method low(under) { return self.list({where: {count: {lt: under}}}).rows }\n}\njob data.restock every 1d { return item.low(5) }      // or: on item.changed\n\nDefine:   class.define({source: "<the text above>", reason: "why"})\nObjects:  new item({id: "bolt", name: "Bolt", count: 40}, "counted")\n          item.get({id: "bolt"}).take(3)      item.list({where: {...}, sort: "-count", limit: 20})\n          item.update({id, data: {...}, reason})   item.delete({id, reason})   item.history({id})\nThe past: item.list({at: "-1d"})   item.restore({id, version: 2, reason})   task.undo({id, reason})\nMessages: message.send({topic: "item.low", target: "bolt", body: {...}})\nJobs:     job.list({})   job.run({id: "data.restock"})'})]);
+  'class item {                      // a class: fields, then methods\n  @layer data\n  name: text, required, searchable "What it is called"   // marks: required, unique, indexed, searchable, semantic\n  supplier: ref supplier                                  // a relation every item has\n  count: number\n  method take(n) "Take some" {\n    if (n > this.count) { throw "only " + str(this.count) + " left" }\n    return self.update({id: args.id, data: {count: this.count - n}, reason: "taken"})\n  }\n  static method low(under) { return self.list({where: {count: {lt: under}}}).rows }\n}\njob data.restock every 1d { return item.low(5) }      // or: on item.changed\n\nDefine:   class.define({source: "<the text above>", reason: "why"})\nObjects:  new item({id: "bolt", name: "Bolt", count: 40}, "counted")\n          item.get({id: "bolt"}).take(3)      item.list({where: {...}, sort: "-count", limit: 20})\n          item.update({id, data: {...}, reason})   item.delete({id, reason})   item.history({id})\nFind:     item.list({q: "hex bolt"})   item.list({near: "something to hold wood"})   item.related({id: "bolt", depth: 2})\n          new link({from: "item:bolt", to: "item:nut", rel: "fits"}, "they go together")\nThe past: item.list({at: "-1d"})   item.restore({id, version: 2, reason})   task.undo({id, reason})\nMessages: message.send({topic: "item.low", target: "bolt", body: {...}})\nJobs:     job.list({})   job.run({id: "data.restock"})'})]);
  m.appendChild(help)}
 
 // ── classes and objects ──
@@ -127,13 +127,13 @@ function newClass(box,done){clear(box);box.appendChild(el('h3',{text:'New class'
  var name=el('input',{placeholder:'name (lowercase, underscores)'}),layer=el('select',{},ME.writes.map(function(l){return el('option',{value:l,text:l,selected:l==='data'?'':null})}));
  var title=el('input',{class:'grow',placeholder:'Its name for people'}),means=el('input',{class:'grow',placeholder:'What its objects are'}),parent=el('select',{},[el('option',{value:'',text:'(extends nothing)'})].concat(CLASSES.filter(function(c){return c.by==='agent'}).map(function(c){return el('option',{value:c.class,text:'extends '+c.class})})));
  var fields=el('div'),src=el('textarea',{rows:'9',spellcheck:'false'}),reason=reasonBox(),out=el('div');
- function addField(){var k=el('input',{placeholder:'field'}),t=el('select',{},TYPES.map(function(x){return el('option',{value:x,text:x})})),r=el('input',{type:'checkbox'}),mn=el('input',{class:'grow',placeholder:'what it means'});
-  var row=el('div',{class:'row'},[k,t,el('label',{style:'margin:0'},[r,' required']),mn,el('button',{class:'act',text:'×',on:{click:function(){fields.removeChild(row);text()}}})]);row._v=function(){return {k:k.value.trim(),t:t.value,r:r.checked,m:mn.value.trim()}};
-  [k,t,r,mn].forEach(function(i){i.addEventListener('input',text)});fields.appendChild(row)}
+ function addField(){var k=el('input',{placeholder:'field'}),t=el('select',{},TYPES.map(function(x){return el('option',{value:x,text:x})})),r=el('input',{type:'checkbox'}),sr=el('input',{type:'checkbox'}),mn=el('input',{class:'grow',placeholder:'what it means'});
+  var row=el('div',{class:'row'},[k,t,el('label',{style:'margin:0'},[r,' required']),el('label',{style:'margin:0'},[sr,' searchable']),mn,el('button',{class:'act',text:'×',on:{click:function(){fields.removeChild(row);text()}}})]);row._v=function(){return {k:k.value.trim(),t:t.value,r:r.checked,s:sr.checked,m:mn.value.trim()}};
+  [k,t,r,sr,mn].forEach(function(i){i.addEventListener('input',text)});fields.appendChild(row)}
  function q(s){return JSON.stringify(s)}
  function text(){var lines=['class '+(name.value.trim()||'name')+(parent.value?' extends '+parent.value:'')+' {','  @layer '+layer.value];
   if(title.value.trim())lines.push('  @title '+q(title.value.trim()));if(means.value.trim())lines.push('  @means '+q(means.value.trim()));
-  Array.prototype.forEach.call(fields.children,function(row){var f=row._v();if(f.k)lines.push('  '+f.k+': '+f.t+(f.r?', required':'')+(f.m?' '+q(f.m):''))});lines.push('}');src.value=lines.join('\n')}
+  Array.prototype.forEach.call(fields.children,function(row){var f=row._v();if(f.k)lines.push('  '+f.k+': '+f.t+(f.r?', required':'')+(f.s&&f.t==='text'?', searchable':'')+(f.m?' '+q(f.m):''))});lines.push('}');src.value=lines.join('\n')}
  [name,layer,title,means,parent].forEach(function(i){i.addEventListener('input',text)});
  box.appendChild(el('div',{class:'row'},[name,layer,parent]));box.appendChild(el('div',{class:'row'},[title,means]));
  box.appendChild(el('label',{text:'Fields'}));box.appendChild(fields);box.appendChild(el('div',{class:'row'},[el('button',{class:'act',text:'Add a field',on:{click:addField}})]));
@@ -145,17 +145,20 @@ function newClass(box,done){clear(box);box.appendChild(el('h3',{text:'New class'
 function oneClass(box,name,redraw){clear(box);ask('/classes?name='+encodeURIComponent(name)).then(function(c){if(!c.ok)throw new Error(c.error);
  box.appendChild(el('h3',{},[c.class,el('span',{class:'tag',text:c.layer}),el('span',{class:'tag',text:c.by==='agent'?'defined here':'the platform\'s'}),el('span',{class:'tag',text:(c.objects==null?'?':c.objects)+' objects'})]));
  if(c.means)box.appendChild(el('p',{class:'note',text:c.means}));
- box.appendChild(el('h3',{text:'Fields'}));box.appendChild(table(c.fields.map(function(f){return {field:f.key,type:f.type+(f.ref?' → '+f.ref:''),required:f.required?'yes':'',means:f.means||''}}),['field','type','required','means']));
+ box.appendChild(el('h3',{text:'Fields'}));box.appendChild(table(c.fields.map(function(f){return {field:f.key,type:f.type+(f.ref?' → '+f.ref:''),marks:[f.required?'required':'',f.unique?'unique':'',f.indexed?'indexed':'',f.searchable?'searchable':'',f.semantic?'semantic':''].filter(Boolean).join(', '),means:f.means||''}}),['field','type','marks','means']));
  if(c.actions&&c.actions.length){box.appendChild(el('h3',{text:'Methods'}));box.appendChild(table(c.actions.map(function(a){return {method:c.class+'.'+a.action,on:a.on,does:a.does||'',by:a.by}}),['method','on','does','by']))}
  var canWrite=ME.writes.indexOf(c.layer)>=0||ME.admin;
  if(c.by==='agent'&&canWrite){var why=reasonBox(),o2=el('div');box.appendChild(el('div',{class:'row'},[why,el('button',{class:'act danger',text:'Delete this class',on:{click:function(){clear(o2);try{var w=needReason(why);o2.appendChild(said('class.delete({id: "'+c.class+'", reason})'));call('class.delete',{id:c.class,reason:w}).then(function(){redraw(null);clear(box)}).catch(function(e){fail(o2,e)})}catch(e){fail(o2,e)}}}})]));box.appendChild(o2)}
  objects(box,c,canWrite)}).catch(function(e){fail(box,e)})}
 function objects(box,c,canWrite){box.appendChild(el('h3',{text:'Objects'}));
+ var semantic=c.fields.some(function(f){return f.semantic});
+ var q=el('input',{placeholder:semantic?'words, or a meaning':'words',style:'width:170px'}),how=el('select',{},[el('option',{value:'q',text:'by words'})].concat(semantic?[el('option',{value:'near',text:'by meaning'})]:[]));
  var where=el('input',{class:'grow',placeholder:'where, as JSON: {"count": {"lt": 5}}'}),sort=el('input',{placeholder:'sort: -updated_at',style:'width:150px'}),at=el('input',{placeholder:'as of: -1d or a date',style:'width:150px'}),lst=el('div'),one=el('div');
  function load(){clear(lst);clear(one);var a={limit:50};try{if(where.value.trim())a.where=JSON.parse(where.value)}catch(e){return fail(lst,'where is not JSON: '+e.message)}
+  if(q.value.trim())a[how.value]=q.value.trim();
   if(sort.value.trim())a.sort=sort.value.trim();if(at.value.trim())a.at=at.value.trim();
   lst.appendChild(said(c.class+'.list('+JSON.stringify(a)+')'));
-  call(c.class+'.list',a).then(function(r){lst.appendChild(table(r.rows||[],null,function(row){edit(row)}));if(r.more)lst.appendChild(el('div',{class:'muted',text:'More: '+r.more}))}).catch(function(e){fail(lst,e)})}
+  call(c.class+'.list',a).then(function(r){if(r.note)lst.appendChild(el('div',{class:'muted',text:r.note}));lst.appendChild(table(r.rows||[],null,function(row){edit(row)}));if(r.more)lst.appendChild(el('div',{class:'muted',text:'More: '+r.more}))}).catch(function(e){fail(lst,e)})}
  function form(row){var inputs={},wrap=el('div');c.fields.forEach(function(f){if(f.key==='id'&&row)return;if(f.by)return;
    var v=row?row[f.key]:undefined,i;
    if(f.type==='flag'){i=el('select',{},[['','(not set)'],['true','yes'],['false','no']].map(function(o){return el('option',{value:o[0],text:o[1]})}));i.value=v===true?'true':v===false?'false':''}
@@ -175,8 +178,11 @@ function objects(box,c,canWrite){box.appendChild(el('h3',{text:'Objects'}));
   if(row)acts.push(el('button',{class:'act',text:'History',on:{click:function(){clear(out);out.appendChild(said(c.class+'.history({id: "'+row.id+'"})'));call(c.class+'.history',{id:row.id}).then(function(h){
      out.appendChild(table((h.versions||[]).map(function(v){return {version:v.version,action:v.action,by:v.by,reason:v.reason,at:v.at,changes:v.changes}}),['version','action','by','reason','at','changes'],canWrite?function(v){try{var w=needReason(why);out.appendChild(said(c.class+'.restore({id, version: '+v.version+', reason})'));call(c.class+'.restore',{id:row.id,version:v.version,reason:w}).then(function(){load()}).catch(function(e){fail(out,e)})}catch(e){fail(out,e)}}:null));
      if(canWrite)out.appendChild(el('div',{class:'muted',text:'Click a version to put the object back to it (give a reason first).'}))}).catch(function(e){fail(out,e)})}}}));
+  if(row)acts.push(el('button',{class:'act',text:'Related',on:{click:function(){clear(out);out.appendChild(said(c.class+'.related({id: "'+row.id+'", depth: 2})'));call(c.class+'.related',{id:row.id,depth:2}).then(function(r){
+     out.appendChild(table((r.rows||[]).map(function(x){return {object:x['class']+':'+x.id,how:x.direction==='out'?'this → '+x.rel:x.rel+' → this',steps:x.depth,through:x.depth>1?x.via:''}}),['object','how','steps','through']))}).catch(function(e){fail(out,e)})}}}));
   card.appendChild(el('div',{class:'row'},acts));card.appendChild(out)}
- var bar=[where,sort,at,el('button',{class:'act',text:'List',on:{click:load}})];if(canWrite&&c.general&&c.general.write)bar.push(el('button',{class:'act primary',text:'New object',on:{click:function(){edit(null)}}}));
+ q.addEventListener('keydown',function(e){if(e.key==='Enter')load()});
+ var bar=[q,how,where,sort,at,el('button',{class:'act',text:'List',on:{click:load}})];if(canWrite&&c.general&&c.general.write)bar.push(el('button',{class:'act primary',text:'New object',on:{click:function(){edit(null)}}}));
  box.appendChild(el('div',{class:'row'},bar));box.appendChild(lst);box.appendChild(one);load()}
 
 // ── files ──

@@ -228,7 +228,7 @@ test('an approval is a yes/no field another layer fills in: cleared when the obj
  const h=await o.history(db,editor,{class:'notice',id:'n1'});assert.ok(h.versions.some(v=>v.action==='mark'&&v.by==='audit:1'&&v.reason==='reads well'&&v.changes.approved.to===true));
  assert.deepEqual((await db.query(`select body->'fields' f from messages where topic='notice.changed' and body->>'action'='set' limit 1`)).rows[0].f,['approved']);
  // There is no separate way to give it: the general actions are the whole list.
- assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore','import']);
+ assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore','import','related']);
 });
 
 test('every version is kept; a class is read as it was at a moment and goes back to it; what one task changed is undone together',async()=>{

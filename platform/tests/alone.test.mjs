@@ -9,13 +9,13 @@ const schema=await at('schema'),o=await at('objects'),jobs=await at('jobs'),app=
 const data=layers.callerFor('data','tester:1'),manager=layers.callerFor('work','tester:2');
 
 test('the platform starts on an empty database, with no application',async()=>{
- const m=await schema.migratePlatform(db);assert.deepEqual(m.applied,[1,2,3]);assert.deepEqual((await schema.migratePlatform(db)).applied,[]);
- const a=await app.installed();assert.deepEqual([Object.keys(a.classes),a.jobs.map(j=>j.id)],[[],['work.resources']]);
+ const m=await schema.migratePlatform(db);assert.deepEqual(m.applied,[1,2,3,4]);assert.deepEqual((await schema.migratePlatform(db)).applied,[]);
+ const a=await app.installed();assert.deepEqual([Object.keys(a.classes),a.jobs.map(j=>j.id)],[[],['data.vectors','work.resources']]);
  // The native methods the platform itself brings: what its language cannot do for itself.
- assert.deepEqual(Object.keys(a.operations).sort(),['change.back_to','class.define','file.inspect','job.run','message.map','message.send','model.embed','model.extract','model.served','model.usage','resource.check','task.cleanup','task.undo','user.issue_key','user.revoke_keys']);
+ assert.deepEqual(Object.keys(a.operations).sort(),['change.back_to','class.define','class.embed','file.inspect','job.run','message.map','message.send','model.embed','model.extract','model.served','model.usage','resource.check','task.cleanup','task.undo','user.issue_key','user.revoke_keys']);
  // Only the classes the platform is made of exist.
  const names=(await o.describe(db,manager,{})).classes.map(c=>c.class);
- assert.deepEqual(names.sort(),['admin_page','agent','change','class','file','job','layer','message','resource','task','user']);
+ assert.deepEqual(names.sort(),['admin_page','agent','change','class','file','job','layer','link','message','resource','task','user']);
 });
 
 test('classes, objects, methods and inheritance are written in the platform\'s language alone',async()=>{

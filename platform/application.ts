@@ -32,7 +32,7 @@ export type Application={operations:Record<string,Operation>;workKinds:Record<st
 type Slot={own?:string[];app:Application;boot:(()=>Promise<unknown>)|null;booted:Promise<unknown>|null};
 // One per process, also when the server's bundles load this file more than once.
 const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{},jobs:[],agents:[],messages:{},hooks:{}},boot:null,booted:null});
-const PLATFORM_JOB_IDS=new Set(['work.resources']);
+const PLATFORM_JOB_IDS=new Set(['work.resources','data.vectors']);
 // An application adds what it has; installing the same name again replaces it.
 export function install(part:Partial<Application>):void{
  for(const [k,op] of Object.entries(part.operations||{})){if(slot.own?.includes(k))throw new Error('"'+k+'" is one of the platform\'s own operations.');slot.app.operations[k]=op;}
