@@ -1,4 +1,4 @@
-import type {Db} from './db';import type {Caller,Layer} from './layers';import {seenFrom} from './layers';import type {Value} from './language/interpreter';
+import type {Db} from './db';import type {Kind} from './classes';import type {Caller,Layer} from './layers';import {seenFrom} from './layers';import type {Value} from './language/interpreter';
 // What an application gives the platform. The platform is general: it knows classes, objects, methods, jobs, messages
 // and layers, and nothing of any one application. An application (RankWiki is one) is installed into it: its native
 // operations (methods written in the host language, for what the platform's language is not allowed to do), and the
@@ -9,13 +9,14 @@ import type {Db} from './db';import type {Caller,Layer} from './layers';import {
 export type Operation={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;run:(db:Db,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};
 // A kind of work: the queue (an agent's id) that takes it.
 export type WorkKind={pool:string};
-export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>};
+// classes: the application's native classes (their objects live in the application's own tables).
+export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>;classes:Record<string,Kind>};
 type Slot={app:Application;boot:(()=>Promise<unknown>)|null;booted:Promise<unknown>|null};
 // One per process, also when the server's bundles load this file more than once.
-const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{}},boot:null,booted:null});
+const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{}},boot:null,booted:null});
 // An application adds what it has; installing the same name again replaces it.
 export function install(part:Partial<Application>):void{
- Object.assign(slot.app.operations,part.operations||{});Object.assign(slot.app.workKinds,part.workKinds||{});
+ Object.assign(slot.app.operations,part.operations||{});Object.assign(slot.app.workKinds,part.workKinds||{});Object.assign(slot.app.classes,part.classes||{});
 }
 // How the application is loaded: set once by the process's entry; the platform waits for it before it first reads
 // what is installed, so nothing depends on the order files happen to be loaded in.

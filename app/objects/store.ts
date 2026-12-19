@@ -1,5 +1,4 @@
 import type {EntityDb} from '@/app/entity-db/client';
-import {SYSTEM_CLASSES} from '@/app/framework/system-classes';
 import {installed,operationsFor} from '@/platform/application';import {callerFor} from '@/platform/layers';
 // The object model. Everything the platform holds is an object of a class; a class is its fields (data), its actions
 // (what can be done to its objects) and the messages its changes send. One set of general actions serves every class:
@@ -19,19 +18,13 @@ import {installed,operationsFor} from '@/platform/application';import {callerFor
 // kept for good unless the class says none. A record holds what each changed field was before; the task that made the
 // change; when. From these: an object's history, a class as it was at any moment (get and list with at), and going
 // back — one object to a version or a moment, a whole class to a moment, everything one task changed.
-export type Layer='io_in'|'data'|'refine'|'io_out'|'audit'|'work';
-export const LAYERS:Layer[]=['io_in','data','refine','io_out','audit','work'];
-export type FieldType='text'|'number'|'date'|'flag'|'list'|'json'|'ref';
+export {LAYERS,type Layer,type Caller} from '@/platform/layers';export type {FieldType,Field,History,Kind} from '@/platform/classes';
+import {LAYERS,type Layer,type Caller} from '@/platform/layers';import type {FieldType,Field,History,Kind} from '@/platform/classes';
 const TYPES:FieldType[]=['text','number','date','flag','list','json','ref'];
-export type Field={key:string;type:FieldType;means?:string;required?:boolean;unique?:boolean;ref?:string;column?:string;by?:string;needed_for?:string[]};
-export type History='full'|'limited'|'none';
-export type Kind={name:string;layer:Layer;title:string;means:string;origin:'platform'|'agent';fields:Field[];history:History;
- table?:{name:string;key:string[];filter?:Record<string,string>};layerField?:string;writable:boolean;parent?:string};
 // Who is acting: the layers it writes, the layers it reads, and its name for the change record.
 // user: the call is made for an outside user, at the platform's exit: it reads what that user may read and changes
 // what that user may write. seen: what this run has read so far — whatever it writes is readable by no more than that.
 // readonly: the layer that called a method of another layer's class — inside it nothing is written.
-export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number;readonly?:string;task?:string};
 type Row=Record<string,unknown>;
 // Who may read an object: a list of users, or null for everyone. What comes of several objects is readable by those
 // who may read all of them.
@@ -49,33 +42,9 @@ function listOf(v:unknown,what:string):Names{
 const NAME=/^[a-z][a-z0-9_]{1,39}$/,ID=/^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,119}$/;
 
 // ───────────── the platform's own classes ─────────────
-// Where each of the framework's system classes sits: its layer and what identifies a record.
-const PLACE:Record<string,{layer:Layer;key:string[];filter?:Record<string,string>;as?:string}>={
- class:{layer:'data',key:['type'],as:'domain_class'},field:{layer:'data',key:['type','key'],as:'domain_field'},measure:{layer:'data',key:['key','version']},mapping:{layer:'data',key:['source','type','column_name']},
- source:{layer:'io_in',key:['url'],as:'source_profile'},dataset:{layer:'io_in',key:['id']},file:{layer:'data',key:['key']},
- recipe:{layer:'data',key:['id']},run:{layer:'work',key:['id'],as:'agent_run'},task:{layer:'work',key:['id']},method:{layer:'refine',key:['id']},
- check:{layer:'audit',key:['id']},issue:{layer:'audit',key:['id']},
- page:{layer:'io_out',key:['slug']},api:{layer:'io_out',key:['name'],filter:{kind:'api'}},page_class:{layer:'io_out',key:['name'],filter:{kind:'page_class'}},translation:{layer:'io_out',key:['lang','hash']},
- question:{layer:'io_out',key:['id']},report:{layer:'io_out',key:['id']},
-};
-const sysType=(t:string):FieldType=>t==='number'?'number':t==='date'?'date':t==='flag'?'flag':t==='json'?'json':t==='list'?'list':'text';
 const fl=(key:string,type:FieldType,means:string,more:Partial<Field>={}):Field=>({key,type,means,...more});
-const PLATFORM:Record<string,Kind>={};
-for(const [name,p] of Object.entries(PLACE)){
- const c=SYSTEM_CLASSES[name];if(!c||c.storage.engine!=='postgres')continue;
- const fields:Field[]=c.fields.map(f=>({key:f.key,type:sysType(f.type),means:f.means,...(f.column?{column:f.column}:{}),...(f.level==='required'?{required:true}:{})}));
- for(const k of p.key)if(!fields.some(f=>(f.column||f.key)===k))fields.unshift({key:k,type:'text',means:'Identifies the record.'});
- PLATFORM[p.as||name]={name:p.as||name,layer:p.layer,title:c.label,means:c.means,origin:'platform',fields,history:'none',table:{name:c.storage.table,key:p.key,...(p.filter?{filter:p.filter}:{})},writable:false};
-}
-Object.assign(PLATFORM,{
- source:{name:'source',layer:'io_in',title:'Source',means:'A studied outside source: its specification (operations, parameters, licence) and what its last check found.',origin:'platform',history:'none',writable:false,
-  table:{name:'raw_sources',key:['id']},fields:[fl('id','text','The source id.'),fl('spec','json','Its specification.'),fl('problems','list','What its last check found.')]},
- entity:{name:'entity',layer:'data',title:'Entity',means:'A thing in the world the data layer stores, a member of a domain class.',origin:'platform',history:'none',writable:false,
-  table:{name:'entities',key:['id']},fields:[fl('id','text','The entity id.'),fl('type','text','Its domain class.'),fl('name','text','Its name.'),fl('description','text','What it is.'),fl('attributes','json','Its attribute values.'),fl('status','text','Its status.'),fl('updated_at','date','Last change.')]},
- value:{name:'value',layer:'data',title:'Value',means:'One measured value of an entity: measure, period, source.',origin:'platform',history:'none',writable:false,
-  table:{name:'observations',key:['entity_id','metric']},fields:[fl('entity_id','text','The entity.'),fl('metric','text','The measure.'),fl('value','number','The value.'),fl('period','text','The period it holds for.'),fl('source','text','Where it came from.'),fl('retrieved_at','date','When it was fetched.')]},
- topic:{name:'topic',layer:'io_out',title:'Site map node',means:'A node of the site map: a directory page and what sits under it.',origin:'platform',history:'none',writable:false,
-  table:{name:'topics',key:['id']},fields:[fl('id','text','The node id.'),fl('parent_id','text','Its parent node.'),fl('slug','text','Its address.'),fl('name','text','Its name.'),fl('description','text','Its description.'),fl('status','text','Its status.')]},
+// The classes the platform itself is made of. An application's own classes are installed (platform/application.ts).
+const PLATFORM:Record<string,Kind>={
  // The agents: who works in which layer and which messages wake them. An administrative class, kept by the manager.
  layer:{name:'layer',layer:'work',title:'Layer',means:'A layer of the platform: what it is for, what it writes, the agent that works in it. Every layer reads every layer. Kept by the platform.',origin:'platform',history:'none',writable:false,
   fields:[fl('does','text','What the layer is for.'),fl('writes','text','What it may write: its own layer, or every layer.'),fl('agent','text','The agent that works in it.')]},
@@ -94,14 +63,12 @@ Object.assign(PLATFORM,{
  task:{name:'task',layer:'work',title:'Piece of work',means:'One piece of work in a queue: what it is, about which object, who asked, how it ended. Every recipient has one queue: an agent, a job (pool is the job\'s id; each of its runs is one piece of work, its result the run\'s report) or the administrators ("admin"). A request, a message listened to, a timer that came due and a run by hand each become one. Written by the platform.',origin:'platform',history:'none',writable:false,
   table:{name:'work_tasks',key:['id']},fields:[fl('id','text','The piece of work.'),fl('kind','text','What kind of work (message: a request or a message listened to; timer and manual: a job started by its timer or by hand).'),fl('pool','text','Whose queue it is in: an agent, a job (layer.name) or admin.'),fl('target','text','The object it is about.'),fl('priority','number','0 to 100.'),
    fl('status','text','queued, running, done, failed, returned or cancelled (also: a run cut off by a restart, a message that expired).'),fl('payload','json','What was asked.'),fl('messages','json','The numbers of the messages that caused it (message.get); several when they were merged while it waited.'),fl('requested_by','text','Who asked.'),fl('result','json','What the agent returned; for a job, the run\'s report (ok, returned, error, stopped, log).'),fl('created_at','date','Asked.'),fl('started_at','date','Started.'),fl('finished_at','date','Ended.')]},
- decision:{name:'decision',layer:'work',title:'Decision of a topic',means:'How a conflict between a topic\'s brief, the platform\'s rules and the data was settled: what was in conflict, what was decided, why and by whom. A reviewer judges against them; the manager\'s rulings are decisions too. All are kept; written through the tools that record one.',origin:'platform',history:'none',writable:false,
-  table:{name:'topic_decisions',key:['n']},fields:[fl('n','number','Its number.'),fl('topic_id','text','The topic.'),fl('at','date','When.'),fl('by','text','Who decided.'),fl('conflict','text','What was in conflict.'),fl('decision','text','What was decided.'),fl('why','text','Why.')]},
  message:{name:'message',layer:'work',title:'Message',means:'What was sent, once per sending: who sent it, its topic, the object it is about, its content. The router turns it into a task in the queue of each recipient (none when nobody listens); a task names the messages that caused it. Written by the platform when something is sent (message.send, a request, a timer, a change, a result).',origin:'platform',history:'none',writable:false,
   table:{name:'messages',key:['id']},fields:[fl('id','number','Its number.'),fl('topic','text','Its topic.'),fl('about','text','The object it is about.'),{...fl('from','text','Who sent it.'),column:'sender'},fl('body','json','Its content.'),fl('priority','number','0 to 100.'),fl('at','date','When.')]},
  change:{name:'change',layer:'work',title:'Change record',means:'One change to one object: which fields, from what to what, who, why. Written by the platform only.',origin:'platform',history:'none',writable:false,
   table:{name:'object_changes',key:['n']},fields:[fl('n','number','Its number.'),fl('kind','text','The class.'),fl('object_id','text','The object.'),fl('version','number','The version this change made.'),
    fl('action','text','create, update, delete or restore.'),fl('changes','json','Per field: from, to.'),fl('by','text','Who.'),fl('reason','text','Why.'),fl('at','date','When.')]},
-} satisfies Record<string,Kind>);
+};
 // The class of classes.
 const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',means:'A class of objects: its layer, its fields, how much history it keeps. Create one to add a class; its objects get the general actions at once.',origin:'platform',history:'full',writable:true,
  fields:[fl('name','text','The class name (lowercase, underscores).',{required:true}),fl('layer','text','The layer that owns it: '+LAYERS.join(', ')+'.',{required:true}),fl('title','text','Its name for people.'),
@@ -116,15 +83,15 @@ const KIND_COLS='name, layer, title, means, fields, history, parent, origin, sto
 // Every class is a row of the class table. The platform's own are written there when a process first reads a class
 // (from the definitions beside their native methods, above), and only when they differ from what is there.
 let seeded:Promise<void>|null=null;
-const seed=(db:EntityDb):Promise<void>=>seeded??=(async()=>{let seq=0;
- for(const k of [META,...Object.values(PLATFORM)])await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by,origin,storage,writable,layer_field,seq)
+const seed=(db:EntityDb):Promise<void>=>seeded??=(async()=>{let seq=0;const own=[META,...Object.values(PLATFORM),...Object.values((await installed()).classes)];
+ for(const k of own)await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by,origin,storage,writable,layer_field,seq)
    values ($1,$2,$3,$4,$5::jsonb,$6,'platform','platform','platform',$7::jsonb,$8,$9,$10)
    on conflict (name) do update set layer=excluded.layer, title=excluded.title, means=excluded.means, fields=excluded.fields, history=excluded.history, origin='platform', storage=excluded.storage, writable=excluded.writable, layer_field=excluded.layer_field, seq=excluded.seq, parent=null, updated_at=now()
    where (object_kinds.layer, object_kinds.title, object_kinds.means, object_kinds.fields, object_kinds.history, object_kinds.origin, object_kinds.storage, object_kinds.writable, object_kinds.layer_field, object_kinds.seq)
     is distinct from (excluded.layer, excluded.title, excluded.means, excluded.fields, excluded.history, 'platform', excluded.storage, excluded.writable, excluded.layer_field, excluded.seq)`,
   [k.name,k.layer,k.title,k.means,JSON.stringify(k.fields),k.history,k.table?JSON.stringify(k.table):null,k.writable,k.layerField||null,++seq]);
  // A platform class the code no longer has is no longer a class.
- await db.query(`delete from object_kinds where origin='platform' and not (name = any($1::text[]))`,[[META,...Object.values(PLATFORM)].map(k=>k.name)]);
+ await db.query(`delete from object_kinds where origin='platform' and not (name = any($1::text[]))`,[own.map(k=>k.name)]);
 })().catch(e=>{seeded=null;throw e;});
 // One of the platform's own classes, or null.
 const platformKind=async(db:EntityDb,name:string):Promise<Kind|null>=>{const k=await kindOf(db,name);return k&&k.origin==='platform'?k:null;};

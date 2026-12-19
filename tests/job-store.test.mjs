@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // run reports, failures coming back, and the platform's own jobs keeping an operator's or agent's change.
 const out=new URL('../node_modules/.cache/job-store-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
 const stubs={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
-for(const [f,path] of Object.entries({programs:'jobs/programs',project:'jobs/project','project-tools':'jobs/project-tools',builtin:'jobs/builtin',store:'jobs/store',objects:'objects/store','system-classes':'framework/system-classes'})){
+for(const [f,path] of Object.entries({programs:'jobs/programs',project:'jobs/project','project-tools':'jobs/project-tools',builtin:'jobs/builtin',store:'jobs/store',objects:'objects/store','system-classes':'framework/system-classes',classes:'classes'})){
  let js=ts.transpileModule(readFileSync(new URL(`../app/${path}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:platformSpec(spec)?`${pre}'${platformSpec(spec)}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
@@ -13,7 +13,7 @@ writeFileSync(new URL('stub-issues.mjs',out),`export const raised=[];export asyn
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{pool:'reviewer'},page_fix:{pool:'editor'}};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);
 // The application under test is installed into the platform: its operations, and two kinds of work.
-(await import(new URL('platform/application.mjs',out).href)).install({operations:(await import(new URL('programs.mjs',out).href)).OPS,workKinds:{weekly_review:{pool:'reviewer'},page_fix:{pool:'editor'}}});
+(await import(new URL('platform/application.mjs',out).href)).install({operations:(await import(new URL('programs.mjs',out).href)).OPS,classes:(await import(new URL('classes.mjs',out).href)).APP_CLASSES,workKinds:{weekly_review:{pool:'reviewer'},page_fix:{pool:'editor'}}});
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
  for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time','platform classes are rows of the class table']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
