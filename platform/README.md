@@ -29,6 +29,14 @@ GET  /health
 
 each with `Authorization: Bearer <key>`.
 
+## Three ways in, one set of rights
+
+- **The console** (`GET /`) — a page for people: a shell to write and run the language, and forms for the same things (define a class, make and change objects, see their history and put a version back; write, run, pause and delete jobs; watch the queues, messages and change records, undo a piece of work; add users, give and take back keys). Every form shows the line of the language it runs.
+- **The shell** (`POST /run`) — a text in the language, for a person or a program.
+- **The API** (`POST /call`, `GET /classes`, `GET /me`) — one method at a time.
+
+All three run as the user whose key is given, through the same check: an administrator works in every layer and alone manages users and keys; a layer's user writes that layer; a member reads what it may.
+
 ## An application
 
 An application installs what the language cannot do for itself (`application.ts`): native classes whose objects live in its own tables, native operations, the jobs it brings. Everything else it writes in the language. The platform never reads an application's files.

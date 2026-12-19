@@ -12,7 +12,7 @@ test('the platform starts on an empty database, with no application',async()=>{
  const m=await schema.migratePlatform(db);assert.deepEqual(m.applied,[1,2]);assert.deepEqual((await schema.migratePlatform(db)).applied,[]);
  const a=await app.installed();assert.deepEqual([Object.keys(a.classes),a.jobs],[[],[]]);
  // The native methods the platform itself brings: what its language cannot do for itself.
- assert.deepEqual(Object.keys(a.operations).sort(),['change.back_to','class.define','job.run','message.map','message.send','task.cleanup','task.undo']);
+ assert.deepEqual(Object.keys(a.operations).sort(),['change.back_to','class.define','job.run','message.map','message.send','task.cleanup','task.undo','user.issue_key','user.revoke_keys']);
  // Only the classes the platform is made of exist.
  const names=(await o.describe(db,manager,{})).classes.map(c=>c.class);
  assert.deepEqual(names.sort(),['admin_page','agent','change','class','job','layer','message','task','user']);

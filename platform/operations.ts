@@ -29,4 +29,9 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
    return (await import('./jobs')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
    body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0});}},
 
+ // Keys: how a user proves who it is. Given out and taken back by the manager only; a key is shown once.
+ 'user.issue_key':{layer:'work',id:'required',args:'{id, note?}',title:'Make a new key for a user ({id}): returned once, only its hash is kept',
+  run:async(db,a,by)=>({key:await (await import('./access')).issueKey(db,by||{writes:[],sees:[],by:'?'},String(a.id||''),String(a.note||''))})},
+ 'user.revoke_keys':{layer:'work',id:'required',args:'{id}',title:'Take back every key of a user ({id})',
+  run:async(db,a,by)=>({revoked:await (await import('./access')).revokeKeys(db,by||{writes:[],sees:[],by:'?'},String(a.id||''))})},
 };

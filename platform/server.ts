@@ -1,9 +1,11 @@
 import {createServer,type IncomingMessage,type Server} from 'node:http';
-import type {Db} from './db';import type {Caller} from './layers';import {callerOfKey} from './access';import {shell} from './shell';
+import type {Db} from './db';import type {Caller} from './layers';import {callerOfKey} from './access';import {CONSOLE_HTML} from './console';import {shell} from './shell';
 // The platform as a service of its own, over HTTP. Three things can be asked, each as the user the key stands for:
 //   POST /run   {source, args?}   a text in the platform's language (the shell): define classes, make objects, anything
 //   POST /call  {method, args?}   one method of one class: "city.list", "account.deposit"
 //   GET  /classes[?name=…]        what classes there are, or one class with its fields and methods
+//   GET  /me                      who the key stands for and which layers it works in
+// GET / is the console: a page for people (a shell, and forms over the same calls).
 // and GET /health, which needs no key. Answers are JSON: {ok, …} or {ok: false, error}.
 // With runJobs, the server also starts the jobs that are due (timers and messages), so a single process is a whole
 // platform; several processes may do so against one database (a job is run by one of them at a time).
@@ -20,10 +22,13 @@ export function serve(db:Db,o:{port?:number;host?:string;runJobs?:boolean}={}):P
   try{
    const url=new URL(req.url||'/','http://x');
    if(req.method==='GET'&&url.pathname==='/health')return send(200,{ok:true});
+   // The console: one page for people, which does everything through the three calls below, as the user whose key it is given.
+   if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/console')){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer'});return res.end(CONSOLE_HTML);}
    const m=/^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization||''));
    const caller:Caller|null=m?await callerOfKey(db,m[1]):null;
    if(!caller)return send(401,{ok:false,error:'A key is needed: Authorization: Bearer <key>.'});
    const o=await import('./objects');
+   if(req.method==='GET'&&url.pathname==='/me')return send(200,{ok:true,who:caller.by,writes:caller.writes,reads:caller.sees,admin:caller.writes.includes('work')});
    if(req.method==='GET'&&url.pathname==='/classes'){const name=url.searchParams.get('name')||undefined;return send(200,{ok:true,...(await o.describe(db,caller,{name}) as object)});}
    if(req.method==='POST'&&url.pathname==='/call'){const b=await body(req);const method=String(b.method||'');
     if(!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(method))return send(400,{ok:false,error:'method is "<class>.<method>", for example "city.list".'});
@@ -32,7 +37,7 @@ export function serve(db:Db,o:{port?:number;host?:string;runJobs?:boolean}={}):P
    if(req.method==='POST'&&url.pathname==='/run'){const b=await body(req);
     const r=await shell(db,caller,String(b.source||''),{args:(b.args??null) as never});
     return send(200,{ok:r.ok,...(r.ok?{result:r.returned??null}:{error:r.stopped?'Stopped: '+r.stopped.reason:'Line '+(r.error?.line??'?')+': '+(r.error?.message??'failed')}),calls:r.calls,steps:r.steps,ms:r.ms,prints:r.prints});}
-   return send(404,{ok:false,error:'There is POST /run, POST /call, GET /classes and GET /health.'});
+   return send(404,{ok:false,error:'There is POST /run, POST /call, GET /classes, GET /me, GET /health and the console at /.'});
   }catch(e){const status=Number((e as {status?:number}).status)||400;send(status,{ok:false,error:String((e as Error).message||e)});}
  });
  let timer:ReturnType<typeof setInterval>|undefined;

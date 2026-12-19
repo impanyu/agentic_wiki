@@ -904,7 +904,7 @@ async function defineAll(db:EntityDb,c:Caller,defs:{classes:Row[];jobs:Row[];pro
  const made=new Set<string>();
  for(const k of sorted)await part('class '+k.name+' is not defined',async()=>{const cur=await kindOf(db,k.name);
   // A class with no layer named belongs where it is already, else where the class it extends is (if the caller works there), else to the caller's layer.
-  const up=k.extends?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes[0];
+  const up=k.extends?await kindOf(db,k.extends):null;const home=cur?cur.layer:up&&c.writes.includes(up.layer)?up.layer:c.writes.includes('data')?'data':c.writes[0];
   // In the shape the class is kept in, so that the same text again is no change.
   const fields=[...k.fields.filter(f=>!f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),...(f.type==='ref'?{ref:f.ref}:{})})),
    ...k.fields.filter(f=>f.by).map(f=>({key:f.key,type:f.type,means:f.means||'',by:f.by,...(f.needed_for?.length?{needed_for:f.needed_for}:{})}))];

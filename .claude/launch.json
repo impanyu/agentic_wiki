@@ -18,6 +18,14 @@
         "/Users/yp/git_repo/agentic_services/company-site/dist"
       ],
       "port": 8765
+    },
+    {
+      "name": "platform-console",
+      "runtimeExecutable": "/Users/yp/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "runtimeArgs": [
+        "platform/dist/serve.mjs"
+      ],
+      "port": 8080
     }
   ]
 }

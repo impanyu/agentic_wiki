@@ -51,3 +51,28 @@ test('what a user may do comes from its role: a layer\'s user works in that laye
  await ask('/call',admin,{method:'user.update',args:{id:'olga',data:{status:'suspended'},reason:'left'}});assert.equal((await ask('/classes',olga)).status,401);
  await assert.rejects(access.issueKey(db,layers.callerFor('data','x'),'mo'),/Only the manager/);
 });
+
+test('the console is one page that fetches nothing from elsewhere; a person does through it only what the user may do',async()=>{
+ const r=await fetch('http://127.0.0.1:'+s.port+'/');assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/text\/html/);
+ assert.match(r.headers.get('content-security-policy'),/default-src 'self'/);
+ const html=await r.text();assert.match(html,/Platform console/);
+ // nothing loaded from another host, no markup built from data, and the page's script is sound
+ assert.equal(/(src|href)\s*=\s*["']?https?:/i.test(html),false);assert.equal(/innerHTML|document\.write|eval\(/.test(html),false);
+ const script=html.match(/<script>([\s\S]*)<\/script>/)[1];assert.doesNotThrow(()=>new Function(script));
+ // who am I
+ const me=await ask('/me',admin);assert.equal(me.admin,true);assert.ok(me.writes.includes('work'));assert.equal((await ask('/me')).status,401);
+ // an administrator adds a user and gives it a key through the same calls the page makes
+ const call=(key,method,args)=>ask('/call',key,{method,args});
+ assert.equal((await call(admin,'user.create',{id:'pat',data:{name:'Pat',role:'data',status:'active'},reason:'user added'})).ok,true);
+ const k=await call(admin,'user.issue_key',{id:'pat'});assert.match(k.result.key,/^adp_/);
+ const pat=await ask('/me',k.result.key);assert.equal(pat.admin,false);assert.deepEqual(pat.writes,['data']);
+ // a layer's user cannot make users or keys; it can do its own layer's work
+ assert.equal((await call(k.result.key,'user.issue_key',{id:'pat'})).ok,false);
+ assert.equal((await call(k.result.key,'user.create',{id:'eve',data:{name:'Eve',role:'admin'},reason:'let me in'})).ok,false);
+ assert.equal((await call(k.result.key,'user.update',{id:'pat',data:{role:'admin'},reason:'promote myself'})).ok,false);
+ // the lists the page shows
+ for(const [m,a] of [['task.list',{where:{status:{in:['queued','running']}},sort:'-created_at',limit:100}],['message.list',{sort:'-id',limit:100}],['change.list',{sort:'-n',limit:100}],['job.list',{limit:500,sort:'id'}],['user.list',{limit:500,sort:'id'}]]){
+  const x=await call(admin,m,a);assert.equal(x.ok,true,m+': '+x.error);assert.ok(Array.isArray(x.result.rows),m);}
+ // keys taken back are refused at once
+ assert.equal((await call(admin,'user.revoke_keys',{id:'pat'})).ok,true);assert.equal((await ask('/me',k.result.key)).status,401);
+});
