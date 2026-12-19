@@ -150,11 +150,11 @@ export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;fre
 }
 function causeOf(e:unknown):string{let c=(e as {cause?:unknown})?.cause as {code?:string;cause?:unknown}|undefined;for(let i=0;c&&i<3;i++){if(c.code)return String(c.code);c=c.cause as typeof c;}return '';}
 // What a library's code is handed to reach the outside: this door, and the keys its source names.
-export function exitsFor(lib:import('./application').NativeSource,keys:string[],own:Record<string,string>={}):import('./application').SourceExits{
+export function exitsFor(lib:import('./application').NativeSource,keys:string[],own:Record<string,string>={},settings:Record<string,string>={}):import('./application').SourceExits{
  const get=(url:string,o:import('./application').SourceHttpOptions={})=>fetchFrom({url,studied:true,headers:o.headers,timeoutMs:o.timeoutMs,freshS:o.noCache?0:(o.cacheMs??600_000)/1000,retries:o.retries??2,
   paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(Number(process.env.PLATFORM_SOURCE_MAX_MB)||256)*1024*1024});
  const text=async(url:string,o?:import('./application').SourceHttpOptions)=>new TextDecoder().decode((await get(url,o)).bytes);
- return {env:name=>own[name]!==undefined?own[name]:keys.includes(name)?process.env[name]||undefined:undefined,
+ return {settings,env:name=>own[name]!==undefined?own[name]:keys.includes(name)?process.env[name]||undefined:undefined,
   http:{text,raw:async(url,o)=>{const g=await get(url,o);return {status:g.status,headers:g.headers,bytes:g.bytes,url:g.url};},
    post:async(url,body,o={})=>{const g=await fetchFrom({url,studied:true,post:typeof body==='string'?body:JSON.stringify(body),headers:{accept:'application/json','accept-language':'en',...(o.headers||{})},timeoutMs:o.timeoutMs,retries:o.retries??1,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||8)*1024*1024});
     const t=new TextDecoder().decode(g.bytes);try{return JSON.parse(t);}catch{throw new Error('Invalid JSON from '+new URL(url).hostname+'.');}},
@@ -223,7 +223,7 @@ export async function ask(db:Db,c:Caller,a:{id?:unknown;operation?:unknown;param
  const keyName=s.key_name||'USER_KEY';
  if(op.native){
   const lib=(await (await import('./application')).installed()).sources[s.id];if(!lib)throw new Error('The source "'+s.id+'" is answered by a library\'s code, and that library is not installed here.');
-  const got=tableFrom(await lib.run(name,values,exitsFor(lib,s.key_name?[s.key_name]:[],mine?{[keyName]:mine.secret}:{})));table=got.table;about=got.about;url=s.base;fetched_at=new Date().toISOString();
+  const got=tableFrom(await lib.run(name,values,exitsFor(lib,s.key_name?[s.key_name]:[],mine?{[keyName]:mine.secret}:{},mine?Object.fromEntries(Object.entries(mine.settings).map(([k,v])=>[k,String(v)])):{})));table=got.table;about=got.about;url=s.base;fetched_at=new Date().toISOString();
  }else{
   url=addressOf(s,name,params);
   const got=await fetchFrom({url,paceKey:'source:'+s.id,paceMs:s.pace_ms,freshS:mine?0:s.fresh_s,...(mine?{key:{name:keyName,where:s.key_in||'header:Authorization Bearer',value:mine.secret}}:s.key_name?{key:{name:s.key_name,where:s.key_in||'header:Authorization Bearer'}}:{})});

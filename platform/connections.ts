@@ -4,7 +4,7 @@ import type {Db,Row} from './db';import type {Caller} from './layers';
 // sealed (AES-256-GCM under PLATFORM_SECRET_KEY, which is only where the platform is started), is handed to nothing
 // but the door, and is never given back: not to its owner, not to an administrator, not to a program or an agent.
 // What is asked through a connection belongs to its user: the rows are theirs alone to read (sources.ts, feeds.ts).
-const NAME=/^[a-z][a-z0-9_]{1,40}$/,SETTING=/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
+const NAME=/^[a-z][a-z0-9_]{1,40}$/,SETTING=/^[A-Za-z0-9]([A-Za-z0-9-]|\.(?!\.)){0,120}$/;
 async function master():Promise<Buffer>{
  const k=process.env.PLATFORM_SECRET_KEY||'';if(k.length<24)throw new Error('The platform keeps no keys of users until PLATFORM_SECRET_KEY (24 characters or more) is set where it is started.');
  const {createHash}=await import('node:crypto');return createHash('sha256').update('adp-connections:'+k).digest();
@@ -29,7 +29,7 @@ export async function connect(db:Db,c:Caller,a:{source?:unknown;secret?:unknown;
  if(s.per_user!==true)throw new Error('The source "'+s.id+'" is not asked with a user\'s own account.');
  const secret=String(a.secret??'');if(secret.length<8||secret.length>8000)throw new Error('secret is the key or token the source gave you for your account.');
  const settings=(a.settings&&typeof a.settings==='object'&&!Array.isArray(a.settings)?a.settings:{}) as Row;
- for(const [k,v] of Object.entries(settings))if(!NAME.test(k)||!SETTING.test(String(v)))throw new Error('settings are plain names of your account, for example {"shop": "my-shop"}: letters, digits and "-".');
+ for(const [k,v] of Object.entries(settings))if(!NAME.test(k)||!SETTING.test(String(v)))throw new Error('settings are plain names of your account, for example {"shop": "my-shop"}: letters, digits, "-" and ".".');
  for(const need of [...String(s.base).matchAll(/\{([a-z][a-z0-9_]*)\}/g)].map(m=>m[1]))if(settings[need]===undefined)throw new Error('The source "'+s.id+'" needs {settings: {"'+need+'": "…"}}: its address is '+s.base+'.');
  const id=s.id+'.'+user;const sealed=await seal(secret);
  const data={source:s.id,user,settings,status:'on',connected_at:new Date().toISOString(),...(a.note?{note:String(a.note).slice(0,300)}:{})};

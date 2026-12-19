@@ -36,7 +36,7 @@ export type AgentDef={id:string;works_in:Layer[];does:string};
 // that fill it, the library sources those need, and the classes its refs point to.
 export type ClassPack={id:string;title:string;means:string;definition:string;needs?:string[];with?:string[];feeds?:Row[]};
 export type SourceHttpOptions={headers?:Record<string,string>;timeoutMs?:number;cacheMs?:number;noCache?:boolean;retries?:number};
-export type SourceExits={http:{json(url:string,o?:SourceHttpOptions):Promise<any>;text(url:string,o?:SourceHttpOptions):Promise<string>;raw(url:string,o?:SourceHttpOptions):Promise<{status:number;headers:Record<string,string>;bytes:Uint8Array;url:string}>;
+export type SourceExits={settings?:Record<string,string>;http:{json(url:string,o?:SourceHttpOptions):Promise<any>;text(url:string,o?:SourceHttpOptions):Promise<string>;raw(url:string,o?:SourceHttpOptions):Promise<{status:number;headers:Record<string,string>;bytes:Uint8Array;url:string}>;
   post(url:string,body:unknown,o?:{headers?:Record<string,string>;timeoutMs?:number;retries?:number;maxMB?:number}):Promise<any>;download(url:string,path:string,o?:{headers?:Record<string,string>;timeoutMs?:number;maxMB?:number}):Promise<void>};env:(name:string)=>string|undefined};
 export type NativeSource={describe:Row;run:(operation:string,params:Row,exits:SourceExits)=>Promise<unknown>;paces?:Record<string,number>};
 export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>;classes:Record<string,Kind>;jobs:OwnJob[];agents:AgentDef[];messages:Record<string,{class:string;means:string}>;hooks:Hooks;sources:Record<string,NativeSource>;packs:Record<string,ClassPack>};
