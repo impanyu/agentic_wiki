@@ -116,3 +116,43 @@ test('rows that hold objects are laid flat, and a column may be named as the sou
  const r=await imp.takeRows(db,dana,{class:'country',table:t,key:'id',map:{iso2:'iso2Code',region:'region.value'},reason:'a trial',origin:'from a trial',numbered:'trial'});
  assert.equal(r.created,1);const c=await call(dana,'country.get',{id:'GBR'});assert.deepEqual([c.iso2,c.region],['GB','Europe']);
 });
+test('a library brings sources written in code: installed on request, answered through the door, with only the keys they name; nobody rewrites them',async()=>{
+ const app=await at('application');process.env.OTHER_SECRET='not-for-this-source';
+ const describe={title:'Depot',publisher:'The depot',base,licence:'CC0',key_name:'TEST_SOURCE_KEY',coverage:'What the depot holds',
+  operations:{low:{native:true,means:'Parts running low',params:[{name:'below',type:'integer',required:true,means:'Fewer than this many'},{name:'kind',type:'string',values:['all','small']}]}},
+  check:{operation:'low',args:{below:50},expect:{minRows:1,fields:['code','title']}}};
+ const got=[];
+ app.install({sources:{depot:{describe,paces:{'127.0.0.1':0},run:async(operation,params,exits)=>{got.push({operation,params,key:exits.env('TEST_SOURCE_KEY'),other:exits.env('OTHER_SECRET')});
+  const r=await exits.http.json(base+'/v1/stock',{noCache:true});return {source:'Depot stock',rows:r.data.items.filter(x=>x.count<params.below).map(x=>({code:x.code,title:x.title,left:x.count}))};}}}});
+ const lib=await call(dana,'source.library',{});assert.deepEqual(lib.rows.map(r=>[r.id,r.installed,r.operations]),[['depot',false,['low']]]);
+ assert.equal((await call(dana,'source.library',{q:'nothing like it'})).total,0);
+ await assert.rejects(()=>call(dana,'source.install',{ids:['depot']}),/layer|not one of|cannot/i);                                        // the way in installs its sources
+ await assert.rejects(()=>call(ina,'source.install',{ids:['nope']}),/The library has no source "nope"/);
+ assert.deepEqual(await call(ina,'source.install',{ids:['depot']}),{created:1,updated:0,same:0});assert.deepEqual(await call(ina,'source.install',{ids:['depot']}),{created:0,updated:0,same:1});
+ assert.equal((await call(dana,'source.library',{})).rows[0].installed,true);
+ await call(ina,'source.update',{id:'warehouse',data:{status:'on'},reason:'back on'});const before=seen.length;
+ const r=await call(dana,'source.ask',{id:'depot',operation:'low',params:{below:'50'}});
+ assert.deepEqual(r.rows,[{code:'b1',title:'Hex bolt',left:35},{code:'n7',title:'Nut',left:3}]);assert.deepEqual(r.about,{source:'Depot stock'});assert.equal(r.licence,'CC0');
+ assert.deepEqual(got.at(-1),{operation:'low',params:{below:50},key:'s3cret-value',other:undefined});                                      // a number as a number; its own key and no other
+ assert.equal(seen.length,before+1);assert.match(seen.at(-1).agent,/^autonomous-data-platform\//);                                       // it went out by the platform's door
+ await assert.rejects(()=>call(dana,'source.ask',{id:'depot',operation:'low'}),/needs "below"/);
+ await assert.rejects(()=>call(dana,'source.ask',{id:'depot',operation:'low',params:{below:5,kind:'huge'}}),/"kind" is one of all, small/);
+ await assert.rejects(()=>call(dana,'source.ask',{id:'depot',operation:'low',params:{below:5,where:'x'}}),/has no parameter "where"/);
+ const c=await call(ina,'source.check',{id:'depot'});assert.equal(c.ok,true,JSON.stringify(c));
+ // what the library wrote stays the library's; status and note are the administrator's
+ await assert.rejects(()=>call(ina,'source.update',{id:'depot',data:{operations:{low:{path:'/elsewhere'}}},reason:'point it elsewhere'}),/one of the library's sources: its operations is the library's/);
+ await assert.rejects(()=>call(ina,'source.update',{id:'depot',data:{base:'https://example.org'},reason:'point it elsewhere'}),/its base is the library's/);
+ await call(ina,'source.update',{id:'depot',data:{status:'off',note:'paused for now'},reason:'paused'});await assert.rejects(()=>call(dana,'source.ask',{id:'depot',operation:'low',params:{below:5}}),/turned off/);
+ await call(ina,'source.update',{id:'depot',data:{status:'on'},reason:'back'});
+ // a source made by hand cannot claim to be code
+ await assert.rejects(()=>call(ina,'source.create',{id:'fake',data:{base:'https://example.org',operations:{run:{native:true}}},reason:'try'}),/only a source a library brought is answered by code/);
+ // a feed takes a library's source like any other
+ await call(dana,'class.define',{reason:'what to reorder',source:'class reorder {\n  @layer data\n  title: text\n  left: number\n}'});
+ await call(dana,'feed.create',{id:'reorder-from-depot',data:{class:'reorder',source:'depot',operation:'low',params:{below:50},key:'code'},reason:'what runs low'});
+ const f=await call(dana,'feed.run',{id:'reorder-from-depot'});assert.deepEqual([f.ok,f.created],[true,2],JSON.stringify(f));assert.equal((await call(dana,'reorder.get',{id:'n7'})).left,3);
+ // the door retries a source that is busy, and no other failure
+ let n=0;const busy=createServer((req,res)=>{if(req.url==='/robots.txt'){res.writeHead(404);return res.end();}n++;if(n<2){res.writeHead(503,{'retry-after':'0'});return res.end('busy');}res.writeHead(200,{'content-type':'application/json'});res.end('{"ok":true}');});
+ await new Promise(r=>busy.listen(0,'127.0.0.1',r));const at2='http://127.0.0.1:'+busy.address().port;
+ try{const ex=src.exitsFor({describe:{},run:async()=>null,paces:{'127.0.0.1':0}},[]);assert.deepEqual(await ex.http.json(at2+'/a',{noCache:true}),{ok:true});assert.equal(n,2);}
+ finally{busy.close();}
+});

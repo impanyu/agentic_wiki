@@ -28,16 +28,23 @@ export type Hooks={
 // messages: the fixed messages the application's own programs send, beside the platform's.
 // agents: who works in which layers. With none installed the platform has one agent per layer, named after its layer.
 export type AgentDef={id:string;works_in:Layer[];does:string};
-export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>;classes:Record<string,Kind>;jobs:OwnJob[];agents:AgentDef[];messages:Record<string,{class:string;means:string}>;hooks:Hooks};
+// sources: sources written in code, brought by a library (platform/sources.ts). describe is what the source object
+// says (address, licence, operations with their parameters); run answers one operation and reaches the outside only
+// through the exits it is handed — the platform's one door and the keys the source names. paces: the least time
+// between two requests to a host, where its publisher asks for one.
+export type SourceHttpOptions={headers?:Record<string,string>;timeoutMs?:number;cacheMs?:number;noCache?:boolean;retries?:number};
+export type SourceExits={http:{json(url:string,o?:SourceHttpOptions):Promise<any>;text(url:string,o?:SourceHttpOptions):Promise<string>;raw(url:string,o?:SourceHttpOptions):Promise<{status:number;headers:Record<string,string>;bytes:Uint8Array;url:string}>};env:(name:string)=>string|undefined};
+export type NativeSource={describe:Row;run:(operation:string,params:Row,exits:SourceExits)=>Promise<unknown>;paces?:Record<string,number>};
+export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>;classes:Record<string,Kind>;jobs:OwnJob[];agents:AgentDef[];messages:Record<string,{class:string;means:string}>;hooks:Hooks;sources:Record<string,NativeSource>};
 type Slot={own?:string[];app:Application;boot:(()=>Promise<unknown>)|null;booted:Promise<unknown>|null};
 // One per process, also when the server's bundles load this file more than once.
-const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{},jobs:[],agents:[],messages:{},hooks:{}},boot:null,booted:null});
+const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{},jobs:[],agents:[],messages:{},hooks:{},sources:{}},boot:null,booted:null});
 const PLATFORM_JOB_IDS=new Set(['work.resources','data.vectors','data.feeds']);
 // An application adds what it has; installing the same name again replaces it.
 export function install(part:Partial<Application>):void{
  for(const [k,op] of Object.entries(part.operations||{})){if(slot.own?.includes(k))throw new Error('"'+k+'" is one of the platform\'s own operations.');slot.app.operations[k]=op;}
  Object.assign(slot.app.workKinds,part.workKinds||{});Object.assign(slot.app.classes,part.classes||{});Object.assign(slot.app.hooks,part.hooks||{});
- if(part.agents)slot.app.agents=part.agents;Object.assign(slot.app.messages,part.messages||{});
+ if(part.agents)slot.app.agents=part.agents;Object.assign(slot.app.messages,part.messages||{});Object.assign(slot.app.sources,part.sources||{});
  if(part.jobs){const ids=new Set(part.jobs.map(j=>j.id));for(const j of part.jobs)if(PLATFORM_JOB_IDS.has(j.id))throw new Error('"'+j.id+'" is one of the platform\'s own jobs.');slot.app.jobs=[...slot.app.jobs.filter(j=>!ids.has(j.id)),...part.jobs];}
 }
 // How the application is loaded: set once by the process's entry; the platform waits for it before it first reads

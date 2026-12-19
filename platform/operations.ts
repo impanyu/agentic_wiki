@@ -35,6 +35,8 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
   run:async(db,a,by)=>(await import('./sources')).ask(db,by||{writes:[],sees:[],by:'?'},a)},
  'source.check':{layer:'io_in',open:true,id:'required',args:'{id}',title:'Is a source still as described ({id}): each operation that needs no parameter is asked once',
   run:async(db,a,by)=>(await import('./sources')).check(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'source.library':{layer:'io_in',open:true,args:'{q?, limit?}',title:'The sources the installed library offers ({q} finds by words), and which of them are here',run:async(db,a,by)=>(await import('./sources')).library(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'source.install':{layer:'io_in',args:'{ids?, all?, status?, reason?}',title:'Bring sources of the library here ({ids: ["…"]} or {all: true}), or up to date when the library changed',run:async(db,a,by)=>(await import('./sources')).install(db,by||{writes:[],sees:[],by:'?'},a)},
  'feed.run':{layer:'data',id:'required',args:'{id, dry?, reason?}',title:'Run a feed now ({id}): ask its source and take the rows into its class — made, changed where they differ, left when the same; {dry: true} only counts',
   run:async(db,a,by)=>(await import('./feeds')).run(db,by||{writes:[],sees:[],by:'?'},a)},
  'feed.due':{layer:'data',args:'{limit?}',title:'Run the feeds whose time has come, oldest first',run:async(db,a,by)=>(await import('./feeds')).runDue(db,by||{writes:[],sees:[],by:'?'},a)},

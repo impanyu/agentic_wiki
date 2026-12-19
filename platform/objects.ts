@@ -57,7 +57,7 @@ const PLATFORM:Record<string,Kind>={
   fields:[fl('name','text','Who it is.',{required:true}),fl('role','text','admin, member, or the layer it works in.',{required:true}),fl('status','text','active or suspended: a suspended user is refused.')]},
  // Where data comes from outside (platform/sources.ts), and how a class is filled from it (platform/feeds.ts).
  source:{name:'source',layer:'io_in',title:'Source',means:'A place outside that data is asked from: its address, the licence its data may be used under, and its operations — each a described way of asking it for a table. A source only knows how to be asked (source.ask); which class its rows become is said by a feed, in the data layer. trial: asked freely, feeds take 200 rows at a time; on: needs its licence said; off: not asked.',origin:'platform',history:'full',writable:true,
-  fields:[fl('title','text','What it is, a few words.',{searchable:true}),fl('base','text','The address its operations start from, https://… — an address only, no key in it.',{required:true}),fl('licence','text','Under what terms its data may be used; needed to turn it on.'),fl('terms','text','Where its terms are written (a link).'),
+  fields:[fl('title','text','What it is, a few words.',{searchable:true}),fl('base','text','The address its operations start from, https://… — an address only, no key in it.',{required:true}),fl('licence','text','Under what terms its data may be used; needed to turn it on.'),fl('terms','text','What its terms allow, in a sentence.'),fl('publisher','text','Who publishes it.',{searchable:true}),fl('docs','text','Where it is documented (a link).'),fl('coverage','text','What it covers.',{searchable:true}),fl('updates','text','How often it changes.'),fl('first_hand','flag','The publisher\'s own data (not a copy of another source).'),fl('copy_of','text','The source it copies, when it is a copy.'),fl('check','json','A small real call and what it must give: {"operation": "…", "args": {…}, "expect": {"minRows": 1, "fields": ["…"]}}.'),
    fl('status','text','trial, on or off.'),fl('key_name','text','The name of the key it needs; the value is kept where the process is started.'),fl('key_in','text','Where the key goes: "header:Authorization Bearer", "header:X-Api-Key", "query:api_key".'),
    fl('pace_ms','number','The least time between two requests to it, in milliseconds (default 1000).'),fl('fresh_s','number','How long an answer is used again before asking anew, in seconds (default 300).'),
    fl('operations','json','{"<name>": {"path": "/things/{id}", "params": [{"name": "id", "required": true, "means": "…"}], "rows": "data.items", "format": "json|csv|jsonl", "means": "What it gives"}}'),fl('note','text','What to know about it.')]},
@@ -653,7 +653,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  if(k.name==='admin_page')await checkAdminPage(db,next);
  if(k.name==='resource')await (await import('./resources')).checkResource(id,next,cur);
  if(k.name==='link')await (await import('./find')).checkLink(db,next);
- if(k.name==='source')(await import('./sources')).checkSource(next);
+ if(k.name==='source')await (await import('./sources')).checkSource(id,next);
  if(k.name==='feed')await (await import('./feeds')).checkFeed(db,c,next);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null}:{};
  const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
