@@ -21,7 +21,7 @@
 // In a method: the parameters are variables, `this` is the object's fields, `self` is the class (so an inherited
 // method acts on the class it was called on). Dependency-free (tests transpile this file alone).
 export type FieldDef={key:string;type:string;means?:string;required?:boolean;unique?:boolean;ref?:string;by?:string;needed_for?:string[]};
-export type MethodDef={name:string;means:string;script:string;static?:boolean};
+export type MethodDef={name:string;means:string;script:string;static?:boolean;params?:string[]};
 export type ClassDef={name:string;extends?:string;layer?:string;title?:string;means?:string;history?:string;fields:FieldDef[];methods:MethodDef[]};
 export type JobDef={id:string;title:string;triggers:{every?:string;on?:string;action?:string;field?:string}[];script:string};
 export type Defs={classes:ClassDef[];jobs:JobDef[]};
@@ -75,7 +75,7 @@ export function parseDefs(src:string):Defs{
     for(const p of params)if(!WORD.test(p)||p==='args'||p==='this'||p==='self')fail('parameter "'+p+'" of method "'+mname+'": a lowercase name other than args, this and self',ps);
     const means=str()||'';const body=block();
     // The parameters and `this` are set on the first line, so the lines of the body keep their numbers.
-    c.methods.push({name:mname,means,script:params.map(p=>'let '+p+' = args.'+p+'; ').join('')+'let this = args.this; '+body,...(isStatic?{static:true}:{})});continue;}
+    c.methods.push({name:mname,means,script:params.map(p=>'let '+p+' = args.'+p+'; ').join('')+'let this = args.this; '+body,...(isStatic?{static:true}:{}),...(params.length?{params}:{})});continue;}
    if(w==='emits')fail('The kinds of message are fixed and a class does not name its own. To announce something, change a field or create an object: others listen with "on changed where class = <class>"',at);
    const key=word('a field name, "method" or }',/[A-Za-z0-9_]/);skip(true);
    if(src[i]==='(')fail('a method starts with the word method: "method '+key+'(<parameters>) { … }" (or "static method" for one about the whole class)',at);

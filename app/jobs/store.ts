@@ -262,14 +262,14 @@ export async function runJob(db:EntityDb,job:Job,o:{trigger:'timer'|'message'|'m
  const runId=o.task||String((await db.query(`insert into work_tasks(kind,pool,target,status,payload,requested_by,started_at,attempts,messages) values ($2,$1,'','running',$3::jsonb,$4,now(),1,jsonb_build_array($5::bigint)) returning id`,
   [job.id,o.trigger,JSON.stringify({...(o.detail||{}),...(o.by?{by:o.by}:{})}),o.by||o.trigger,await record(db,{topic:o.trigger,about:job.id,body:(o.detail||{}) as Row,from:o.by||'platform'})])).rows[0].id);
  const lease=setInterval(()=>{void db.query(`update jobs set running_until=now()+interval '10 minutes' where id=$1`,[job.id]).catch(()=>{});},120_000);
- const {callTool,scriptTools}=await import('@/app/objects/store');const tools=await scriptTools(db,job.layer);
+ const {callTool,scriptTools,methodParams}=await import('@/app/objects/store');const tools=await scriptTools(db,job.layer);
  // One caller for the whole run: it remembers what the run has read, which bounds who may read what it writes.
  const caller={...callerFor(job.layer,'job:'+job.id),seen:{readers:null},task:runId};
  let report:RunResult;
  try{
   report=await authored({task:runId,by:'job:'+job.id},()=>run(job.script,{tools,
    call:async(tool,args)=>clean(await callTool(db,caller,tool,(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as Record<string,unknown>)),
-   job:async id=>(await getJob(db,id))?.script??null},
+   job:async id=>(await getJob(db,id))?.script??null,params:tool=>methodParams(db,tool)},
    {args:o.args??null,budget:job.budget}));
  }catch(e){report={ok:false,error:{line:0,message:String((e as Error).message)},calls:0,steps:0,ms:0,log:[],prints:[]};}
  finally{clearInterval(lease);active.delete(job.id);}

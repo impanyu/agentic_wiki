@@ -440,7 +440,13 @@ async function saveChecked(db:EntityDb,name:string,marks:Mark[],methods:Method[]
  await db.query(`insert into class_wiring(name,marks,methods) values ($1,$2::jsonb,$3::jsonb) on conflict (name) do update set marks=excluded.marks, methods=excluded.methods`,[name,JSON.stringify(marks),JSON.stringify(methods)]);
 }
 // A class's methods: scripts in the platform's language, checked like a job's script against what the class's layer may call.
-type Method={name:string;means:string;script:string;static?:boolean};
+type Method={name:string;means:string;script:string;static?:boolean;params?:string[]};
+// A method's parameters in order: as declared, or read from the first line of a method saved before they were kept.
+const paramsOf=(m:Method):string[]=>m.params||[...((/^((?:let \w+ = args\.\w+; )*)let this = args\.this; /.exec(m.script)||[])[1]||'').matchAll(/let (\w+) = /g)].map(x=>x[1]);
+// The parameters of "<class>.<method>", for a script that gives its arguments by position.
+export async function methodParams(db:EntityDb,tool:string):Promise<string[]|null>{
+ const k=await kindOf(db,classOf(tool));if(!k)return null;const m=(await methodsOf(db,k)).find(x=>x.name===actionOf(tool));const p=m?paramsOf(m):[];return p.length?p:null;
+}
 async function methodsIn(db:EntityDb,k:Kind,v:unknown):Promise<Method[]>{
  if(v===undefined||v===null)return [];if(!Array.isArray(v)||v.length>50)throw new Error('methods is a list of up to 50: [{name, means, script, static}].');
  if((v as unknown[]).length&&k.layerField)throw new Error('Class "'+k.name+'" takes no methods.');
@@ -450,7 +456,8 @@ async function methodsIn(db:EntityDb,k:Kind,v:unknown):Promise<Method[]>{
   if(GENERAL.includes(name)||OPS[k.name+'.'+name])throw new Error('Class "'+k.name+'" already has "'+name+'" from the platform.');
   if(out.some(x=>x.name===name))throw new Error('Method "'+name+'" is named twice.');
   if(!script.trim()||script.length>20000)throw new Error('Method "'+name+'": script is its program (up to 20,000 characters).');
-  out.push({name,means:String(m.means||'').slice(0,500),script,...(m.static===true?{static:true}:{})});}
+  const params=Array.isArray(m.params)?(m.params as unknown[]).map(String).filter(p=>NAME.test(p)||/^[a-z]$/.test(p)).slice(0,20):[];
+  out.push({name,means:String(m.means||'').slice(0,500),script,...(m.static===true?{static:true}:{}),...(params.length?{params}:{})});}
  if(out.length){const pk=k.parent?await kindOf(db,k.parent):null;
   const tools=[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g),...out.map(m=>k.name+'.'+m.name),...(pk?(await methodsOf(db,pk)).map(m=>k.name+'.'+m.name):[])];
   for(const m of out){const c=check(selfIs(m.script,k.name),tools);if(!c.ok)throw new Error('Method "'+m.name+'" of class "'+k.name+'": '+c.problems.join(' '));}}
@@ -822,15 +829,26 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
  if(c.user)throw new Error('Methods are not open to outside users yet.');
  args=await gated(db,k,action,args,a.id);
  if(!m.static&&!a.id&&!Array.isArray(args.ids))throw new Error(k.name+'.'+action+' acts on one object: name its id.');
- const depth=(c.depth||0)+1;if(depth>8)throw new Error('Methods call each other more than 8 deep.');
  const {callerFor}=await import('@/app/jobs/programs');const {run}=await import('@/app/jobs/script');
- const from=c.readonly||(c.writes.includes(k.layer)?'':c.writes.join(' and '));
- const inner:Caller={...callerFor(k.layer,c.by+' → '+k.name+'.'+action),seen:c.seen,depth,...(from?{readonly:from}:{})};
- const object=a.id?await get(db,inner,{class:k.name,id:String(a.id)}):null;const json=(v:unknown)=>JSON.parse(JSON.stringify(v??null));
- const r=await run(selfIs(m.script,k.name),{tools:[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g)],call:async(tool,x)=>json(await callTool(db,inner,tool,(x&&typeof x==='object'&&!Array.isArray(x)?x:{}) as Row))},
-  {args:json({class:k.name,id:a.id?String(a.id):null,this:object,...args}),budget:{maxMs:5*60_000}});
- if(!r.ok)throw new Error(k.name+'.'+action+' '+(r.stopped?'stopped: '+r.stopped.reason:'failed at line '+(r.error?.line??'?')+': '+(r.error?.message??'')));
- return r.returned??null;
+ const from=c.readonly||(c.writes.includes(k.layer)?'':c.writes.join(' and '));const json=(v:unknown)=>JSON.parse(JSON.stringify(v??null));
+ const tools=[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g)];
+ // The class that wrote a method (the class itself, or one it extends): super starts above it.
+ const writerOf=async(name:string,start:Kind|null):Promise<Kind|null>=>{for(let cur=start,d=0;cur&&d<6;d++){if((await readMethods(db,cur.name)).some(y=>y.name===name))return cur;cur=cur.parent?await kindOf(db,cur.parent):null;}return null;};
+ const above=async(name:string,writer:Kind|null)=>{const w=await writerOf(name,writer?.parent?await kindOf(db,writer.parent):null);return w?{writer:w,method:(await readMethods(db,w.name)).find(y=>y.name===name)!}:null;};
+ const runMethod=async(m:Method,writer:Kind|null,args:Row,depth:number):Promise<unknown>=>{
+  if(depth>8)throw new Error('Methods call each other more than 8 deep.');
+  const inner:Caller={...callerFor(k.layer,c.by+' → '+k.name+'.'+m.name),seen:c.seen,depth,...(from?{readonly:from}:{})};
+  const object=a.id?await get(db,inner,{class:k.name,id:String(a.id)}):null;
+  const r=await run(selfIs(m.script,k.name),{tools,
+   params:async tool=>{if(!tool.startsWith('super.'))return methodParams(db,tool);const up=await above(tool.slice(6),writer);const p=up?paramsOf(up.method):[];return p.length?p:null;},
+   call:async(tool,x)=>{const xa=(x&&typeof x==='object'&&!Array.isArray(x)?x:{}) as Row;
+    // super.<method>(…): the method as the class this one extends has it, on the same object.
+    if(tool.startsWith('super.')){const up=await above(tool.slice(6),writer);if(!up)throw new Error('no class that "'+(writer?.name||k.name)+'" extends has a method "'+tool.slice(6)+'"');return json(await runMethod(up.method,up.writer,xa,depth+1));}
+    return json(await callTool(db,inner,tool,xa));}},
+   {args:json({class:k.name,id:a.id?String(a.id):null,this:object,...args}),budget:{maxMs:5*60_000}});
+  if(!r.ok)throw new Error(k.name+'.'+m.name+' '+(r.stopped?'stopped: '+r.stopped.reason:'failed at line '+(r.error?.line??'?')+': '+(r.error?.message??'')));
+  return r.returned??null;};
+ return runMethod(m,await writerOf(m.name,k),args,(c.depth||0)+1);
 }
 
 // ───────────── one way to call everything ─────────────

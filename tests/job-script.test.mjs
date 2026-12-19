@@ -132,3 +132,36 @@ test('a built-in pipeline goes on after a failing step and stops with the failur
  const e=await run(by('refine.on_new_data'),h,{args:{trigger:'message',message:{topic:'data.changed',target:'country',targets:['country','city'],merged:3,items:[]}}});
  assert.equal(e.ok,true);assert.deepEqual(e.returned,{country:['country_index'],city:['city_index']});
 });
+
+test('objects: what get, list, create and new give back are objects — fields by a dot, methods called on them, arguments by position or by name',async()=>{
+ const tools=['building.get','building.list','building.create','building.update','building.raise','building.tallest'];const calls=[];
+ const store={b1:{id:'b1',height:10},b2:{id:'b2',height:30}};
+ const h={tools,params:t=>t==='building.raise'?['by_m','why']:t==='building.tallest'?['n']:null,call:async(tool,a)=>{calls.push([tool,JSON.stringify(a)]);
+  if(tool==='building.get')return {...store[a.id]};if(tool==='building.list')return {rows:Object.values(store).map(x=>({...x}))};
+  if(tool==='building.create'){store[a.id]={id:a.id,...a.data};return {...store[a.id]};}
+  if(tool==='building.raise'){store[a.id].height+=a.by_m;return {...store[a.id]};}
+  if(tool==='building.update'){Object.assign(store[a.id],a.data);return {...store[a.id]};}
+  if(tool==='building.tallest')return Object.values(store).sort((x,y)=>y.height-x.height).slice(0,a.n).map(x=>x.id);return null;}};
+ const r=await run(`let b = building.get("b1")
+b.raise(2)
+b.raise({by_m: 3, why: "again"})
+b.raise(1, "by position")
+let t = new building({id: "t1", height: 99}, "a new tower")
+t.update({data: {height: 100}, reason: "one more"})
+for (x of building.list({}).rows) { if (x.height > 50) { x.raise(1) } }
+return {first: b.height, top: building.tallest(1), made: t.id}`,h);
+ assert.equal(r.ok,true,JSON.stringify(r.error));
+ assert.deepEqual(calls.map(c=>c[0]+' '+c[1]),['building.get {"id":"b1"}','building.raise {"by_m":2,"id":"b1"}','building.raise {"by_m":3,"why":"again","id":"b1"}','building.raise {"by_m":1,"why":"by position","id":"b1"}',
+  'building.create {"data":{"height":99},"reason":"a new tower","id":"t1"}','building.update {"data":{"height":100},"reason":"one more","id":"t1"}','building.list {}','building.raise {"by_m":1,"id":"t1"}','building.tallest {"n":1}']);
+ assert.deepEqual(r.returned,{first:10,top:['t1'],made:'t1'});
+ // What is not an object of a class has no methods; too many arguments are refused; the checks know new and super.
+ assert.match((await run('let x = {a: 1}\nx.raise(1)',h)).error.message,/"raise" is called on a object that is not an object of a class/);
+ assert.match((await run('building.raise("b1", 2, "w", 9)',h)).error.message,/takes 2 arguments \(by_m, why\)/);
+ assert.match((await run('building.get(1, 2)',h)).error.message,/give its arguments as one object/);
+ assert.equal(check('let t = new building({id: "x"})\nt.raise(1)',tools).ok,true);
+ assert.match(check('let t = new city({id: "x"})',tools).problems[0],/new city\(…\) creates an object of class "city", which is not a class you write/);
+ assert.equal(check('return super.raise(1)',tools).ok,true);
+ // In a method: this is the object.
+ const m=await run('let this = args.this; this.raise(5)\nreturn this.height',h,{args:{class:'building',id:'b2',this:{id:'b2',height:30}}});
+ assert.equal(m.returned,30);assert.deepEqual(calls.at(-1),['building.raise','{"by_m":5,"id":"b2"}']);
+});

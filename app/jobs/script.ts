@@ -14,6 +14,15 @@
 //     data.write({class: "country", dataset: rows.dataset, fields: {population: "value"}})
 //   }
 //
+// Objects. What <class>.get, create, update and list give back are objects of that class: their fields are read with
+// a dot, and their class's methods are called on them —
+//   let b = building.get("b1")          // one argument that is not {…} is the id
+//   b.raise(2)                           // building.raise({id: "b1", by_m: 2}): arguments in the method's order,
+//   b.raise({by_m: 2})                   // or by name
+//   let t = new tower({id: "t1", floors: 9}, "a new tower")   // tower.create({id, data, reason})
+//   for (x of building.list({}).rows) { x.update({data: {seen: true}, reason: "visited"}) }
+// In a method, this is the object (this.height, this.raise(1)) and super.raise(1) is the method of the class it extends.
+//
 // Dependency-free (tests transpile this file alone).
 
 export type Value=null|boolean|number|string|Value[]|{[k:string]:Value};
@@ -29,10 +38,12 @@ export type Host={
  tools:readonly string[];
  // Another job's script by id (for run("id", args)); null when unknown.
  job?(id:string):Promise<string|null>;
+ // The names of a method's parameters, in order (for arguments given by position); null when it has none declared.
+ params?(tool:string):Promise<string[]|null>|string[]|null;
 };
 export const DEFAULT_BUDGET:Budget={maxCalls:2000,maxSteps:200_000,maxMs:30*60_000};
 
-const KEYWORDS=new Set(['let','if','else','for','of','while','break','continue','try','catch','return','fn','true','false','null']);
+const KEYWORDS=new Set(['new','let','if','else','for','of','while','break','continue','try','catch','return','fn','true','false','null']);
 const OPS=['===','!==','==','!=','<=','>=','&&','||','??','+','-','*','/','%','<','>','!','=','(',')','{','}','[',']',',','.',':',';','?'];
 export class ScriptError extends Error{line:number;constructor(message:string,line:number){super(message);this.line=line;}}
 
@@ -111,6 +122,7 @@ export function parse(src:string):Node[]{
   const t=next();const line=t.line;
   if(t.t==='num')return {k:'lit',line,value:Number(t.v)};
   if(t.t==='str')return {k:'lit',line,value:t.v};
+  if(t.t==='id'&&t.v==='new'){const cls=name();const args:Node[]=[];if(isOp('(')){p++;while(!isOp(')')){args.push(expr());if(!isOp(')'))eat(',');}eat(')');}return {k:'new',line,cls,args};}
   if(t.t==='id'){if(t.v==='true')return {k:'lit',line,value:true};if(t.v==='false')return {k:'lit',line,value:false};if(t.v==='null')return {k:'lit',line,value:null};
    if(KEYWORDS.has(t.v))throw new ScriptError('"'+t.v+'" cannot be used here.',line);return {k:'var',line,name:t.v};}
   if(t.t==='op'&&t.v==='('){const e=expr();eat(')');return e;}
@@ -147,7 +159,9 @@ export function check(src:string,tools:readonly string[]):{ok:boolean;problems:s
   if(n.k==='for'){walk(n.iter,scope);const s=new Set(scope);s.add(String(n.name));walk(n.body,s);return;}
   if(n.k==='try'){walk(n.body,scope);const s=new Set(scope);if(n.err)s.add(String(n.err));walk(n.handler,s);return;}
   if(n.k==='fn'){const s=new Set(scope);for(const a of n.params as string[])s.add(a);walk(n.body,s);return;}
+  if(n.k==='new'){const t=String(n.cls)+'.create';if(!tools.includes(t))problems.push('Line '+n.line+': new '+String(n.cls)+'(…) creates an object of class "'+String(n.cls)+'", which is not a class you write ('+t+' is not one of your tools).');else used.add(t);for(const a of n.args as Node[])walk(a,scope);return;}
   if(n.k==='call'){const path=pathOf(n.callee as Node);const root=path.split('.')[0];
+   if(path&&root==='super'&&!scope.has(root)){for(const a of n.args as Node[])walk(a,scope);return;}
    if(path&&!scope.has(root)){
     if(path.includes('.')){if(!tools.includes(path))problems.push('Line '+n.line+': "'+path+'" is not one of your tools'+(tools.length?' ('+tools.join(', ')+')':'')+'.');else used.add(path);}
     else if(path==='run'){const a=(n.args as Node[])[0];if(a&&a.k==='lit'&&typeof a.value==='string')jobs.add(a.value);}
@@ -234,7 +248,7 @@ export async function run(src:string,host:Host,opts:{args?:Value;budget?:Partial
  };
  // One tool call: counted against the budget and logged with its line.
  const call=async(tool:string,args:Value,line:number,via=''):Promise<Value>=>{
-  if(!host.tools.includes(tool))throw new ScriptError('"'+tool+'" is not one of your tools.',line);
+  if(!host.tools.includes(tool)&&!tool.startsWith('super.'))throw new ScriptError('"'+tool+'" is not one of your tools.',line);
   if(++state.calls>budget.maxCalls)throw new ScriptError('The run passed its budget of '+budget.maxCalls+' tool calls.',line);
   if(Date.now()-t0>budget.maxMs)throw new ScriptError('The run passed its time budget of '+Math.round(budget.maxMs/1000)+' seconds.',line);
   if(opts.signal?.aborted)throw new ScriptError('The run was cancelled.',line);
@@ -243,6 +257,25 @@ export async function run(src:string,host:Host,opts:{args?:Value;budget?:Partial
    if(log.length<2000)log.push({line,tool:via?tool+' ('+via+')':tool,ms:Date.now()-s,ok:true,summary:brief(v)});return v;}
   catch(e){const message=String((e as Error)?.message||e).slice(0,1000);if(log.length<2000)log.push({line,tool,ms:Date.now()-s,ok:false,error:message});throw new ScriptError(tool+' failed: '+message,line);}
  };
+ // The objects this run holds: which class each is of, and its id. (Kept beside the values, so it never reaches the data.)
+ const marks=new WeakMap<object,{cls:string;id:string}>();
+ const mark=(v:Value,cls:string,id:unknown)=>{if(v&&typeof v==='object'&&!Array.isArray(v)&&id!==undefined&&id!==null&&id!=='')marks.set(v,{cls,id:String(id)});};
+ const markResult=(tool:string,args:Value,v:Value)=>{const cut=tool.indexOf('.'),cls=tool.slice(0,cut),action=tool.slice(cut+1);const a=(args&&typeof args==='object'&&!Array.isArray(args)?args:{}) as {[k:string]:Value};
+  if(v&&typeof v==='object'&&!Array.isArray(v)){const o=v as {[k:string]:Value};
+   if(action==='get'||action==='create'||action==='update')mark(v,cls,o.id??a.id);
+   else if(action==='list'&&Array.isArray(o.rows))for(const r of o.rows)if(r&&typeof r==='object'&&!Array.isArray(r))mark(r,cls,(r as {[k:string]:Value}).id);}
+  return v;};
+ const plain=(v:Value):v is {[k:string]:Value}=>!!v&&typeof v==='object'&&!Array.isArray(v)&&!marks.has(v);
+ // The arguments of a call as the one object a method takes: {…} as written; one object of a class as its id; one text
+ // or number as the id; otherwise by the method's declared parameters, in order.
+ const named=async(tool:string,args:Value[],line:number,skipId=false):Promise<{[k:string]:Value}>=>{
+  if(!args.length)return {};
+  if(args.length===1&&plain(args[0]))return {...args[0]};
+  const params=host.params?await host.params(tool):null;
+  if(params&&params.length){if(args.length>params.length)throw new ScriptError(tool+' takes '+params.length+' argument'+(params.length>1?'s':'')+' ('+params.join(', ')+').',line);
+   return Object.fromEntries(args.map((v,i)=>[params[i],v]));}
+  if(args.length===1&&!skipId){const v=args[0];const m=v&&typeof v==='object'?marks.get(v):null;if(m)return {id:m.id};if(typeof v==='string'||typeof v==='number')return {id:String(v)};}
+  throw new ScriptError(tool+': give its arguments as one object, {name: value, …}.',line);};
  const evalNode=async(n:Node,sc:Scope):Promise<Value>=>{
   tick(n.line);
   switch(n.k){
@@ -271,10 +304,22 @@ export async function run(src:string,host:Host,opts:{args?:Value;budget?:Partial
     if(typeof l!=='number'||typeof r!=='number')throw new ScriptError('"'+op+'" needs two numbers (got '+typeOf(l)+' and '+typeOf(r)+').',n.line);
     if((op==='/'||op==='%')&&r===0)throw new ScriptError('Division by zero.',n.line);
     return op==='-'?l-r:op==='*'?l*r:op==='/'?l/r:l%r;}
-   case 'call':{const path=pathOf(n.callee as Node);const root=path.split('.')[0];
-    if(!path||sc.find(root))throw new ScriptError('Only tools, built-in functions and your own fn can be called.',n.line);
-    const args:Value[]=[];for(const a of n.args as Node[])args.push(await evalNode(a,sc));
-    if(path.includes('.'))return call(path,args.length?args[0]:{},n.line);
+   case 'new':{const tool=String(n.cls)+'.create';const args:Value[]=[];for(const a of n.args as Node[])args.push(await evalNode(a,sc));
+    const f=(plain(args[0]??null)?{...(args[0] as {[k:string]:Value})}:{}) as {[k:string]:Value};const id=f.id;delete f.id;
+    if(args.length&&!plain(args[0]))throw new ScriptError('new '+String(n.cls)+'({field: value, …}, "why") takes the fields as an object.',n.line);
+    const a:{[k:string]:Value}={data:f,reason:typeof args[1]==='string'&&args[1]?args[1]:'created'};if(id!==undefined&&id!==null)a.id=id;
+    return markResult(tool,a,await call(tool,a,n.line));}
+   case 'call':{const path=pathOf(n.callee as Node);const root=path.split('.')[0];const callee=n.callee as Node;
+    const args:Value[]=[];
+    // A method called on an object the run holds: b.raise(2) is <its class>.raise({id, …}).
+    if(callee.k==='member'&&!(path&&!sc.find(root))){
+     const o=await evalNode(callee.object as Node,sc);const m=o&&typeof o==='object'?marks.get(o):null;const nm=String(callee.name);
+     if(!m)throw new ScriptError('"'+nm+'" is called on a '+typeOf(o)+' that is not an object of a class: methods are called on what <class>.get, list, create or new give back (a function is called as '+nm+'(value)).',n.line);
+     for(const a of n.args as Node[])args.push(await evalNode(a,sc));const tool=m.cls+'.'+nm;
+     const a={...await named(tool,args,n.line,true),id:m.id};return markResult(tool,a,await call(tool,a,n.line));}
+    if(!path||sc.find(root))throw new ScriptError('Only methods, built-in functions and your own fn can be called.',n.line);
+    for(const a of n.args as Node[])args.push(await evalNode(a,sc));
+    if(path.includes('.')){const a=await named(path,args,n.line);return markResult(path,a,await call(path,a,n.line));}
     const f=fns.get(path);
     if(f){const inner=new Scope(globalScope);f.params.forEach((pn,i)=>inner.vars.set(pn,args[i]??null));
      if(++depthNow>200){depthNow--;throw new ScriptError('Functions call each other more than 200 deep.',n.line);}
@@ -326,6 +371,7 @@ export async function run(src:string,host:Host,opts:{args?:Value;budget?:Partial
   throw new ScriptError('Cannot run this.',n.line);
  };
  const globalScope=new Scope(null);globalScope.vars.set('args',opts.args??null);
+ {const a=opts.args as {[k:string]:Value}|null;if(a&&typeof a==='object'&&!Array.isArray(a)&&typeof a.class==='string')mark(a.this??null,a.class,a.id);}
  for(const n of ast)if(n.k==='fn')fns.set(String(n.name),{params:n.params as string[],body:n.body as Node[]});
  try{await execBlock(ast,globalScope);return result({ok:true,returned:null});}
  catch(e){

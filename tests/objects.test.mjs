@@ -452,3 +452,39 @@ test('layers meet only in the data layer: the way in, the way out and the refine
  // What a layer is told of the classes leaves out the ones it does not reach.
  const names=(await o.describe(db,editor,{})).classes.map(c=>c.class);assert.ok(names.includes('leaflet')&&names.includes('city')&&!names.includes('parcel'));
 });
+
+test('the language is object-oriented: objects with fields and methods, new, this, and super up the classes a class extends',async()=>{
+ await o.define(db,data,{source:`
+class vessel {
+  tonnage: number
+  log: text
+  method load(tons, note) "Take cargo on" {
+    return self.update({id: args.id, data: {tonnage: this.tonnage + tons, log: note ?? "loaded"}, reason: "loaded"})
+  }
+  method describe() { return "vessel of " + str(this.tonnage) }
+  static method launch(name, tons) { let v = new vessel({id: name, tonnage: tons}, "launched")\n return v.id }
+}
+class tanker extends vessel {
+  method load(tons, note) { let r = super.load(tons * 2, "tanker: " + (note ?? ""))\n return r }
+  method describe() { return "tanker, a " + super.describe() }
+  method refit() { this.load(1, "refit")\n return self.get(args.id).describe() }
+}
+class supertanker extends tanker {
+  method describe() { return "super" + super.describe() }
+}`,reason:'ships'});
+ assert.equal(await o.callTool(db,data,'vessel.launch',{name:'v1',tons:10}),'v1');
+ await o.create(db,data,{class:'tanker',id:'t1',data:{tonnage:100},reason:'built'});await o.create(db,data,{class:'supertanker',id:'s1',data:{tonnage:1000},reason:'built'});
+ // A method called on an object, with arguments by position; super runs the parent's method on the same object, as the class it was called on.
+ await o.callTool(db,data,'tanker.load',{id:'t1',tons:5,note:'oil'});
+ const t1=await o.get(db,data,{class:'tanker',id:'t1'});assert.equal(t1.tonnage,110);assert.equal(t1.log,'tanker: oil');
+ assert.equal(await o.callTool(db,data,'tanker.describe',{id:'t1'}),'tanker, a vessel of 110');
+ assert.equal(await o.callTool(db,data,'supertanker.describe',{id:'s1'}),'supertanker, a vessel of 1000');
+ // this.load(…) calls the object's own method; self.get(id) gives an object whose methods can be called.
+ assert.equal(await o.callTool(db,data,'tanker.refit',{id:'t1'}),'tanker, a vessel of 112');
+ // In a job the same: objects from list, methods on them.
+ const j=await jobs.setJob(db,{id:'data.load_all',script:'let n = 0\nfor (t of tanker.list({}).rows) { t.load(10)\n n = n + 1 }\nreturn [n, tanker.get("t1").tonnage]',by:'collector'});assert.equal(j.ok,true,(j.problems||[]).join(' '));
+ const ran=await jobs.runJob(db,j.job,{trigger:'manual'});assert.equal(ran.ok,true,JSON.stringify(ran.error));assert.deepEqual(ran.returned,[1,132]);
+ // super with nothing above is an error that says so; a method of another class is not reached through an object.
+ await o.define(db,data,{source:'class raft {\n logs: number\n method drift() { return super.drift() }\n}',reason:'no parent'});await o.create(db,data,{class:'raft',id:'r1',data:{},reason:'a raft'});
+ await assert.rejects(o.callTool(db,data,'raft.drift',{id:'r1'}),/no class that "raft" extends has a method "drift"/);
+});
