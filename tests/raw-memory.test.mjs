@@ -1,9 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
-// The sources' shared memory (app/raw/memory.ts): one load per key, age limits, and a ceiling that drops what was used longest ago.
+// The memory with a ceiling (app/framework/memory.ts; the sources' instance is app/raw/memory.ts): one load per key, age limits, and a ceiling that drops what was used longest ago.
 const out=new URL('../node_modules/.cache/raw-memory-test/',import.meta.url);mkdirSync(out,{recursive:true});
-process.env.RAW_MEMORY_MB='1';
-writeFileSync(new URL('memory.mjs',out),ts.transpileModule(readFileSync(new URL('../app/raw/memory.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
-const m=await import(new URL('memory.mjs',out).href);
+writeFileSync(new URL('memory.mjs',out),ts.transpileModule(readFileSync(new URL('../app/framework/memory.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+const mem=(await import(new URL('memory.mjs',out).href)).createMemory(1e6);const m={remembered:mem.remembered,forget:mem.forget,memoryUse:mem.use};
 const rows=n=>Array.from({length:n},(_,i)=>({id:'row-'+i,name:'A name of some length '+i,value:i}));
 
 test('a value is loaded once per key, shared by concurrent callers, and loaded again past its age',async()=>{
@@ -26,4 +25,11 @@ test('past the ceiling the copies used longest ago go; a value larger than the c
 test('a failed load is not remembered',async()=>{
  m.forget();await assert.rejects(m.remembered('x',60_000,async()=>{throw Error('down');}),/down/);
  assert.deepEqual(await m.remembered('x',60_000,async()=>[1]),[1]);
+});
+test('fresh makes the value again; a value the caller will not keep is returned and not remembered',async()=>{
+ m.forget();let n=0;const load=async()=>({status:++n===2?500:200,n});
+ assert.equal((await m.remembered('q',60_000,load)).n,1);
+ assert.equal((await m.remembered('q',60_000,load,{fresh:true,keep:r=>r.status===200})).status,500);
+ assert.equal((await m.remembered('q',60_000,load,{keep:r=>r.status===200})).n,3,'the refused value replaced nothing and was not kept');
+ assert.equal((await m.remembered('q',60_000,load)).n,3);
 });

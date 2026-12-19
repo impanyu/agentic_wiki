@@ -36,8 +36,8 @@ export const FRAMEWORK:Part[]=[
  {layer:'orchestrator',name:'jobs',does:'The job script language, stored jobs and their triggers (timer, event, by hand), run reports, the event log; every background program of the platform as a job.',code:['app/jobs']},
  // ── Base: what every layer runs on.
  {layer:'base',name:'models and agents',does:'Model calls, capacity and budget; the agent loop; sign-in.',code:['app/llm','app/agents/loop.ts','app/agents/session.ts','app/agents/runtime.ts','app/agents/reasoning.ts','app/api/ask/ai.ts','app/sandboxes','app/components-registry/registry.ts','app/components-registry/contracts.ts','app/components-registry/chart-contracts.ts','app/components-registry/api-discovery.ts','app/components-registry/http-contracts.ts','app/chatgpt-auth.ts','app/event-stream.ts']},
- {layer:'base',name:'shared helpers',does:'Small modules with no product logic, shared by every product on the platform: the file tree, the component schema and its rendering preview, ranking helpers, streamed replies.',
-  code:['app/context-files/tree.ts',
+ {layer:'base',name:'shared helpers',does:'Small modules with no product logic, shared by every product on the platform: the file tree, the component schema and its rendering preview, ranking helpers, streamed replies, the memory with a ceiling.',
+  code:['app/context-files/tree.ts','app/framework/memory.ts',
    'app/workflows/schema.ts','app/workflows/component-block.ts','app/workflows/render.ts','app/workflows/preview-store.ts','app/api/ask/ranking.ts','app/chat/stream-reply.ts','app/edition.ts','app/page-permissions.ts','app/tools/sources.ts']},
 ];
 

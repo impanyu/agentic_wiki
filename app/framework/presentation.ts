@@ -32,16 +32,12 @@ const LOAD:Record<string,(db:EntityDb,p:Params,fresh:boolean)=>Promise<unknown>>
  topic:async(db,p)=>{const {loadTopicNav}=await import('@/app/entity-db/pages');return loadTopicNav(db,p.slug||null,{rankings:p.rankings!=='0'});},
 };
 const TTL:Record<string,number>={ranking_view:600,entity_view:600,nav:300,topic:300};
-const cache=new Map<string,{at:number;ttl:number;v:Promise<Answer>}>();
 // One part's data: an assembly, or a data API.
 export async function pagePart(name:string,params:Params,{fresh=false}:{fresh?:boolean}={}):Promise<Answer>{
  if(!LOAD[name]){const {dataApi}=await import('./data-api');return dataApi(name,params,{fresh});}
  const key=name+'?'+Object.entries(params).sort().map(([a,b])=>a+'='+b).join('&');
- const hit=cache.get(key);if(!fresh&&hit&&Date.now()-hit.at<hit.ttl*1000)return hit.v;
- const v=(async():Promise<Answer>=>{const {entityDb}=await import('@/app/entity-db/client');const r=await LOAD[name](await entityDb(),params,fresh);return r?{status:200,body:r}:{status:404,body:null};})();
- cache.set(key,{at:Date.now(),ttl:TTL[name]??300,v});if(cache.size>8000)cache.delete(cache.keys().next().value!);
- v.then(r=>{if(r.status!==200)cache.delete(key);},()=>cache.delete(key));
- return v;
+ const {answers}=await import('./memory');
+ return answers.remembered('part:'+key,(TTL[name]??300)*1000,async():Promise<Answer>=>{const {entityDb}=await import('@/app/entity-db/client');const r=await LOAD[name](await entityDb(),params,fresh);return r?{status:200,body:r}:{status:404,body:null};},{fresh,keep:r=>r.status===200});
 }
 
 // The framework's page classes: what every project's readers can open.

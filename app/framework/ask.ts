@@ -27,11 +27,9 @@ export function queryParams(q:Row):Record<string,string>{
  return p;
 }
 
-const cache=new Map<string,{at:number;v:Promise<{status:number;body:unknown}>}>();
 export async function ask(text:string,limit=20):Promise<{status:number;body:unknown}>{
- const key=text.trim().toLowerCase()+'|'+limit;const hit=cache.get(key);if(hit&&Date.now()-hit.at<3600_000)return hit.v;
- const v=answer(text,limit);cache.set(key,{at:Date.now(),v});if(cache.size>3000)cache.delete(cache.keys().next().value!);
- v.then(r=>{if(r.status!==200)cache.delete(key);},()=>cache.delete(key));return v;
+ const {answers}=await import('./memory');
+ return answers.remembered('ask:'+text.trim().toLowerCase()+'|'+limit,3600_000,()=>answer(text,limit),{keep:r=>r.status===200});
 }
 
 async function runRead(r:Read,limit:number):Promise<{label:string;address:string;status:number;answer:Row}|null>{

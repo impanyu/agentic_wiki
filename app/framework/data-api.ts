@@ -117,20 +117,16 @@ export async function saveProjectApi(db:EntityDb,def:ApiDef,by:string):Promise<{
    on conflict (kind,name) do update set def=excluded.def, updated_by=excluded.updated_by, updated_at=now()`,[name,JSON.stringify({...def,owner:'project'}),by]);
  return {name,problems};
 }
-const cache=new Map<string,{at:number;ttl:number;v:Promise<ApiAnswer>}>();
 // Answers a data API by name and parameters (the one door: the REST endpoint and pages both call it).
 export async function dataApi(name:string,params:Params,{fresh=false}:{fresh?:boolean}={}):Promise<ApiAnswer>{
  const key=name+'?'+Object.entries(params).sort().map(([a,b])=>a+'='+b).join('&');
- const hit=cache.get(key);if(!fresh&&hit&&Date.now()-hit.at<hit.ttl*1000)return hit.v;
- const v=(async():Promise<ApiAnswer>=>{const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
+ const ttl=DATA_APIS.find(a=>a.name===name)?.cacheSeconds??300;const {answers}=await import('./memory');
+ return answers.remembered('api:'+key,ttl*1000,async():Promise<ApiAnswer>=>{const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
   const h=HANDLERS[name];if(h)return h(db,params);
   const api=(await projectApis(db)).find(a=>a.name===name);
   if(!api?.query)return {status:404,body:{error:'Unknown API '+name+'. See /api/data/v1.'}};
   const r=await run(db,{...(fill(api.query,params) as Row),...(params.limit?{limit:Math.min(200,Number(params.limit)||50)}:{}),...(params.offset?{offset:Number(params.offset)||0}:{})});
-  return {...r,maxAge:api.cacheSeconds||300,body:{...(r.body as Row),api:{name:api.name,means:api.means}}};})();
- const ttl=DATA_APIS.find(a=>a.name===name)?.cacheSeconds??300;cache.set(key,{at:Date.now(),ttl,v});if(cache.size>8000)cache.delete(cache.keys().next().value!);
- v.then(r=>{if(r.status!==200)cache.delete(key);},()=>cache.delete(key));
- return v;
+  return {...r,maxAge:api.cacheSeconds||300,body:{...(r.body as Row),api:{name:api.name,means:api.means}}};},{fresh,keep:r=>r.status===200});
 }
 
 // An address (/api/data/v1/… or /api/v1/…) as an API name and parameters.
