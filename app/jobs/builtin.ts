@@ -1,10 +1,10 @@
 import type {Layer} from './programs';
-import type {Trigger} from './store';
+import type {OwnJob} from '@/platform/application';
 // The platform's own background programs, as job scripts. Each says what runs, in what order, with what parameters
 // and when; the work itself is the operation each line calls (./programs.ts). They are stored in the jobs table at
 // start, shown on each layer's board, and can be run by hand, rescheduled, changed or paused like any other job.
 // project: a job of this project (./project.ts), not of the framework.
-export type Builtin={project?:boolean;id:string;layer:Layer;title:string;description?:string;triggers:Trigger[];script:string;budget?:Record<string,number>};
+export type Builtin=OwnJob;
 const mins=(env:string,d:number)=>{const v=Number(process.env[env]??d);return v>0?[{every:Math.max(1,Math.round(v))+'m'}]:[];};
 // Several steps where one failing must not stop the rest: each is tried, and the run stops at the end with the failures.
 const steps=(lines:[string,string][])=>'let out = {}\nlet failed = []\n'+lines.map(([k,call])=>`try { out.${k} = ${call} } catch (e) { push(failed, {step: "${k}", error: e}) }`).join('\n')+'\nif (len(failed) > 0) { stop("some steps failed", {failed: failed, done: out}) }\nreturn out\n';

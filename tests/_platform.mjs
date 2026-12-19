@@ -12,3 +12,10 @@ export function emitPlatform(out){
   const to=new URL('platform/'+f.replace(/\.ts$/,'.mjs'),out);mkdirSync(new URL('.',to),{recursive:true});writeFileSync(to,js);}
 }
 export const spec=s=>s.startsWith('@/platform/')?'./platform/'+s.slice(11)+'.mjs':null;
+// For a scratch folder already written by a test: the platform is written beside it and every "@/platform/…" import
+// in the folder's own files is pointed at it. Call it after the files are written, before the first import.
+export function linkPlatform(out){
+ emitPlatform(out);
+ for(const n of readdirSync(out)){if(!n.endsWith('.mjs'))continue;const u=new URL(n,out);const s=readFileSync(u,'utf8');
+  const t=s.replace(/(from\s*|import\()\s*(['"])@\/platform\/([^'"]+)\2/g,(m,pre,q,p)=>`${pre}'./platform/${p}.mjs'`);if(t!==s)writeFileSync(u,t);}
+}

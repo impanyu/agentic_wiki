@@ -19,10 +19,8 @@ export const inBackground=()=>lane.getStore()==='background';
 // the stored data records with each change (data_history). Only statements that write are marked.
 // Whose work a write is: everything started inside authored() — however deep — writes with its task and author 
 // (the database client marks each of its writes with them: client.ts).
-export type Author={task?:string;by?:string};
-const author=new AsyncLocalStorage<Author>();
-export function authored<T>(a:Author,fn:()=>T):T{return author.run({...(author.getStore()||{}),...a},fn);}
-export const currentAuthor=():Author|null=>{const a=author.getStore();return a&&(a.task||a.by)?a:null;};
+export {authored,currentAuthor,type Author} from '@/platform/db';
+import {currentAuthor,type Author} from '@/platform/db';
 const WRITES=/^\s*(insert|update|delete|merge)\b|^\s*with\b[\s\S]*?\b(insert\s+into|update\s+\S+\s+set|delete\s+from)\b/i;
 const MARK='select set_config(\'app.task\',$1::text,$3::boolean), set_config(\'app.by\',$2::text,$3::boolean)';
 const mark=(a:Author|null,local:boolean)=>[a?.task||'',a?.by||'',local];

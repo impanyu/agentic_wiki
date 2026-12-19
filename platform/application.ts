@@ -1,4 +1,4 @@
-import type {Db} from './db';import type {Kind} from './classes';import type {Caller,Layer} from './layers';import {seenFrom} from './layers';import type {Value} from './language/interpreter';
+import type {Db,Queryable,Row} from './db';import type {Kind} from './classes';import type {Caller,Layer} from './layers';import {seenFrom} from './layers';import type {Value} from './language/interpreter';
 // What an application gives the platform. The platform is general: it knows classes, objects, methods, jobs, messages
 // and layers, and nothing of any one application. An application (RankWiki is one) is installed into it: its native
 // operations (methods written in the host language, for what the platform's language is not allowed to do), and the
@@ -9,14 +9,27 @@ import type {Db} from './db';import type {Kind} from './classes';import type {Ca
 export type Operation={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;run:(db:Db,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};
 // A kind of work: the queue (an agent's id) that takes it.
 export type WorkKind={pool:string};
+// A job the application brings with it: stored at start, then run, rescheduled, changed or paused like any other.
+export type Trigger={every?:string;on?:string;action?:'create'|'update'|'delete';field?:string;merge?:'object'|'topic'|'none';max?:number;settle?:string};
+export type OwnJob={project?:boolean;id:string;layer:Layer;title:string;description?:string;triggers:Trigger[];script:string;budget?:Record<string,number>};
+// What the platform asks the application to do for it, until the platform does these itself:
+// enqueue: put a piece of work in a queue; raiseIssue: record a problem for the operators; notifyAdmins: tell the
+// people who administer the site; dataBackTo: take the application's own tables back to a moment.
+export type Hooks={
+ enqueue?:(db:Queryable,t:{kind:string;pool:string;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string;message?:number})=>Promise<{id:string;created:boolean}>;
+ raiseIssue?:(db:Queryable,i:{source:string;topic?:string;severity?:'blocker'|'major'|'minor';title:string;detail?:string;fingerprint?:string;handled?:boolean;to?:Layer})=>Promise<unknown>;
+ notifyAdmins?:(m:{from:string;about:string;title:string;detail:string;severity:string})=>Promise<void>;
+ dataBackTo?:(db:Db,a:{at:string;dry?:boolean})=>Promise<Row>;
+};
 // classes: the application's native classes (their objects live in the application's own tables).
-export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>;classes:Record<string,Kind>};
+export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>;classes:Record<string,Kind>;jobs:OwnJob[];hooks:Hooks};
 type Slot={app:Application;boot:(()=>Promise<unknown>)|null;booted:Promise<unknown>|null};
 // One per process, also when the server's bundles load this file more than once.
-const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{}},boot:null,booted:null});
+const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{},jobs:[],hooks:{}},boot:null,booted:null});
 // An application adds what it has; installing the same name again replaces it.
 export function install(part:Partial<Application>):void{
- Object.assign(slot.app.operations,part.operations||{});Object.assign(slot.app.workKinds,part.workKinds||{});Object.assign(slot.app.classes,part.classes||{});
+ Object.assign(slot.app.operations,part.operations||{});Object.assign(slot.app.workKinds,part.workKinds||{});Object.assign(slot.app.classes,part.classes||{});Object.assign(slot.app.hooks,part.hooks||{});
+ if(part.jobs){const ids=new Set(part.jobs.map(j=>j.id));slot.app.jobs=[...slot.app.jobs.filter(j=>!ids.has(j.id)),...part.jobs];}
 }
 // How the application is loaded: set once by the process's entry; the platform waits for it before it first reads
 // what is installed, so nothing depends on the order files happen to be loaded in.

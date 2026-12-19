@@ -32,6 +32,7 @@ for(const f of ['client','scope','schema','metrics','embeddings','units','reserv
  writeFileSync(new URL('work-completeness.mjs',out),cj.replace(/(['"])@\/app\/entity-db\/inherit\1/g,"'./inherit.mjs'"));
  writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={class_members:{pool:'collector',target:'class'},class_fields:{pool:'collector',target:'class'},page_build:{pool:'editor',target:'page'},page_refresh:{pool:'editor',target:'page'},page_retire:{pool:'editor',target:'page'},source_repair:{pool:'collector',target:'class'},source_review:{pool:'collector',target:'class'},class_evolution:{pool:'collector',target:'class'},class_patrol:{pool:'collector',target:'class'},page_patrol:{pool:'editor',target:'page'},page_fix:{pool:'editor',target:'page'},check_trial:{pool:'reviewer',target:'none'}};`);
  writeFileSync(new URL('stub-issues.mjs',out),`export const raised=[];export async function raiseIssue(db,x){raised.push(x);return {issue:{id:'i'},isNew:true};}`);}
+(await import('./_platform.mjs')).linkPlatform(out);
 const client=await import(new URL('client.mjs',out));
 const schema=await import(new URL('schema.mjs',out));
 const repo=await import(new URL('repo.mjs',out));

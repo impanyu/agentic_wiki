@@ -1,12 +1,12 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';import {emitPlatform,spec as platformSpec} from './_platform.mjs';
 // Content translation: a page model's own words are looked up per language; unseen texts are queued, translated ones
 // are put in (table cells, units and linked sentences included); links, keys and numbers are left alone; the page is "complete" only when nothing waits.
-const out=new URL('../node_modules/.cache/content-i18n-test/',import.meta.url);mkdirSync(out,{recursive:true});
+const out=new URL('../node_modules/.cache/content-i18n-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
 writeFileSync(new URL('locales.mjs',out),`export const DEFAULT_LOCALE='en';export const LOCALES=[{code:'en',name:'English'},{code:'zh',name:'中文'}];`);
 const files={client:'../app/entity-db/client.ts',schema:'../app/entity-db/schema.ts',reserved:'../app/entity-db/reserved.ts',content:'../app/i18n/content.ts'};
 for(const [f,src] of Object.entries(files)){
  let js=ts.transpileModule(readFileSync(new URL(src,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
- js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>spec==='./locales'?`${pre}'./locales.mjs'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
+ js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>spec==='./locales'?`${pre}'./locales.mjs'`:platformSpec(spec)?`${pre}'${platformSpec(spec)}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
 }
 const client=await import(new URL('client.mjs',out));const c=await import(new URL('content.mjs',out));

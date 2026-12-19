@@ -16,6 +16,7 @@ for(const f of ['client','scope','schema','metrics','embeddings','units','reserv
  js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
 }
+(await import('../../tests/_platform.mjs')).linkPlatform(out);
 const client=await import(new URL('client.mjs',out));
 const repo=await import(new URL('repo.mjs',out));
 

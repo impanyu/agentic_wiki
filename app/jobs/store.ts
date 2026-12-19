@@ -1,5 +1,4 @@
-import type {EntityDb,Queryable} from '@/app/entity-db/client';
-import {authored} from '@/app/entity-db/client';
+import {authored,type Db as EntityDb,type Queryable} from '@/platform/db';
 import {check,run,type RunResult,type Value} from '@/platform/language/interpreter';
 import {callerFor,LAYERS,type Layer} from '@/platform/layers';import {installed,operationsFor} from '@/platform/application';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
@@ -17,7 +16,9 @@ import {callerFor,LAYERS,type Layer} from '@/platform/layers';import {installed,
 //   merge "none"              never: every arrival is its own message
 //   settle "30s"              deliver only this long after the last arrival, so a burst merges first
 // A "<class>.changed" trigger may narrow what it hears: action (create, update or delete) and field (one that changed).
-export type Trigger={every?:string;on?:string;action?:'create'|'update'|'delete';field?:string;merge?:'object'|'topic'|'none';max?:number;settle?:string};
+export type {Trigger} from '@/platform/application';import type {Trigger} from '@/platform/application';
+const need=<T,>(v:T|undefined,what:string):T=>{if(!v)throw new Error('No application is installed that can '+what+'.');return v;};
+
 export type Job={id:string;layer:Layer;title:string;description:string;script:string;triggers:Trigger[];status:'active'|'paused';owner:string;
  budget:Record<string,number>;lastRunAt:string|null;lastStatus:string|null;runningUntil:string|null;edited:boolean};
 type Row=Record<string,unknown>;
@@ -88,7 +89,7 @@ export async function emit(db:Queryable,name:string,payload:Row={},priority=50,m
   // The agents that listen to it (objects of class "agent"): the message goes into each one's queue. An agent is not
   // woken by what it sent itself.
   const agents=(await db.query<{id:string}>(`select id from objects where kind='agent' and data->'listens' ? $1 and coalesce(data->>'status','active') <> 'paused'`,[name])).rows;
-  if(agents.length){const {enqueue}=await import('@/app/work/queue');
+  if(agents.length){const enqueue=need((await installed()).hooks.enqueue,'queue work');
    for(const a of agents){if(String(payload.from||'').startsWith(a.id+':')||payload.queue===a.id)continue;
     await enqueue(db,{kind:'message',pool:a.id as 'keeper',target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message'),message:mid});}}
  }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
@@ -164,18 +165,18 @@ export async function send(db:Queryable,m:{topic:string;to?:string;target?:strin
    return {topic,queued:{},jobs:false,refused:'the queue of "'+pool+'" is full ('+QUEUE_FULL+' waiting)'};
   if(pool===ADMIN){const short=['title','tried','cannot','needed'].filter(k=>String(body[k]??'').trim().length<(k==='title'?8:20));
    if(short.length)throw new Error('People are the last resort: settle it yourself or with the layer it belongs to. What does go to the administrators says, in body: title (the matter in one line), tried (what you and the other agents did about it), cannot (why no agent can do the rest), needed (the one thing a person must do: a key, a payment, an account, a legal decision, a fault of the platform itself). Missing or too short: '+short.join(', ')+'.');}
-  const {enqueue}=await import('@/app/work/queue');const own=kind&&kind.pool===pool;
+  const enqueue=need((await installed()).hooks.enqueue,'queue work');const own=kind&&kind.pool===pool;
   const message=await record(db,{topic,about:target,body,from:m.from||'message',priority:m.priority});
   const r=await enqueue(db,own?{kind:topic,pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message',message}
    :{kind:'message',pool,target:topic+(target?':'+target:''),priority:m.priority,payload:{...body,topic,about:target,chain},requestedBy:m.from||'message',message});
   // The people are told of a new message through the configured channels (they are not watching the page).
-  if(pool===ADMIN&&r.created){const {notifyAdmins}=await import('@/app/ops/issues');await notifyAdmins?.({from:m.from||'manager',about:target,title:String(body.title||target||'A message from the manager'),detail:String(body.detail||JSON.stringify(body)).slice(0,4000),severity:String(body.severity||'major')});}
+  if(pool===ADMIN&&r.created){const {notifyAdmins}=(await installed()).hooks;await notifyAdmins?.({from:m.from||'manager',about:target,title:String(body.title||target||'A message from the manager'),detail:String(body.detail||JSON.stringify(body)).slice(0,4000),severity:String(body.severity||'major')});}
   return {topic,message,queued:{agents:pool,task:r.id,created:r.created},jobs:false};
  }
  if(kind&&m.notWithinDays&&(await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - $3::float8 * interval '1 day' limit 1`,[topic,target,m.notWithinDays])).rows.length)return {topic,queued:{},jobs:false,refused:'already sent within the last '+m.notWithinDays+' days'};
  const message=await record(db,{topic,about:target,body,from:m.from||'message',priority:m.priority});out.message=message;
  if(kind){
-  const {enqueue}=await import('@/app/work/queue');
+  const enqueue=need((await installed()).hooks.enqueue,'queue work');
   const r=await enqueue(db,{kind:topic,pool:kind.pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message',parentId:m.parent,message});
   out.queued={agents:kind.pool,task:r.id,created:r.created};
  }
@@ -227,7 +228,7 @@ const LAYER_ROWS:[string,string,string][]=[['io_in','The way in of the I/O layer
  ['refine','What is worked out from the data: measures, indexes, cleaned and merged data.','its own layer'],['io_out','The way out of the I/O layer: what people, programs and agents outside are given — pages, APIs, answers, the query service. It shows what the data layer holds.','its own layer'],
  ['audit','Checks the other layers and says what is wrong; fills in its own yes/no fields on their objects.','its own layer, and its yes/no fields on other layers\' objects'],['work','The manager: agents, jobs, classes and the order of work.','every layer']];
 export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:string[]}>{
- const {BUILTIN}=await import('./builtin');const problems:string[]=[];const app=await installed();
+ const problems:string[]=[];const app=await installed(),BUILTIN=app.jobs;
  for(const b of BUILTIN){
   const c=check(b.script,operationsFor(app,b.layer));const tp=triggerProblems(b.triggers); // built-in jobs call the platform's operations only
   if(!c.ok||tp.length){problems.push(b.id+': '+[...c.problems,...tp].join(' '));continue;}
@@ -291,8 +292,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  console.error('[jobs]',job.id,status,why.slice(0,400));
  const failedCalls=r.log.filter(l=>!l.ok).slice(-5).map(l=>'line '+l.line+' '+l.tool+': '+(l.error||'')).join('\n');
  const detail=why+'\n'+(r.stopped?.evidence!==undefined?'Evidence: '+JSON.stringify(r.stopped.evidence).slice(0,1500)+'\n':'')+(failedCalls?'Failed calls:\n'+failedCalls+'\n':'')+'Run '+runId+' ('+r.calls+' tool calls, '+Math.round(r.ms/1000)+' s).';
- const {raiseIssue}=await import('@/app/ops/issues');
- await raiseIssue(db,{handled:true,source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
+ await (await installed()).hooks.raiseIssue?.(db,{handled:true,source:'job',topic:job.layer,severity:'major',title:'Job '+status+': '+job.id+(job.owner==='platform'?'':job.owner==='project'?' (project job)':' (written by '+job.owner+')'),detail,fingerprint:'job:'+job.id});
  // A job that keeps failing (three runs in a row) goes to whoever looks after its layer's jobs: the layer's agent (the manager's own
  // jobs, the manager). At most once a day per job: the agent reads the runs
  // (task.list, pool = the job), then corrects the script, reschedules or pauses the job.
@@ -300,7 +300,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  if(last.length<3||last.some(x=>x.status==='done'))return;
  const target='job.failed:'+job.id;
  if((await db.query(`select 1 from work_tasks where kind='message' and target=$1 and created_at > now() - interval '1 day' limit 1`,[target])).rows.length)return;
- const {enqueue}=await import('@/app/work/queue');
+ const enqueue=need((await installed()).hooks.enqueue,'queue work');
  // What the layer's agent cannot fix goes up to the manager (a request); what the manager cannot, to the operators (an issue).
  const pool=QUEUES[job.layer]||'manager';
  await enqueue(db,{kind:'message',pool,target,priority:60,requestedBy:'platform',

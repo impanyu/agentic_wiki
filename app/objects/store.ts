@@ -1,4 +1,4 @@
-import type {EntityDb} from '@/app/entity-db/client';
+import type {Db as EntityDb} from '@/platform/db';
 import {installed,operationsFor} from '@/platform/application';import {callerFor} from '@/platform/layers';
 // The object model. Everything the platform holds is an object of a class; a class is its fields (data), its actions
 // (what can be done to its objects) and the messages its changes send. One set of general actions serves every class:
@@ -731,7 +731,7 @@ async function restoreTo(db:EntityDb,c:Caller,k:Kind,id:string|null,at:unknown,r
 // agents made. The platform's own records (tasks, messages, jobs, agents, the classes themselves) stay as they are.
 export async function backTo(db:EntityDb,c:Caller,a:{at?:unknown;reason?:string;dry?:boolean}):Promise<Row>{
  noWrite(c);const reason=reasonOf(a.reason);const t=ago(a.at)??isoDate(a.at,'at');
- const {dataBackTo}=await import('@/app/entity-db/history');const tables=await dataBackTo(db,{at:t,dry:a.dry===true});
+ const {dataBackTo}=(await installed()).hooks;const tables=dataBackTo?await dataBackTo(db,{at:t,dry:a.dry===true}):{};
  const classes:Row[]=[];
  for(const k of await allKinds(db)){if(k.origin!=='agent'||k.table||k.history==='none')continue;
   try{const r=await restoreTo(db,c,k,null,t,reason,a.dry===true);if(Number(r.restored)||Number(r.removed)||(r.failed as unknown[]).length)classes.push(r);}catch(e){classes.push({class:k.name,error:String((e as Error).message)});}}

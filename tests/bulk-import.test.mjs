@@ -1,14 +1,14 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {createServer} from 'node:http';import {gzipSync} from 'node:zlib';import ts from 'typescript';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {createServer} from 'node:http';import {gzipSync} from 'node:zlib';import ts from 'typescript';import {emitPlatform,spec as platformSpec} from './_platform.mjs';
 // Bulk loading (bulk_import): streaming CSV/JSONL (gzip, shards), admission rules (where, keepTop, ranking
 // cut-offs "rank:N"), resumable runs, and trial runs. A local HTTP server stands in for the public dump.
-const out=new URL('../node_modules/.cache/bulk-test/',import.meta.url);mkdirSync(out,{recursive:true});
+const out=new URL('../node_modules/.cache/bulk-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
 writeFileSync(new URL('stub-fetch.mjs',out),`export const publicIPv4=()=>true;export function sourceUrl(s){try{return new URL(s);}catch{return null;}}`);
 writeFileSync(new URL('stub-net.mjs',out),`export async function fetchText(u){const r=await fetch(u);return {url:r.url,type:r.headers.get('content-type')||'',text:await r.text()};}`);
 const stubs={'@/app/url-content/fetch':'./stub-fetch.mjs','@/app/data-tools/net':'./stub-net.mjs','@/app/data-tools/stream':'./stream.mjs'};
 const files={args:'../app/data-tools/args.ts',secrets:'../app/data-tools/secrets.ts',stream:'../app/data-tools/stream.ts',client:'../app/entity-db/client.ts',scope:'../app/entity-db/scope.ts','topic-text':'../app/entity-db/topic-text.ts',access:'../app/entity-db/access.ts',schema:'../app/entity-db/schema.ts',metrics:'../app/entity-db/metrics.ts',embeddings:'../app/entity-db/embeddings.ts',units:'../app/entity-db/units.ts',reserved:'../app/entity-db/reserved.ts',repo:'../app/entity-db/repo.ts',inherit:'../app/entity-db/inherit.ts',dedup:'../app/entity-db/dedup.ts',bulk:'../app/entity-db/bulk.ts'};
 for(const [f,src] of Object.entries(files)){
  let js=ts.transpileModule(readFileSync(new URL(src,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
- js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
+ js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:platformSpec(spec)?`${pre}'${platformSpec(spec)}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
 }
 process.env.DATA_DIR=mkdtempSync(join(tmpdir(),'bulk-'));

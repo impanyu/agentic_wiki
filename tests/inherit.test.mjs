@@ -1,10 +1,10 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';import {emitPlatform,spec as platformSpec} from './_platform.mjs';
 // Entity types inherit like classes along the topic tree: the effective schema and template are the ancestors' merged
 // with the type's own (most general first); a subtype only adds.
-const out=new URL('../node_modules/.cache/inherit-test/',import.meta.url);mkdirSync(out,{recursive:true});
+const out=new URL('../node_modules/.cache/inherit-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
 for(const [f,src] of Object.entries({client:'../app/entity-db/client.ts',schema:'../app/entity-db/schema.ts',reserved:'../app/entity-db/reserved.ts',inherit:'../app/entity-db/inherit.ts'})){
  let js=ts.transpileModule(readFileSync(new URL(src,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
- js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);writeFileSync(new URL(f+'.mjs',out),js);
+ js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>platformSpec(spec)?`${pre}'${platformSpec(spec)}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);writeFileSync(new URL(f+'.mjs',out),js);
 }
 const client=await import(new URL('client.mjs',out));const inh=await import(new URL('inherit.mjs',out));
 const db=await client.createEntityDb({memory:true,embedDim:8});test.after(()=>db.close());
