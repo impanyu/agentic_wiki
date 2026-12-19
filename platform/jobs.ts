@@ -89,7 +89,7 @@ export async function emit(db:Queryable,name:string,payload:Row={},priority=50,m
   // The agents that listen to it (objects of class "agent"): the message goes into each one's queue. An agent is not
   // woken by what it sent itself.
   const agents=(await db.query<{id:string}>(`select id from objects where kind='agent' and data->'listens' ? $1 and coalesce(data->>'status','active') <> 'paused'`,[name])).rows;
-  if(agents.length){const enqueue=need((await installed()).hooks.enqueue,'queue work');
+  if(agents.length){const {enqueue}=await import('./queue');
    for(const a of agents){if(String(payload.from||'').startsWith(a.id+':')||payload.queue===a.id)continue;
     await enqueue(db,{kind:'message',pool:a.id as 'keeper',target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message'),message:mid});}}
  }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
@@ -165,7 +165,7 @@ export async function send(db:Queryable,m:{topic:string;to?:string;target?:strin
    return {topic,queued:{},jobs:false,refused:'the queue of "'+pool+'" is full ('+QUEUE_FULL+' waiting)'};
   if(pool===ADMIN){const short=['title','tried','cannot','needed'].filter(k=>String(body[k]??'').trim().length<(k==='title'?8:20));
    if(short.length)throw new Error('People are the last resort: settle it yourself or with the layer it belongs to. What does go to the administrators says, in body: title (the matter in one line), tried (what you and the other agents did about it), cannot (why no agent can do the rest), needed (the one thing a person must do: a key, a payment, an account, a legal decision, a fault of the platform itself). Missing or too short: '+short.join(', ')+'.');}
-  const enqueue=need((await installed()).hooks.enqueue,'queue work');const own=kind&&kind.pool===pool;
+  const {enqueue}=await import('./queue');const own=kind&&kind.pool===pool;
   const message=await record(db,{topic,about:target,body,from:m.from||'message',priority:m.priority});
   const r=await enqueue(db,own?{kind:topic,pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message',message}
    :{kind:'message',pool,target:topic+(target?':'+target:''),priority:m.priority,payload:{...body,topic,about:target,chain},requestedBy:m.from||'message',message});
@@ -176,7 +176,7 @@ export async function send(db:Queryable,m:{topic:string;to?:string;target?:strin
  if(kind&&m.notWithinDays&&(await db.query(`select 1 from work_tasks where kind=$1 and target=$2 and created_at > now() - $3::float8 * interval '1 day' limit 1`,[topic,target,m.notWithinDays])).rows.length)return {topic,queued:{},jobs:false,refused:'already sent within the last '+m.notWithinDays+' days'};
  const message=await record(db,{topic,about:target,body,from:m.from||'message',priority:m.priority});out.message=message;
  if(kind){
-  const enqueue=need((await installed()).hooks.enqueue,'queue work');
+  const {enqueue}=await import('./queue');
   const r=await enqueue(db,{kind:topic,pool:kind.pool,target,priority:m.priority,payload:{...body,chain},requestedBy:m.from||'message',parentId:m.parent,message});
   out.queued={agents:kind.pool,task:r.id,created:r.created};
  }
@@ -300,7 +300,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  if(last.length<3||last.some(x=>x.status==='done'))return;
  const target='job.failed:'+job.id;
  if((await db.query(`select 1 from work_tasks where kind='message' and target=$1 and created_at > now() - interval '1 day' limit 1`,[target])).rows.length)return;
- const enqueue=need((await installed()).hooks.enqueue,'queue work');
+ const {enqueue}=await import('./queue');
  // What the layer's agent cannot fix goes up to the manager (a request); what the manager cannot, to the operators (an issue).
  const pool=QUEUES[job.layer]||'manager';
  await enqueue(db,{kind:'message',pool,target,priority:60,requestedBy:'platform',

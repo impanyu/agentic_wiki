@@ -1,5 +1,5 @@
 import {entityDb,type Queryable} from '@/app/entity-db/client';
-import {claim,enqueue,finish,renew,INSTANCE,type Pool,type Task} from './queue';
+import {claim,enqueue,finish,renew,INSTANCE,type Pool,type Task} from '@/platform/queue';
 import {send} from '@/platform/jobs';
 import {authored} from '@/app/entity-db/client';
 import {KINDS,MAY_REQUEST,classInfo,pageInfo,kindOf} from './kinds';

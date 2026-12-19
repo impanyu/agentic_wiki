@@ -1,5 +1,5 @@
 import type {Queryable} from '@/app/entity-db/client';
-import type {Pool,Task} from './queue';
+import type {Pool,Task} from '@/platform/queue';
 // The kinds of work. Each kind says who does it (pool), what it is for (instructions), what it may use (tools), how much
 // it may spend (budget), the program's acceptance check (gate: a task is done only when it passes), and what follows
 // when it is done (next). Inside a task the agent decides how to work; the edges are fixed.

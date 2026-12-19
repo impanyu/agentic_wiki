@@ -383,7 +383,7 @@ export async function loadTopicNav(db:Queryable,slug:string|null,{rankings:withR
 
 async function topicBuild(db:Queryable,topic:TopicNode):Promise<TopicBuild>{
  // What is being built here: the work queue's open tasks on the node and its classes (the Orchestrator's records).
- const di0=await import('@/app/framework/data-internal');const {openWork}=await import('@/app/work/queue');
+ const di0=await import('@/app/framework/data-internal');const {openWork}=await import('@/platform/queue');
  const w=await openWork(db,[topic.slug,...(await di0.classesByNode(db,topic.id)).map(c=>c.type)]);
  const di=await import('@/app/framework/data-internal');const entities=await di.countTopicMembers(db,topic.id);
  const {sourcesOfNode}=await import('@/app/framework/source-catalog');const sources=await sourcesOfNode(db,topic.id);

@@ -1,4 +1,4 @@
-import type {Queryable} from '@/app/entity-db/client';
+import type {Queryable,Db} from './db';import {installed} from './application';
 // The work queue. A task is one piece of agent work: a kind (what to do), a target (a class key of the class tree, or a
 // page — a topic slug of the site map), a pool (who does it), a priority. One waiting task per kind and target: asking
 // again adds the request to the waiting task (its payload's requests). Work being processed is never joined: what is
@@ -14,23 +14,11 @@ export const INSTANCE=process.env.RANKWIKI_INSTANCE||(process.env.RANKWIKI_ROLE|
 
 export async function enqueue(db:Queryable,t:{kind:string;pool:Pool;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string;message?:number}):Promise<{id:string;created:boolean}>{
  const payload=t.payload||{};
- // Template first: a class is collected only once its template is complete; until then its collection becomes the
- // template work, and the collection follows it (class_spec → payload.then).
- if((t.kind==='class_members'||t.kind==='class_fields')&&!payload.auditIssues){
-  const v=await import('./completeness').then(m=>m.specVerdict(db,t.target)).catch(()=>null);
-  if(v&&!v.complete)return enqueue(db,{...t,kind:'class_spec',pool:'collector',payload:{...payload,then:t.kind,why:'template first: '+(v.problem||'').slice(0,300)}});
- }
- // Top down: a class's template builds on its parent's (it inherits those fields and adds its own), so the parent's
- // template is completed first; the child's work waits in the parent's task (payload.children) and follows it.
- if(t.kind==='class_spec'){
-  const parent=(await db.query<{p:string|null;done:string|null}>(`select c.schema->>'extends' p, p.schema->>'templateInitAt' done from entity_types c left join entity_types p on p.type=c.schema->>'extends' where c.type=$1`,[t.target]).catch(()=>({rows:[]}))).rows[0];
-  if(parent?.p&&parent.p!=='thing'&&!parent.done){
-   const pv=await import('./completeness').then(m=>m.specVerdict(db,parent.p!)).catch(()=>null);
-   if(pv&&!pv.complete)return enqueue(db,{...t,target:parent.p,payload:{why:'parent first: its subclass '+t.target+' waits for this template',children:[t.target]}});
-  }
- }
+ // The application may send a piece of work somewhere else first (work that must wait for other work, say).
+ const {redirectWork}=(await installed()).hooks;
+ if(redirectWork){const to=await redirectWork(db,{...t,payload});if(to)return enqueue(db,to);}
  // Every task comes from a message: the one the router is delivering, or (asked for directly by a program) one recorded now.
- const mid=t.message??await (await import('@/platform/jobs')).record(db,{topic:t.kind,about:t.target,body:payload,from:t.requestedBy||'trigger',priority:t.priority});
+ const mid=t.message??await (await import('./jobs')).record(db,{topic:t.kind,about:t.target,body:payload,from:t.requestedBy||'trigger',priority:t.priority});
  const r=await db.query<{id:string}>(`insert into work_tasks(kind,pool,target,priority,payload,parent_id,requested_by,messages) values ($1,$2,$3,$4,$5::jsonb,$6::uuid,$7,jsonb_build_array($8::bigint))
   on conflict (pool, kind, target) where status = 'queued' do nothing returning id`,[t.kind,t.pool,t.target,t.priority??50,JSON.stringify({...payload,requests:[{by:t.requestedBy||'trigger',at:new Date().toISOString(),...payload}]}),t.parentId||null,t.requestedBy||'trigger',mid]);
  // Arrived while the same work is being processed: it waits as a message of its own (marked, so that before an agent
@@ -71,8 +59,8 @@ export async function finish(db:Queryable,id:string,status:'done'|'failed'|'retu
  const t=(await db.query<{kind:string;target:string;pool:string;requested_by:string;chain:string|null}>(`update work_tasks set status=$2, result=$3::jsonb, finished_at=case when $2='queued' then null else now() end, worker=null, lease_until=null where id=$1::uuid
   returning kind, target, pool, requested_by, payload->>'chain' chain`,[id,status,JSON.stringify(result)])).rows[0];
  // The outcome is a message too: whoever asked, or any job, can follow up on task.done / task.failed.
- if(t&&(status==='done'||status==='failed'||status==='returned')){const {emit}=await import('@/platform/jobs');
-  await emit(db as import('@/app/entity-db/client').EntityDb,'task.'+(status==='done'?'done':'failed'),{task:id,kind:t.kind,target:t.target,queue:t.pool,agent:t.pool,from:t.requested_by,status,chain:Number(t.chain)||0});}
+ if(t&&(status==='done'||status==='failed'||status==='returned')){const {emit}=await import('./jobs');
+  await emit(db as Db,'task.'+(status==='done'?'done':'failed'),{task:id,kind:t.kind,target:t.target,queue:t.pool,agent:t.pool,from:t.requested_by,status,chain:Number(t.chain)||0});}
 }
 export async function comment(db:Queryable,id:string,by:string,text:string){
  await db.query(`update work_tasks set comments=comments||jsonb_build_array(jsonb_build_object('by',$2::text,'at',now(),'text',$3::text)) where id=$1::uuid`,[id,by,text.slice(0,2000)]);

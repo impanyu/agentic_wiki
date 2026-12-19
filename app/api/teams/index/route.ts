@@ -195,7 +195,7 @@ async function handlePost(request:Request){
    try{return Response.json(o.describe?await describeSource(String(o.source||'')):await sourceGet({source:String(o.source||''),operation:String(o.operation||''),params:o.params||{}},crawlerContext({type:'operator',name:'source_try'})));}
    catch(e){return Response.json({error:String((e as Error).message).slice(0,500)});}}
   if(b.action==='audit_class'){const {auditClass}=await import('@/app/audit/data');return Response.json(await auditClass(db,String((b as {type?:string}).type||'')));}
-  if(b.action==='queue'){const {queueState}=await import('@/app/work/queue');return Response.json(await queueState(db));}
+  if(b.action==='queue'){const {queueState}=await import('@/platform/queue');return Response.json(await queueState(db));}
   if(b.action==='place'){const {placeEntities}=await import('@/app/entity-db/tree-index');return Response.json(await placeEntities(db));}
   if(b.action==='show'&&b.slug){const t=(await db.query<{id:string}>('select id from topics where slug=$1::text',[b.slug])).rows[0];if(!t)return Response.json({error:'no such node'},{status:404});
    const {nodeIndex}=await import('@/app/entity-db/tree-index');return Response.json(await nodeIndex(db,t.id));}

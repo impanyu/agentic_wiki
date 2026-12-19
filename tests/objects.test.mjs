@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 // actions on every class; layers (own layer writes, layers above read); every write leaves a change record and can be
 // restored; a job attached to a class is that class's own action.
 const out=new URL('../node_modules/.cache/objects-test/',import.meta.url);mkdirSync(out,{recursive:true});
-const map={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/jobs/programs':'./programs.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
+const map={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/jobs/programs':'./programs.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
 emitPlatform(out);
 const files={programs:'app/jobs/programs.ts',project:'app/jobs/project.ts','project-tools':'app/jobs/project-tools.ts',builtin:'app/jobs/builtin.ts','system-classes':'app/framework/system-classes.ts',classes:'app/classes.ts'};
 for(const [f,path] of Object.entries(files)){
@@ -14,9 +14,9 @@ for(const [f,path] of Object.entries(files)){
 writeFileSync(new URL('stub-client.mjs',out),`export const authored=(a,fn)=>fn();`);
 writeFileSync(new URL('stub-issues.mjs',out),`export async function raiseIssue(){return {isNew:true};}`);
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
-writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
+writeFileSync(new URL('stub-queue.mjs',out),`export async function redirectWork(_db,t){(globalThis.__queued??=[]).push(t);return null;}`);
 // The application under test is installed into the platform: its operations, and no kinds of work.
-(await import(new URL('platform/application.mjs',out).href)).install({operations:(await import(new URL('programs.mjs',out).href)).OPS,classes:(await import(new URL('classes.mjs',out).href)).APP_CLASSES,jobs:(await import(new URL('builtin.mjs',out).href)).BUILTIN,hooks:{enqueue:(await import(new URL('stub-queue.mjs',out).href)).enqueue,raiseIssue:(await import(new URL('stub-issues.mjs',out).href)).raiseIssue},workKinds:{}});
+(await import(new URL('platform/application.mjs',out).href)).install({operations:(await import(new URL('programs.mjs',out).href)).OPS,classes:(await import(new URL('classes.mjs',out).href)).APP_CLASSES,jobs:(await import(new URL('builtin.mjs',out).href)).BUILTIN,hooks:{redirectWork:(await import(new URL('stub-queue.mjs',out).href)).redirectWork,raiseIssue:(await import(new URL('stub-issues.mjs',out).href)).raiseIssue},workKinds:{}});
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
  for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time','platform classes are rows of the class table']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];

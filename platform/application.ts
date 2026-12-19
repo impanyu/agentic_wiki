@@ -13,10 +13,11 @@ export type WorkKind={pool:string};
 export type Trigger={every?:string;on?:string;action?:'create'|'update'|'delete';field?:string;merge?:'object'|'topic'|'none';max?:number;settle?:string};
 export type OwnJob={project?:boolean;id:string;layer:Layer;title:string;description?:string;triggers:Trigger[];script:string;budget?:Record<string,number>};
 // What the platform asks the application to do for it, until the platform does these itself:
-// enqueue: put a piece of work in a queue; raiseIssue: record a problem for the operators; notifyAdmins: tell the
+// redirectWork: send a piece of work somewhere else first (null: queue it as asked); raiseIssue: record a problem for the operators; notifyAdmins: tell the
 // people who administer the site; dataBackTo: take the application's own tables back to a moment.
+export type Work={kind:string;pool:string;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string;message?:number};
 export type Hooks={
- enqueue?:(db:Queryable,t:{kind:string;pool:string;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string;message?:number})=>Promise<{id:string;created:boolean}>;
+ redirectWork?:(db:Queryable,t:Work)=>Promise<Work|null>;
  raiseIssue?:(db:Queryable,i:{source:string;topic?:string;severity?:'blocker'|'major'|'minor';title:string;detail?:string;fingerprint?:string;handled?:boolean;to?:Layer})=>Promise<unknown>;
  notifyAdmins?:(m:{from:string;about:string;title:string;detail:string;severity:string})=>Promise<void>;
  dataBackTo?:(db:Db,a:{at:string;dry?:boolean})=>Promise<Row>;

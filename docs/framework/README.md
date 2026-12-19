@@ -43,7 +43,7 @@ RankWiki needs that is not project-specific belongs in the framework.
 Inside the framework the layers keep to their entry points too: Presentation code never names another layer's tables
 in a query (`PRESENTATION_CODE`, `OTHER_LAYERS_TABLES`); it reads members, classes and names through the Data layer's
 internal API (`data-internal.ts`), sources through the Raw data layer's (`source-catalog.ts`), work through the
-Orchestrator's (`app/work/queue.ts`). Remaining exceptions are `LAYER_DEBT`, each with why.
+Orchestrator's (`platform/queue.ts`). Remaining exceptions are `LAYER_DEBT`, each with why.
 
 `tests/framework-boundary.test.mjs` holds the code to it: every named part exists; every file of the framework-only
 folders has its layer; framework code imports only framework code and project configuration; a new import across the
@@ -144,7 +144,7 @@ the platform's workings off the page (`app/seo/assemble.ts`, `app/entity-db/topi
 | Question API | `app/framework/ask.ts`, `app/api/question` (REST) |
 | Presentation | `app/framework/presentation.ts` (page classes, assemblies), rankings, `pages.ts`, `app/rankings/`, `app/e/`, `app/seo/`, components in `app/workflows/viz` |
 | Auditor | `app/work/checks.ts`, `completeness.ts`, gates in `app/work/kinds.ts`, reviewer pool |
-| Orchestrator | manager pool; `app/work/queue.ts`, `runner.ts`, `triggers.ts`; planning imports `site-map.ts`, `class-specs.ts`; methods in `docs/framework/planner/` |
+| Orchestrator | manager pool; `platform/queue.ts`, `runner.ts`, `triggers.ts`; planning imports `site-map.ts`, `class-specs.ts`; methods in `docs/framework/planner/` |
 
 See `playbook.md` for the lessons each project turns into rules, and `tools.md` for every layer's toolkit and the contract its tools follow.
 
