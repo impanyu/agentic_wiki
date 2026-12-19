@@ -12,6 +12,8 @@ writeFileSync(new URL('stub-client.mjs',out),`export const authored=(a,fn)=>fn()
 writeFileSync(new URL('stub-issues.mjs',out),`export const raised=[];export async function raiseIssue(db,i){raised.push(i);return {isNew:true};}`);
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={weekly_review:{pool:'reviewer'},page_fix:{pool:'editor'}};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export const tasks=[];export async function enqueue(db,t){tasks.push(t);return {id:'t'+tasks.length,created:true};}`);
+// The application under test is installed into the platform: its operations, and two kinds of work.
+(await import(new URL('platform/application.mjs',out).href)).install({operations:(await import(new URL('programs.mjs',out).href)).OPS,workKinds:{weekly_review:{pool:'reviewer'},page_fix:{pool:'editor'}}});
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
  for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time','platform classes are rows of the class table']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];

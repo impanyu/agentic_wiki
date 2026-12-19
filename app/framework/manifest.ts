@@ -42,7 +42,7 @@ export const FRAMEWORK:Part[]=[
 ];
 
 // The files a project provides and the framework reads (its name, look, front-page links).
-export const PROJECT_CONFIG=['app/site.ts','app/theme.tsx','app/explore.tsx','app/search-box.tsx','app/components/report-problem.tsx'];
+export const PROJECT_CONFIG=['app/application.ts','app/site.ts','app/theme.tsx','app/explore.tsx','app/search-box.tsx','app/components/report-problem.tsx'];
 
 // What each project designs. All of it is data, made by the project's agents through the framework's tools.
 export const PROJECT_DESIGNS:{layer:Layer;what:string;by:string;stored:string}[]=[

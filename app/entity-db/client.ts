@@ -84,7 +84,9 @@ export async function createEntityDb(options:EntityDbOptions={}):Promise<EntityD
 // Process-wide instance, created and migrated on first use (kept on globalThis to survive dev reloads).
 const state=globalThis as typeof globalThis&{entityDb?:Promise<EntityDb>};
 export function entityDb():Promise<EntityDb>{
- return state.entityDb??=createEntityDb().catch(e=>{state.entityDb=undefined;throw e;});
+ // With the database, the application is named to the platform (app/application.ts): the platform loads it before it
+ // first reads what is installed.
+ return state.entityDb??=import('@/platform/application').then(p=>{p.startWith(()=>import('@/app/application'));return createEntityDb();}).catch(e=>{state.entityDb=undefined;throw e;});
 }
 // For tests and tooling: use this database as the process-wide instance.
 export function setEntityDb(db:EntityDb|null){state.entityDb=db?Promise.resolve(db):undefined;}

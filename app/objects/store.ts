@@ -1,5 +1,6 @@
 import type {EntityDb} from '@/app/entity-db/client';
 import {SYSTEM_CLASSES} from '@/app/framework/system-classes';
+import {installed,operationsFor} from '@/platform/application';import {callerFor} from '@/platform/layers';
 // The object model. Everything the platform holds is an object of a class; a class is its fields (data), its actions
 // (what can be done to its objects) and the messages its changes send. One set of general actions serves every class:
 //   get · list · create · update · delete · history · restore
@@ -245,7 +246,7 @@ async function readOne(db:EntityDb,k:Kind,id:string):Promise<Row|null>{
 
 // A class as its users see it: fields, what may be done, its own actions.
 export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<unknown>{
- const {OPS}=await import('@/app/jobs/programs');
+ const {operations:OPS}=await installed();
  const methods=await allMethods(db);
  const actions=(name:string)=>[
   ...Object.entries(OPS).filter(([op])=>classOf(op)===name).map(([op,o])=>({action:actionOf(op),does:o.title,on:o.id==='required'?'one object ({id})':o.id==='optional'?'one object ({id}) or the whole class':'the whole class',by:'platform',layer:o.layer})),
@@ -289,7 +290,7 @@ export async function messageMap(db:EntityDb):Promise<unknown>{
  const at=(t:string)=>{if(!topics.has(t))topics.set(t,{sent_by:'',means:'',listeners:[]});return topics.get(t)!;};
  for(const [t,m] of Object.entries(PLATFORM_MESSAGES))Object.assign(at(t),{sent_by:m.class+' (platform)',means:m.means});
  for(const j of await onOf(db))for(const t of j.triggers)if(t.on)at(t.on).listeners.push(j.id);
- const {KINDS}=await import('@/app/work/kinds');const problems:string[]=[],unheard:string[]=[];
+ const {workKinds:KINDS}=await installed();const problems:string[]=[],unheard:string[]=[];
  for(const [t,v] of topics){
   if(!v.sent_by){
    if(t.endsWith('.changed')&&await kindOf(db,t.slice(0,-8)))Object.assign(v,{sent_by:t.slice(0,-8)+' (every write)',means:'An object was created, updated or deleted.'});
@@ -374,7 +375,7 @@ const classStore:Store={
   const parent=data.extends?String(data.extends):null;
   if(cur&&String(cur.extends||'')!==String(parent||''))throw new Error('What a class extends is set when it is made and does not change.');
   const pk=parent?await kindOf(db,parent):null;
-  if(parent){const {callerFor}=await import('@/app/jobs/programs');
+  if(parent){
    if(!pk||pk.layerField||parent===id)throw new Error('extends: no class "'+parent+'" to extend.');
    if(pk.origin==='platform')throw new Error('"'+parent+'" is one of the platform\'s own classes and is not extended.'+(parent==='message'?' The kinds of message are fixed: obj_class / class.list({}) lists them.':''));
    if(!callerFor(data.layer as Layer,'').sees.includes(pk.layer))throw new Error('Class "'+parent+'" belongs to the '+pk.layer+' layer, which the '+String(data.layer)+' layer cannot read: it cannot be extended from there.');}
@@ -469,7 +470,7 @@ export async function methodParams(db:EntityDb,tool:string):Promise<string[]|nul
 async function methodsIn(db:EntityDb,k:Kind,v:unknown):Promise<Method[]>{
  if(v===undefined||v===null)return [];if(!Array.isArray(v)||v.length>50)throw new Error('methods is a list of up to 50: [{name, means, script, static}].');
  if((v as unknown[]).length&&k.layerField)throw new Error('Class "'+k.name+'" takes no methods.');
- const {OPS}=await import('@/app/jobs/programs');const {check}=await import('@/platform/language/interpreter');const out:Method[]=[];
+ const {operations:OPS}=await installed();const {check}=await import('@/platform/language/interpreter');const out:Method[]=[];
  for(const m of v as Row[]){const name=String(m?.name||''),script=String(m?.script||'');
   if(!NAME.test(name))throw new Error('A method name is a lowercase word, for example scale.');
   if(GENERAL.includes(name)||OPS[k.name+'.'+name])throw new Error('Class "'+k.name+'" already has "'+name+'" from the platform.');
@@ -508,7 +509,7 @@ export const MESSAGE_KINDS=[
  {message:'timer',sent:'by the platform\'s clock',listen:'triggers [{"every": "15m"}]; in the language: every 15m',carries:'nothing'},
  {message:'request',sent:'by hand, from a method or a job: emit request({to: "<layer>", kind: "<a kind of work, optional>", about: "<an object, optional>", body: {…}}) — the same as message.send',listen:'it goes into the queue of the agents of the layer it is sent to. to: "admin" is the queue of the people who administer the site, shown on the admin page; only the manager (work layer) may write to it, and what an administrator answers comes back to the manager as a request',carries:'kind, about, body'}];
 async function messageOf(db:EntityDb,t:string):Promise<Kind|null>{
- const {KINDS}=await import('@/app/work/kinds');if(KINDS[t]||PLATFORM_MESSAGES[t]||t==='request')return null;
+ const {workKinds:KINDS}=await installed();if(KINDS[t]||PLATFORM_MESSAGES[t]||t==='request')return null;
  const [cls,ev]=t.split('.');const k=TOPIC.test(t)?await kindOf(db,cls):null;
  const fixed='The kinds of message are fixed: "<class>.changed" (every write of a class), job.done, job.failed, task.done, task.failed, the timers, and a request to another layer (emit request({to, …})).';
  if(!k)throw new Error('There is no message "'+t+'"'+(TOPIC.test(t)?' (there is no class "'+cls+'")':'')+'. '+fixed);
@@ -518,7 +519,7 @@ async function messageOf(db:EntityDb,t:string):Promise<Kind|null>{
 // emit request({to, kind, about, body}): ask another layer (its agents) for something.
 async function sendRequest(db:EntityDb,c:Caller,a:Row):Promise<unknown>{
  noWrite(c);if(c.user)throw new Error('Requests are sent by the layers of the platform, not by an outside user.');
- const {OPS}=await import('@/app/jobs/programs');const {KINDS}=await import('@/app/work/kinds');const kind=a.kind?String(a.kind):'';
+ const {operations:OPS,workKinds:KINDS}=await installed();const kind=a.kind?String(a.kind):'';
  if(kind&&!KINDS[kind])throw new Error('kind: a kind of work the agents know ('+Object.keys(KINDS).slice(0,12).join(', ')+', …), or leave it out and say what you ask in body.');
  if(!a.to&&!kind)throw new Error('A request names the layer it goes to: emit request({to: "data", about: "<an object>", body: {…}}).');
  const m:Row={topic:kind||'request',target:a.about===undefined?'':String(a.about),body:a.body??{},from:c.by};if(a.to)m.to=String(a.to);if(a.priority!==undefined)m.priority=a.priority;
@@ -833,7 +834,7 @@ async function gated(db:EntityDb,k:Kind,action:string,args:Row,id?:string):Promi
 // ───────────── a class's own actions ─────────────
 export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;id?:string;args?:unknown}):Promise<unknown>{
  const k=await need(db,a.class);mayRead(c,k);const action=String(a.action||'');let args=(a.args&&typeof a.args==='object'&&!Array.isArray(a.args)?a.args:{}) as Row;
- const {OPS,toolsFor}=await import('@/app/jobs/programs');
+ const app=await installed(),OPS=app.operations,toolsFor=(l:Layer)=>operationsFor(app,l);
  const opName=k.name+'.'+action;const op=OPS[opName]?[opName,OPS[opName]] as const:null;
  if(op){
   if(op[1].id==='required'&&!a.id)throw new Error(opName+' acts on one object: name its id.');
@@ -848,7 +849,7 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
  if(c.user)throw new Error('Methods are not open to outside users yet.');
  args=await gated(db,k,action,args,a.id);
  if(!m.static&&!a.id&&!Array.isArray(args.ids))throw new Error(k.name+'.'+action+' acts on one object: name its id.');
- const {callerFor}=await import('@/app/jobs/programs');const {run}=await import('@/platform/language/interpreter');
+ const {run}=await import('@/platform/language/interpreter');
  const from=c.readonly||(c.writes.includes(k.layer)?'':c.writes.join(' and '));const json=(v:unknown)=>JSON.parse(JSON.stringify(v??null));
  const tools=[...await scriptTools(db,k.layer),...GENERAL.map(g=>k.name+'.'+g)];
  // The class that wrote a method (the class itself, or one it extends): super starts above it.
@@ -874,7 +875,7 @@ export async function act(db:EntityDb,c:Caller,a:{class?:string;action?:string;i
 // A job script (and anything else) calls "<class>.<action>": a platform operation, a general action, or a job attached
 // to the class.
 export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promise<unknown>{
- const {OPS}=await import('@/app/jobs/programs');const op=OPS[tool];
+ const {operations:OPS}=await installed();const op=OPS[tool];
  const cls=classOf(tool),action=actionOf(tool);
  if(c.readonly&&(op||action==='emit'))noWrite(c);
  // Rights are checked when the call is made, whoever makes it: an operation belongs to a layer.
@@ -898,7 +899,7 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
 // Every name a job script of a layer may call: the platform's operations open to the layer, the general actions on
 // the classes it reads (the writing ones on those it writes), and the jobs attached to classes as actions.
 export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
- const {toolsFor,callerFor}=await import('@/app/jobs/programs');const c=callerFor(layer,'');const out=new Set([...toolsFor(layer),'request.emit']);
+ const c=callerFor(layer,'');const out=new Set([...operationsFor(await installed(),layer),'request.emit']);
  for(const k of await allKinds(db)){
   if(!k.layerField&&!sees(c,k.layer))continue;
   for(const v of ['get','list','history'])out.add(k.name+'.'+v);

@@ -15,6 +15,8 @@ writeFileSync(new URL('stub-client.mjs',out),`export const authored=(a,fn)=>fn()
 writeFileSync(new URL('stub-issues.mjs',out),`export async function raiseIssue(){return {isNew:true};}`);
 writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
+// The application under test is installed into the platform: its operations, and no kinds of work.
+(await import(new URL('platform/application.mjs',out).href)).install({operations:(await import(new URL('programs.mjs',out).href)).OPS,workKinds:{}});
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
  for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time','platform classes are rows of the class table']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];

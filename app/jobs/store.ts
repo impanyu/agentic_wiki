@@ -1,7 +1,7 @@
 import type {EntityDb,Queryable} from '@/app/entity-db/client';
 import {authored} from '@/app/entity-db/client';
 import {check,run,type RunResult,type Value} from '@/platform/language/interpreter';
-import {toolsFor,callerFor,LAYERS,type Layer} from './programs';
+import {callerFor,LAYERS,type Layer} from '@/platform/layers';import {installed,operationsFor} from '@/platform/application';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
 // (./builtin.ts) and the scripts agents write. Three ways a job starts:
 //   {every:"15m"}        a timer (m, h, d)
@@ -152,7 +152,7 @@ export async function send(db:Queryable,m:{topic:string;to?:string;target?:strin
  const topic=String(m.topic||'').trim();if(!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/.test(topic))throw new Error('A message topic is lowercase words joined by dots or underscores, for example data.changed or class_fields.');
  const chain=Number(m.chain||0)+1;if(chain>MAX_CHAIN)return {topic,queued:{},jobs:false,refused:'this message is the '+chain+'th in a chain of messages causing each other (a loop?)'};
  const target=String(m.target||'');const body=m.body||{};const out:Sent={topic,queued:{},jobs:true};
- const {KINDS}=await import('@/app/work/kinds');const kind=KINDS[topic];
+ const kind=(await installed()).workKinds[topic];
  if(m.to){
   // to: a layer (its agent), one agent by its id, or the people who administer the site ("admin": a queue no agent
   // takes from; the admin page shows it and an administrator answers there). Only the manager writes to the people.
@@ -227,9 +227,9 @@ const LAYER_ROWS:[string,string,string][]=[['io_in','The way in of the I/O layer
  ['refine','What is worked out from the data: measures, indexes, cleaned and merged data.','its own layer'],['io_out','The way out of the I/O layer: what people, programs and agents outside are given — pages, APIs, answers, the query service. It shows what the data layer holds.','its own layer'],
  ['audit','Checks the other layers and says what is wrong; fills in its own yes/no fields on their objects.','its own layer, and its yes/no fields on other layers\' objects'],['work','The manager: agents, jobs, classes and the order of work.','every layer']];
 export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:string[]}>{
- const {BUILTIN}=await import('./builtin');const problems:string[]=[];
+ const {BUILTIN}=await import('./builtin');const problems:string[]=[];const app=await installed();
  for(const b of BUILTIN){
-  const c=check(b.script,toolsFor(b.layer));const tp=triggerProblems(b.triggers); // built-in jobs call the platform's operations only
+  const c=check(b.script,operationsFor(app,b.layer));const tp=triggerProblems(b.triggers); // built-in jobs call the platform's operations only
   if(!c.ok||tp.length){problems.push(b.id+': '+[...c.problems,...tp].join(' '));continue;}
   await db.query(`insert into jobs(id,layer,title,description,script,default_script,triggers,default_triggers,owner,budget)
    values ($1,$2,$3,$4,$5,$5,$6::jsonb,$6::jsonb,$8,$7::jsonb)
