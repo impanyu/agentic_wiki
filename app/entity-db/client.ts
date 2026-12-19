@@ -1,6 +1,8 @@
 import {resolve} from 'node:path';
 import {migrate} from './schema';
 import {migratePlatform} from '@/platform/schema';
+// This application's process names, given to the platform under the platform's own names (read when its queue first loads).
+if(process.env.RANKWIKI_INSTANCE)process.env.PLATFORM_INSTANCE??=process.env.RANKWIKI_INSTANCE;if(process.env.RANKWIKI_ROLE)process.env.PLATFORM_ROLE??=process.env.RANKWIKI_ROLE;
 import {AsyncLocalStorage} from 'node:async_hooks';
 // The entity database client. One small interface over two engines:
 // - ENTITY_DB_URL=postgres://… → a node-postgres Pool (production: PostgreSQL 16 + pgvector);
