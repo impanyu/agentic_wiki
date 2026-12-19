@@ -1,5 +1,6 @@
 import {resolve} from 'node:path';
 import {migrate} from './schema';
+import {migratePlatform} from '@/platform/schema';
 import {AsyncLocalStorage} from 'node:async_hooks';
 // The entity database client. One small interface over two engines:
 // - ENTITY_DB_URL=postgres://… → a node-postgres Pool (production: PostgreSQL 16 + pgvector);
@@ -76,7 +77,9 @@ export const embedDimFromEnv=()=>{const n=Number(process.env.ENTITY_EMBED_DIM||7
 export async function createEntityDb(options:EntityDbOptions={}):Promise<EntityDb>{
  const url=options.memory?'':options.url??process.env.ENTITY_DB_URL??'';
  const db=url?await postgresDb(url):await pgliteDb(options.memory?undefined:options.dataDir||resolve(process.env.DATA_DIR||'./data','entity-db'));
- if(options.migrate!==false)await migrate(db,{embedDim:options.embedDim??embedDimFromEnv()});
+ // This application's own migrations, then the platform's (its tables were made by this application's migrations
+ // before the platform had a schema of its own; from here on the platform changes them itself).
+ if(options.migrate!==false){await migrate(db,{embedDim:options.embedDim??embedDimFromEnv()});await migratePlatform(db);}
  return db;
 }
 // Process-wide instance, created and migrated on first use (kept on globalThis to survive dev reloads).
