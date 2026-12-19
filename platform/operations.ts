@@ -31,6 +31,8 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
 
  'resource.check':{layer:'work',id:'optional',args:'{id?}',title:'Read again what the platform runs on (one resource by {id}, or all): what it is, whether it answers, how full it is',
   run:async(db,a)=>(await import('./resources')).check(db,{id:a.id?String(a.id):undefined})},
+ 'file.inspect':{layer:'io_in',open:true,id:'required',args:'{id, class?}',title:'What a file holds ({id}): its columns with their types, the column that names each row, and a class definition written from them to read and change; then <class>.import({file, reason}) takes the rows in',
+  run:async(db,a,by)=>(await import('./import')).inspect(db,by||{writes:[],sees:[],by:'?'},a)},
  // Models as tools: one question, an answer in a fixed form; they decide nothing and change nothing (platform/models.ts).
  'model.extract':{layer:'work',open:true,args:'{text, fields: [{key, type?, means?}], about?}',title:'Read a text and give the values of named fields found in it ({text, fields}): only those fields come back, each held to its type, with the model that gave them; what the text does not say is listed as missing',
   run:async(db,a,by)=>(await import('./models')).extract(db,by||{writes:[],sees:[],by:'?'},a as never)},

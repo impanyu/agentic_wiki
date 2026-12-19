@@ -4,6 +4,7 @@ import type {Db} from './db';import type {Caller} from './layers';import {caller
 //   POST /run   {source, args?}   a text in the platform's language (the shell): define classes, make objects, anything
 //   POST /call  {method, args?}   one method of one class: "city.list", "account.deposit"
 //   GET  /classes[?name=…]        what classes there are, or one class with its fields and methods
+//   POST /files?name=…            a file, sent as the body: kept by the way in (then file.inspect and <class>.import)
 //   GET  /me                      who the key stands for and which layers it works in
 // GET / is the console: a page for people (a shell, and forms over the same calls).
 // and GET /health, which needs no key. Answers are JSON: {ok, …} or {ok: false, error}.
@@ -30,6 +31,10 @@ export function serve(db:Db,o:{port?:number;host?:string;runJobs?:boolean}={}):P
    const o=await import('./objects');
    if(req.method==='GET'&&url.pathname==='/me')return send(200,{ok:true,who:caller.by,writes:caller.writes,reads:caller.sees,admin:caller.writes.includes('work')});
    if(req.method==='GET'&&url.pathname==='/classes'){const name=url.searchParams.get('name')||undefined;return send(200,{ok:true,...(await o.describe(db,caller,{name}) as object)});}
+   // A file sent as it is (the body is the file; its name in ?name=): kept by the way in.
+   if(req.method==='POST'&&url.pathname==='/files'){const chunks:Buffer[]=[];let size=0;const {maxFileBytes}=await import('./files');
+    for await(const ch of req){size+=(ch as Buffer).length;if(size>maxFileBytes())return send(413,{ok:false,error:'The file is larger than a single file may be.'});chunks.push(ch as Buffer);}
+    return send(200,{ok:true,file:await (await import('./import')).keep(db,caller,{name:url.searchParams.get('name')||'file',bytes:new Uint8Array(Buffer.concat(chunks))})});}
    if(req.method==='POST'&&url.pathname==='/call'){const b=await body(req);const method=String(b.method||'');
     if(!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(method))return send(400,{ok:false,error:'method is "<class>.<method>", for example "city.list".'});
     const args=(b.args&&typeof b.args==='object'&&!Array.isArray(b.args)?b.args:{}) as Record<string,unknown>;

@@ -84,9 +84,9 @@ function start(){if(!KEY){$('signin').hidden=false;$('app').hidden=true;return}
 $('enter').addEventListener('click',function(){KEY=$('key').value.trim();sessionStorage.setItem('adp_key',KEY);$('key').value='';$('signerr').textContent='';start()});
 $('key').addEventListener('keydown',function(e){if(e.key==='Enter')$('enter').click()});
 $('leave').addEventListener('click',function(){KEY='';sessionStorage.removeItem('adp_key');ME=null;start()});
-var TABS=[['shell','Shell'],['classes','Classes and objects'],['jobs','Jobs'],['activity','Activity'],['users','Users']];
-function nav(){var n=clear($('nav'));TABS.forEach(function(t){if(t[0]==='users'&&!ME.admin)return;if(t[0]==='shell'&&!ME.writes.length)return;n.appendChild(el('button',{text:t[1],class:TAB===t[0]?'on':null,on:{click:function(){go(t[0])}}}))})}
-function go(tab){TAB=tab;if(tab==='shell'&&!ME.writes.length)TAB='classes';nav();var m=clear($('main'));({shell:shellTab,classes:classesTab,jobs:jobsTab,activity:activityTab,users:usersTab})[TAB](m)}
+var TABS=[['shell','Shell'],['classes','Classes and objects'],['files','Files'],['jobs','Jobs'],['activity','Activity'],['users','Users']];
+function nav(){var n=clear($('nav'));TABS.forEach(function(t){if(t[0]==='users'&&!ME.admin)return;if((t[0]==='shell'||t[0]==='files')&&!ME.writes.length)return;n.appendChild(el('button',{text:t[1],class:TAB===t[0]?'on':null,on:{click:function(){go(t[0])}}}))})}
+function go(tab){TAB=tab;if(tab==='shell'&&!ME.writes.length)TAB='classes';nav();var m=clear($('main'));({shell:shellTab,files:filesTab,classes:classesTab,jobs:jobsTab,activity:activityTab,users:usersTab})[TAB](m)}
 
 // ── the shell ──
 var HIST=[];try{HIST=JSON.parse(localStorage.getItem('adp_hist')||'[]')}catch(e){}
@@ -178,6 +178,29 @@ function objects(box,c,canWrite){box.appendChild(el('h3',{text:'Objects'}));
   card.appendChild(el('div',{class:'row'},acts));card.appendChild(out)}
  var bar=[where,sort,at,el('button',{class:'act',text:'List',on:{click:load}})];if(canWrite&&c.general&&c.general.write)bar.push(el('button',{class:'act primary',text:'New object',on:{click:function(){edit(null)}}}));
  box.appendChild(el('div',{class:'row'},bar));box.appendChild(lst);box.appendChild(one);load()}
+
+// ── files ──
+function filesTab(m){m.appendChild(el('h2',{text:'Files'}));
+ m.appendChild(el('p',{class:'note',text:'Bring a table in from a file (CSV, JSON, JSON lines). The way in keeps the file; the platform reads its columns and writes a class from them; the data layer defines the class and takes the rows in. No model is used.'}));
+ var pick=el('input',{type:'file',accept:'.csv,.tsv,.txt,.json,.jsonl,.ndjson'}),out=el('div'),lst=el('div');
+ function list(){clear(lst);call('file.list',{sort:'-updated_at',limit:50}).then(function(r){lst.appendChild(el('h3',{text:'Files kept'}));lst.appendChild(table((r.rows||[]).map(function(x){return {id:x.id,name:x.name,format:x.format||'',rows:x.rows,size:x.size,updated_at:x.updated_at}}),['id','name','format','rows','size','updated_at'],function(x){inspect(x.id)}))}).catch(function(e){fail(lst,e)})}
+ function inspect(id){clear(out);var cls=el('input',{placeholder:'class name (optional)'}),box=el('div');out.appendChild(el('div',{class:'row'},[el('b',{text:id}),cls,el('button',{class:'act',text:'Read it',on:{click:go}})]));out.appendChild(box);
+  function go(){clear(box);var a={id:id};if(cls.value.trim())a['class']=cls.value.trim();box.appendChild(said('file.inspect('+JSON.stringify(a)+')'));
+   call('file.inspect',a).then(function(r){
+    box.appendChild(el('div',{class:'muted',text:r.rows+' rows · '+r.format+(r.separator?' · separated by '+r.separator:'')+' · '+r.key_note}));
+    box.appendChild(table(r.columns.map(function(c){return {column:c.key,type:c.type,filled:c.filled+' of '+r.rows,different:c.distinct,sample:c.sample}}),['column','type','filled','different','sample']));
+    var src=el('textarea',{rows:String(Math.min(18,r.columns.length+5)),spellcheck:'false'});src.value=r.definition;var why=reasonBox(),res=el('div');
+    box.appendChild(el('label',{text:'The class written from the columns — read it and change what is not right'}));box.appendChild(src);
+    function name(){var mm=/class\s+([a-z][a-z0-9_]*)/.exec(src.value);return mm?mm[1]:''}
+    box.appendChild(el('div',{class:'row'},[why,
+     el('button',{class:'act primary',text:'Define the class',on:{click:function(){clear(res);try{var w=needReason(why);res.appendChild(said('class.define({source, reason})'));call('class.define',{source:src.value,reason:w}).then(function(x){res.appendChild(el('pre',{text:pretty(x)}))}).catch(function(e){fail(res,e)})}catch(e){fail(res,e)}}}}),
+     el('button',{class:'act',text:'Try the import',on:{click:function(){imp(true)}}}),el('button',{class:'act primary',text:'Import the rows',on:{click:function(){imp(false)}}})]));box.appendChild(res);
+    function imp(dry){clear(res);try{var w=needReason(why),n=name();if(!n)throw new Error('The definition names no class.');var a2={file:id,reason:w};if(dry)a2.dry=true;res.appendChild(said(n+'.import('+JSON.stringify(a2)+')'));call(n+'.import',a2).then(function(x){res.appendChild(el('pre',{text:pretty(x)}))}).catch(function(e){fail(res,e)})}catch(e){fail(res,e)}}
+   }).catch(function(e){fail(box,e)})}
+  go()}
+ var send=el('button',{class:'act primary',text:'Send the file',on:{click:function(){var fl=pick.files&&pick.files[0];if(!fl)return;clear(out);out.appendChild(said('POST /files?name='+fl.name));
+  fetch('/files?name='+encodeURIComponent(fl.name),{method:'POST',headers:{authorization:'Bearer '+KEY},body:fl}).then(function(r){return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error);list();inspect(j.file.id)}).catch(function(e){fail(out,e)})}}});
+ m.appendChild(el('div',{class:'row'},[pick,send]));m.appendChild(out);m.appendChild(lst);list()}
 
 // ── jobs ──
 function jobsTab(m){m.appendChild(el('h2',{text:'Jobs'}));

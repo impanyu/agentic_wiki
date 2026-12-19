@@ -29,7 +29,7 @@ const city={name:'city',layer:'data',title:'City',means:'Cities of the world.',f
 
 test('a class is an object of class "class"; its objects get the general actions at once',async()=>{
  const c=await o.create(db,data,{class:'class',data:city,reason:'cities are needed'});assert.equal(c.id,'city');assert.equal(c.version,1);
- const d=await o.describe(db,data,{name:'city'});assert.equal(d.layer,'data');assert.deepEqual(d.general.write,['create','update','delete','restore']);assert.equal(d.objects,0);assert.equal(d.fields[0].key,'id');
+ const d=await o.describe(db,data,{name:'city'});assert.equal(d.layer,'data');assert.deepEqual(d.general.write,['create','update','delete','restore','import']);assert.equal(d.objects,0);assert.equal(d.fields[0].key,'id');
  const all=await o.describe(db,data,{});assert.ok(all.classes.some(k=>k.class==='city'&&k.by==='agent'));assert.ok(all.classes.some(k=>k.class==='job'&&k.by==='platform'));
  const r=await o.create(db,data,{class:'city',id:'paris',data:{name:'Paris',population:2100000,country:'France',capital:true,tags:['seine'],founded:'0250-01-01'},reason:'first city'});assert.equal(r.version,1);
  const many=await o.create(db,data,{class:'city',items:[{id:'lyon',data:{name:'Lyon',population:520000,country:'France'}},{id:'berlin',data:{name:'Berlin',population:3700000,country:'Germany',capital:true}},{data:{name:'Paris'}},{id:'x',data:{population:'many'}}],reason:'more'});
@@ -219,7 +219,7 @@ test('an approval is a yes/no field another layer fills in: cleared when the obj
  const h=await o.history(db,editor,{class:'note',id:'n1'});assert.ok(h.versions.some(v=>v.action==='mark'&&v.by==='reviewer:1'&&v.reason==='reads well'&&v.changes.approved.to===true));
  assert.deepEqual((await db.query(`select body->'fields' f from messages where topic='note.changed' and body->>'action'='set' limit 1`)).rows[0].f,['approved']);
  // There is no separate way to give it: the general actions are the whole list.
- assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore']);
+ assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore','import']);
 });
 test('every version is kept; a class is read as it was at a moment and goes back to it; what one task changed is undone together',async()=>{
  for(let i=0;i<25;i++)await o.update(db,data,{class:'city',id:'paris',data:{population:3000000+i},reason:'tick '+i});

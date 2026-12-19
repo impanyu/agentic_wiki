@@ -55,6 +55,9 @@ const PLATFORM:Record<string,Kind>={
  // (platform/access.ts keeps them, hashed).
  user:{name:'user',layer:'work',title:'User',means:'A person or program that uses the platform: its name and its role. admin: works in every layer, like the manager. A layer\'s name (io_in, data, refine, io_out, audit): works in that layer. member: comes in from outside and gets what it may read. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('name','text','Who it is.',{required:true}),fl('role','text','admin, member, or the layer it works in.',{required:true}),fl('status','text','active or suspended: a suspended user is refused.')]},
+ // A file someone sent (platform/import.ts): its bytes are in the file store, this object names them.
+ file:{name:'file',layer:'io_in',title:'File',means:'A file that came in: its name, the key of its bytes in the file store, its size, and what kind of table it holds if any. The way in keeps it; the data layer decides what it becomes (file.inspect, then <class>.import).',origin:'platform',history:'full',writable:true,
+  fields:[fl('name','text','The file\'s name as it was sent.',{required:true}),fl('key','text','The key of its bytes in the file store (the hash of its content).',{required:true}),fl('size','number','Its size in bytes.'),fl('format','text','csv, json or jsonl when it holds a table.'),fl('rows','number','How many rows it holds, when it holds a table.'),fl('note','text','What it is, in a few words.')]},
  // What the platform runs on (platform/resources.ts): the database, the file store, the models, the connections to outside.
  resource:{name:'resource',layer:'work',title:'Resource',means:'Something the platform runs on: a database, a file store, a model, a connection to outside — what it is, where it is, what it can do, how full it is, and whether it is used. The platform writes down what it actually runs on and reads it again on a timer; an administrator decides status, limit and note. A resource never holds a secret: it names the key it needs. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('kind','text','database, files, model or connection.',{required:true}),fl('provider','text','What provides it, for example PostgreSQL or a folder on a disk.'),fl('where','text','Where it is — the place only, never a name and password.'),
@@ -166,7 +169,7 @@ function fieldOf(x:Ctx,key:string):{f:Field;sql:string;cast:string}{
  return f.type==='number'?{f,sql:`(case when jsonb_typeof(${j})='number' then (${t})::float8 end)`,cast:'float8'}:f.type==='flag'?{f,sql:`(case when jsonb_typeof(${j})='boolean' then (${t})::boolean end)`,cast:'bool'}
   :f.type==='list'||f.type==='json'?{f,sql:j,cast:''}:{f,sql:t,cast:'text'};
 }
-export const GENERAL=['get','list','create','update','delete','history','restore'];
+export const GENERAL=['get','list','create','update','delete','history','restore','import'];
 const OPS_=['eq','ne','gt','gte','lt','lte','in','contains','prefix','empty'];
 function cond(x:Ctx,where:unknown):string{
  if(where===undefined||where===null)return 'true';
@@ -238,7 +241,7 @@ export async function describe(db:EntityDb,c:Caller,a:{name?:string}):Promise<un
  const n=k.table?null:k.name==='class'?null:Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[k.name])).rows[0]?.n||0);
  return {class:k.name,layer:k.layerField?'each object names its layer ('+k.layerField+')':k.layer,is:k.title,means:k.means,by:k.origin,
   fields:[...(k.table||k.name==='class'?[]:[{key:'id',type:'text',means:'The object id (given at create, or assigned).'}]),...k.fields.map(f=>({key:f.key,type:f.type,...(f.ref?{ref:f.ref}:{}),...(f.required?{required:true}:{}),...(f.unique?{unique:true}:{}),means:f.means||''})),...(await checkedFields(db,k)).map(asField)],
-  general:{read:['get','list','history'],write:k.writable?(k.layerField||c.writes.includes(k.layer)?['create','update','delete','restore']:[]):[]},
+  general:{read:['get','list','history'],write:k.writable?(k.layerField||c.writes.includes(k.layer)?['create','update','delete','restore','import']:[]):[]},
   history:k.history,...(n===null?{}:{objects:n}),...(await listeners(db,k)),actions:actions(k.name).map(x=>({...x,call:k.name+'.'+x.action+'({…})'})),
   call:'In a job script: '+k.name+'.list({where: {…}}), '+k.name+'.get({id: "…"})'+(k.writable?', '+k.name+'.create({id: "…", data: {…}, reason: "…"}), '+k.name+'.update({id, data, reason}), '+k.name+'.delete({id, reason}), '+k.name+'.restore({id, version, reason})':'')+', '+k.name+'.history({id}).'};
 }
@@ -869,6 +872,7 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
   case 'delete':return remove(db,c,{...args,class:cls});
   case 'history':return history(db,c,{...args,class:cls});
   case 'restore':return restore(db,c,{...args,class:cls});
+  case 'import':return (await import('./import')).importRows(db,c,{...args,class:cls});
  }
  const {id,...rest}=args;return act(db,c,{class:cls,action,id:id===undefined||id===null?undefined:String(id),args:rest});
 }
@@ -880,7 +884,7 @@ export async function scriptTools(db:EntityDb,layer:Layer):Promise<string[]>{
   if(!k.layerField&&!sees(c,k.layer))continue;
   for(const v of ['get','list','history'])out.add(k.name+'.'+v);
   if((await checkedFields(db,k)).some(m=>c.writes.includes(m.by)))out.add(k.name+'.update');
-  if(k.writable&&(k.layerField||c.writes.includes(k.layer)))for(const v of ['create','update','delete','restore'])out.add(k.name+'.'+v);
+  if(k.writable&&(k.layerField||c.writes.includes(k.layer)))for(const v of ['create','update','delete','restore','import'])out.add(k.name+'.'+v);
  }
  // The methods of the classes it can read.
  const kinds=new Map((await allKinds(db)).map(k=>[k.name,k]));

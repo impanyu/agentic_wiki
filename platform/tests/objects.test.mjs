@@ -31,7 +31,7 @@ const settle=async id=>{for(let i=0;i<300;i++){const j=await jobs.getJob(db,id);
 
 test('a class is an object of class "class"; its objects get the general actions at once',async()=>{
  const c=await o.create(db,data,{class:'class',data:item,reason:'items are needed'});assert.equal(c.id,'item');assert.equal(c.version,1);
- const d=await o.describe(db,data,{name:'item'});assert.equal(d.layer,'data');assert.deepEqual(d.general.write,['create','update','delete','restore']);assert.equal(d.objects,0);assert.equal(d.fields[0].key,'id');
+ const d=await o.describe(db,data,{name:'item'});assert.equal(d.layer,'data');assert.deepEqual(d.general.write,['create','update','delete','restore','import']);assert.equal(d.objects,0);assert.equal(d.fields[0].key,'id');
  const all=await o.describe(db,data,{});assert.ok(all.classes.some(k=>k.class==='item'&&k.by==='agent'));assert.ok(all.classes.some(k=>k.class==='job'&&k.by==='platform'));
  const r=await o.create(db,data,{class:'item',id:'bolt',data:{name:'Bolt',count:2100000,supplier:'Acme',fragile:true,tags:['steel'],received:'0250-01-01'},reason:'first item'});assert.equal(r.version,1);
  const many=await o.create(db,data,{class:'item',items:[{id:'nut',data:{name:'Nut',count:520000,supplier:'Acme'}},{id:'gear',data:{name:'Gear',count:3700000,supplier:'Zenith',fragile:true}},{data:{name:'Bolt'}},{id:'x',data:{count:'many'}}],reason:'more'});
@@ -228,7 +228,7 @@ test('an approval is a yes/no field another layer fills in: cleared when the obj
  const h=await o.history(db,editor,{class:'notice',id:'n1'});assert.ok(h.versions.some(v=>v.action==='mark'&&v.by==='audit:1'&&v.reason==='reads well'&&v.changes.approved.to===true));
  assert.deepEqual((await db.query(`select body->'fields' f from messages where topic='notice.changed' and body->>'action'='set' limit 1`)).rows[0].f,['approved']);
  // There is no separate way to give it: the general actions are the whole list.
- assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore']);
+ assert.deepEqual(o.GENERAL,['get','list','create','update','delete','history','restore','import']);
 });
 
 test('every version is kept; a class is read as it was at a moment and goes back to it; what one task changed is undone together',async()=>{
