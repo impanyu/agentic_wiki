@@ -6,7 +6,7 @@ import type {Db,Queryable,Row} from './db';import type {Kind} from './classes';i
 //
 // An operation is a native method of a class: its name is "<class>.<action>". Most act on the whole class; id says it
 // acts on one object ('required') or on one or all ('optional'). open: callable from every layer the caller reaches.
-export type Operation={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;run:(db:Db,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};
+export type Operation={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;personal?:boolean;run:(db:Db,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};
 // A kind of work: the queue (an agent's id) that takes it.
 export type WorkKind={pool:string};
 // A job the application brings with it: stored at start, then run, rescheduled, changed or paused like any other.

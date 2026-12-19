@@ -15,7 +15,7 @@ export type Param={name:string;in?:'path'|'query';type?:string;required?:boolean
 // An operation is asked over the web as it is described (path, rows) or, in a source a library brought, answered by
 // the library's code (native).
 export type Operation={path?:string;native?:boolean;means?:string;params?:Param[];rows?:string;format?:'json'|'csv'|'jsonl';returns?:unknown;examples?:unknown;pitfalls?:unknown};
-export type Source={id:string;title?:string;base:string;licence?:string;terms?:string;status?:string;key_name?:string;key_in?:string;pace_ms?:number;fresh_s?:number;operations?:Record<string,Operation>;check?:{operation:string;args?:Row;expect?:{minRows?:number;fields?:string[]}}};
+export type Source={id:string;title?:string;base:string;licence?:string;terms?:string;status?:string;per_user?:boolean;key_name?:string;key_in?:string;pace_ms?:number;fresh_s?:number;operations?:Record<string,Operation>;check?:{operation:string;args?:Row;expect?:{minRows?:number;fields?:string[]}}};
 export class FetchError extends Error{
  constructor(public status:number,public host:string,public detail=''){super('The source answered '+status+(status===429?' (too many requests)':status===401||status===403?' (not allowed: a key may be needed)':'')+(detail?': '+detail:'')+'.');this.name='FetchError';}
 }
@@ -29,14 +29,15 @@ const NAME=/^[a-z][a-z0-9_]{1,40}$/;
 const canon=(v:unknown):string=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,(x as Row)[k]])):x);
 export async function checkSource(id:string,next:Row):Promise<void>{
  const {installed}=await import('./application');const lib=(await installed()).sources[id];
- let u:URL;try{u=new URL(String(next.base||''));}catch{throw new Error('base is the address its operations start from, for example https://api.example.org/v1.');}
+ const per=next.per_user===true;if(!per&&/[{}]/.test(String(next.base||'')))throw new Error('Only a source asked per user (per_user) names a setting of the account in its address.');
+ let u:URL;try{u=new URL(String(next.base||'').replace(/\{[a-z][a-z0-9_]*\}/g,'x'));}catch{throw new Error('base is the address its operations start from, for example https://api.example.org/v1.');}
  if(u.protocol!=='https:'&&!(local()&&u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname)))throw new Error('A source is reached over https.');
  if(u.username||u.password||u.search||u.hash)throw new Error('base is an address only: no name, password, key or query in it (name the key with key_name).');
  const status=String(next.status||'trial');if(!['trial','on','off'].includes(status))throw new Error('status is trial, on or off.');
  if(status==='on'&&!String(next.licence||'').trim())throw new Error('A source is turned on only with its licence said (licence): under what terms its data may be used.');
  if(next.key_name!==undefined&&next.key_name!==null&&!/^[A-Z][A-Z0-9_]{2,63}$/.test(String(next.key_name)))throw new Error('key_name is the name of an environment variable, in capitals.');
  if(next.key_in!==undefined&&next.key_in!==null&&!/^(header:[A-Za-z][A-Za-z0-9-]{1,40}( Bearer)?|query:[A-Za-z_][A-Za-z0-9_]{0,40})$/.test(String(next.key_in)))throw new Error('key_in says where the key goes: "header:Authorization Bearer", "header:X-Api-Key" or "query:api_key".');
- if(lib){for(const k of ['base','operations','licence','key_name','check'])if(canon(next[k]??null)!==canon(lib.describe[k]??null))throw new Error('"'+id+'" is one of the library\'s sources: its '+k+' is the library\'s (source.install({ids: ["'+id+'"]}) brings it up to date). Its status, pace and note are yours to change.');return;}
+ if(lib){for(const k of ['base','operations','licence','key_name','check','per_user'])if(canon(next[k]??null)!==canon((lib.describe as Row)[k]??null))throw new Error('"'+id+'" is one of the library\'s sources: its '+k+' is the library\'s (source.install({ids: ["'+id+'"]}) brings it up to date). Its status, pace and note are yours to change.');return;}
  const ops=next.operations;if(ops===undefined||ops===null)return;
  if(typeof ops!=='object'||Array.isArray(ops))throw new Error('operations is an object: {"<name>": {"path": "/things", "params": [{"name": "year"}], "rows": "data.items"}}.');
  for(const [name,raw] of Object.entries(ops as Record<string,Operation>)){
@@ -99,17 +100,18 @@ async function paced<T>(key:string,ms:number,fn:()=>Promise<T>):Promise<T>{
 // studied: a source a library brought, whose publisher's terms for programs were read when it was written — the
 // rules for crawling pages (robots.txt) are not what governs its documented interface.
 export type Fetched={bytes:Uint8Array;type:string;status:number;headers:Record<string,string>;url:string;fetched_at:string;cached:boolean};
-export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;freshS?:number;key?:{name:string;where:string};headers?:Record<string,string>;studied?:boolean;timeoutMs?:number;retries?:number;maxBytes?:number;post?:string;toFile?:string}):Promise<Fetched>{
+export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;freshS?:number;key?:{name:string;where:string;value?:string};headers?:Record<string,string>;studied?:boolean;timeoutMs?:number;retries?:number;maxBytes?:number;post?:string;toFile?:string}):Promise<Fetched>{
  let u=new URL(o.url);const shown=u.toString()+(o.headers?.Range?' '+o.headers.Range:''),max=o.maxBytes||MAX();
  // post: a question sent as a body (some publishers answer queries only so); toFile: a large file written straight to disk.
  // Both are for a library's code only, and neither is remembered.
  if((o.post!==undefined||o.toFile)&&!o.studied)throw new Error('Only a source a library brought sends a body or takes a file to disk.');
  const plain=o.post===undefined&&!o.toFile;
- const fresh=plain?had.get(shown):undefined;if(fresh&&Date.now()-fresh.at<(o.freshS??300)*1000)return {...fresh.got,cached:true};
+ const own=o.key?.value!==undefined;                              // a user's own key: the answer is theirs and is not remembered for anyone else
+ const fresh=plain&&!own?had.get(shown):undefined;if(fresh&&Date.now()-fresh.at<(o.freshS??300)*1000)return {...fresh.got,cached:true};
  const once=async():Promise<Fetched>=>{
   const headers:Record<string,string>={'user-agent':AGENT,accept:'application/json, text/csv;q=0.9, */*;q=0.5'};
   for(const [k,v] of Object.entries(o.headers||{}))headers[k.toLowerCase()]=String(v);
-  if(o.key){const value=process.env[o.key.name];if(!value)throw new Error('The key '+o.key.name+' is not set where the platform was started.');
+  if(o.key){const value=o.key.value??process.env[o.key.name];if(!value)throw new Error('The key '+o.key.name+' is not set where the platform was started.');
    const [where,name]=o.key.where.split(':');if(where==='query')u.searchParams.set(name,value);else{const [h,bearer]=name.split(' ');headers[h.toLowerCase()]=(bearer?'Bearer ':'')+value;}}
   let res:Response|null=null;
   for(let hop=0;hop<5;hop++){
@@ -148,11 +150,11 @@ export async function fetchFrom(o:{url:string;paceKey?:string;paceMs?:number;fre
 }
 function causeOf(e:unknown):string{let c=(e as {cause?:unknown})?.cause as {code?:string;cause?:unknown}|undefined;for(let i=0;c&&i<3;i++){if(c.code)return String(c.code);c=c.cause as typeof c;}return '';}
 // What a library's code is handed to reach the outside: this door, and the keys its source names.
-export function exitsFor(lib:import('./application').NativeSource,keys:string[]):import('./application').SourceExits{
+export function exitsFor(lib:import('./application').NativeSource,keys:string[],own:Record<string,string>={}):import('./application').SourceExits{
  const get=(url:string,o:import('./application').SourceHttpOptions={})=>fetchFrom({url,studied:true,headers:o.headers,timeoutMs:o.timeoutMs,freshS:o.noCache?0:(o.cacheMs??600_000)/1000,retries:o.retries??2,
   paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(Number(process.env.PLATFORM_SOURCE_MAX_MB)||256)*1024*1024});
  const text=async(url:string,o?:import('./application').SourceHttpOptions)=>new TextDecoder().decode((await get(url,o)).bytes);
- return {env:name=>keys.includes(name)?process.env[name]||undefined:undefined,
+ return {env:name=>own[name]!==undefined?own[name]:keys.includes(name)?process.env[name]||undefined:undefined,
   http:{text,raw:async(url,o)=>{const g=await get(url,o);return {status:g.status,headers:g.headers,bytes:g.bytes,url:g.url};},
    post:async(url,body,o={})=>{const g=await fetchFrom({url,studied:true,post:typeof body==='string'?body:JSON.stringify(body),headers:{accept:'application/json','accept-language':'en',...(o.headers||{})},timeoutMs:o.timeoutMs,retries:o.retries??1,paceMs:lib.paces?.[new URL(url).hostname]??100,maxBytes:(o.maxMB||8)*1024*1024});
     const t=new TextDecoder().decode(g.bytes);try{return JSON.parse(t);}catch{throw new Error('Invalid JSON from '+new URL(url).hostname+'.');}},
@@ -204,20 +206,29 @@ export function addressOf(s:Source,name:string,params:Row):string{
 }
 // Ask a source: one of its operations, with parameters. What comes back is rows with where they came from and under
 // what licence — nothing is stored by asking.
-export async function ask(db:Db,c:Caller,a:{id?:unknown;operation?:unknown;params?:unknown;limit?:unknown}):Promise<Row&{table:Table;total:number;licence:string;url:string;fetched_at:string}>{
+export async function ask(db:Db,c:Caller,a:{id?:unknown;operation?:unknown;params?:unknown;limit?:unknown;connection?:unknown}):Promise<Row&{table:Table;total:number;licence:string;url:string;fetched_at:string}>{
  const {get}=await import('./objects');const s=await get(db,c,{class:'source',id:String(a.id||'')}) as unknown as Source;
  if(String(s.status||'trial')==='off')throw new Error('The source "'+s.id+'" is turned off.');
  const name=String(a.operation||'');const params=(a.params&&typeof a.params==='object'&&!Array.isArray(a.params)?a.params:{}) as Row;
  const limit=Math.min(500,Math.max(1,Math.floor(Number(a.limit)||50)));let table:Table,url:string,fetched_at:string,cached=false,about:Row={};
  const {op,values}=given(s,name,params);
+ // A source asked per user is asked with the key of a connection; what it answers is that user's alone to read, and
+ // whatever the caller writes after having read it is too.
+ let mine:{secret:string;user:string;settings:Row}|null=null;
+ if(s.per_user){if(!a.connection)throw new Error('The source "'+s.id+'" is asked with a user\'s own account: {connection: "<id>"} (connection.connect({source: "'+s.id+'", secret}) makes one; connection.mine({}) lists them).');
+  mine=await (await import('./connections')).keyOf(db,c,s.id,String(a.connection));
+  if(c.seen)c.seen.readers=c.seen.readers===null?[mine.user]:c.seen.readers.filter(x=>x===mine!.user);
+  s.base=String(s.base).replace(/\{([a-z][a-z0-9_]*)\}/g,(_,k)=>String(mine!.settings[k]??''));}
+ else if(a.connection)throw new Error('The source "'+s.id+'" is not asked per user: leave connection out.');
+ const keyName=s.key_name||'USER_KEY';
  if(op.native){
   const lib=(await (await import('./application')).installed()).sources[s.id];if(!lib)throw new Error('The source "'+s.id+'" is answered by a library\'s code, and that library is not installed here.');
-  const got=tableFrom(await lib.run(name,values,exitsFor(lib,s.key_name?[s.key_name]:[])));table=got.table;about=got.about;url=s.base;fetched_at=new Date().toISOString();
+  const got=tableFrom(await lib.run(name,values,exitsFor(lib,s.key_name?[s.key_name]:[],mine?{[keyName]:mine.secret}:{})));table=got.table;about=got.about;url=s.base;fetched_at=new Date().toISOString();
  }else{
   url=addressOf(s,name,params);
-  const got=await fetchFrom({url,paceKey:'source:'+s.id,paceMs:s.pace_ms,freshS:s.fresh_s,...(s.key_name?{key:{name:s.key_name,where:s.key_in||'header:Authorization Bearer'}}:{})});
+  const got=await fetchFrom({url,paceKey:'source:'+s.id,paceMs:s.pace_ms,freshS:mine?0:s.fresh_s,...(mine?{key:{name:keyName,where:s.key_in||'header:Authorization Bearer',value:mine.secret}}:s.key_name?{key:{name:s.key_name,where:s.key_in||'header:Authorization Bearer'}}:{})});
   table=tableOf(got.bytes,op,got.type);fetched_at=got.fetched_at;cached=got.cached;}
- const out:Row={source:s.id,operation:name,licence:String(s.licence||''),url,fetched_at,cached,...(Object.keys(about).length?{about}:{}),columns:columnsOf(table).map(col=>({key:col.key,type:col.type,filled:col.filled})),total:table.rows.length,rows:table.rows.slice(0,limit)};
+ const out:Row={source:s.id,operation:name,licence:String(s.licence||''),...(mine?{connection:String(a.connection),readers:[mine.user]}:{}),url,fetched_at,cached,...(Object.keys(about).length?{about}:{}),columns:columnsOf(table).map(col=>({key:col.key,type:col.type,filled:col.filled})),total:table.rows.length,rows:table.rows.slice(0,limit)};
  return Object.defineProperty(out,'table',{value:table,enumerable:false}) as never;
 }
 // Is the source still as it was described: its own check when it has one (a small real call and what it must give),

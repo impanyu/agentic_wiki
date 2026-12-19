@@ -41,7 +41,7 @@ export async function inspect(db:Db,c:Caller,a:{id?:unknown;class?:unknown}):Pro
 // there is made, one that is there is changed where it differs, one that is the same is left. Only columns the class has
 // as fields are taken (or as {map} says, field ← column); values are read as the field's type. The same rows again
 // change nothing. origin goes into every change record, so each object says where it came from.
-export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:unknown;map?:unknown;reason?:unknown;dry?:unknown;origin:string;numbered:string;create?:unknown;match?:unknown;refs?:unknown}):Promise<Row>{
+export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:unknown;map?:unknown;reason?:unknown;dry?:unknown;origin:string;numbered:string;create?:unknown;match?:unknown;refs?:unknown;readers?:string[];prefix?:string}):Promise<Row>{
  const o=await import('./objects');const table=a.table,columns=columnsOf(table);
  const k=await o.describe(db,c,{name:String(a.class)}) as {class:string;fields:{key:string;type:string;ref?:string}[]};
  const reason=String(a.reason||'').trim();if(reason.length<3)throw new Error('Say why (reason): every change names its reason.');
@@ -74,17 +74,18 @@ export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:
  let unmatched=0,absent=0,unresolved=0;
  for(const [i,row] of table.rows.entries()){
   try{
-   const id=matched&&key?matched.get(norm(row[key]))||'':key?idOf(row[key]):a.numbered+':'+(i+1);
+   const pre=a.prefix||'';      // what belongs to a user is named after them: two users' order 1001 are two objects
+   const id=matched&&key?matched.get(norm(row[key]))||'':key?(idOf(row[key])?pre+idOf(row[key]):''):pre+a.numbered+':'+(i+1);
    if(!id){if(matched){unmatched++;continue;}throw new Error('the key column "'+key+'" is empty');}
    const data:Row={};for(const f of taken){
     const refs=refMaps.get(f.key);if(refs){const raw=row[from(f.key)];if(raw===undefined||raw===null||raw==='')continue;const to=refs.get(norm(raw));if(to)data[f.key]=to;else unresolved++;continue;}
     const v=valueAs(row[from(f.key)],f.type==='number'?'number':f.type==='flag'?'flag':f.type==='date'?'date':'text');
     if(v!==undefined){if(f.type==='number'&&!Number.isFinite(v as number))throw new Error('"'+String(row[from(f.key)])+'" is not a number ('+f.key+')');data[f.key]=v;}}
    const cur=await o.get(db,c,{class:k.class,id}).catch(()=>null) as Row|null;
-   if(!cur){if(a.create===false){absent++;continue;}if(!dry)await o.create(db,c,{class:k.class,id,data,reason:why});created++;}
+   if(!cur){if(a.create===false){absent++;continue;}if(!dry)await o.create(db,c,{class:k.class,id,data,reason:why,...(a.readers?{readers:a.readers}:{})});created++;}
    else{const diff:Row={};for(const f of taken){const v=data[f.key];if(v===undefined)continue;const was=cur[f.key];
      const equal=f.type==='date'?was!==undefined&&was!==null&&Date.parse(String(was))===Date.parse(String(v)):JSON.stringify(was)===JSON.stringify(v);if(!equal)diff[f.key]=v;}
-    if(Object.keys(diff).length){if(!dry)await o.update(db,c,{class:k.class,id,data:diff,reason:why});updated++;}else same++;}
+    if(Object.keys(diff).length){if(!dry)await o.update(db,c,{class:k.class,id,data:diff,reason:why,...(a.readers?{readers:a.readers}:{})});updated++;}else same++;}
   }catch(e){if(failed.length<50)failed.push({row:i+1,error:String((e as Error).message)});else if(failed.length===50)failed.push({row:i+1,error:'… and more'});}
  }
  return {class:k.class,rows:table.rows.length,created,updated,same,failed,...(matched?{unmatched}:{}),...(a.create===false?{absent}:{}),...(refMaps.size?{unresolved}:{}),...(dry?{dry:true}:{}),fields_taken:taken.map(f=>f.key),...(left.length?{columns_left:left,columns_note:'These columns are not fields of '+k.class+': add the fields to the class, or name them with {map}.'}:{}),key:key||'(numbered by row)'};

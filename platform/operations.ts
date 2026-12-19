@@ -33,8 +33,11 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
 
  'resource.check':{layer:'work',id:'optional',args:'{id?}',title:'Read again what the platform runs on (one resource by {id}, or all): what it is, whether it answers, how full it is',
   run:async(db,a)=>(await import('./resources')).check(db,{id:a.id?String(a.id):undefined})},
- 'source.ask':{layer:'io_in',open:true,id:'required',args:'{id, operation, params?, limit?}',title:'Ask a source ({id, operation, params}): the rows it gives now, their columns, where they came from and under what licence; nothing is stored by asking',
+ 'source.ask':{layer:'io_in',open:true,id:'required',args:'{id, operation, params?, limit?, connection?}',title:'Ask a source ({id, operation, params}; {connection} for one asked with a user\'s own account): the rows it gives now, their columns, where they came from and under what licence; nothing is stored by asking',
   run:async(db,a,by)=>(await import('./sources')).ask(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'connection.connect':{layer:'io_in',open:true,personal:true,args:'{source, secret, settings?, user?, note?}',title:'Connect your own account at a source that is asked per user ({source, secret: the key or token it gave you, settings: {"shop": "…"} where its address needs one}); the key is kept sealed and never shown again',run:async(db,a,by)=>(await import('./connections')).connect(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'connection.disconnect':{layer:'io_in',open:true,personal:true,id:'required',args:'{id}',title:'End a connection ({id}): its key is thrown away; what was taken in stays its user\'s',run:async(db,a,by)=>(await import('./connections')).disconnect(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'connection.mine':{layer:'io_in',open:true,personal:true,title:'Your own connections (an administrator sees everyone\'s); never the keys',run:async(db,a,by)=>(await import('./connections')).mine(db,by||{writes:[],sees:[],by:'?'})},
  'source.check':{layer:'io_in',open:true,id:'required',args:'{id}',title:'Is a source still as described ({id}): each operation that needs no parameter is asked once',
   run:async(db,a,by)=>(await import('./sources')).check(db,by||{writes:[],sees:[],by:'?'},a)},
  'source.library':{layer:'io_in',open:true,args:'{q?, limit?}',title:'The sources the installed library offers ({q} finds by words), and which of them are here',run:async(db,a,by)=>(await import('./sources')).library(db,by||{writes:[],sees:[],by:'?'},a)},

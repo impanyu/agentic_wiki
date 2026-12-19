@@ -23,6 +23,8 @@ export async function checkFeed(db:Db,c:Caller,next:Row):Promise<void>{
   for(const p of Object.keys(next.params as Row))if(!(op.params||[]).some(x=>x.name===p))throw new Error('The operation has no parameter "'+p+'". Its parameters: '+((op.params||[]).map(x=>x.name).join(', ')||'(none)')+'.');}
  if(next.map!==undefined&&next.map!==null){if(typeof next.map!=='object'||Array.isArray(next.map))throw new Error('map is an object, field ← column: {"name": "title"}.');
   for(const f of Object.keys(next.map as Row))if(!k.fields.some(x=>x.key===f))throw new Error('map names "'+f+'", which is not a field of '+k.class+'.');}
+ if((s as Row).per_user===true&&!next.connection)throw new Error('The source "'+String(next.source)+'" is asked per user: name whose account with connection (connection.mine({}) lists them).');
+ if((s as Row).per_user!==true&&next.connection)throw new Error('The source "'+String(next.source)+'" is not asked per user: leave connection out.');
  if(next.match!==undefined&&next.match!==null&&String(next.match)!==''&&!k.fields.some(x=>x.key===String(next.match)))throw new Error('match names the field the key column is matched against; "'+String(next.match)+'" is not a field of '+k.class+'.');
  if(next.refs!==undefined&&next.refs!==null){if(typeof next.refs!=='object'||Array.isArray(next.refs))throw new Error('refs is an object: {"country": {"by": "iso2"}} — the ref field, and the field of the class it points to that the source gives.');
   for(const f of Object.keys(next.refs as Row))if(!(k.fields as {key:string;type?:string}[]).some(x=>x.key===f&&x.type==='ref'))throw new Error('refs names "'+f+'", which is not a ref field of '+k.class+'.');}
@@ -34,10 +36,10 @@ export async function run(db:Db,c:Caller,a:{id?:unknown;dry?:unknown;reason?:unk
  const f=await o.get(db,c,{class:'feed',id:String(a.id||'')}) as Row;
  const started=new Date().toISOString();let result:Row;
  try{
-  const got=await ask(db,c,{id:f.source,operation:f.operation,params:f.params,limit:1});
+  const got=await ask(db,c,{id:f.source,operation:f.operation,params:f.params,limit:1,...(f.connection?{connection:f.connection}:{})});const owner=(got as Row).readers as string[]|undefined;
   const src=await o.get(db,c,{class:'source',id:String(f.source)}) as Row;const trial=String(src.status||'trial')==='trial';
   const table=trial&&got.table.rows.length>200?{...got.table,rows:got.table.rows.slice(0,200)}:got.table;
-  const taken=await takeRows(db,c,{class:String(f.class),table,key:f.key||undefined,map:f.map||undefined,match:f.match||undefined,refs:f.refs||undefined,...(f.create===false?{create:false}:{}),reason:String(a.reason||'fed from the source'),dry:a.dry===true,
+  const taken=await takeRows(db,c,{class:String(f.class),table,key:f.key||undefined,map:f.map||undefined,match:f.match||undefined,refs:f.refs||undefined,...(f.create===false?{create:false}:{}),...(owner?{readers:owner,prefix:owner[0]+':'}:{}),reason:String(a.reason||'fed from the source'),dry:a.dry===true,
    origin:'from the source '+f.source+', '+f.operation+'; feed '+f.id+(got.licence?'; licence: '+got.licence:''),numbered:String(f.source)+'.'+String(f.operation)});
   result={ok:true,feed:f.id,source:f.source,operation:f.operation,url:got.url,fetched_at:got.fetched_at,licence:got.licence,...taken,...(trial&&got.table.rows.length>200?{trial:'The source is on trial: 200 of '+got.table.rows.length+' rows were taken. Turn the source on to take them all.'}:{})};
  }catch(e){result={ok:false,feed:f.id,source:f.source,operation:f.operation,problem:String((e as Error).message)};}
