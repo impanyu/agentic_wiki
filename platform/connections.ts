@@ -54,7 +54,10 @@ export async function disconnect(db:Db,c:Caller,a:{id?:unknown}):Promise<Row>{
 export async function mine(db:Db,c:Caller):Promise<Row>{
  const me=personOf(c);const all=c.writes.includes('work');
  const rows=(await db.query<{id:string;data:Row}>(`select id, data from objects where kind='connection' order by id limit 1000`)).rows.map(r=>({id:r.id,...r.data} as Row)).filter(r=>all||r.user===me);
- return {total:rows.length,rows:rows.map(shown)};
+ // and the sources an account can be connected at, with the settings each address needs
+ const offered=(await db.query<{id:string;data:Row}>(`select id, data from objects where kind='source' and data->>'per_user'='true' and coalesce(data->>'status','trial')<>'off' order by id limit 500`)).rows
+  .map(r=>({id:r.id,title:r.data.title||r.id,needs:[...String(r.data.base||'').matchAll(/\{([a-z][a-z0-9_]*)\}/g)].map(m=>m[1]),note:r.data.note||''}));
+ return {total:rows.length,rows:rows.map(shown),offered};
 }
 // For the door only: the key of a connection, whose it is, and its settings.
 export async function keyOf(db:Db,c:Caller,sourceId:string,id:string):Promise<{secret:string;user:string;settings:Row}>{

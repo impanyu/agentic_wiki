@@ -84,9 +84,9 @@ function start(){if(!KEY){$('signin').hidden=false;$('app').hidden=true;return}
 $('enter').addEventListener('click',function(){KEY=$('key').value.trim();sessionStorage.setItem('adp_key',KEY);$('key').value='';$('signerr').textContent='';start()});
 $('key').addEventListener('keydown',function(e){if(e.key==='Enter')$('enter').click()});
 $('leave').addEventListener('click',function(){KEY='';sessionStorage.removeItem('adp_key');ME=null;start()});
-var TABS=[['shell','Shell'],['classes','Classes and objects'],['files','Files'],['sources','Sources'],['jobs','Jobs'],['activity','Activity'],['users','Users']];
-function nav(){var n=clear($('nav'));TABS.forEach(function(t){if(t[0]==='users'&&!ME.admin)return;if((t[0]==='shell'||t[0]==='files')&&!ME.writes.length)return;n.appendChild(el('button',{text:t[1],class:TAB===t[0]?'on':null,on:{click:function(){go(t[0])}}}))})}
-function go(tab){TAB=tab;if(tab==='shell'&&!ME.writes.length)TAB='classes';nav();var m=clear($('main'));({shell:shellTab,files:filesTab,sources:sourcesTab,classes:classesTab,jobs:jobsTab,activity:activityTab,users:usersTab})[TAB](m)}
+var TABS=[['shell','Shell'],['classes','Classes and objects'],['files','Files'],['sources','Sources'],['accounts','My accounts'],['jobs','Jobs'],['activity','Activity'],['users','Users']];
+function nav(){var n=clear($('nav'));TABS.forEach(function(t){if(t[0]==='users'&&!ME.admin)return;if((t[0]==='shell'||t[0]==='files'||t[0]==='sources'||t[0]==='jobs')&&!ME.writes.length)return;n.appendChild(el('button',{text:t[1],class:TAB===t[0]?'on':null,on:{click:function(){go(t[0])}}}))})}
+function go(tab){TAB=tab;if(tab==='shell'&&!ME.writes.length)TAB='classes';nav();var m=clear($('main'));({shell:shellTab,files:filesTab,sources:sourcesTab,accounts:accountsTab,classes:classesTab,jobs:jobsTab,activity:activityTab,users:usersTab})[TAB](m)}
 
 // ── the shell ──
 var HIST=[];try{HIST=JSON.parse(localStorage.getItem('adp_hist')||'[]')}catch(e){}
@@ -222,19 +222,38 @@ function sourcesTab(m){m.appendChild(el('h2',{text:'Sources'}));
    box.appendChild(out)})}).catch(function(e){fail(box,e)})}
  function show(sid){clear(right);call('source.get',{id:sid}).then(function(x){
    right.appendChild(el('h3',{text:(x.title||x.id)+' · '+(x.status||'trial')}));
-   right.appendChild(el('div',{class:'muted',text:x.base+(x.licence?' · licence: '+x.licence:' · no licence said yet')+(x.key_name?' · key: '+x.key_name:'')}));
+   right.appendChild(el('div',{class:'muted',text:x.base+(x.licence?' · licence: '+x.licence:' · no licence said yet')+(x.per_user?' · asked with a user\'s own account':x.key_name?' · key: '+x.key_name:'')}));
+   var conn=x.per_user?el('input',{placeholder:'connection, e.g. '+sid+'.<user>'}):null;
    var ops=x.operations||{},names=Object.keys(ops).sort();
    right.appendChild(table(names.map(function(n){var o=ops[n];return {operation:n,path:o.path,parameters:(o.params||[]).map(function(p){return p.name+(p.required?'*':'')}).join(', '),means:o.means||''}}),['operation','path','parameters','means']));
    if(names.length){var op=el('select',{},names.map(function(n){return el('option',{value:n,text:n})})),ps=el('input',{class:'grow',placeholder:'parameters, as JSON: {"year": 2026}'}),res=el('div');
-    right.appendChild(el('div',{class:'row'},[op,ps,el('button',{class:'act primary',text:'Ask',on:{click:function(){clear(res);try{var a={id:sid,operation:op.value,limit:20};if(ps.value.trim())a.params=JSON.parse(ps.value);
+    right.appendChild(el('div',{class:'row'},[op,ps].concat(conn?[conn]:[]).concat([el('button',{class:'act primary',text:'Ask',on:{click:function(){clear(res);try{var a={id:sid,operation:op.value,limit:20};if(ps.value.trim())a.params=JSON.parse(ps.value);if(conn&&conn.value.trim())a.connection=conn.value.trim();
       res.appendChild(said('source.ask('+JSON.stringify(a)+')'));call('source.ask',a).then(function(r){res.appendChild(el('div',{class:'muted',text:r.total+' rows · '+r.url+(r.cached?' · from a moment ago':'')}));
        res.appendChild(table(r.columns.map(function(c){return {column:c.key,type:c.type,filled:c.filled}}),['column','type','filled']));res.appendChild(table(r.rows.map(function(w){var o={};Object.keys(w).slice(0,8).forEach(function(k){o[k]=typeof w[k]==='object'&&w[k]!==null?JSON.stringify(w[k]):w[k]});return o})))}).catch(function(e){fail(res,e)})}catch(e){fail(res,e)}}}}),
-     el('button',{class:'act',text:'Check all',on:{click:function(){clear(res);res.appendChild(said('source.check({id: "'+sid+'"})'));call('source.check',{id:sid}).then(function(r){res.appendChild(table(r.operations.map(function(o){return {operation:o.operation,asked:o.asked?'yes':'no',ok:o.asked?(o.ok?'yes':'no'):'',rows:o.rows==null?'':o.rows,note:o.problem||o.why||''}}),['operation','asked','ok','rows','note']))}).catch(function(e){fail(res,e)})}}})]));
+     el('button',{class:'act',text:'Check all',on:{click:function(){clear(res);res.appendChild(said('source.check({id: "'+sid+'"})'));call('source.check',{id:sid}).then(function(r){res.appendChild(table(r.operations.map(function(o){return {operation:o.operation,asked:o.asked?'yes':'no',ok:o.asked?(o.ok?'yes':'no'):'',rows:o.rows==null?'':o.rows,note:o.problem||o.why||''}}),['operation','asked','ok','rows','note']))}).catch(function(e){fail(res,e)})}}})])));
     right.appendChild(res)}
    var fb=el('div');right.appendChild(fb);feeds(fb,sid)}).catch(function(e){fail(right,e)})}
  call('source.list',{limit:500,sort:'id'}).then(function(r){
    if(!(r.rows||[]).length){left.appendChild(el('p',{class:'muted',text:'No source yet.'}));feeds(right,'');return}
    left.appendChild(table(r.rows.map(function(x){return {id:x.id,status:x.status||'trial',operations:Object.keys(x.operations||{}).length}}),['id','status','operations'],function(row){show(row.id)}));feeds(right,'')}).catch(function(e){fail(left,e)})}
+
+// ── a person's own accounts at sources asked per user ──
+function accountsTab(m){m.appendChild(el('h2',{text:'My accounts'}));
+ m.appendChild(el('p',{class:'note',text:'Some sources hold what is yours — your shop, your drive. Connect your account with the key or token that source gave you. The key is kept sealed and is never shown again; what is brought in through it is yours alone to read.'}));
+ var list=el('div'),form=el('div');m.appendChild(list);m.appendChild(form);
+ function load(){clear(list);clear(form);call('connection.mine',{}).then(function(r){
+   list.appendChild(table((r.rows||[]).map(function(x){return {id:x.id,source:x.source,user:x.user,settings:JSON.stringify(x.settings||{}),status:x.status,since:String(x.connected_at||'').slice(0,10)}}),['id','source','user','settings','status','since'],function(row){
+     if(row.status!=='on')return;if(!confirm('End the connection '+row.id+'? Its key is thrown away; what was brought in stays.'))return;call('connection.disconnect',{id:row.id}).then(load).catch(function(e){fail(list,e)})}));
+   if((r.rows||[]).some(function(x){return x.status==='on'}))list.appendChild(el('p',{class:'muted',text:'Click a connection to end it.'}));
+   var off=r.offered||[];form.appendChild(el('h3',{text:'Connect an account'}));
+   if(!off.length){form.appendChild(el('p',{class:'muted',text:'No source here is asked with a user\'s own account yet.'}));return}
+   var src=el('select',{},off.map(function(s){return el('option',{value:s.id,text:s.title+' ('+s.id+')'})})),sets=el('span'),key=el('input',{type:'password',class:'grow',placeholder:'The key or token the source gave you',autocomplete:'off'}),res=el('div');
+   function needs(){clear(sets);var s=off.filter(function(x){return x.id===src.value})[0];(s?s.needs:[]).forEach(function(n){sets.appendChild(el('input',{placeholder:n,'data-name':n}))})}
+   src.addEventListener('change',needs);needs();
+   form.appendChild(el('div',{class:'row'},[src,sets,key,el('button',{class:'act primary',text:'Connect',on:{click:function(){clear(res);var st={};Array.prototype.forEach.call(sets.querySelectorAll('input'),function(i){if(i.value.trim())st[i.getAttribute('data-name')]=i.value.trim()});
+     var secret=key.value;key.value='';res.appendChild(said('connection.connect({source: "'+src.value+'", settings: '+JSON.stringify(st)+', secret: …})'));
+     call('connection.connect',{source:src.value,settings:st,secret:secret}).then(load).catch(function(e){fail(res,e)})}}})]));form.appendChild(res)}).catch(function(e){fail(list,e)})}
+ load()}
 
 // ── jobs ──
 function jobsTab(m){m.appendChild(el('h2',{text:'Jobs'}));
