@@ -23,6 +23,8 @@ case "${1:-status}" in
   sha=${2:?usage: rankwiki.sh deploy <sha>}
   cd "$DIR" && git fetch -q origin rankwiki && git checkout -q "$sha"
   SERVICE=rankwiki APP_PORT=3002 DATA_DIR=$DIR/data sh scripts/deploy/install-release.sh "$sha"
+  # Paused (data/paused exists): only the site is served; the worker and the team workers stay stopped.
+  if [ -f "$DIR/data/paused" ]; then echo "paused: worker and team workers left stopped (remove $DIR/data/paused to resume)"; exit 0; fi
   # The background processes: the worker (model scheduler, maintenance) and the team workers.
   sudo systemctl restart rankwiki-worker || true
   # Team workers run from their own copy of a release and keep it until told: "teams" drains them (no new tasks,
