@@ -1,10 +1,9 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdirSync} from 'node:fs';import {emitPlatform} from './_platform.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {scratch} from './_emit.mjs';
 // The platform on its own: a database with nothing in it, the platform's own schema, and no application installed.
 // Everything here is done in the platform's language — a class with fields and methods, a class that extends it,
 // objects, a job started by a message — which is what makes the platform general: an application is what is
 // written on it, not what it is made of.
-const out=new URL('../node_modules/.cache/platform-alone-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
-const at=f=>import(new URL('platform/'+f+'.mjs',out).href);
+const {at}=scratch('alone-test');
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.kind='pglite';db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));db.close=async()=>{};
 const schema=await at('schema'),o=await at('objects'),jobs=await at('jobs'),app=await at('application'),layers=await at('layers');
 const data=layers.callerFor('data','tester:1'),manager=layers.callerFor('work','tester:2');

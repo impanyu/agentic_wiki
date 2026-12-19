@@ -1,8 +1,7 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdirSync} from 'node:fs';import {emitPlatform} from './_platform.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {scratch} from './_emit.mjs';
 // The platform as a service of its own: its own database, its own users and keys, and the shell over HTTP — with no
 // application and no agent. A person with a key does everything an agent would, in the same language.
-const out=new URL('../node_modules/.cache/platform-server-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
-const at=f=>import(new URL('platform/'+f+'.mjs',out).href);
+const {at}=scratch('server-test');
 const {openDb}=await at('open'),{serve}=await at('server'),access=await at('access'),layers=await at('layers');
 const db=await openDb({memory:true});const s=await serve(db,{});test.after(async()=>{await s.close();await db.close();});
 const ask=async(path,key,body)=>{const r=await fetch('http://127.0.0.1:'+s.port+path,{method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,...await r.json()};};

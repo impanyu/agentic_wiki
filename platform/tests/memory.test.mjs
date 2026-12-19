@@ -1,8 +1,7 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
-// The memory with a ceiling (platform/memory.ts; the sources' instance is app/raw/memory.ts): one load per key, age limits, and a ceiling that drops what was used longest ago.
-const out=new URL('../node_modules/.cache/raw-memory-test/',import.meta.url);mkdirSync(out,{recursive:true});
-writeFileSync(new URL('memory.mjs',out),ts.transpileModule(readFileSync(new URL('../platform/memory.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
-const mem=(await import(new URL('memory.mjs',out).href)).createMemory(1e6);const m={remembered:mem.remembered,forget:mem.forget,memoryUse:mem.use};
+import test from 'node:test';import assert from 'node:assert/strict';import {scratch} from './_emit.mjs';
+// The memory with a ceiling (memory.ts): one load per key, age limits, and a ceiling that drops what was used longest ago.
+const {at,out}=scratch('memory-test');
+const mem=(await at('memory')).createMemory(1e6);const m={remembered:mem.remembered,forget:mem.forget,memoryUse:mem.use};
 const rows=n=>Array.from({length:n},(_,i)=>({id:'row-'+i,name:'A name of some length '+i,value:i}));
 
 test('a value is loaded once per key, shared by concurrent callers, and loaded again past its age',async()=>{
@@ -34,7 +33,7 @@ test('fresh makes the value again; a value the caller will not keep is returned 
  assert.equal((await m.remembered('q',60_000,load)).n,3);
 });
 test('a named memory is one per process, however many times the module is loaded',async()=>{
- const again=await import(new URL('memory.mjs?copy=2',out).href);const first=await import(new URL('memory.mjs',out).href);
+ const again=await import(new URL('platform/memory.mjs?copy=2',out).href);const first=await import(new URL('platform/memory.mjs',out).href);
  assert.notEqual(again,first);assert.equal(again.sharedMemory('t',1e6),first.sharedMemory('t',5e6));
  await first.sharedMemory('t',1e6).remembered('k',60_000,async()=>7);assert.equal(await again.sharedMemory('t',1e6).remembered('k',60_000,async()=>8),7);
 });
