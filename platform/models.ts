@@ -102,6 +102,15 @@ export async function extract(db:Db,c:Caller,a:{text?:unknown;fields?:unknown;ab
  for(const f of fields){const v=held(r.value[f.key],f.type||'text');if(v===undefined)missing.push(f.key);else values[f.key]=v;}
  return {values,missing,by:'model',model:r.model};
 }
+// Think: a conversation continued by one answer. This is what an agent (agent.ts) decides with; a program may ask it
+// too, and then does what it will with the words.
+export async function think(db:Db,by:string,messages:{role:string;content:string}[]):Promise<{text:string;model:string}>{
+ const r=await ask(db,'think',by,async m=>{
+  const res=await post(m,'/chat/completions',{model:m.settings?.model,temperature:0,messages});
+  const out=String(((res.choices as Row[]|undefined)?.[0]?.message as Row|undefined)?.content||'');if(!out.trim())throw new Error('it answered nothing');
+  return {value:out,tin:tokens(res,'prompt_tokens'),tout:tokens(res,'completion_tokens')};});
+ return {text:r.value,model:r.model};
+}
 // Numbers that stand for the meaning of each text, for finding what is near in meaning.
 export async function embed(db:Db,c:Caller,a:{texts?:unknown}):Promise<{vectors:number[][];by:'model';model:string}>{
  const texts=(Array.isArray(a.texts)?a.texts:[]).map(String);if(!texts.length||texts.length>256)throw new Error('texts is 1 to 256 texts.');

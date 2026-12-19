@@ -50,9 +50,12 @@ export function serve(db:Db,o:{port?:number;host?:string;runJobs?:boolean}={}):P
    return send(404,{ok:false,error:'There is POST /run, POST /call, GET /classes, GET /me, GET /health and the console at /.'});
   }catch(e){const status=Number((e as {status?:number}).status)||400;send(status,{ok:false,error:String((e as Error).message||e)});}
  });
+ // agents, when they are on: every so often each takes what waits in its queue
+ let agents:ReturnType<typeof setInterval>|undefined,busy=false;
+ if(o.runJobs&&process.env.PLATFORM_AGENTS==='on')agents=setInterval(()=>{if(busy)return;busy=true;void import('./agent').then(m=>m.work(db,{})).catch(e=>console.error('[platform] agents',(e as Error).message)).finally(()=>{busy=false;});},Number(process.env.PLATFORM_AGENT_TICK_MS)||20_000);
  let timer:ReturnType<typeof setInterval>|undefined;
  if(o.runJobs){const tick=async()=>{try{await (await import('./jobs')).dispatch(db);}catch(e){console.error('[platform] jobs',(e as Error).message);}};timer=setInterval(()=>void tick(),Number(process.env.PLATFORM_JOB_TICK_MS)||5000);timer.unref?.();}
  return new Promise((resolve,reject)=>{server.once('error',reject);
   server.listen(o.port??0,o.host??'127.0.0.1',()=>{const a=server.address();resolve({server,port:typeof a==='object'&&a?a.port:0,
-   close:()=>new Promise<void>(r=>{if(timer)clearInterval(timer);server.close(()=>r());})});});});
+   close:()=>new Promise<void>(r=>{if(timer)clearInterval(timer);if(agents)clearInterval(agents);server.close(()=>r());})});});});
 }
