@@ -66,3 +66,9 @@ job data.note_change on account.changed {
  if(!lines.length)console.log(JSON.stringify((await db.query('select kind,pool,target,status,result from work_tasks')).rows).slice(0,1200));
  assert.ok(lines.some(l=>l.account==='a1'&&l.note==='Ada has 16'),JSON.stringify(lines));
 });
+
+test('with no application the platform has one agent per layer, named after its layer, and each layer\'s work goes to it',async()=>{
+ const {installed,agentsOf,queuesOf}=await at('application');const app=await installed();
+ assert.deepEqual(agentsOf(app).map(a=>a.id),['io_in','data','refine','io_out','audit','work']);
+ assert.deepEqual(queuesOf(app),{io_in:'io_in',data:'data',refine:'refine',io_out:'io_out',audit:'audit',work:'work'});
+});

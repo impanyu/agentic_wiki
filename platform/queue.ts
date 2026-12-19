@@ -1,11 +1,11 @@
 import type {Queryable,Db} from './db';import {installed} from './application';
 // The work queue. A task is one piece of agent work: a kind (what to do), a target (a class key of the class tree, or a
-// page — a topic slug of the site map), a pool (who does it), a priority. One waiting task per kind and target: asking
+// page), a pool (who does it), a priority. One waiting task per kind and target: asking
 // again adds the request to the waiting task (its payload's requests). Work being processed is never joined: what is
 // asked meanwhile waits as a new task, taken only after the one in progress ends (one agent per object at a time).
 // A pool is the queue of one recipient: an agent (its id: the five the platform starts with, and any agent object the
 // manager adds), a job (its id, which always has a dot: layer.name — platform/jobs.ts fills and empties those), or
-// "admin" (the people who administer the site). One waiting task per pool, kind and target.
+// "admin" (the people who administer the platform). One waiting task per pool, kind and target.
 export type Pool=string;
 export type Task={id:string;kind:string;pool:Pool;target:string;priority:number;status:string;payload:Record<string,unknown>;parent_id:string|null;requested_by:string;attempts:number;result:Record<string,unknown>|null;created_at:string};
 // In SQL: the work of agents (and people), not the runs of jobs.

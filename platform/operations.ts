@@ -25,7 +25,7 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
    const args=(a.args&&typeof a.args==='object'&&!Array.isArray(a.args)?a.args:{}) as Record<string,Value>;
    return (await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...args},by:by?.by||'job'}))||{running:true,note:'The job is already running; task.list({where: {pool: "'+job.id+'"}, sort: "-started_at"}) shows its runs.'};}},
  'message.send':{layer:'work',open:true,title:'Send a message ({topic, to?, target, body, priority}): published to every subscriber of the topic, or to one layer when {to} names it',
-  run:async(db,a,c)=>{if(String(a.to||'')==='admin'&&!c?.writes.includes('work'))throw new Error('Only the manager (the work layer) writes to the site\'s administrators. Tell the manager what you found and it decides: emit request({to: "work", about: "<an object>", body: {…}}).');
+  run:async(db,a,c)=>{if(String(a.to||'')==='admin'&&!c?.writes.includes('work'))throw new Error('Only the manager (the work layer) writes to the administrators. Tell the manager what you found and it decides: emit request({to: "work", about: "<an object>", body: {…}}).');
    return (await import('./jobs')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
    body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0});}},
 

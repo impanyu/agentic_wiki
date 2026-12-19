@@ -1,6 +1,6 @@
 import {authored,type Db as EntityDb,type Queryable} from './db';
 import {check,run,type RunResult,type Value} from './language/interpreter';
-import {callerFor,LAYERS,type Layer} from './layers';import {installed,operationsFor} from './application';
+import {callerFor,LAYERS,type Layer} from './layers';import {installed,operationsFor,agentsOf,queuesOf} from './application';
 // Jobs: stored scripts with triggers. One runner and one dispatcher serve the platform's own programs
 // (./builtin.ts) and the scripts agents write. Three ways a job starts:
 //   {every:"15m"}        a timer (m, h, d)
@@ -91,7 +91,7 @@ export async function emit(db:Queryable,name:string,payload:Row={},priority=50,m
   const agents=(await db.query<{id:string}>(`select id from objects where kind='agent' and data->'listens' ? $1 and coalesce(data->>'status','active') <> 'paused'`,[name])).rows;
   if(agents.length){const {enqueue}=await import('./queue');
    for(const a of agents){if(String(payload.from||'').startsWith(a.id+':')||payload.queue===a.id)continue;
-    await enqueue(db,{kind:'message',pool:a.id as 'keeper',target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message'),message:mid});}}
+    await enqueue(db,{kind:'message',pool:a.id,target:name+(object?':'+object:''),priority,payload:{...payload,topic:name,about:object},requestedBy:String(payload.from||'message'),message:mid});}}
  }catch(e){console.error('[jobs] publish failed',name,(e as Error).message);}
 }
 type QueueRow={id:string;priority:number;attempts:number;created_at:string;payload:{topic?:string;objects?:Record<string,number>;merged?:number;last_at?:string}};
@@ -124,14 +124,11 @@ export async function jobQueue(db:EntityDb,id:string){
 // A message carries the chain that caused it; a chain longer than MAX_CHAIN is refused (a loop).
 export const MAX_CHAIN=8;
 export type Sent={topic:string;message?:number;queued:{agents?:string;task?:string;created?:boolean};jobs:boolean;refused?:string};
-// The layer names and the agent queue of each.
-export const QUEUES:Record<string,'keeper'|'collector'|'editor'|'reviewer'|'manager'>={io_in:'keeper',data:'collector',refine:'collector',io_out:'editor',audit:'reviewer',work:'manager',
- keeper:'keeper',collector:'collector',editor:'editor',reviewer:'reviewer',manager:'manager'};
 // Two ways to send, one message either way:
 //   · no receiver: the message is published; the router delivers a copy to every queue subscribed to its topic
 //     (the agents of the layer that does that kind of work, every job listening) — one to many, by the subscriptions;
 //   · {to: "io_out"}: the message goes to that layer's agents only.
-// The queue of the site's administrators (people).
+// The queue of the administrators (people).
 export const ADMIN='admin';
 // How much may wait in one queue before the platform's own lesser messages are no longer added to it.
 export const QUEUE_FULL=Number(process.env.QUEUE_FULL)||400;
@@ -155,9 +152,9 @@ export async function send(db:Queryable,m:{topic:string;to?:string;target?:strin
  const target=String(m.target||'');const body=m.body||{};const out:Sent={topic,queued:{},jobs:true};
  const kind=(await installed()).workKinds[topic];
  if(m.to){
-  // to: a layer (its agent), one agent by its id, or the people who administer the site ("admin": a queue no agent
+  // to: a layer (its agent), one agent by its id, or the people who administer the platform ("admin": a queue no agent
   // takes from; the admin page shows it and an administrator answers there). Only the manager writes to the people.
-  const pool:string|undefined=String(m.to)===ADMIN?ADMIN:QUEUES[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
+  const pool:string|undefined=String(m.to)===ADMIN?ADMIN:queuesOf(await installed())[String(m.to)]||(await db.query<{id:string}>(`select id from objects where kind='agent' and id=$1`,[String(m.to)])).rows[0]?.id;
   if(!pool)throw new Error('to: a layer (io_in, data, refine, io_out, audit, work) or the id of an agent (agent.list({}) lists them).');
   if(pool!==ADMIN&&(await db.query(`select 1 from objects where kind='agent' and id=$1 and data->>'status'='paused'`,[pool])).rows.length)throw new Error('The agent "'+pool+'" is paused and takes no work: nothing was sent. Ask the manager (to: "work").');
   // A queue that is full takes no more of the platform's own lesser messages (the next check finds the problem again).
@@ -222,8 +219,6 @@ export async function setJob(db:EntityDb,input:{id:string;layer?:string;title?:s
 }
 // The platform's own jobs, written to the table at start. A job someone changed keeps the change (its default is
 // stored beside it and can be restored); an untouched one follows the code.
-const AGENTS:[string,string[],string][]=[['guide',['io_out'],'Receives what readers type: leads them to the page that answers it (with the parameters its page class declares), asks the editors for a page that is missing, passes a reported problem to the manager. It answers readers while they wait; it has no queue.'],['keeper',['io_in'],'Keeps the sources: studies them, repairs them, watches their health.'],['collector',['data','refine'],'Collects and refines the data of each class.'],
- ['editor',['io_out'],'Builds and maintains what readers see.'],['reviewer',['audit'],'Checks the data and the pages and says what is wrong.'],['manager',['work'],'Plans the work and settles disputes.']];
 const LAYER_ROWS:[string,string,string][]=[['io_in','The way in of the I/O layer: what comes from outside — the studied sources and their operations, files, what people and programs send. It is stored in the data layer; nothing goes from here straight to the way out.','its own layer'],['data','The classes and their objects, collected from the sources.','its own layer'],
  ['refine','What is worked out from the data: measures, indexes, cleaned and merged data.','its own layer'],['io_out','The way out of the I/O layer: what people, programs and agents outside are given — pages, APIs, answers, the query service. It shows what the data layer holds.','its own layer'],
  ['audit','Checks the other layers and says what is wrong; fills in its own yes/no fields on their objects.','its own layer, and its yes/no fields on other layers\' objects'],['work','The manager: agents, jobs, classes and the order of work.','every layer']];
@@ -242,9 +237,9 @@ export async function syncBuiltins(db:EntityDb):Promise<{jobs:number;problems:st
  }
  await db.query(`delete from jobs where owner in ('platform','project') and not (id = any($1::text[]))`,[BUILTIN.map(b=>b.id)]);
  // The agents the platform runs, as objects of class "agent" (the manager changes what they listen to).
- for(const [id,works_in,does] of AGENTS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('agent',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do nothing`,[id,JSON.stringify({works_in,does,listens:[],status:'active'})]);
+ for(const {id,works_in,does} of agentsOf(app))await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('agent',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do nothing`,[id,JSON.stringify({works_in,does,listens:[],status:'active'})]);
  // The layers, as objects of class "layer".
- for(const [id,does,writes] of LAYER_ROWS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('layer',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do update set data=excluded.data`,[id,JSON.stringify({does,writes,agent:QUEUES[id]})]);
+ for(const [id,does,writes] of LAYER_ROWS)await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('layer',$1,$2::jsonb,'platform','platform') on conflict (kind,id) do update set data=excluded.data`,[id,JSON.stringify({does,writes,agent:queuesOf(app)[id]})]);
  if(problems.length)console.error('[jobs] built-in jobs with problems:',problems.join(' | '));
  return {jobs:BUILTIN.length-problems.length,problems};
 }
@@ -302,7 +297,7 @@ async function reportFailure(db:EntityDb,job:Job,status:string,r:RunResult,runId
  if((await db.query(`select 1 from work_tasks where kind='message' and target=$1 and created_at > now() - interval '1 day' limit 1`,[target])).rows.length)return;
  const {enqueue}=await import('./queue');
  // What the layer's agent cannot fix goes up to the manager (a request); what the manager cannot, to the operators (an issue).
- const pool=QUEUES[job.layer]||'manager';
+ const pool=queuesOf(await installed())[job.layer];
  await enqueue(db,{kind:'message',pool,target,priority:60,requestedBy:'platform',
   payload:{topic:'job.failed',about:job.id,layer:job.layer,what:'The job '+job.id+' failed three runs in a row. Read its last runs (task.list {"where":{"pool":"'+job.id+'"},"sort":"-started_at","limit":3}) and the job (job.get {"id":"'+job.id+'"}); then correct its script or schedule (class.define) or pause it (job.update). '+(pool==='manager'?'What only people can fix (a source that changed for good, a key, the platform itself), put before the administrators: request.emit {"to":"admin","about":"'+job.id+'","body":{"title":…,"tried":…,"cannot":…,"needed":…}}.':'What you cannot fix, pass to the manager: request.emit {"to":"work","about":"'+job.id+'","body":{…what you found…}}.'),last:detail.slice(0,1200)}});
 }
