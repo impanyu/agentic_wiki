@@ -120,8 +120,8 @@ test('every built-in job parses, calls only operations of its own layer, and has
  // Every operation is an action of a class, named "<class>.<action>": no layer names as prefixes.
  for(const k of Object.keys(OPS)){assert.match(k,/^[a-z][a-z_]*\.[a-z][a-z_]*$/);assert.ok(!['data','refine','audit','work','msg','obj'].includes(k.split('.')[0]),k);}
  // A layer runs its own operations; the manager runs every one.
- assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('source')).ok,true);assert.equal(check('page.rebuild({})\nsource.check({})',toolsFor('work')).ok,true);
- assert.equal(check('message.send({pool:"manager",kind:"x"})',toolsFor('source')).ok,true);
+ assert.equal(check('page.rebuild({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('data')).ok,false);assert.equal(check('source.check({})',toolsFor('io_in')).ok,true);assert.equal(check('page.rebuild({})\nsource.check({})',toolsFor('work')).ok,true);
+ assert.equal(check('message.send({pool:"manager",kind:"x"})',toolsFor('io_in')).ok,true);
 });
 test('a built-in pipeline goes on after a failing step and stops with the failures; an event job reads its events',async()=>{
  const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const by=id=>BUILTIN.find(b=>b.id===id).script;

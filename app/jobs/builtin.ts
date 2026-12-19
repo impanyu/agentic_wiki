@@ -11,16 +11,16 @@ const steps=(lines:[string,string][])=>'let out = {}\nlet failed = []\n'+lines.m
 
 const FRAMEWORK_JOBS:Builtin[]=[
  // ───────────── source layer ─────────────
- {id:'source.daily_check',layer:'source',title:'Daily: sync the specifications, check every source live, map stored source names',triggers:[{every:'1d'}],
+ {id:'source.daily_check',layer:'io_in',title:'Daily: sync the specifications, check every source live, map stored source names',triggers:[{every:'1d'}],
   script:`source.sync({})
 let checked = source.check({})
 let names = source.map_names({})
 if (len(checked.failed) > 0) { print(str(len(checked.failed)) + " sources failed their check") }
 return {checked: checked.checked, failed: len(checked.failed), names: names}
 `},
- {id:'source.health',layer:'source',title:'Hourly: health figures of the sources in use; profile new candidates',triggers:[{every:'1h'}],
+ {id:'source.health',layer:'io_in',title:'Hourly: health figures of the sources in use; profile new candidates',triggers:[{every:'1h'}],
   script:steps([['registry','source_profile.refresh({})'],['onboard','source_profile.onboard({})']])},
- {id:'source.site_index',layer:'source',title:'Read pending pages of known source sites',triggers:[{every:'1m'}],script:'return source.read_sites({budgetMs: 50000})\n'},
+ {id:'source.site_index',layer:'io_in',title:'Read pending pages of known source sites',triggers:[{every:'1m'}],script:'return source.read_sites({budgetMs: 50000})\n'},
 
  // ───────────── data layer ─────────────
  {id:'data.collect',layer:'data',title:'Run the collection rules that are due',triggers:[{every:'1m'}],script:'return recipe.run_due({})\n'},
@@ -43,12 +43,12 @@ return done
  {id:'refine.composites',layer:'refine',title:'Hourly: composite scores on a 0–100 scale',triggers:[{every:'1h'}],script:'return measure.rescale({})\n'},
 
  // ───────────── presentation ─────────────
- {id:'page.rebuild',layer:'present',title:'Rebuild pages whose data changed',triggers:[{every:'1m'}],script:'return page.rebuild({})\n'},
- {id:'page.directory_counts',layer:'present',title:'Counts on the directory pages',triggers:[{every:'3m'}],script:'return topic.count({})\n'},
- {id:'page.translation',layer:'present',title:'Keep content translation running',triggers:[{every:'1m'}],script:'return translation.run({})\n'},
- {id:'page.landing_translation',layer:'present',title:'Hourly: landing pages translated ahead of readers',triggers:[{every:'1h'}],script:'return translation.queue_landing({})\n'},
- {id:'page.introductions',layer:'present',title:'Introductions and pictures of entities',triggers:[{every:'1m'}],script:'return page.write_intros({})\n'},
- {id:'page.directory_text',layer:'present',title:'Hourly: descriptions of directory nodes',triggers:[{every:'1h'}],script:'return topic.describe({limit: 60})\n'},
+ {id:'page.rebuild',layer:'io_out',title:'Rebuild pages whose data changed',triggers:[{every:'1m'}],script:'return page.rebuild({})\n'},
+ {id:'page.directory_counts',layer:'io_out',title:'Counts on the directory pages',triggers:[{every:'3m'}],script:'return topic.count({})\n'},
+ {id:'page.translation',layer:'io_out',title:'Keep content translation running',triggers:[{every:'1m'}],script:'return translation.run({})\n'},
+ {id:'page.landing_translation',layer:'io_out',title:'Hourly: landing pages translated ahead of readers',triggers:[{every:'1h'}],script:'return translation.queue_landing({})\n'},
+ {id:'page.introductions',layer:'io_out',title:'Introductions and pictures of entities',triggers:[{every:'1m'}],script:'return page.write_intros({})\n'},
+ {id:'page.directory_text',layer:'io_out',title:'Hourly: descriptions of directory nodes',triggers:[{every:'1h'}],script:'return topic.describe({limit: 60})\n'},
  // ───────────── audit ─────────────
  {id:'audit.links',layer:'audit',title:'Every link readers can click must open',triggers:mins('LINK_CHECK_MINUTES',60),script:'return page.check_links({})\n'},
  {id:'audit.reader_review',layer:'audit',title:'Read one topic as a reader',triggers:mins('SITE_REVIEW_MINUTES',20),script:'return page.review({})\n'},

@@ -19,7 +19,6 @@ import type {EntityDb} from '@/app/entity-db/client';
 type Row=Record<string,unknown>;
 export type Hit={kind:string;title:string;subtitle:string;href:string;score:number};
 export type Turn={led_to:'page'|'none'|'problem';href?:string;title?:string;say:string};
-const LAYERS=['source','data','refine','present','audit','work'];
 const CLASS=`class asked {
   @layer present
   @title "A reader's question"
@@ -32,7 +31,7 @@ const CLASS=`class asked {
   say: text "What the reader was told"
 }`;
 let ready:Promise<unknown>|null=null;
-const guide=(who:string)=>({writes:['present'],sees:LAYERS,by:'guide:'+who});
+const guide=(who:string)=>({writes:['io_out'],sees:['io_out','data','audit','work'],by:'guide:'+who});
 const norm=(t:string)=>t.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // At most 6 new questions a minute from one address reach the model.
 const hits=new Map<string,{at:number;n:number}>();
@@ -75,11 +74,11 @@ export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit
  // Two callers: the reader (reads only, and only what is theirs or public) and the guide itself (its two writes).
  // seen: what was read for this answer bounds who may read what is kept of it.
  const who=a.user||'guest',seen:{readers:string[]|null}={readers:null};
- const reader={writes:[] as string[],sees:LAYERS,by:'user:'+who,user:who,seen};const me={...guide(who),seen};
+ const reader={writes:[] as string[],sees:['io_out','data'],by:'user:'+who,user:who,seen};const me={...guide(who),seen};
  // The guide is an agent the manager keeps: paused, readers get the plain search.
  const self=await o.get(db,me,{class:'agent',id:'guide'}).catch(()=>null) as Row|null;
  if(!self||String(self.status||'active')!=='active')return null;
- ready??=o.define(db,{writes:LAYERS,sees:LAYERS,by:'platform'},{source:CLASS,reason:'the guide keeps what it was asked'}).catch(e=>{ready=null;throw e;});await ready;
+ ready??=import('@/app/jobs/programs').then(p=>o.define(db,p.callerFor('work','platform'),{source:CLASS,reason:'the guide keeps what it was asked'})).catch(e=>{ready=null;throw e;});await ready;
  const {createHash}=await import('node:crypto');const idOf=(x:string)=>createHash('sha1').update(x).digest('hex').slice(0,20);
  // Kept for everyone when only public things were read; for this reader alone otherwise.
  const open=idOf(a.locale+'|'+key),own=idOf(a.locale+'|'+key+'|'+who);
@@ -122,7 +121,7 @@ export async function receive(db:EntityDb,a:{text:string;locale:string;nodes:Hit
    turn={led_to:'problem',say};
   }else if(j.led_to==='none'){
    // One request tells the editor there is something to plan (the project keeps the words themselves in its inbox).
-   await o.callTool(db,me,'request.emit',{to:'present',about:'inbox',body:{from:'the guide',what:'Readers asked for pages that do not exist yet: read the inbox (question.inbox) and plan the pages worth adding.',latest:{reader_typed:text,wanted:String(j.wanted||'').slice(0,200)}}}).catch(e=>console.warn('guide',(e as Error).message));
+   await o.callTool(db,me,'request.emit',{to:'io_out',about:'inbox',body:{from:'the guide',what:'Readers asked for pages that do not exist yet: read the inbox (question.inbox) and plan the pages worth adding.',latest:{reader_typed:text,wanted:String(j.wanted||'').slice(0,200)}}}).catch(e=>console.warn('guide',(e as Error).message));
    turn={led_to:'none',say};
   }else return null;
  }

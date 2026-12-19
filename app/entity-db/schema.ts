@@ -839,6 +839,17 @@ export const MIGRATIONS:Migration[]=[
     where not exists (select 1 from topic_decisions) order by t.id, x.i`,
   "update topics set scope = scope - 'decisions' where scope ? 'decisions'",
  ]},
+ // The source layer and the presentation layer are the two sides of one I/O layer: io_in (what comes in from outside)
+ // and io_out (what goes out). Stored layer names follow.
+ {version:75,name:'the I/O layer: source → io_in, present → io_out',statements:()=>[
+  "update jobs set layer = case layer when 'source' then 'io_in' else 'io_out' end where layer in ('source','present')",
+  `update jobs set script = replace(replace(script, 'to: "present"', 'to: "io_out"'), 'to: "source"', 'to: "io_in"') where script like '%to: "present"%' or script like '%to: "source"%'`,
+  "update object_kinds set layer = case layer when 'source' then 'io_in' else 'io_out' end where layer in ('source','present')",
+  `update object_kinds set fields = replace(replace(fields::text, '"by": "present"', '"by": "io_out"'), '"by": "source"', '"by": "io_in"')::jsonb where fields::text like '%"by": "present"%' or fields::text like '%"by": "source"%'`,
+  `update objects set data = jsonb_set(data, '{works_in}', (select coalesce(jsonb_agg(case w when 'source' then 'io_in' when 'present' then 'io_out' else w end), '[]'::jsonb) from jsonb_array_elements_text(data->'works_in') w))
+    where kind='agent' and jsonb_typeof(data->'works_in')='array' and (data->'works_in' ? 'source' or data->'works_in' ? 'present')`,
+  "delete from objects where kind='layer' and id in ('source','present')",
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

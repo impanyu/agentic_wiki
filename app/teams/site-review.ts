@@ -44,7 +44,7 @@ export async function siteReviewOnce(log:Log=()=>{}):Promise<{topic:string;issue
    narrowDown:nodeChildren(maps,path).map(n=>({name:n.name,href:n.href}))},SCHEMA,log,{rounds:40,calls:60},undefined,
    ['view_page','preview_page','team_state','coverage','quality_check']) as {issues:{severity:'blocker'|'major'|'minor';area:string;target:string;problem:string;fix:string}[];summary:string};
   const issues=(verdict?.issues||[]).slice(0,30);
-  for(const i of issues)await raiseIssue(db,{to:'present',source:'site-review',topic:t.slug,severity:i.severity,title:`[${i.area}] ${i.target}: ${i.problem}`.slice(0,300),detail:'Fix: '+i.fix});
+  for(const i of issues)await raiseIssue(db,{to:'io_out',source:'site-review',topic:t.slug,severity:i.severity,title:`[${i.area}] ${i.target}: ${i.problem}`.slice(0,300),detail:'Fix: '+i.fix});
   log({event:'site_review',topic:t.slug,issues:issues.length,summary:String(verdict?.summary||'').slice(0,300)});
   return {topic:t.slug,issues:issues.length};
  }finally{running=false;}

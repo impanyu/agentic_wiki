@@ -380,7 +380,7 @@ test('a problem a program finds is a message to the layer it belongs to, once; a
  const b=await raiseIssue(db,{source:'checks',topic:'countries',severity:'blocker',title:'Check paused: 9 flagged',detail:'again'});
  assert.equal(a.isNew,true);assert.equal(b.isNew,false);
  assert.equal(globalThis.__told[0].to,'work');assert.equal(globalThis.__told[0].from,'platform');assert.equal(globalThis.__told[0].target,globalThis.__told[1].target);assert.match(globalThis.__told[0].target,/^problem:/);
- await raiseIssue(db,{to:'present',source:'link-check',title:'broken link (404): /x',fingerprint:'link-check|/x'});assert.equal(globalThis.__told.at(-1).to,'present');assert.equal(globalThis.__told.at(-1).target,'problem:link-check|/x');
+ await raiseIssue(db,{to:'io_out',source:'link-check',title:'broken link (404): /x',fingerprint:'link-check|/x'});assert.equal(globalThis.__told.at(-1).to,'io_out');assert.equal(globalThis.__told.at(-1).target,'problem:link-check|/x');
  const n=globalThis.__told.length;await raiseIssue(db,{handled:true,source:'job',title:'Job failed: data.x'});assert.equal(globalThis.__told.length,n,'an agent already has it: nothing is sent');
  // The admin page's queries (app/ops/admin.ts) run on this schema.
  for(const sql of [

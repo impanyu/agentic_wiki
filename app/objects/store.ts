@@ -18,8 +18,8 @@ import {SYSTEM_CLASSES} from '@/app/framework/system-classes';
 // kept for good unless the class says none. A record holds what each changed field was before; the task that made the
 // change; when. From these: an object's history, a class as it was at any moment (get and list with at), and going
 // back — one object to a version or a moment, a whole class to a moment, everything one task changed.
-export type Layer='source'|'data'|'refine'|'present'|'audit'|'work';
-export const LAYERS:Layer[]=['source','data','refine','present','audit','work'];
+export type Layer='io_in'|'data'|'refine'|'io_out'|'audit'|'work';
+export const LAYERS:Layer[]=['io_in','data','refine','io_out','audit','work'];
 export type FieldType='text'|'number'|'date'|'flag'|'list'|'json'|'ref';
 const TYPES:FieldType[]=['text','number','date','flag','list','json','ref'];
 export type Field={key:string;type:FieldType;means?:string;required?:boolean;unique?:boolean;ref?:string;column?:string;by?:string;needed_for?:string[]};
@@ -51,11 +51,11 @@ const NAME=/^[a-z][a-z0-9_]{1,39}$/,ID=/^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,119}$/;
 // Where each of the framework's system classes sits: its layer and what identifies a record.
 const PLACE:Record<string,{layer:Layer;key:string[];filter?:Record<string,string>;as?:string}>={
  class:{layer:'data',key:['type'],as:'domain_class'},field:{layer:'data',key:['type','key'],as:'domain_field'},measure:{layer:'data',key:['key','version']},mapping:{layer:'data',key:['source','type','column_name']},
- source:{layer:'source',key:['url'],as:'source_profile'},dataset:{layer:'source',key:['id']},file:{layer:'data',key:['key']},
+ source:{layer:'io_in',key:['url'],as:'source_profile'},dataset:{layer:'io_in',key:['id']},file:{layer:'data',key:['key']},
  recipe:{layer:'data',key:['id']},run:{layer:'work',key:['id'],as:'agent_run'},task:{layer:'work',key:['id']},method:{layer:'refine',key:['id']},
  check:{layer:'audit',key:['id']},issue:{layer:'audit',key:['id']},
- page:{layer:'present',key:['slug']},api:{layer:'present',key:['name'],filter:{kind:'api'}},page_class:{layer:'present',key:['name'],filter:{kind:'page_class'}},translation:{layer:'present',key:['lang','hash']},
- question:{layer:'present',key:['id']},report:{layer:'present',key:['id']},
+ page:{layer:'io_out',key:['slug']},api:{layer:'io_out',key:['name'],filter:{kind:'api'}},page_class:{layer:'io_out',key:['name'],filter:{kind:'page_class'}},translation:{layer:'io_out',key:['lang','hash']},
+ question:{layer:'io_out',key:['id']},report:{layer:'io_out',key:['id']},
 };
 const sysType=(t:string):FieldType=>t==='number'?'number':t==='date'?'date':t==='flag'?'flag':t==='json'?'json':t==='list'?'list':'text';
 const fl=(key:string,type:FieldType,means:string,more:Partial<Field>={}):Field=>({key,type,means,...more});
@@ -67,13 +67,13 @@ for(const [name,p] of Object.entries(PLACE)){
  PLATFORM[p.as||name]={name:p.as||name,layer:p.layer,title:c.label,means:c.means,origin:'platform',fields,history:'none',table:{name:c.storage.table,key:p.key,...(p.filter?{filter:p.filter}:{})},writable:false};
 }
 Object.assign(PLATFORM,{
- source:{name:'source',layer:'source',title:'Source',means:'A studied outside source: its specification (operations, parameters, licence) and what its last check found.',origin:'platform',history:'none',writable:false,
+ source:{name:'source',layer:'io_in',title:'Source',means:'A studied outside source: its specification (operations, parameters, licence) and what its last check found.',origin:'platform',history:'none',writable:false,
   table:{name:'raw_sources',key:['id']},fields:[fl('id','text','The source id.'),fl('spec','json','Its specification.'),fl('problems','list','What its last check found.')]},
  entity:{name:'entity',layer:'data',title:'Entity',means:'A thing in the world the data layer stores, a member of a domain class.',origin:'platform',history:'none',writable:false,
   table:{name:'entities',key:['id']},fields:[fl('id','text','The entity id.'),fl('type','text','Its domain class.'),fl('name','text','Its name.'),fl('description','text','What it is.'),fl('attributes','json','Its attribute values.'),fl('status','text','Its status.'),fl('updated_at','date','Last change.')]},
  value:{name:'value',layer:'data',title:'Value',means:'One measured value of an entity: measure, period, source.',origin:'platform',history:'none',writable:false,
   table:{name:'observations',key:['entity_id','metric']},fields:[fl('entity_id','text','The entity.'),fl('metric','text','The measure.'),fl('value','number','The value.'),fl('period','text','The period it holds for.'),fl('source','text','Where it came from.'),fl('retrieved_at','date','When it was fetched.')]},
- topic:{name:'topic',layer:'present',title:'Site map node',means:'A node of the site map: a directory page and what sits under it.',origin:'platform',history:'none',writable:false,
+ topic:{name:'topic',layer:'io_out',title:'Site map node',means:'A node of the site map: a directory page and what sits under it.',origin:'platform',history:'none',writable:false,
   table:{name:'topics',key:['id']},fields:[fl('id','text','The node id.'),fl('parent_id','text','Its parent node.'),fl('slug','text','Its address.'),fl('name','text','Its name.'),fl('description','text','Its description.'),fl('status','text','Its status.')]},
  // The agents: who works in which layer and which messages wake them. An administrative class, kept by the manager.
  layer:{name:'layer',layer:'work',title:'Layer',means:'A layer of the platform: what it is for, what it writes, the agent that works in it. Every layer reads every layer. Kept by the platform.',origin:'platform',history:'none',writable:false,
@@ -82,7 +82,7 @@ Object.assign(PLATFORM,{
   fields:[fl('works_in','list','The layers it works in: it writes these and reads every layer.',{required:true}),fl('does','text','What it is there for.'),
    fl('listens','list','The messages it listens to, for example ["city.changed", "page.reviewed"]: named messages of classes its layers can read.'),fl('status','text','active or paused: a paused agent takes no work and gets no messages.'),fl('workers','number','How many pieces of work it does at the same time (1 to 4; default 1).')]},
  // The administrators' pages the manager keeps: each is a tab of the admin page, drawn by the platform from its blocks.
- admin_page:{name:'admin_page',layer:'present',title:'Administrators\' page',means:'A page for the site\'s administrators only. It is a page like any other, so the presentation layer keeps it; what differs is who may open it: only a signed-in administrator, checked by the platform. A title and blocks, each block one read of a class (a list, or counts by group) shown as a table. The platform draws it as a tab of the admin page, reading as the administrator who opens it. The manager, who keeps the administrative data these pages show, asks for a page or a change by a message to the presentation layer.',origin:'platform',history:'full',writable:true,
+ admin_page:{name:'admin_page',layer:'io_out',title:'Administrators\' page',means:'A page for the site\'s administrators only. It is a page like any other, so the presentation layer keeps it; what differs is who may open it: only a signed-in administrator, checked by the platform. A title and blocks, each block one read of a class (a list, or counts by group) shown as a table. The platform draws it as a tab of the admin page, reading as the administrator who opens it. The manager, who keeps the administrative data these pages show, asks for a page or a change by a message to the presentation layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('title','text','The tab\'s name, a few words.',{required:true}),fl('means','text','What an administrator learns here, one sentence shown under the title.'),fl('order','number','Where the tab sits among the manager\'s pages (smaller first).'),
    fl('blocks','json','The page\'s parts, 1 to 12: [{"title":"Queued more than a day","class":"task","where":{"status":"queued","created_at":{"lt":"-1d"}},"fields":["kind","pool","target","created_at"],"sort":"created_at","limit":50}] or with counts: {"title":"Finished this week by agent","class":"task","where":{"status":"done","created_at":{"gt":"-7d"}},"group":["pool"],"agg":{"n":"count"}}. where, fields, sort, limit, group and agg are those of list; a date may be given as "-1d", "-6h", "-30m" (that long ago). Each block is tried when the page is saved.',{required:true})]},
  job:{name:'job',layer:'work',layerField:'layer',title:'Job',means:'An asynchronous program of a layer: a stored script started by a timer, a message or by hand; each run leaves a report. (What a class\'s objects can do is a method, written in the class.)',origin:'platform',history:'full',writable:true,
@@ -127,9 +127,10 @@ const classOf=(tool:string)=>tool.split('.')[0],actionOf=(tool:string)=>tool.spl
 async function need(db:EntityDb,name:unknown):Promise<Kind>{
  const k=await kindOf(db,String(name||''));if(!k)throw new Error('No class "'+String(name||'')+'". class.list({}) lists the classes.');return k;
 }
-// Every layer reads every layer.
-const sees=(c:Caller,layer:string)=>{void c;void layer;return true;};
-function mayRead(c:Caller,k:Kind){if(!k.layerField&&!sees(c,k.layer))throw new Error('Class "'+k.name+'" belongs to the '+k.layer+' layer, which is above yours; ask that layer with a message.');}
+// A layer reads what it reaches: itself and the data layer (app/jobs/programs.ts seenFrom).
+const sees=(c:Caller,layer:string)=>c.sees.includes(layer);
+const noReach=(layer:string,c:Caller)=>'The '+layer+' layer is not reached from '+(c.writes.join(' and ')||'outside')+': layers meet only in the data layer. Read what you need from the data layer, or ask that layer with a message.'; // the same words as app/jobs/programs.ts noReach
+function mayRead(c:Caller,k:Kind){if(!k.layerField&&!sees(c,k.layer))throw new Error('Class "'+k.name+'": '+noReach(k.layer,c));}
 // Another layer's things are read, not written: a method called from another layer runs without writing.
 function noWrite(c:Caller){if(c.readonly)throw new Error('This was called from the '+c.readonly+' layer, which reads this layer and does not write it: a method that writes is not called from another layer. Send a message and let this layer act on it.');}
 function mayWrite(c:Caller,k:Kind,layer:string){
@@ -840,6 +841,7 @@ export async function callTool(db:EntityDb,c:Caller,tool:string,args:Row):Promis
  const cls=classOf(tool),action=actionOf(tool);
  if(c.readonly&&(op||action==='emit'))noWrite(c);
  // Rights are checked when the call is made, whoever makes it: an operation belongs to a layer.
+ if(op&&!sees(c,op.layer))throw new Error('"'+tool+'": '+noReach(op.layer,c));
  if(op&&!op.open&&!c.writes.includes('work')&&!c.writes.includes(op.layer))throw new Error('"'+tool+'" is an operation of the '+op.layer+' layer; you write '+c.writes.join(' and ')+'. Ask that layer with a request (emit request({to: "'+op.layer+'", …})).');
  if(tool==='message.send')await maySend(db,c,String(args.topic||''));
  if(tool==='request.emit')return sendRequest(db,c,args);

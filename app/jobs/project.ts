@@ -23,14 +23,14 @@ export const PROJECT_OPS:Record<string,Op>={
   run:async db=>(await import('@/app/sources/social')).refreshSocial(db).catch(e=>{if(/quota|rate.?limit|\b429\b/i.test(String((e as Error).message)))return {waiting:'the platform\'s daily quota is used up'};throw e;})},
  'domain_class.start_loader':{layer:'data',title:'Keep the starter loader running (first data for classes that wait)',
   run:async()=>({workers:await (await import('@/app/teams/schedule')).startFastLaneOnce()})},
- 'topic.rehome':{layer:'present',title:'Put each class and ranking under the directory node named for it',
+ 'topic.rehome':{layer:'io_out',title:'Put each class and ranking under the directory node named for it',
   run:async db=>{const m=await import('@/app/work/placement');const r=await m.rehomeClasses(db);return {classes:r.length,rankings:await m.rehomeRankings(db)};}},
- 'topic.review_placement':{layer:'present',title:'Review where pages sit in the site map (when switched on)',
+ 'topic.review_placement':{layer:'io_out',title:'Review where pages sit in the site map (when switched on)',
   run:async(db,a)=>{if(!(await db.query(`select 1 from platform_state where key='placement.auto' and value = 'true'::jsonb`)).rows.length)return off('placement.auto');
    const out=await (await import('@/app/work/placement')).auditPlacement(db,{parents:n(a.parents,12,400)});return {moved:out.moved.length,failed:out.failed.length};}},
- 'topic.judge_split':{layer:'present',title:'Judge how the next nodes of the tree divide (proposals only)',
+ 'topic.judge_split':{layer:'io_out',title:'Judge how the next nodes of the tree divide (proposals only)',
   run:async(db,a)=>process.env.SPLIT_SWEEP!=='1'?off('SPLIT_SWEEP'):(await import('@/app/teams/trunk')).splitSweep(db,n(a.nodes,Number(process.env.SPLIT_SWEEP_NODES||12),100))},
- 'page.country_subsets':{layer:'present',title:'Create per-country rankings where a class has enough members',
+ 'page.country_subsets':{layer:'io_out',title:'Create per-country rankings where a class has enough members',
   run:async db=>(await import('@/app/entity-db/country-subsets')).countrySubsets(db)},
 };
 const steps=(lines:[string,string][])=>'let out = {}\nlet failed = []\n'+lines.map(([k,call])=>`try { out.${k} = ${call} } catch (e) { push(failed, {step: "${k}", error: e}) }`).join('\n')+'\nif (len(failed) > 0) { stop("some steps failed", {failed: failed, done: out}) }\nreturn out\n';
@@ -44,9 +44,9 @@ let templates = domain_class.write_templates({limit: 300, concurrency: 12})
 return {demand: demand, templates: templates}
 `},
  {id:'data.social',layer:'data',title:'Hourly: follower counts',triggers:[{every:'1h'}],script:'return value.refresh_social({})\n'},
- {id:'page.site_map',layer:'present',title:'Hourly: classes and rankings under their own nodes, placement review, per-country rankings',triggers:[{every:'1h'}],
+ {id:'page.site_map',layer:'io_out',title:'Hourly: classes and rankings under their own nodes, placement review, per-country rankings',triggers:[{every:'1h'}],
   script:steps([['rehome','topic.rehome({})'],['placement','topic.review_placement({parents: 12})'],['countries','page.country_subsets({})']])},
- {id:'page.tree_division',layer:'present',title:'How the next nodes of the tree divide; refresh membership',triggers:[{every:'15m'}],
+ {id:'page.tree_division',layer:'io_out',title:'How the next nodes of the tree divide; refresh membership',triggers:[{every:'15m'}],
   script:steps([['split','topic.judge_split({})']])},
  {id:'data.class_members',layer:'data',title:'Refresh which entities belong to each class',triggers:[{every:'15m'}],script:'return domain_class.refresh_members({})\n'},
 ];

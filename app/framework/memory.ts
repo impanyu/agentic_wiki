@@ -51,5 +51,11 @@ export function createMemory(budgetBytes:number):Memory{
   use:()=>({bytes:Math.round(total),entries:kept.size,budget:BUDGET}),
  };
 }
+// One memory per name in a process. The server's bundles can load this module more than once (one copy per kind of
+// route), and a memory per copy would be a budget per copy: the named ones are kept on the process itself.
+export function sharedMemory(name:string,budgetBytes:number):Memory{
+ const all=((globalThis as {__adpMemories?:Map<string,Memory>}).__adpMemories??=new Map<string,Memory>());
+ let m=all.get(name);if(!m){m=createMemory(budgetBytes);all.set(name,m);}return m;
+}
 // The answers of the data APIs, page parts and questions, in one memory (ANSWER_MEMORY_MB, 300 MB a process).
-export const answers=createMemory((Number(process.env.ANSWER_MEMORY_MB)||300)*1e6);
+export const answers=sharedMemory('answers',(Number(process.env.ANSWER_MEMORY_MB)||300)*1e6);

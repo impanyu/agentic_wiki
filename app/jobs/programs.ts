@@ -4,7 +4,7 @@ import type {Value} from './script';
 // work itself, written in the host language) called from a job script (app/jobs/builtin.ts: when it runs, in what
 // order, with what parameters). Nothing runs in the background outside a job, so every program can be seen, run by
 // hand, rescheduled or paused with the same three job tools the agents use for their own scripts.
-export type Layer='source'|'data'|'refine'|'present'|'audit'|'work';
+export type Layer='io_in'|'data'|'refine'|'io_out'|'audit'|'work';
 // Who is calling: the layers it writes, the layers it reads, its name (app/objects/store.ts).
 export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number;readonly?:string;task?:string};
 // An operation is an action of a class: its name is "<class>.<action>" (app/objects). Most act on the whole class (like
@@ -20,34 +20,34 @@ export const contextOf=(c?:Caller)=>{const [actor,agent]=String(c?.by||'').split
 // The framework's operations: what any project on the platform has.
 const FRAMEWORK_OPS:Record<string,Op>={
  // ───────────── source layer ─────────────
- 'source.sync':{layer:'source',title:'Sync the source specifications from code into the registry',
+ 'source.sync':{layer:'io_in',title:'Sync the source specifications from code into the registry',
   run:async db=>(await import('@/app/raw/registry')).syncRawSources(db)},
- 'source.check':{layer:'source',title:'Live check of every source (or {only:[ids]}); failures become tasks',
+ 'source.check':{layer:'io_in',title:'Live check of every source (or {only:[ids]}); failures become tasks',
   run:async(db,a)=>(await import('@/app/raw/registry')).checkRawSources(db,{only:Array.isArray(a.only)?a.only.map(String):undefined})},
- 'source.map_names':{layer:'source',title:'Map stored source names to their studied source; queue re-sourcing',
+ 'source.map_names':{layer:'io_in',title:'Map stored source names to their studied source; queue re-sourcing',
   run:async db=>{const m=await import('@/app/raw/aliases');return {...await m.mapSourceAliases(db),...await m.queueResourcing(db)};}},
- 'source_profile.refresh':{layer:'source',title:'Refresh the health figures of every source in use',
+ 'source_profile.refresh':{layer:'io_in',title:'Refresh the health figures of every source in use',
   run:async db=>(await import('@/app/sources/registry')).refreshSourceRegistry(db)},
- 'source_profile.onboard':{layer:'source',title:'Profile candidate sources; rebuild the source index when new ones are verified',
+ 'source_profile.onboard':{layer:'io_in',title:'Profile candidate sources; rebuild the source index when new ones are verified',
   run:async db=>{const r=await (await import('@/app/sources/profiles')).onboardSources(db);
    if(Number(r.verified||0)>0)return {...r,index:await (await import('@/app/framework/source-catalog')).buildSourceIndex(db)};return r;}},
- 'source.read_sites':{layer:'source',title:'Read pending pages of known source sites into our site index',
+ 'source.read_sites':{layer:'io_in',title:'Read pending pages of known source sites into our site index',
   run:async(db,a)=>process.env.SITE_INDEX_FETCH==='0'?off('SITE_INDEX_FETCH'):{fetched:await (await import('@/app/search/site-index')).fetchPending(db,{budgetMs:n(a.budgetMs,50_000,600_000)})}},
 
  // What every layer may ask of the sources (reading them is open; changing them is the source layer's).
- 'source.find':{layer:'source',open:true,title:'Find sources by subject ({what, kind?, country?}): the catalogue of studied sources',
+ 'source.find':{layer:'io_in',open:true,title:'Find sources by subject ({what, kind?, country?}): the catalogue of studied sources',
   run:async(db,a)=>(await import('@/app/framework/source-catalog')).searchCatalog(db,{what:String(a.what||''),kind:String(a.kind||''),country:String(a.country||''),curated:true},20)},
- 'source.studied':{layer:'source',open:true,title:'The studied sources ({query?, country?}), each with its operations in short',
+ 'source.studied':{layer:'io_in',open:true,title:'The studied sources ({query?, country?}), each with its operations in short',
   run:async(db,a)=>(await import('@/app/raw/registry')).listStudied(db,{query:String(a.query||''),country:String(a.country||''),kind:'provider'})},
- 'source.spec':{layer:'source',open:true,id:'required',title:'The full specification of one studied source ({id}): its operations, their parameters, what they return, its licence',
+ 'source.spec':{layer:'io_in',open:true,id:'required',title:'The full specification of one studied source ({id}): its operations, their parameters, what they return, its licence',
   run:async(db,a)=>(await import('@/app/raw/registry')).rawSpec(db,String(a.id||''))},
- 'source.describe':{layer:'source',open:true,id:'required',title:'What one source offers right now ({id}): its operations and their parameters',
+ 'source.describe':{layer:'io_in',open:true,id:'required',title:'What one source offers right now ({id}): its operations and their parameters',
   run:async(_db,a)=>{await (await import('@/app/raw/curated')).requireCurated(String(a.id||''));return (await import('@/app/sources/get')).describeSource(String(a.id||'').trim());}},
- 'source.define':{layer:'source',args:'{spec}',title:'Define a source of your own, or change one you defined ({spec}): a specification like the ones source.spec shows — id, name, publisher, firstHand (or copyOf), homepage, docs, terms {licence, use, attribution}, access {auth: "none"|"key", keyEnv, rateLimit}, updates, coverage, operations {<name>: {means, params {<name>: {type, means, example, required}}, returns {shape: "records", fields [{name, means, unit, type}]}, examples [{args, finds}], pitfalls, call {url, format, select, pages, nextPage}}}, check {operation, args, expect {minRows, fields}}. call says how the operation is called: url is an https address with each parameter as {name} (a parameter without a value is left out of the query), format one of auto, json, csv, tsv, xml, html_table, jsonl, select a JSONata expression that turns the response into the list of records with the fields the spec names. No code is written. It is saved, then checked live at once: the other layers can use it only when the check passes',
+ 'source.define':{layer:'io_in',args:'{spec}',title:'Define a source of your own, or change one you defined ({spec}): a specification like the ones source.spec shows — id, name, publisher, firstHand (or copyOf), homepage, docs, terms {licence, use, attribution}, access {auth: "none"|"key", keyEnv, rateLimit}, updates, coverage, operations {<name>: {means, params {<name>: {type, means, example, required}}, returns {shape: "records", fields [{name, means, unit, type}]}, examples [{args, finds}], pitfalls, call {url, format, select, pages, nextPage}}}, check {operation, args, expect {minRows, fields}}. call says how the operation is called: url is an https address with each parameter as {name} (a parameter without a value is left out of the query), format one of auto, json, csv, tsv, xml, html_table, jsonl, select a JSONata expression that turns the response into the list of records with the fields the spec names. No code is written. It is saved, then checked live at once: the other layers can use it only when the check passes',
   run:async(db,a,c)=>(await import('@/app/raw/declared')).defineSource(db,a.spec as never,c?.by||'job')},
- 'source.remove':{layer:'source',id:'required',title:'Remove a source you defined ({id}); a source written in code is not removed from the platform',
+ 'source.remove':{layer:'io_in',id:'required',title:'Remove a source you defined ({id}); a source written in code is not removed from the platform',
   run:async(db,a)=>(await import('@/app/raw/declared')).removeSource(db,String(a.id||''))},
- 'source.fetch':{layer:'source',open:true,id:'required',title:'Get data from a studied source ({id, operation, params, select?}): one of its documented operations with parameters',
+ 'source.fetch':{layer:'io_in',open:true,id:'required',title:'Get data from a studied source ({id, operation, params, select?}): one of its documented operations with parameters',
   run:async(_db,a,c)=>{await (await import('@/app/raw/curated')).requireCurated(String(a.id||''));
    return (await import('@/app/sources/get')).sourceGet({source:String(a.id||'').trim(),operation:String(a.operation||'').trim(),params:(a.params&&typeof a.params==='object'&&!Array.isArray(a.params)?a.params:{}) as Record<string,unknown>,select:String(a.select||'')},
     contextOf(c) as never);}},
@@ -89,17 +89,17 @@ const FRAMEWORK_OPS:Record<string,Op>={
   run:async db=>(await import('@/app/entity-db/repo')).rescaleComposites(db)},
 
  // ───────────── presentation ─────────────
- 'page.rebuild':{layer:'present',title:'Rebuild the pages whose data changed and build the ones never built',
+ 'page.rebuild':{layer:'io_out',title:'Rebuild the pages whose data changed and build the ones never built',
   run:async()=>(await import('@/app/teams/schedule')).refreshPageData()},
- 'topic.count':{layer:'present',title:'Refresh the counts shown on directory pages',
+ 'topic.count':{layer:'io_out',title:'Refresh the counts shown on directory pages',
   run:async db=>({topics:await (await import('@/app/entity-db/pages')).refreshTopicStats(db)})},
- 'translation.run':{layer:'present',title:'Keep content translation running',
+ 'translation.run':{layer:'io_out',title:'Keep content translation running',
   run:async()=>({texts:await (await import('@/app/teams/schedule')).translateContent()})},
- 'translation.queue_landing':{layer:'present',title:'Queue the landing pages for translation ahead of readers',
+ 'translation.queue_landing':{layer:'io_out',title:'Queue the landing pages for translation ahead of readers',
   run:async()=>({queued:await (await import('@/app/teams/schedule')).pretranslateLanding()})},
- 'page.write_intros':{layer:'present',title:'Fill missing introductions and pictures of entities',
+ 'page.write_intros':{layer:'io_out',title:'Fill missing introductions and pictures of entities',
   run:async()=>({entities:await (await import('@/app/teams/schedule')).enrichEntities()})},
- 'topic.describe':{layer:'present',title:'Write reader descriptions for directory nodes that lack one',
+ 'topic.describe':{layer:'io_out',title:'Write reader descriptions for directory nodes that lack one',
   run:async(db,a)=>{const m=await import('@/app/entity-db/topic-text');return {moved:await m.separateBriefs(db),written:await m.describeTopics(db,{limit:n(a.limit,60,500)})};}},
 
  // ───────────── audit ─────────────
@@ -134,11 +134,11 @@ const FRAMEWORK_OPS:Record<string,Op>={
  // that kind of work (one of them takes it), and any job listening to the topic. A job that sends on a timer is how an
  // agent is woken at set times; one that sends on another message is how it is woken when something happens.
  // ───────────── what the presentation layer is built from ─────────────
- 'page.offer':{layer:'present',open:true,title:'What pages and programs can show: the data APIs, the page assemblies, the page classes and APIs already defined',
+ 'page.offer':{layer:'io_out',open:true,title:'What pages and programs can show: the data APIs, the page assemblies, the page classes and APIs already defined',
   run:async db=>{const p=await import('@/app/framework/presentation');const d=await import('@/app/framework/data-api');return {dataApis:d.DATA_APIS,projectApis:await d.projectApis(db),assemblies:p.ASSEMBLIES,frameworkPages:p.FRAMEWORK_PAGES,projectPages:await p.projectPages(db)};}},
- 'page.define_class':{layer:'present',title:'Define a class of pages ({def: {…}}): what it shows and from which data',
+ 'page.define_class':{layer:'io_out',title:'Define a class of pages ({def: {…}}): what it shows and from which data',
   run:async(db,a,by)=>{const r=await (await import('@/app/framework/presentation')).savePageClass(db,a.def as never,by?.by||'job');if(r.problems.length)throw new Error(r.problems.join(' '));return {saved:r.name};}},
- 'page.define_api':{layer:'present',title:'Define a data API of this project ({def: {…}}): a named, parameterized question served at /api/v1/<name>',
+ 'page.define_api':{layer:'io_out',title:'Define a data API of this project ({def: {…}}): a named, parameterized question served at /api/v1/<name>',
   run:async(db,a,by)=>{const r=await (await import('@/app/framework/data-api')).saveProjectApi(db,a.def as never,by?.by||'job');if(r.problems.length)throw new Error(r.problems.join(' '));return {saved:r.name,address:'/api/v1/'+r.name};}},
  'job.run':{layer:'work',open:true,id:'required',title:'Run a job of your layer now ({id, args?}) and return its report',
   run:async(db,a,by)=>{const m=await import('./store');const job=await m.getJob(db,String(a.id||''));if(!job)throw new Error('No job "'+String(a.id||'')+'". job.list({}) lists the jobs.');
@@ -159,8 +159,16 @@ export const isProjectOp=(name:string)=>name in PROJECT_OPS;
 // Who may call what: a layer runs its own operations and the ones open to all; the manager (work) runs every one.
 // To have another layer do something, send a message.
 export function toolsFor(layer:Layer):string[]{
- return Object.keys(OPS).filter(k=>OPS[k].open||layer==='work'||OPS[k].layer===layer);
+ const sees=seenFrom([layer]);return Object.keys(OPS).filter(k=>sees.includes(OPS[k].layer)&&(OPS[k].open||layer==='work'||OPS[k].layer===layer));
 }
-export const LAYERS:Layer[]=['source','data','refine','present','audit','work'];
-// What a job of a layer may touch: it reads every layer and writes its own; the manager (work) writes every layer.
-export function callerFor(layer:Layer,by:string):Caller{return {writes:layer==='work'?[...LAYERS]:[layer],sees:[...LAYERS],by};}
+export const LAYERS:Layer[]=['io_in','data','refine','io_out','audit','work'];
+// The layers do not reach each other: the data layer is the hub. The I/O layer has two sides — what comes in from
+// outside (io_in: sources, files, what people and programs send) and what goes out (io_out: pages, APIs, answers) —
+// and with the refinery they are the spokes: a spoke reads itself and the data layer, never another spoke. So nothing
+// passes from the way in to the way out, or into an analysis, without having been stored in the data layer first.
+// The auditor and the manager (audit, work) are not on the path of the data: they read every layer.
+export const SPOKES=['io_in','refine','io_out'];
+export const seenFrom=(writes:string[]):string[]=>writes.length&&writes.every(l=>SPOKES.includes(l))?LAYERS.filter(l=>!SPOKES.includes(l)||writes.includes(l)):[...LAYERS];
+export const noReach=(layer:string,from:string[])=>'The '+layer+' layer is not reached from '+(from.join(' and ')||'outside')+': layers meet only in the data layer. Read what you need from the data layer, or ask that layer with a message.';
+// What a job of a layer may touch: it writes its own layer and reads what its layer reaches; the manager (work) writes every layer.
+export function callerFor(layer:Layer,by:string):Caller{const writes=layer==='work'?[...LAYERS]:[layer];return {writes,sees:seenFrom(writes),by};}

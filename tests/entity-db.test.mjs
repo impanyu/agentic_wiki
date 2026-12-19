@@ -457,6 +457,20 @@ test('a topic\'s decisions are records of their own: all kept, a reading carries
  assert.equal((await db.query('select scope from topics where id=$1',[id])).rows[0].scope.decisions,undefined);
 });
 
+test('stored layer names move to the two sides of the I/O layer (schema version 75)',async()=>{
+ const {MIGRATIONS}=await import(new URL('schema.mjs',out));const move=MIGRATIONS.find(m=>m.version===75).statements(DIM);
+ await db.query(`insert into jobs(id,layer,script) values ('source.old_in','source','emit request({to: "present", about: "x"})'),('page.old_out','present','return 1'),('data.kept','data','emit request({to: "source"})')`);
+ await db.query(`insert into object_kinds(name,layer,fields) values ('old_in','source','[{"key":"ok","type":"flag","by":"present"}]'::jsonb),('old_out','present','[]'::jsonb),('old_data','data','[]'::jsonb)`);
+ await db.query(`insert into objects(kind,id,data,created_by,updated_by) values ('agent','old_poet','{"works_in":["present","data"]}'::jsonb,'t','t'),('agent','old_scout','{"works_in":["source"]}'::jsonb,'t','t'),('layer','source','{}'::jsonb,'t','t'),('layer','present','{}'::jsonb,'t','t') on conflict (kind,id) do update set data=excluded.data`);
+ for(let i=0;i<2;i++)for(const st of move)await db.query(st); // run twice: the second run changes nothing
+ assert.deepEqual((await db.query(`select id, layer, script from jobs where id in ('source.old_in','page.old_out','data.kept') order by id`)).rows.map(r=>[r.id,r.layer,r.script]),
+  [['data.kept','data','emit request({to: "io_in"})'],['page.old_out','io_out','return 1'],['source.old_in','io_in','emit request({to: "io_out", about: "x"})']]);
+ assert.deepEqual((await db.query(`select name, layer, fields->0->>'by' by from object_kinds where name like 'old_%' order by name`)).rows.map(r=>[r.name,r.layer,r.by]),[['old_data','data',null],['old_in','io_in','io_out'],['old_out','io_out',null]]);
+ assert.deepEqual((await db.query(`select id, data->'works_in' w from objects where kind='agent' and id like 'old_%' order by id`)).rows.map(r=>[r.id,r.w.join('+')]),[['old_poet','io_out+data'],['old_scout','io_in']]);
+ assert.equal((await db.query(`select count(*)::int n from objects where kind='layer' and id in ('source','present')`)).rows[0].n,0);
+ await db.query(`delete from jobs where id in ('source.old_in','page.old_out','data.kept')`);await db.query(`delete from object_kinds where name like 'old_%'`);await db.query(`delete from objects where kind='agent' and id like 'old_%'`);
+});
+
 test('team config: entity type templates validated and merged; ranking definitions checked; recipes; team runs',async()=>{
  await assert.rejects(()=>teams.saveEntityType(db,{type:'realm',template:{sections:[{kind:'nonsense'}]},updatedBy:'t'}),/Unknown section kind/);
  const t1=await teams.saveEntityType(db,{type:'Realm',label:'realm',plural:'realms',schema:{identity:{ids:['iso3']}},updatedBy:'collector'});

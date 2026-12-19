@@ -33,3 +33,8 @@ test('fresh makes the value again; a value the caller will not keep is returned 
  assert.equal((await m.remembered('q',60_000,load,{keep:r=>r.status===200})).n,3,'the refused value replaced nothing and was not kept');
  assert.equal((await m.remembered('q',60_000,load)).n,3);
 });
+test('a named memory is one per process, however many times the module is loaded',async()=>{
+ const again=await import(new URL('memory.mjs?copy=2',out).href);const first=await import(new URL('memory.mjs',out).href);
+ assert.notEqual(again,first);assert.equal(again.sharedMemory('t',1e6),first.sharedMemory('t',5e6));
+ await first.sharedMemory('t',1e6).remembered('k',60_000,async()=>7);assert.equal(await again.sharedMemory('t',1e6).remembered('k',60_000,async()=>8),7);
+});

@@ -3,9 +3,8 @@
 //   /api/objects/{class}?id=…       one object
 // The caller is the signed-in user, or a guest. An object with no readers list is public; one with a list is given
 // only to the users on it (app/objects/store.ts keeps the lists: derived data carries the narrowest of its sources).
-// Only classes of the presentation layer are served here: the other layers are the platform's inside.
+// Only classes of the way out (io_out) are served here: the rest is the platform's inside.
 import {getActor} from '@/app/actor';
-const LAYERS=['source','data','refine','present','audit','work'];
 export async function GET(request:Request,{params}:{params:Promise<{class:string}>}){
  const actor=await getActor(request);
  const send=(body:unknown,status=200)=>actor.finish(new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'private, no-store'}}));
@@ -13,9 +12,9 @@ export async function GET(request:Request,{params}:{params:Promise<{class:string
   const name=(await params).class;const url=new URL(request.url);
   const o=await import('@/app/objects/store');const {entityDb}=await import('@/app/entity-db/client');const db=await entityDb();
   const k=await o.kindOf(db,name);
-  if(!k||k.layer!=='present'||k.table||k.layerField)return send({error:'No such class.'},404);
+  if(!k||k.layer!=='io_out'||k.table||k.layerField)return send({error:'No such class.'},404);
   // A guest has an identity of its own that is on nobody's list: it reads what is public.
-  const c={writes:[],sees:LAYERS,by:'user:'+actor.userId,user:actor.userId};
+  const c={writes:[],sees:['io_out'],by:'user:'+actor.userId,user:actor.userId};
   const id=url.searchParams.get('id');
   if(id){const one=await o.get(db,c,{class:name,id});return one?send(one):send({error:'Not found.'},404);}
   let where:unknown;const w=url.searchParams.get('where');if(w){try{where=JSON.parse(w);}catch{return send({error:'where is a JSON object of conditions.'},400);}}

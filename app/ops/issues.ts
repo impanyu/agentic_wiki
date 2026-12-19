@@ -16,7 +16,7 @@ const row=(r:Record<string,unknown>):Issue=>({id:Number(r.id),source:String(r.so
 // router in the queue of the layer it belongs to (to; the manager when nobody else owns it). One open message per
 // problem (its fingerprint): a repeat while it waits changes nothing. handled: an agent already has it, nothing is
 // sent. The table "issues" holds what was recorded before this (read only, on the admin page).
-export type Owner='source'|'data'|'refine'|'present'|'audit'|'work';
+export type Owner='io_in'|'data'|'refine'|'io_out'|'audit'|'work';
 export async function raiseIssue(db:Queryable,{source,topic='',severity='major',title,detail='',fingerprint,handled=false,to='work'}:{source:string;topic?:string;severity?:Severity;title:string;detail?:string;fingerprint?:string;handled?:boolean;to?:Owner}):Promise<{issue:Issue;isNew:boolean}>{
  const fp=fingerprint||createHash('sha256').update([source,topic,title.toLowerCase().replace(/\d+/g,'#')].join('|')).digest('hex').slice(0,32);
  const now=new Date().toISOString();
