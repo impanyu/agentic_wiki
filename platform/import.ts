@@ -1,4 +1,4 @@
-import type {Db,Row} from './db';import type {Caller} from './layers';import {fileStore} from './files';import {readTable,columnsOf,keyColumn,valueAs,type Column,type Table} from './formats';
+import type {Db,Row} from './db';import type {Caller} from './layers';import {fileStore} from './files';import {readTable,columnsOf,keyColumn,valueAs,keysOf,type Column,type Table} from './formats';
 // Files into objects, by program. The way in (io_in) keeps the file: its bytes in the file store, and an object of
 // class "file" that names them. The data layer decides what the file becomes: a class is defined (file.inspect
 // writes the definition for a person or an agent to read and change), and the class takes the rows in
@@ -45,12 +45,15 @@ export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:
  const o=await import('./objects');const table=a.table,columns=columnsOf(table);
  const k=await o.describe(db,c,{name:String(a.class)}) as {class:string;fields:{key:string;type:string}[]};
  const reason=String(a.reason||'').trim();if(reason.length<3)throw new Error('Say why (reason): every change names its reason.');
- const map=(a.map&&typeof a.map==='object'&&!Array.isArray(a.map)?a.map:{}) as Record<string,string>;           // field ← column
+ const map={...(a.map&&typeof a.map==='object'&&!Array.isArray(a.map)?a.map:{})} as Record<string,string>;           // field ← column
+ // A column may be named as the source wrote it (iso2Code, region.value): it is read as the table names it.
+ const named=(col:string):string=>table.columns.includes(col)?col:keysOf([col])[0];
+ for(const f of Object.keys(map))map[f]=named(String(map[f]));
  const fields=k.fields.filter(f=>f.key!=='id');const from=(f:string)=>map[f]||f;
  for(const [f,col] of Object.entries(map)){if(!fields.some(x=>x.key===f))throw new Error('map names "'+f+'", which is not a field of '+k.class+'.');if(!table.columns.includes(String(col)))throw new Error('map takes "'+f+'" from "'+col+'", which is not a column of what came in ('+table.columns.join(', ')+').');}
  const taken=fields.filter(f=>table.columns.includes(from(f.key)));
  if(!taken.length)throw new Error('No column of what came in is a field of '+k.class+'. Its fields: '+fields.map(f=>f.key).join(', ')+'; the columns: '+table.columns.join(', ')+'. Name them with {map: {<field>: "<column>"}}.');
- const key=a.key?String(a.key):keyColumn(table,columns);if(key&&!table.columns.includes(key))throw new Error('key "'+key+'" is not a column of what came in.');
+ const key=a.key?named(String(a.key)):keyColumn(table,columns);if(key&&!table.columns.includes(key))throw new Error('key "'+key+'" is not a column of what came in.');
  const left=table.columns.filter(col=>col!==key&&!taken.some(f=>from(f.key)===col));
  if(table.rows.length>50_000)throw new Error('More than 50,000 rows at once: split it.');
  let created=0,updated=0,same=0;const failed:Row[]=[];const dry=a.dry===true;const why=reason+' ('+a.origin+')';

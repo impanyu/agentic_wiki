@@ -54,8 +54,13 @@ export function readTable(bytes:Uint8Array,name=''):Table{
  const columns=keysOf(header?first:first.map(()=>'')),body=header?cells.slice(1):cells;
  return {format:'csv',separator,columns,rows:body.map(r=>Object.fromEntries(columns.map((k,i)=>[k,r[i]??''])))};
 }
-function fromObjects(list:unknown[],format:'json'|'jsonl'):Table{
- if(!Array.isArray(list)||list.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('The file is not a list of rows (objects).');
+// A row that holds objects is laid flat: {region: {id, value}} gives the columns region_id and region_value (three
+// deep at most; a list stays a list).
+const flat=(r:Record<string,unknown>,pre='',depth=0,out:Record<string,unknown>={}):Record<string,unknown>=>{
+ for(const [k,v] of Object.entries(r)){if(v&&typeof v==='object'&&!Array.isArray(v)&&depth<3&&Object.keys(v).length)flat(v as Record<string,unknown>,pre+k+'.',depth+1,out);else out[pre+k]=v;}return out;};
+function fromObjects(given:unknown[],format:'json'|'jsonl'):Table{
+ if(!Array.isArray(given)||given.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('The file is not a list of rows (objects).');
+ const list=given.map(r=>flat(r as Record<string,unknown>));
  const names:string[]=[];for(const r of list.slice(0,5000))for(const k of Object.keys(r as object))if(!names.includes(k))names.push(k);
  const columns=keysOf(names);return {format,columns,rows:list.map(r=>Object.fromEntries(columns.map((k,i)=>[k,(r as Record<string,unknown>)[names[i]]])))};
 }

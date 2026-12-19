@@ -109,3 +109,10 @@ test('feeds run by themselves when their time has come; a failure is kept and to
  await call(ina,'source.update',{id:'warehouse',data:{status:'off'},reason:'paused'});const n=seen.length;
  const off=await call(dana,'feed.run',{id:'part-from-warehouse'});assert.equal(off.ok,false);assert.match(off.problem,/turned off/);assert.equal(seen.length,n);
 });
+test('rows that hold objects are laid flat, and a column may be named as the source wrote it',async()=>{
+ const f=await at('formats');const t=f.readTable(new TextEncoder().encode(JSON.stringify([{id:'GBR',iso2Code:'GB',region:{id:'ECS',value:'Europe'},tags:['a','b']}])),'rows.json');
+ assert.deepEqual(t.columns,['id','iso2code','region_id','region_value','tags']);assert.deepEqual(t.rows[0],{id:'GBR',iso2code:'GB',region_id:'ECS',region_value:'Europe',tags:['a','b']});
+ const imp=await at('import');await call(dana,'class.define',{reason:'countries',source:'class country {\n  @layer data\n  iso2: text\n  region: text\n}'});
+ const r=await imp.takeRows(db,dana,{class:'country',table:t,key:'id',map:{iso2:'iso2Code',region:'region.value'},reason:'a trial',origin:'from a trial',numbered:'trial'});
+ assert.equal(r.created,1);const c=await call(dana,'country.get',{id:'GBR'});assert.deepEqual([c.iso2,c.region],['GB','Europe']);
+});
