@@ -23,6 +23,11 @@ export function serve(db:Db,o:{port?:number;host?:string;runJobs?:boolean}={}):P
   try{
    const url=new URL(req.url||'/','http://x');
    if(req.method==='GET'&&url.pathname==='/health')return send(200,{ok:true});
+   // where a source sends a person back after they signed in there (connections.ts): the state says who
+   if(req.method==='GET'&&url.pathname==='/connect/back'){let text:string;let code=200;
+    try{const r=await (await import('./connections')).finish(db,{state:url.searchParams.get('state'),code:url.searchParams.get('code')}) as {connected:{id:string}};text='Connected: '+r.connected.id+'. You can close this page.';}
+    catch(e){code=400;text=String((e as Error).message);}
+    res.writeHead(code,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer'});res.end(text);return;}
    // The console: one page for people, which does everything through the three calls below, as the user whose key it is given.
    if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/console')){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer'});return res.end(CONSOLE_HTML);}
    const m=/^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization||''));

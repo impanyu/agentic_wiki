@@ -248,9 +248,10 @@ function accountsTab(m){m.appendChild(el('h2',{text:'My accounts'}));
    var off=r.offered||[];form.appendChild(el('h3',{text:'Connect an account'}));
    if(!off.length){form.appendChild(el('p',{class:'muted',text:'No source here is asked with a user\'s own account yet.'}));return}
    var src=el('select',{},off.map(function(s){return el('option',{value:s.id,text:s.title+' ('+s.id+')'})})),sets=el('span'),key=el('input',{type:'password',class:'grow',placeholder:'The key or token the source gave you',autocomplete:'off'}),res=el('div');
-   function needs(){clear(sets);var s=off.filter(function(x){return x.id===src.value})[0];(s?s.needs:[]).forEach(function(n){sets.appendChild(el('input',{placeholder:n,'data-name':n}))})}
+   function needs(){clear(sets);var s=off.filter(function(x){return x.id===src.value})[0];key.style.display=s&&s.sign_in?'none':'';(s?s.needs:[]).forEach(function(n){sets.appendChild(el('input',{placeholder:n,'data-name':n}))})}
    src.addEventListener('change',needs);needs();
    form.appendChild(el('div',{class:'row'},[src,sets,key,el('button',{class:'act primary',text:'Connect',on:{click:function(){clear(res);var st={};Array.prototype.forEach.call(sets.querySelectorAll('input'),function(i){if(i.value.trim())st[i.getAttribute('data-name')]=i.value.trim()});
+     var chosen=off.filter(function(x){return x.id===src.value})[0];if(chosen&&chosen.sign_in){res.appendChild(said('connection.begin({source: "'+src.value+'"})'));call('connection.begin',{source:src.value,settings:st}).then(function(r){res.appendChild(el('p',{},[el('a',{href:r.visit,target:'_blank',rel:'noopener',text:'Sign in at '+chosen.title}),el('span',{class:'muted',text:' — then come back and open this tab again.'})]))}).catch(function(e){fail(res,e)});return}
      var secret=key.value;key.value='';res.appendChild(said('connection.connect({source: "'+src.value+'", settings: '+JSON.stringify(st)+', secret: …})'));
      call('connection.connect',{source:src.value,settings:st,secret:secret}).then(load).catch(function(e){fail(res,e)})}}})]));form.appendChild(res)}).catch(function(e){fail(list,e)})}
  load()}

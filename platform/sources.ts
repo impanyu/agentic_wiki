@@ -37,7 +37,12 @@ export async function checkSource(id:string,next:Row):Promise<void>{
  if(status==='on'&&!String(next.licence||'').trim())throw new Error('A source is turned on only with its licence said (licence): under what terms its data may be used.');
  if(next.key_name!==undefined&&next.key_name!==null&&!/^[A-Z][A-Z0-9_]{2,63}$/.test(String(next.key_name)))throw new Error('key_name is the name of an environment variable, in capitals.');
  if(next.key_in!==undefined&&next.key_in!==null&&!/^(header:[A-Za-z][A-Za-z0-9-]{1,40}( Bearer)?|query:[A-Za-z_][A-Za-z0-9_]{0,40})$/.test(String(next.key_in)))throw new Error('key_in says where the key goes: "header:Authorization Bearer", "header:X-Api-Key" or "query:api_key".');
- if(lib){for(const k of ['base','operations','licence','key_name','check','per_user'])if(canon(next[k]??null)!==canon((lib.describe as Row)[k]??null))throw new Error('"'+id+'" is one of the library\'s sources: its '+k+' is the library\'s (source.install({ids: ["'+id+'"]}) brings it up to date). Its status, pace and note are yours to change.');return;}
+ if(next.sign_in!==undefined&&next.sign_in!==null){const si=next.sign_in as Row;const web=(v:unknown)=>{try{const w=new URL(String(v).replace(/\{[a-z][a-z0-9_]*\}/g,'x'));return w.protocol==='https:'||(local()&&['127.0.0.1','localhost'].includes(w.hostname));}catch{return false;}};
+  if(!per)throw new Error('Only a source asked per user is signed in to.');
+  if(typeof si!=='object'||Array.isArray(si)||!web(si.authorize)||!web(si.token))throw new Error('sign_in says where a user signs in: {"authorize": "https://…", "token": "https://…", "scopes": ["…"], "client_id": "NAME_OF_THE_KEY"}.');
+  for(const k of ['client_id','client_secret'])if((k==='client_id'||si[k]!==undefined)&&!/^[A-Z][A-Z0-9_]{2,63}$/.test(String(si[k])))throw new Error('sign_in.'+k+' is the name of a key kept where the platform is started, in capitals — never the value.');
+  if(si.scopes!==undefined&&(!Array.isArray(si.scopes)||si.scopes.some(x=>typeof x!=='string'||/\s/.test(x))))throw new Error('sign_in.scopes is a list of words.');}
+ if(lib){for(const k of ['base','operations','licence','key_name','check','per_user','sign_in'])if(canon(next[k]??null)!==canon((lib.describe as Row)[k]??null))throw new Error('"'+id+'" is one of the library\'s sources: its '+k+' is the library\'s (source.install({ids: ["'+id+'"]}) brings it up to date). Its status, pace and note are yours to change.');return;}
  const ops=next.operations;if(ops===undefined||ops===null)return;
  if(typeof ops!=='object'||Array.isArray(ops))throw new Error('operations is an object: {"<name>": {"path": "/things", "params": [{"name": "year"}], "rows": "data.items"}}.');
  for(const [name,raw] of Object.entries(ops as Record<string,Operation>)){
