@@ -59,6 +59,9 @@ const STEPS:Step[]=[
   `create table if not exists platform_keys(hash text primary key, user_id text not null, note text not null default '', made_at timestamptz not null default now(), last_used_at timestamptz, revoked_at timestamptz)`,
   'create index if not exists platform_keys_user on platform_keys(user_id)',
  ]},
+ {version:3,name:'how much each model is used',statements:[
+  `create table if not exists platform_usage(day date not null, resource text not null, purpose text not null, by text not null default '', calls integer not null default 0, tokens_in bigint not null default 0, tokens_out bigint not null default 0, primary key (day, resource, purpose, by))`,
+ ]},
 ];
 export async function migratePlatform(db:Db):Promise<{applied:number[];version:number}>{
  await db.query('create table if not exists platform_schema(version integer primary key, name text not null, applied_at timestamptz not null default now())');

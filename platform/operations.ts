@@ -31,6 +31,13 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
 
  'resource.check':{layer:'work',id:'optional',args:'{id?}',title:'Read again what the platform runs on (one resource by {id}, or all): what it is, whether it answers, how full it is',
   run:async(db,a)=>(await import('./resources')).check(db,{id:a.id?String(a.id):undefined})},
+ // Models as tools: one question, an answer in a fixed form; they decide nothing and change nothing (platform/models.ts).
+ 'model.extract':{layer:'work',open:true,args:'{text, fields: [{key, type?, means?}], about?}',title:'Read a text and give the values of named fields found in it ({text, fields}): only those fields come back, each held to its type, with the model that gave them; what the text does not say is listed as missing',
+  run:async(db,a,by)=>(await import('./models')).extract(db,by||{writes:[],sees:[],by:'?'},a as never)},
+ 'model.embed':{layer:'work',open:true,args:'{texts}',title:'Numbers that stand for the meaning of each text ({texts}), for finding what is near in meaning',
+  run:async(db,a,by)=>(await import('./models')).embed(db,by||{writes:[],sees:[],by:'?'},a as never)},
+ 'model.served':{layer:'work',open:true,title:'Which purposes (extract, see, embed, think) have a model now',run:async db=>(await import('./models')).served(db)},
+ 'model.usage':{layer:'work',args:'{days?}',title:'How much each model was used, per day, purpose and caller',run:async(db,a)=>(await import('./models')).usage(db,{days:Number(a.days)||undefined})},
  // Keys: how a user proves who it is. Given out and taken back by the manager only; a key is shown once.
  'user.issue_key':{layer:'work',id:'required',args:'{id, note?}',title:'Make a new key for a user ({id}): returned once, only its hash is kept',
   run:async(db,a,by)=>({key:await (await import('./access')).issueKey(db,by||{writes:[],sees:[],by:'?'},String(a.id||''),String(a.note||''))})},

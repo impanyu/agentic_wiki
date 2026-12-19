@@ -69,6 +69,7 @@ export async function checkResource(id:string,next:Row,cur:Row|null):Promise<voi
  if(next.status!==undefined&&next.status!==null&&!['on','off'].includes(String(next.status)))throw new Error('status is on or off.');
  for(const k of Object.keys(next)){if(/secret|password|token/i.test(k)||(typeof next[k]==='string'&&/^(sk-|adp_|ghp_|AKIA)[A-Za-z0-9_-]{16,}/.test(String(next[k]))))throw new Error('A resource never holds a secret: name the key (key_name) and keep its value where the process is started.');}
  if(typeof next.where==='string'&&/\/\/[^/@\s]+:[^/@\s]+@/.test(next.where))throw new Error('where must not carry a name and password: give the place only.');
+ if(next.kind==='model')(await import('./models')).checkModel(next);
  if(cur&&String(next.status)==='off'&&String(cur.status||'on')!=='off'){
   if(id==='database')throw new Error('The database the platform runs on cannot be turned off from inside it.');
   if(id==='files'){const u=await (await fileStore()).usage();if(u.files>0)throw new Error('The file store holds '+u.files+' file'+(u.files===1?'':'s')+' in use: move them to another store first.');}
