@@ -75,8 +75,8 @@ test('who points to whom: ref fields and links, both ways, some steps away, only
  await call(dana,'link.delete',{id:'n7-fits-b1',reason:'not so'});assert.deepEqual((await call(dana,'part.related',{id:'b1',direction:'in'})).rows,[]);
  assert.equal((await sql(`select count(*)::int n from object_links where by_kind='link'`))[0].n,0);
  // a layer that does not read a class is not led into it (the way out reads data, audit and work — not the way in)
- await call(boss,'class.define',{reason:'where it came from',source:'class feed {\n  @layer io_in\n  title: text\n  part: ref part\n}'});await call(boss,'feed.create',{id:'f1',data:{title:'price list',part:'b1'},reason:'a feed'});
- assert.deepEqual((await call(dana,'part.related',{id:'b1',direction:'in'})).rows.map(r=>r.class),['feed']);
+ await call(boss,'class.define',{reason:'where it came from',source:'class intake {\n  @layer io_in\n  title: text\n  part: ref part\n}'});await call(boss,'intake.create',{id:'f1',data:{title:'price list',part:'b1'},reason:'a feed'});
+ assert.deepEqual((await call(dana,'part.related',{id:'b1',direction:'in'})).rows.map(r=>r.class),['intake']);
  assert.deepEqual((await call(olga,'part.related',{id:'b1',direction:'in'})).rows,[]);
  await assert.rejects(()=>call(dana,'part.related',{id:'b1',direction:'sideways'}),/direction is out/);
 });

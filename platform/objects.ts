@@ -55,6 +55,15 @@ const PLATFORM:Record<string,Kind>={
  // (platform/access.ts keeps them, hashed).
  user:{name:'user',layer:'work',title:'User',means:'A person or program that uses the platform: its name and its role. admin: works in every layer, like the manager. A layer\'s name (io_in, data, refine, io_out, audit): works in that layer. member: comes in from outside and gets what it may read. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('name','text','Who it is.',{required:true}),fl('role','text','admin, member, or the layer it works in.',{required:true}),fl('status','text','active or suspended: a suspended user is refused.')]},
+ // Where data comes from outside (platform/sources.ts), and how a class is filled from it (platform/feeds.ts).
+ source:{name:'source',layer:'io_in',title:'Source',means:'A place outside that data is asked from: its address, the licence its data may be used under, and its operations — each a described way of asking it for a table. A source only knows how to be asked (source.ask); which class its rows become is said by a feed, in the data layer. trial: asked freely, feeds take 200 rows at a time; on: needs its licence said; off: not asked.',origin:'platform',history:'full',writable:true,
+  fields:[fl('title','text','What it is, a few words.',{searchable:true}),fl('base','text','The address its operations start from, https://… — an address only, no key in it.',{required:true}),fl('licence','text','Under what terms its data may be used; needed to turn it on.'),fl('terms','text','Where its terms are written (a link).'),
+   fl('status','text','trial, on or off.'),fl('key_name','text','The name of the key it needs; the value is kept where the process is started.'),fl('key_in','text','Where the key goes: "header:Authorization Bearer", "header:X-Api-Key", "query:api_key".'),
+   fl('pace_ms','number','The least time between two requests to it, in milliseconds (default 1000).'),fl('fresh_s','number','How long an answer is used again before asking anew, in seconds (default 300).'),
+   fl('operations','json','{"<name>": {"path": "/things/{id}", "params": [{"name": "id", "required": true, "means": "…"}], "rows": "data.items", "format": "json|csv|jsonl", "means": "What it gives"}}'),fl('note','text','What to know about it.')]},
+ feed:{name:'feed',layer:'data',title:'Feed',means:'How a class gets data from a source: which operation is asked, with what parameters, which column is which field (map: field ← column), which column names the object (key), and how often. A class may have several feeds; running one makes the objects not there, changes those that differ and leaves the rest (feed.run), and every change says the source it came from.',origin:'platform',history:'full',writable:true,
+  fields:[fl('class','text','The class it fills.',{required:true}),fl('source','ref','The source it asks.',{required:true,ref:'source'}),fl('operation','text','Which of the source\'s operations.',{required:true}),fl('params','json','The parameters it asks with: {"year": 2026}.'),
+   fl('map','json','Field ← column, where the names differ: {"name": "title"}.'),fl('key','text','The column that names each object; found by itself when one column is filled and different in every row.'),fl('every','text','How often it runs: "30m", "6h", "1d"; left out, it runs by hand.'),fl('status','text','on or off.'),fl('note','text','What to know about it.')]},
  // A relation said in so many words (platform/find.ts): two objects of any classes and how they are related. A ref
  // field says a relation a class always has; a link says one nobody foresaw. Both are found the same way (related).
  link:{name:'link',layer:'data',title:'Link',means:'A relation between two objects, said in so many words: from "<class>:<id>" to "<class>:<id>", and how they are related (rel). Use a ref field for a relation every object of a class has; a link for one nobody foresaw. <class>.related({id}) finds both.',origin:'platform',history:'full',writable:true,
@@ -644,6 +653,8 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  if(k.name==='admin_page')await checkAdminPage(db,next);
  if(k.name==='resource')await (await import('./resources')).checkResource(id,next,cur);
  if(k.name==='link')await (await import('./find')).checkLink(db,next);
+ if(k.name==='source')(await import('./sources')).checkSource(next);
+ if(k.name==='feed')await (await import('./feeds')).checkFeed(db,c,next);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null}:{};
  const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
  if(acl){const was={readers:cur?namesOf(cur.__readers):null,writers:cur?(namesOf(cur.__writers)||[]):[]};

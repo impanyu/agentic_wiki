@@ -61,7 +61,7 @@ test('a newer file changes only what differs; a bad row is reported and the rest
  const named=(await call(dana,'part.import',{file:up.file.id,reason:'with the names',map:{name:'title'},key:'code'})).result;
  assert.deepEqual([named.created,named.updated,named.same],[0,1,2]);assert.equal((await call(dana,'part.get',{id:'R-4'})).result.name,'Rivet');
  assert.equal((await call(dana,'part.get',{id:'B-1'})).result.qty,35);
- assert.match((await call(dana,'part.import',{file:up.file.id,reason:'a wrong name',map:{name:'label'}})).error,/"label", which is not a column of the file/);
+ assert.match((await call(dana,'part.import',{file:up.file.id,reason:'a wrong name',map:{name:'label'}})).error,/"label", which is not a column of what came in/);
  assert.match((await call(dana,'part.import',{file:'nothing-00000000',reason:'no such file'})).error,/./);
  // an import is undone like any other work: the objects keep their versions
  assert.equal((await call(dana,'part.history',{id:'B-1'})).result.versions.length,2);

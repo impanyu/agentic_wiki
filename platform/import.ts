@@ -1,4 +1,4 @@
-import type {Db,Row} from './db';import type {Caller} from './layers';import {fileStore} from './files';import {readTable,columnsOf,keyColumn,valueAs,type Column} from './formats';
+import type {Db,Row} from './db';import type {Caller} from './layers';import {fileStore} from './files';import {readTable,columnsOf,keyColumn,valueAs,type Column,type Table} from './formats';
 // Files into objects, by program. The way in (io_in) keeps the file: its bytes in the file store, and an object of
 // class "file" that names them. The data layer decides what the file becomes: a class is defined (file.inspect
 // writes the definition for a person or an agent to read and change), and the class takes the rows in
@@ -37,22 +37,26 @@ export async function inspect(db:Db,c:Caller,a:{id?:unknown;class?:unknown}):Pro
 // Take the rows of a file into a class: a row whose object is not there is made, one that is there is changed where
 // it differs, one that is the same is left. Only columns the class has as fields are taken (or as {map} says);
 // values are read as the field's type. Running it again with the same file changes nothing.
-export async function importRows(db:Db,c:Caller,a:{class?:string;file?:unknown;key?:unknown;map?:unknown;reason?:unknown;dry?:unknown}):Promise<unknown>{
- const o=await import('./objects');const {file,table,columns}=await tableOf(db,c,a.file);
+// Rows into a class — the one way in for a table, whether it came as a file or from a source: a row whose object is not
+// there is made, one that is there is changed where it differs, one that is the same is left. Only columns the class has
+// as fields are taken (or as {map} says, field ← column); values are read as the field's type. The same rows again
+// change nothing. origin goes into every change record, so each object says where it came from.
+export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:unknown;map?:unknown;reason?:unknown;dry?:unknown;origin:string;numbered:string}):Promise<Row>{
+ const o=await import('./objects');const table=a.table,columns=columnsOf(table);
  const k=await o.describe(db,c,{name:String(a.class)}) as {class:string;fields:{key:string;type:string}[]};
  const reason=String(a.reason||'').trim();if(reason.length<3)throw new Error('Say why (reason): every change names its reason.');
  const map=(a.map&&typeof a.map==='object'&&!Array.isArray(a.map)?a.map:{}) as Record<string,string>;           // field ← column
  const fields=k.fields.filter(f=>f.key!=='id');const from=(f:string)=>map[f]||f;
- for(const [f,col] of Object.entries(map)){if(!fields.some(x=>x.key===f))throw new Error('map names "'+f+'", which is not a field of '+k.class+'.');if(!table.columns.includes(String(col)))throw new Error('map takes "'+f+'" from "'+col+'", which is not a column of the file ('+table.columns.join(', ')+').');}
+ for(const [f,col] of Object.entries(map)){if(!fields.some(x=>x.key===f))throw new Error('map names "'+f+'", which is not a field of '+k.class+'.');if(!table.columns.includes(String(col)))throw new Error('map takes "'+f+'" from "'+col+'", which is not a column of what came in ('+table.columns.join(', ')+').');}
  const taken=fields.filter(f=>table.columns.includes(from(f.key)));
- if(!taken.length)throw new Error('No column of the file is a field of '+k.class+'. Its fields: '+fields.map(f=>f.key).join(', ')+'; the file\'s columns: '+table.columns.join(', ')+'. Name them with {map: {<field>: "<column>"}}.');
- const key=a.key?String(a.key):keyColumn(table,columns);if(key&&!table.columns.includes(key))throw new Error('key "'+key+'" is not a column of the file.');
+ if(!taken.length)throw new Error('No column of what came in is a field of '+k.class+'. Its fields: '+fields.map(f=>f.key).join(', ')+'; the columns: '+table.columns.join(', ')+'. Name them with {map: {<field>: "<column>"}}.');
+ const key=a.key?String(a.key):keyColumn(table,columns);if(key&&!table.columns.includes(key))throw new Error('key "'+key+'" is not a column of what came in.');
  const left=table.columns.filter(col=>col!==key&&!taken.some(f=>from(f.key)===col));
- if(table.rows.length>50_000)throw new Error('The file has more than 50,000 rows: split it.');
- let created=0,updated=0,same=0;const failed:Row[]=[];const dry=a.dry===true;const why=reason+' (from the file '+file.id+')';
+ if(table.rows.length>50_000)throw new Error('More than 50,000 rows at once: split it.');
+ let created=0,updated=0,same=0;const failed:Row[]=[];const dry=a.dry===true;const why=reason+' ('+a.origin+')';
  for(const [i,row] of table.rows.entries()){
   try{
-   const id=key?idOf(row[key]):String(file.id)+':'+(i+1);if(!id)throw new Error('the key column "'+key+'" is empty');
+   const id=key?idOf(row[key]):a.numbered+':'+(i+1);if(!id)throw new Error('the key column "'+key+'" is empty');
    const data:Row={};for(const f of taken){const v=valueAs(row[from(f.key)],f.type==='number'?'number':f.type==='flag'?'flag':f.type==='date'?'date':'text');
     if(v!==undefined){if(f.type==='number'&&!Number.isFinite(v as number))throw new Error('"'+String(row[from(f.key)])+'" is not a number ('+f.key+')');data[f.key]=v;}}
    const cur=await o.get(db,c,{class:k.class,id}).catch(()=>null) as Row|null;
@@ -62,5 +66,11 @@ export async function importRows(db:Db,c:Caller,a:{class?:string;file?:unknown;k
     if(Object.keys(diff).length){if(!dry)await o.update(db,c,{class:k.class,id,data:diff,reason:why});updated++;}else same++;}
   }catch(e){if(failed.length<50)failed.push({row:i+1,error:String((e as Error).message)});else if(failed.length===50)failed.push({row:i+1,error:'… and more'});}
  }
- return {class:k.class,file:file.id,rows:table.rows.length,created,updated,same,failed,...(dry?{dry:true}:{}),fields_taken:taken.map(f=>f.key),...(left.length?{columns_left:left,columns_note:'These columns are not fields of '+k.class+': add the fields to the class, or name them with {map}.'}:{}),key:key||'(numbered by row)'};
+ return {class:k.class,rows:table.rows.length,created,updated,same,failed,...(dry?{dry:true}:{}),fields_taken:taken.map(f=>f.key),...(left.length?{columns_left:left,columns_note:'These columns are not fields of '+k.class+': add the fields to the class, or name them with {map}.'}:{}),key:key||'(numbered by row)'};
+}
+
+// Take the rows of a file into a class.
+export async function importRows(db:Db,c:Caller,a:{class?:string;file?:unknown;key?:unknown;map?:unknown;reason?:unknown;dry?:unknown}):Promise<unknown>{
+ const {file,table}=await tableOf(db,c,a.file);
+ return {file:file.id,...await takeRows(db,c,{class:a.class,table,key:a.key,map:a.map,reason:a.reason,dry:a.dry,origin:'from the file '+file.id,numbered:String(file.id)})};
 }

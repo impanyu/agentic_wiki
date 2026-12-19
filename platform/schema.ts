@@ -102,6 +102,9 @@ end $f$`,
   // What was written before this step is read once.
   'update objects set data = data',
  ]},
+ {version:5,name:'when each feed last ran',statements:[
+  `create table if not exists feed_runs(feed text primary key, at timestamptz not null default now(), ok boolean not null default true, failures integer not null default 0, result jsonb not null default '{}'::jsonb)`,
+ ]},
 ];
 export async function migratePlatform(db:Db):Promise<{applied:number[];version:number}>{
  await db.query('create table if not exists platform_schema(version integer primary key, name text not null, applied_at timestamptz not null default now())');

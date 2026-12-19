@@ -31,6 +31,14 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
 
  'resource.check':{layer:'work',id:'optional',args:'{id?}',title:'Read again what the platform runs on (one resource by {id}, or all): what it is, whether it answers, how full it is',
   run:async(db,a)=>(await import('./resources')).check(db,{id:a.id?String(a.id):undefined})},
+ 'source.ask':{layer:'io_in',open:true,id:'required',args:'{id, operation, params?, limit?}',title:'Ask a source ({id, operation, params}): the rows it gives now, their columns, where they came from and under what licence; nothing is stored by asking',
+  run:async(db,a,by)=>(await import('./sources')).ask(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'source.check':{layer:'io_in',open:true,id:'required',args:'{id}',title:'Is a source still as described ({id}): each operation that needs no parameter is asked once',
+  run:async(db,a,by)=>(await import('./sources')).check(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'feed.run':{layer:'data',id:'required',args:'{id, dry?, reason?}',title:'Run a feed now ({id}): ask its source and take the rows into its class — made, changed where they differ, left when the same; {dry: true} only counts',
+  run:async(db,a,by)=>(await import('./feeds')).run(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'feed.due':{layer:'data',args:'{limit?}',title:'Run the feeds whose time has come, oldest first',run:async(db,a,by)=>(await import('./feeds')).runDue(db,by||{writes:[],sees:[],by:'?'},a)},
+ 'feed.state':{layer:'data',open:true,id:'optional',args:'{id?}',title:'When each feed last ran and what came of it',run:async(db,a)=>(await import('./feeds')).state(db,a)},
  'file.inspect':{layer:'io_in',open:true,id:'required',args:'{id, class?}',title:'What a file holds ({id}): its columns with their types, the column that names each row, and a class definition written from them to read and change; then <class>.import({file, reason}) takes the rows in',
   run:async(db,a,by)=>(await import('./import')).inspect(db,by||{writes:[],sees:[],by:'?'},a)},
  'class.embed':{layer:'data',args:'{class?, limit?}',title:'Bring up to date the vectors of the fields marked semantic (one class, or all): only what changed is read again; nothing is done when no model serves embed',
@@ -50,6 +58,8 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
 };
 // The jobs the platform itself brings: what keeps it in order with no one looking.
 export const PLATFORM_JOBS:OwnJob[]=[
+ {id:'data.feeds',layer:'data',title:'Every 15 minutes: run the feeds whose time has come; tell the data layer when one keeps failing',triggers:[{every:'15m'}],
+  script:'const r = feed.due({})\nif (len(r.failed) > 0) { message.send({to: "data", topic: "request", about: r.failed[0], body: {title: "A feed failed", feeds: r.failed}}) }\nreturn r'},
  {id:'data.vectors',layer:'data',title:'Every 15 minutes: bring up to date the vectors of what is found by meaning',triggers:[{every:'15m'}],script:'return class.embed({})'},
  {id:'work.resources',layer:'work',title:'Hourly: read again what the platform runs on, and tell the administrators when something does not answer',triggers:[{every:'1h'}],
   script:'const r = resource.check({})\nif (len(r.unreachable) > 0) { message.send({to: "admin", topic: "request", about: r.unreachable[0], body: {title: "A resource does not answer", resources: r.unreachable}}) }\nreturn r'},

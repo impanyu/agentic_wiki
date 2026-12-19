@@ -67,7 +67,7 @@ test('a layer writes its own classes and reads every layer',async()=>{
  await assert.rejects(o.create(db,editor,{class:'city',id:'oslo',data:{name:'Oslo'},reason:'from above'}),/belongs to the data layer; you write io_out/);
  assert.equal((await o.get(db,editor,{class:'city',id:'paris'})).name,'Paris');
  assert.equal((await o.get(db,keeper,{class:'city',id:'paris'})).name,'Paris');
- await assert.rejects(o.create(db,editor,{class:'class',data:{name:'feed',layer:'data',fields:[{key:'label',type:'text'}]},reason:'not mine'}),/you write io_out/);
+ await assert.rejects(o.create(db,editor,{class:'class',data:{name:'pamphlet',layer:'data',fields:[{key:'label',type:'text'}]},reason:'not mine'}),/you write io_out/);
  await o.create(db,editor,{class:'class',data:{name:'banner',layer:'io_out',fields:[{key:'text',type:'text'},{key:'city',type:'ref',ref:'city'}]},reason:'banners'});
  await assert.rejects(o.create(db,editor,{class:'banner',id:'b1',data:{text:'hi',city:'atlantis'},reason:'bad ref'}),/no city "atlantis"/);
  await o.create(db,editor,{class:'banner',id:'b1',data:{text:'hi',city:'paris'},reason:'a banner'});
