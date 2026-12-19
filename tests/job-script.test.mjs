@@ -1,7 +1,7 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';import {emitPlatform} from './_platform.mjs';
 // Job script (platform/language/interpreter.ts): the language agents program the platform with. Only tool calls have effects;
 // control flow is general; runs are bounded by budgets.
-const out=new URL('../node_modules/.cache/job-script-test/',import.meta.url);mkdirSync(out,{recursive:true});
+const out=new URL('../node_modules/.cache/job-script-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
 writeFileSync(new URL('script.mjs',out),ts.transpileModule(readFileSync(new URL('../platform/language/interpreter.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 const {run,check,parse}=await import(new URL('script.mjs',out).href);
 const TOOLS=['source.call','data.read','data.write','refine.transform'];
@@ -109,7 +109,7 @@ test('a job runs another job with arguments, sharing the budget',async()=>{
 
 // The platform's own programs (app/jobs/builtin.ts) are job scripts over the operations in app/jobs/programs.ts.
 test('every built-in job parses, calls only operations of its own layer, and has valid triggers',async()=>{
- const tr=f=>ts.transpileModule(readFileSync(new URL('../app/jobs/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from '\.\/([\w-]+)'/g,"from './$1.mjs'");
+ const tr=f=>ts.transpileModule(readFileSync(new URL('../app/jobs/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from '\.\/([\w-]+)'/g,"from './$1.mjs'").replace(/(from\s*|import\()\s*'@\/platform\/([^']+)'/g,"$1'./platform/$2.mjs'");
  for(const f of ['programs','project','project-tools','builtin'])writeFileSync(new URL(f+'.mjs',out),tr(f));
  const {BUILTIN}=await import(new URL('builtin.mjs',out).href);const {toolsFor,OPS}=await import(new URL('programs.mjs',out).href);
  assert.ok(BUILTIN.length>=30);assert.equal(new Set(BUILTIN.map(b=>b.id)).size,BUILTIN.length);

@@ -4,9 +4,8 @@ import type {Value} from '@/platform/language/interpreter';
 // work itself, written in the host language) called from a job script (app/jobs/builtin.ts: when it runs, in what
 // order, with what parameters). Nothing runs in the background outside a job, so every program can be seen, run by
 // hand, rescheduled or paused with the same three job tools the agents use for their own scripts.
-export type Layer='io_in'|'data'|'refine'|'io_out'|'audit'|'work';
-// Who is calling: the layers it writes, the layers it reads, its name (app/objects/store.ts).
-export type Caller={writes:string[];sees:string[];by:string;user?:string;seen?:{readers:string[]|null};depth?:number;readonly?:string;task?:string};
+export {LAYERS,SPOKES,seenFrom,noReach,callerFor,type Layer,type Caller} from '@/platform/layers';
+import {LAYERS,seenFrom,type Layer,type Caller} from '@/platform/layers';
 // An operation is an action of a class: its name is "<class>.<action>" (app/objects). Most act on the whole class (like
 // a static method); id says it acts on one object ('required') or on one or all ('optional'). open: callable from every layer.
 export type Op={layer:Layer;title:string;args?:string;id?:'required'|'optional';open?:boolean;run:(db:EntityDb,args:Record<string,Value>,by?:Caller)=>Promise<unknown>};
@@ -161,14 +160,3 @@ export const isProjectOp=(name:string)=>name in PROJECT_OPS;
 export function toolsFor(layer:Layer):string[]{
  const sees=seenFrom([layer]);return Object.keys(OPS).filter(k=>sees.includes(OPS[k].layer)&&(OPS[k].open||layer==='work'||OPS[k].layer===layer));
 }
-export const LAYERS:Layer[]=['io_in','data','refine','io_out','audit','work'];
-// The layers do not reach each other: the data layer is the hub. The I/O layer has two sides — what comes in from
-// outside (io_in: sources, files, what people and programs send) and what goes out (io_out: pages, APIs, answers) —
-// and with the refinery they are the spokes: a spoke reads itself and the data layer, never another spoke. So nothing
-// passes from the way in to the way out, or into an analysis, without having been stored in the data layer first.
-// The auditor and the manager (audit, work) are not on the path of the data: they read every layer.
-export const SPOKES=['io_in','refine','io_out'];
-export const seenFrom=(writes:string[]):string[]=>writes.length&&writes.every(l=>SPOKES.includes(l))?LAYERS.filter(l=>!SPOKES.includes(l)||writes.includes(l)):[...LAYERS];
-export const noReach=(layer:string,from:string[])=>'The '+layer+' layer is not reached from '+(from.join(' and ')||'outside')+': layers meet only in the data layer. Read what you need from the data layer, or ask that layer with a message.';
-// What a job of a layer may touch: it writes its own layer and reads what its layer reaches; the manager (work) writes every layer.
-export function callerFor(layer:Layer,by:string):Caller{const writes=layer==='work'?[...LAYERS]:[layer];return {writes,sees:seenFrom(writes),by};}

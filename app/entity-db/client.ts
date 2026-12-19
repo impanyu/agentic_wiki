@@ -5,13 +5,9 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 // - ENTITY_DB_URL=postgres://… → a node-postgres Pool (production: PostgreSQL 16 + pgvector);
 // - otherwise PGlite (Postgres in WASM with pgvector) persisted at ${DATA_DIR}/entity-db, or in memory for tests.
 // The same SQL runs on both. numeric and bigint come back as JS numbers on both engines.
-export type Row=Record<string,unknown>;
-export interface Queryable{query<T=Row>(sql:string,params?:unknown[]):Promise<{rows:T[]}>}
-export interface EntityDb extends Queryable{
- kind:'postgres'|'pglite';
- tx<T>(fn:(q:Queryable)=>Promise<T>):Promise<T>;
- close():Promise<void>;
-}
+export type {Row,Queryable} from '@/platform/db';
+import type {Db,Queryable} from '@/platform/db';
+export type EntityDb=Db;
 const NUMERIC=1700,INT8=20;
 // Readers and background work use separate connection pools, so long jobs (alignment, imports, refreshers, collectors)
 // can never take every connection while a reader waits for a page. Work started inside background() — and everything

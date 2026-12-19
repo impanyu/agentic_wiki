@@ -1,11 +1,11 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import ts from 'typescript';import {emitPlatform,spec as platformSpec} from './_platform.mjs';
 // Jobs (app/jobs/store.ts) against in-memory PGlite: saving with checks, the three triggers (timer, event, by hand),
 // run reports, failures coming back, and the platform's own jobs keeping an operator's or agent's change.
-const out=new URL('../node_modules/.cache/job-store-test/',import.meta.url);mkdirSync(out,{recursive:true});
-const stubs={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/platform/language/interpreter':'./script.mjs','@/platform/language/define':'./define.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
-for(const [f,path] of Object.entries({script:'../platform/language/interpreter',programs:'jobs/programs',project:'jobs/project','project-tools':'jobs/project-tools',builtin:'jobs/builtin',store:'jobs/store',objects:'objects/store',define:'../platform/language/define','system-classes':'framework/system-classes'})){
+const out=new URL('../node_modules/.cache/job-store-test/',import.meta.url);mkdirSync(out,{recursive:true});emitPlatform(out);
+const stubs={'@/app/entity-db/client':'./stub-client.mjs','@/app/ops/issues':'./stub-issues.mjs','@/app/work/queue':'./stub-queue.mjs','@/app/work/kinds':'./stub-kinds.mjs','@/app/objects/store':'./objects.mjs','@/app/jobs/programs':'./programs.mjs','@/app/jobs/store':'./store.mjs','@/app/framework/system-classes':'./system-classes.mjs'};
+for(const [f,path] of Object.entries({programs:'jobs/programs',project:'jobs/project','project-tools':'jobs/project-tools',builtin:'jobs/builtin',store:'jobs/store',objects:'objects/store','system-classes':'framework/system-classes'})){
  let js=ts.transpileModule(readFileSync(new URL(`../app/${path}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
- js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
+ js=js.replace(/(from\s*|import\()\s*(['"])([^'"]+)\2/g,(m,pre,q,spec)=>stubs[spec]?`${pre}'${stubs[spec]}'`:platformSpec(spec)?`${pre}'${platformSpec(spec)}'`:spec.startsWith('./')?`${pre}'${spec}.mjs'`:m);
  writeFileSync(new URL(f+'.mjs',out),js);
 }
 writeFileSync(new URL('stub-client.mjs',out),`export const authored=(a,fn)=>fn();`);
