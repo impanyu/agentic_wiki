@@ -32,6 +32,14 @@ if [ ! -f /etc/systemd/system/rankwiki.service ]; then
  sudo systemctl daemon-reload
  sudo systemctl enable -q rankwiki
 fi
+# The web process runs on jemalloc: with glibc's allocator the freed native memory was never given back
+# (1.9 GB held beside a 1.9 GB JavaScript heap after two hours, 2026-12-19).
+JE=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2
+if [ -f "$JE" ] && [ ! -f /etc/systemd/system/rankwiki.service.d/malloc.conf ]; then
+ sudo mkdir -p /etc/systemd/system/rankwiki.service.d
+ printf '[Service]\nEnvironment=LD_PRELOAD=%s\n' "$JE" | sudo tee /etc/systemd/system/rankwiki.service.d/malloc.conf >/dev/null
+ sudo systemctl daemon-reload
+fi
 if ! sudo grep -q "^$DOMAIN" /etc/caddy/Caddyfile; then
  sudo cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.before-rankwiki-$(date +%s)"
  printf '\n%s {\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t}\n}\n' "$DOMAIN" "$PORT" | sudo tee -a /etc/caddy/Caddyfile >/dev/null
