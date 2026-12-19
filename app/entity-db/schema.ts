@@ -850,6 +850,17 @@ export const MIGRATIONS:Migration[]=[
     where kind='agent' and jsonb_typeof(data->'works_in')='array' and (data->'works_in' ? 'source' or data->'works_in' ? 'present')`,
   "delete from objects where kind='layer' and id in ('source','present')",
  ]},
+ // Every class is a row of object_kinds: the platform's own too (written at start from the code that holds their
+ // native methods), not only the ones agents define. origin says which; storage: the table a platform class's objects
+ // live in; writable: whether create/update/delete act on it; layer_field: its objects name their own layer; seq: the
+ // platform's order.
+ {version:76,name:'platform classes are rows of the class table',statements:()=>[
+  "alter table object_kinds add column if not exists origin text not null default 'agent'",
+  'alter table object_kinds add column if not exists storage jsonb',
+  'alter table object_kinds add column if not exists writable boolean not null default true',
+  'alter table object_kinds add column if not exists layer_field text',
+  'alter table object_kinds add column if not exists seq integer not null default 0',
+ ]},
 ];
 export const SCHEMA_VERSION=MIGRATIONS[MIGRATIONS.length-1].version;
 

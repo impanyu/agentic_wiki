@@ -16,7 +16,7 @@ writeFileSync(new URL('stub-kinds.mjs',out),`export const KINDS={};`);
 writeFileSync(new URL('stub-queue.mjs',out),`export async function enqueue(_db,t){(globalThis.__queued??=[]).push(t);return {id:'t',created:true};}`);
 const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();db.tx=fn=>db.transaction(t=>fn({query:(q,p)=>t.query(q,p)}));
 {const src=readFileSync(new URL('../app/entity-db/schema.ts',import.meta.url),'utf8');
- for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
+ for(const name of ['work queue','jobs, runs and events','job message queues','one queue for agents and jobs','objects, classes and change records','class wiring','marks','readers and writers','methods','class extends','messages and tasks','changes by task and by time','platform classes are rows of the class table']){const block=new RegExp("name:'"+name+"',statements:\\(\\)=>(\\[[\\s\\S]*?\\n \\])\\},").exec(src)[1];
   for(const s of (0,eval)(block))await db.query(s);}}
 const o=await import(new URL('objects.mjs',out).href);const jobs=await import(new URL('store.mjs',out).href);
 const data={writes:['data','refine'],sees:['io_in','data','refine','io_out','audit','work'],by:'collector:1'};
@@ -498,4 +498,18 @@ class supertanker extends tanker {
  // super with nothing above is an error that says so; a method of another class is not reached through an object.
  await o.define(db,data,{source:'class raft {\n logs: number\n method drift() { return super.drift() }\n}',reason:'no parent'});await o.create(db,data,{class:'raft',id:'r1',data:{},reason:'a raft'});
  await assert.rejects(o.callTool(db,data,'raft.drift',{id:'r1'}),/no class that "raft" extends has a method "drift"/);
+});
+
+test('every class is a row of the class table: the platform\'s own are written there from the code that holds their native methods',async()=>{
+ const all=(await o.describe(db,data,{})).classes;
+ const rows=(await db.query("select name, origin, storage->>'name' as tbl, writable, layer_field, seq from object_kinds order by (origin<>'platform'), seq, name")).rows;
+ assert.deepEqual(rows.map(r=>r.name),(await o.allKinds(db)).map(k=>k.name));
+ const own=rows.filter(r=>r.origin==='platform'),made=rows.filter(r=>r.origin==='agent');
+ assert.equal(own[0].name,'class');assert.ok(own.length>=20,String(own.length));assert.ok(made.some(r=>r.name==='city'));
+ assert.equal(own.find(r=>r.name==='job').layer_field,'layer');assert.equal(own.find(r=>r.name==='decision').tbl,'topic_decisions');assert.equal(own.find(r=>r.name==='decision').writable,false);
+ assert.ok(all.filter(c=>c.by==='platform').every(c=>own.some(r=>r.name===c.class)));
+ // An agent cannot take a platform class's name, change it or remove it.
+ const boss={writes:['io_in','data','refine','io_out','audit','work'],sees:['io_in','data','refine','io_out','audit','work'],by:'manager:1'};
+ await assert.rejects(o.define(db,boss,{source:'class decision {\n note: text\n}',reason:'mine now'}),/one of the platform's own classes/);
+ await assert.rejects(o.callTool(db,boss,'class.delete',{id:'decision',reason:'gone'}),/one of the platform's own classes/);
 });

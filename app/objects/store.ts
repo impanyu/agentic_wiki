@@ -109,19 +109,38 @@ const META:Kind={name:'class',layer:'work',layerField:'layer',title:'Class',mean
   fl('extends','text','The class it extends, if any: it has that class\'s fields and methods too, and adds its own (a method of the same name replaces the inherited one). Set when the class is made.'),
   fl('methods','json','Its methods: [{name: "scale", means: "…", script: "<script>", static: false}]. Called as <class>.scale({id, …}): the script runs at once and its return value is the result. It gets args.id, args.this (the object\'s fields; null when there is no such object) and the other arguments; static: true is a method of the whole class (no id). A method runs with the rights of its class\'s layer, and every layer that can read the class may call it — it is how a class lets others act on its objects.')]};
 
-const ownKind=(r:Row):Kind=>({name:String(r.name),layer:r.layer as Layer,title:String(r.title),means:String(r.means),origin:'agent',fields:(r.fields as Field[])||[],history:r.history as History,writable:true,...(r.parent?{parent:String(r.parent)}:{})});
+const ownKind=(r:Row):Kind=>({name:String(r.name),layer:r.layer as Layer,title:String(r.title),means:String(r.means),origin:r.origin==='platform'?'platform':'agent',fields:(r.fields as Field[])||[],history:r.history as History,
+ ...(r.storage?{table:r.storage as Kind['table']}:{}),...(r.layer_field?{layerField:String(r.layer_field)}:{}),writable:r.writable!==false,...(r.parent?{parent:String(r.parent)}:{})});
+const KIND_COLS='name, layer, title, means, fields, history, parent, origin, storage, writable, layer_field';
+// Every class is a row of the class table. The platform's own are written there when a process first reads a class
+// (from the definitions beside their native methods, above), and only when they differ from what is there.
+let seeded:Promise<void>|null=null;
+const seed=(db:EntityDb):Promise<void>=>seeded??=(async()=>{let seq=0;
+ for(const k of [META,...Object.values(PLATFORM)])await db.query(`insert into object_kinds(name,layer,title,means,fields,history,owner,updated_by,origin,storage,writable,layer_field,seq)
+   values ($1,$2,$3,$4,$5::jsonb,$6,'platform','platform','platform',$7::jsonb,$8,$9,$10)
+   on conflict (name) do update set layer=excluded.layer, title=excluded.title, means=excluded.means, fields=excluded.fields, history=excluded.history, origin='platform', storage=excluded.storage, writable=excluded.writable, layer_field=excluded.layer_field, seq=excluded.seq, parent=null, updated_at=now()
+   where (object_kinds.layer, object_kinds.title, object_kinds.means, object_kinds.fields, object_kinds.history, object_kinds.origin, object_kinds.storage, object_kinds.writable, object_kinds.layer_field, object_kinds.seq)
+    is distinct from (excluded.layer, excluded.title, excluded.means, excluded.fields, excluded.history, 'platform', excluded.storage, excluded.writable, excluded.layer_field, excluded.seq)`,
+  [k.name,k.layer,k.title,k.means,JSON.stringify(k.fields),k.history,k.table?JSON.stringify(k.table):null,k.writable,k.layerField||null,++seq]);
+ // A platform class the code no longer has is no longer a class.
+ await db.query(`delete from object_kinds where origin='platform' and not (name = any($1::text[]))`,[[META,...Object.values(PLATFORM)].map(k=>k.name)]);
+})().catch(e=>{seeded=null;throw e;});
+// One of the platform's own classes, or null.
+const platformKind=async(db:EntityDb,name:string):Promise<Kind|null>=>{const k=await kindOf(db,name);return k&&k.origin==='platform'?k:null;};
 // A class that extends another has the other's fields too (its own come after; a class extends one class).
 const withParent=(k:Kind,p:Kind|null|undefined):Kind=>p?{...k,fields:[...p.fields.filter(f=>!k.fields.some(x=>x.key===f.key)),...k.fields]}:k;
 export async function kindOf(db:EntityDb,name:string,depth=0):Promise<Kind|null>{
- if(name==='class')return META;if(PLATFORM[name])return PLATFORM[name];
- const r=(await db.query<Row>('select name, layer, title, means, fields, history, parent from object_kinds where name=$1',[name])).rows[0];if(!r)return null;
+ await seed(db);
+ const r=(await db.query<Row>('select '+KIND_COLS+' from object_kinds where name=$1',[name])).rows[0];if(!r)return null;
  const k=ownKind(r);return k.parent&&depth<5?withParent(k,await kindOf(db,k.parent,depth+1)):k;
 }
 export async function allKinds(db:EntityDb):Promise<Kind[]>{
- const own=(await db.query<Row>('select name, layer, title, means, fields, history, parent from object_kinds order by name')).rows.map(ownKind);
- const by=new Map<string,Kind>([...Object.values(PLATFORM),...own].map(k=>[k.name,k]));
+ await seed(db);
+ const rows=(await db.query<Row>('select '+KIND_COLS+" from object_kinds order by (origin<>'platform'), seq, name")).rows.map(ownKind);
+ const own=rows.filter(k=>k.origin==='agent');
+ const by=new Map<string,Kind>(rows.map(k=>[k.name,k]));
  const full=(k:Kind,d=0):Kind=>k.parent&&d<5&&by.get(k.parent)?withParent(k,full(by.get(k.parent)!,d+1)):k;
- return [META,...Object.values(PLATFORM),...own.map(k=>full(k))];
+ return [...rows.filter(k=>k.origin==='platform'),...own.map(k=>full(k))];
 }
 const classOf=(tool:string)=>tool.split('.')[0],actionOf=(tool:string)=>tool.split('.').slice(1).join('.');
 async function need(db:EntityDb,name:unknown):Promise<Kind>{
@@ -338,12 +357,12 @@ const genericStore=(k:Kind):Store=>({
 });
 const classStore:Store={
  read:async(db,id)=>{const ms=await readMethods(db,id);const wiring={...(ms.length?{methods:ms}:{})};const extra=(await readChecked(db,id)).map(asField);
-  const p=id==='class'?META:PLATFORM[id];if(p)return {name:id,layer:p.layerField?'work':p.layer,title:p.title,means:p.means,fields:[...p.fields,...extra],history:p.history,...wiring};
+  const p=await platformKind(db,id);if(p)return {name:id,layer:p.layerField?'work':p.layer,title:p.title,means:p.means,fields:[...p.fields,...extra],history:p.history,...wiring};
   const r=(await db.query<Row>('select layer, title, means, fields, history, parent as "extends" from object_kinds where name=$1',[id])).rows[0];if(r&&!r.extends)delete r.extends;return r?{name:id,...r,fields:[...((r.fields as Field[])||[]),...extra],...wiring}:null;},
  layer:d=>String(d.layer||''),
  save:async(db,id,data,cur,by)=>{
   if(!NAME.test(id))throw new Error('A class name is 2 to 40 lowercase letters, digits or underscores, starting with a letter.');
-  const own=id==='class'?META:PLATFORM[id];
+  const own=await platformKind(db,id);
   if(own){ // One of the platform's own classes: only what it listens to and sends can be changed.
    const marks=checkedIn(data.fields,id,own.fields.map(f=>f.key));void by;
    for(const f of ['layer','title','means','history'])if(!same(data[f],cur?.[f]))throw new Error('"'+id+'" is one of the platform\'s own classes: only its methods and the yes/no fields another layer fills in (by) can be added or changed.');
@@ -384,7 +403,7 @@ const classStore:Store={
   // A new class whose methods are refused is not left behind half-made.
   try{await saveChecked(db,id,checkedIn(all,id,clean.map(f=>f.key)),await methodsIn(db,{name:id,layer:data.layer as Layer,title:'',means:'',origin:'agent',fields:clean,history:history as History,writable:true,...(parent?{parent}:{})},data.methods));}
   catch(e){if(!cur)await db.query('delete from object_kinds where name=$1',[id]);throw e;}void by;},
- remove:async(db,id)=>{if(id==='class'||PLATFORM[id])throw new Error('"'+id+'" is one of the platform\'s own classes.');
+ remove:async(db,id)=>{if(await platformKind(db,id))throw new Error('"'+id+'" is one of the platform\'s own classes.');
   const kids=(await db.query<{name:string}>('select name from object_kinds where parent=$1',[id])).rows;if(kids.length)throw new Error('Class "'+id+'" is extended by '+kids.map(k=>k.name).join(', ')+'; delete those first.');const n=Number((await db.query<{n:number}>('select count(*)::int n from objects where kind=$1',[id])).rows[0]?.n||0);
   if(n)throw new Error('Class "'+id+'" still has '+n+' objects; delete them first.');
   const heard=[...(await db.query<{id:string}>(`select id from jobs where exists (select 1 from jsonb_array_elements(triggers) t where t->>'on' in ($1,$2))`,[id,id+'.changed'])).rows.map(r=>'job '+r.id),
