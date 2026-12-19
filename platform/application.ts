@@ -31,19 +31,21 @@ export type Application={operations:Record<string,Operation>;workKinds:Record<st
 type Slot={own?:string[];app:Application;boot:(()=>Promise<unknown>)|null;booted:Promise<unknown>|null};
 // One per process, also when the server's bundles load this file more than once.
 const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{},jobs:[],agents:[],hooks:{}},boot:null,booted:null});
+const PLATFORM_JOB_IDS=new Set(['work.resources']);
 // An application adds what it has; installing the same name again replaces it.
 export function install(part:Partial<Application>):void{
  for(const [k,op] of Object.entries(part.operations||{})){if(slot.own?.includes(k))throw new Error('"'+k+'" is one of the platform\'s own operations.');slot.app.operations[k]=op;}
  Object.assign(slot.app.workKinds,part.workKinds||{});Object.assign(slot.app.classes,part.classes||{});Object.assign(slot.app.hooks,part.hooks||{});
  if(part.agents)slot.app.agents=part.agents;
- if(part.jobs){const ids=new Set(part.jobs.map(j=>j.id));slot.app.jobs=[...slot.app.jobs.filter(j=>!ids.has(j.id)),...part.jobs];}
+ if(part.jobs){const ids=new Set(part.jobs.map(j=>j.id));for(const j of part.jobs)if(PLATFORM_JOB_IDS.has(j.id))throw new Error('"'+j.id+'" is one of the platform\'s own jobs.');slot.app.jobs=[...slot.app.jobs.filter(j=>!ids.has(j.id)),...part.jobs];}
 }
 // How the application is loaded: set once by the process's entry; the platform waits for it before it first reads
 // what is installed, so nothing depends on the order files happen to be loaded in.
 export function startWith(boot:()=>Promise<unknown>):void{if(!slot.boot)slot.boot=boot;}
 export async function installed():Promise<Application>{
  // The platform's own operations are there before any application's (an application may not replace them).
- if(!slot.own){const {PLATFORM_OPERATIONS}=await import('./operations');slot.own=Object.keys(PLATFORM_OPERATIONS);Object.assign(slot.app.operations,PLATFORM_OPERATIONS);}
+ if(!slot.own){const {PLATFORM_OPERATIONS,PLATFORM_JOBS}=await import('./operations');slot.own=Object.keys(PLATFORM_OPERATIONS);Object.assign(slot.app.operations,PLATFORM_OPERATIONS);
+  const mine=new Set(PLATFORM_JOBS.map(j=>j.id));slot.app.jobs=[...PLATFORM_JOBS,...slot.app.jobs.filter(j=>!mine.has(j.id))];}
  if(slot.boot)await (slot.booted??=slot.boot().catch(e=>{slot.booted=null;throw e;}));
  return slot.app;
 }

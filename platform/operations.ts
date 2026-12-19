@@ -1,4 +1,4 @@
-import type {Operation} from './application';import type {Value} from './language/interpreter';
+import type {Operation,OwnJob} from './application';import type {Value} from './language/interpreter';
 // The platform's own native methods: what its language cannot do for itself and every application needs. An
 // application adds its own (platform/application.ts); everything else is written in the platform's language.
 const n=(v:Value|undefined,d:number,max=1e9)=>{const x=Number(v);return Number.isFinite(x)&&x>0?Math.min(max,x):d;};
@@ -29,9 +29,16 @@ export const PLATFORM_OPERATIONS:Record<string,Operation>={
    return (await import('./jobs')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
    body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0});}},
 
+ 'resource.check':{layer:'work',id:'optional',args:'{id?}',title:'Read again what the platform runs on (one resource by {id}, or all): what it is, whether it answers, how full it is',
+  run:async(db,a)=>(await import('./resources')).check(db,{id:a.id?String(a.id):undefined})},
  // Keys: how a user proves who it is. Given out and taken back by the manager only; a key is shown once.
  'user.issue_key':{layer:'work',id:'required',args:'{id, note?}',title:'Make a new key for a user ({id}): returned once, only its hash is kept',
   run:async(db,a,by)=>({key:await (await import('./access')).issueKey(db,by||{writes:[],sees:[],by:'?'},String(a.id||''),String(a.note||''))})},
  'user.revoke_keys':{layer:'work',id:'required',args:'{id}',title:'Take back every key of a user ({id})',
   run:async(db,a,by)=>({revoked:await (await import('./access')).revokeKeys(db,by||{writes:[],sees:[],by:'?'},String(a.id||''))})},
 };
+// The jobs the platform itself brings: what keeps it in order with no one looking.
+export const PLATFORM_JOBS:OwnJob[]=[
+ {id:'work.resources',layer:'work',title:'Hourly: read again what the platform runs on, and tell the administrators when something does not answer',triggers:[{every:'1h'}],
+  script:'const r = resource.check({})\nif (len(r.unreachable) > 0) { message.send({to: "admin", topic: "request", about: r.unreachable[0], body: {title: "A resource does not answer", resources: r.unreachable}}) }\nreturn r'},
+];

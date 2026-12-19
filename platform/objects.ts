@@ -55,6 +55,11 @@ const PLATFORM:Record<string,Kind>={
  // (platform/access.ts keeps them, hashed).
  user:{name:'user',layer:'work',title:'User',means:'A person or program that uses the platform: its name and its role. admin: works in every layer, like the manager. A layer\'s name (io_in, data, refine, io_out, audit): works in that layer. member: comes in from outside and gets what it may read. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('name','text','Who it is.',{required:true}),fl('role','text','admin, member, or the layer it works in.',{required:true}),fl('status','text','active or suspended: a suspended user is refused.')]},
+ // What the platform runs on (platform/resources.ts): the database, the file store, the models, the connections to outside.
+ resource:{name:'resource',layer:'work',title:'Resource',means:'Something the platform runs on: a database, a file store, a model, a connection to outside — what it is, where it is, what it can do, how full it is, and whether it is used. The platform writes down what it actually runs on and reads it again on a timer; an administrator decides status, limit and note. A resource never holds a secret: it names the key it needs. Kept by the work (manager) layer.',origin:'platform',history:'full',writable:true,
+  fields:[fl('kind','text','database, files, model or connection.',{required:true}),fl('provider','text','What provides it, for example PostgreSQL or a folder on a disk.'),fl('where','text','Where it is — the place only, never a name and password.'),
+   fl('can','list','What it can do, for example relational, keyword search, vector search.'),fl('status','text','on or off. One that holds what is in use cannot be turned off: its content is moved first.'),fl('limit','json','The most it may hold or spend, for example {"bytes": 50000000000} or {"per_day_usd": 10}.'),
+   fl('key_name','text','The name of the key it needs; the value is kept where the process is started.'),fl('reading','json','The last reading: reachable, used, a problem if there was one.'),fl('checked_at','date','When it was last read.'),fl('note','text','An administrator\'s note.')]},
  // The administrators' pages the manager keeps: each is a tab of the admin page, drawn by the platform from its blocks.
  admin_page:{name:'admin_page',layer:'io_out',title:'Administrators\' page',means:'A page for the administrators only. It is a page like any other, so the presentation layer keeps it; what differs is who may open it: only a signed-in administrator, checked by the platform. A title and blocks, each block one read of a class (a list, or counts by group) shown as a table. The platform draws it as a tab of the admin page, reading as the administrator who opens it. The manager, who keeps the administrative data these pages show, asks for a page or a change by a message to the presentation layer.',origin:'platform',history:'full',writable:true,
   fields:[fl('title','text','The tab\'s name, a few words.',{required:true}),fl('means','text','What an administrator learns here, one sentence shown under the title.'),fl('order','number','Where the tab sits among the manager\'s pages (smaller first).'),
@@ -609,6 +614,7 @@ async function put(db:EntityDb,c:Caller,k:Kind,id:string,patch:Row,reason:string
  const next=await merged(db,k,id,cur,patch);
  if(k.name==='agent')await checkAgent(db,id,next,!cur);
  if(k.name==='admin_page')await checkAdminPage(db,next);
+ if(k.name==='resource')await (await import('./resources')).checkResource(id,next,cur);
  const changes:Row={};for(const f of writableFields(k))if(!same(cur?.[f.key],next[f.key]))changes[f.key]=cur?{from:cur[f.key]??null}:{};
  const generic=!k.table&&k.name!=='class';const acl=generic?aclFor(c,k,cur,want):undefined;
  if(acl){const was={readers:cur?namesOf(cur.__readers):null,writers:cur?(namesOf(cur.__writers)||[]):[]};
