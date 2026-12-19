@@ -1,0 +1,32 @@
+import type {Operation} from './application';import type {Value} from './language/interpreter';
+// The platform's own native methods: what its language cannot do for itself and every application needs. An
+// application adds its own (platform/application.ts); everything else is written in the platform's language.
+const n=(v:Value|undefined,d:number,max=1e9)=>{const x=Number(v);return Number.isFinite(x)&&x>0?Math.min(max,x):d;};
+export const PLATFORM_OPERATIONS:Record<string,Operation>={
+ // The one way to ask for anything: send a message. Routing decides who gets it — the agents of the layer that does
+ // that kind of work (one of them takes it), and any job listening to the topic. A job that sends on a timer is how an
+ // agent is woken at set times; one that sends on another message is how it is woken when something happens.
+ 'task.cleanup':{layer:'work',title:'Drop the old runs of jobs and old messages nobody received; take messages nobody read in time out of the queues',
+  run:async(db,a)=>{const days=n(a.days,14,365);
+   const r=await db.query<{n:number}>(`with d as (delete from work_tasks where position('.' in pool)>0 and status in ('done','failed','cancelled') and finished_at < now() - $1::float8 * interval '1 day' returning 1) select count(*)::int n from d`,[days]);
+   const e=await db.query<{n:number}>(`with d as (delete from messages m where m.at < now() - $1::float8 * interval '1 day' and not exists (select 1 from work_tasks w where w.messages @> to_jsonb(m.id)) returning 1) select count(*)::int n from d`,[Math.min(days,7)]);
+   return {runs:r.rows[0]?.n??0,messages_dropped:e.rows[0]?.n??0,expired:(await (await import('./jobs')).expireMessages(db)).expired,...(await (await import('./application').then(m=>m.installed())).hooks.cleanUp?.(db)||{})};}},
+ 'task.undo':{layer:'work',open:true,id:'required',args:'{id, reason, dry?}',title:'Undo everything one task changed ({id, reason}): each object goes back to how it was before the task (one it made is removed); an object changed again since is left and reported; {dry: true} only says what would happen',
+  run:async(db,a,by)=>(await import('./objects')).undoTask(db,by||{writes:[],sees:[],by:'?'},{id:a.id as string,reason:a.reason as string,dry:a.dry===true})},
+ 'change.back_to':{layer:'work',args:'{at, reason, dry?}',title:'Put all the stored data back to how it was at a moment ({at: "-2h" or a date, reason}): undoes, newest first, every change recorded since, in the data tables and in the classes agents made; {dry: true} only counts what would be undone. The data tables go back up to 90 days',
+  run:async(db,a,by)=>(await import('./objects')).backTo(db,by||{writes:[],sees:[],by:'?'},{at:a.at,reason:a.reason as string,dry:a.dry===true})},
+ 'class.define':{layer:'work',open:true,args:'{source, reason}',title:'Define classes and jobs in the platform\'s language: class <name> [extends <class>] { fields, methods } and job <layer>.<name> [on <message>] [every <period>] { script }; each is made, or brought up to what the text says',
+  run:async(db,a,by)=>(await import('./objects')).define(db,by||{writes:[],sees:[],by:'?'},{source:a.source,reason:a.reason})},
+ 'message.map':{layer:'work',open:true,title:'Who listens to what: every notice jobs wait for (a class\'s changes, the platform\'s own), which jobs, and what does not connect',
+  run:async db=>(await import('./objects')).messageMap(db)},
+ 'job.run':{layer:'work',open:true,id:'required',title:'Run a job of your layer now ({id, args?}) and return its report',
+  run:async(db,a,by)=>{const m=await import('./jobs');const job=await m.getJob(db,String(a.id||''));if(!job)throw new Error('No job "'+String(a.id||'')+'". job.list({}) lists the jobs.');
+   if(by&&!by.writes.includes(job.layer))throw new Error('Job "'+job.id+'" belongs to the '+job.layer+' layer; you write '+by.writes.join(' and ')+'. Ask that layer with a request.');
+   const args=(a.args&&typeof a.args==='object'&&!Array.isArray(a.args)?a.args:{}) as Record<string,Value>;
+   return (await m.runJob(db,job,{trigger:'manual',args:{trigger:'manual',message:null,...args},by:by?.by||'job'}))||{running:true,note:'The job is already running; task.list({where: {pool: "'+job.id+'"}, sort: "-started_at"}) shows its runs.'};}},
+ 'message.send':{layer:'work',open:true,title:'Send a message ({topic, to?, target, body, priority}): published to every subscriber of the topic, or to one layer when {to} names it',
+  run:async(db,a,c)=>{if(String(a.to||'')==='admin'&&!c?.writes.includes('work'))throw new Error('Only the manager (the work layer) writes to the site\'s administrators. Tell the manager what you found and it decides: emit request({to: "work", about: "<an object>", body: {…}}).');
+   return (await import('./jobs')).send(db,{topic:String(a.topic||''),to:a.to?String(a.to):undefined,target:a.target===undefined?'':String(a.target),priority:a.priority===undefined?undefined:n(a.priority,50,100),
+   body:(a.body&&typeof a.body==='object'&&!Array.isArray(a.body)?a.body:{}) as Record<string,unknown>,from:String(a.from||'job'),chain:Number(a.chain)||0,notWithinDays:Number(a.notWithinDays)||0});}},
+
+};

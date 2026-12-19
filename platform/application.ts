@@ -14,28 +14,33 @@ export type Trigger={every?:string;on?:string;action?:'create'|'update'|'delete'
 export type OwnJob={project?:boolean;id:string;layer:Layer;title:string;description?:string;triggers:Trigger[];script:string;budget?:Record<string,number>};
 // What the platform asks the application to do for it, until the platform does these itself:
 // redirectWork: send a piece of work somewhere else first (null: queue it as asked); raiseIssue: record a problem for the operators; notifyAdmins: tell the
-// people who administer the site; dataBackTo: take the application's own tables back to a moment.
+// people who administer the site; dataBackTo: take the application's own tables back to a moment; cleanUp: drop what the application
+// itself no longer needs, when the platform cleans up (what it reports is added to the platform's report).
 export type Work={kind:string;pool:string;target:string;priority?:number;payload?:Record<string,unknown>;parentId?:string|null;requestedBy?:string;message?:number};
 export type Hooks={
  redirectWork?:(db:Queryable,t:Work)=>Promise<Work|null>;
  raiseIssue?:(db:Queryable,i:{source:string;topic?:string;severity?:'blocker'|'major'|'minor';title:string;detail?:string;fingerprint?:string;handled?:boolean;to?:Layer})=>Promise<unknown>;
  notifyAdmins?:(m:{from:string;about:string;title:string;detail:string;severity:string})=>Promise<void>;
+ cleanUp?:(db:Db)=>Promise<Row>;
  dataBackTo?:(db:Db,a:{at:string;dry?:boolean})=>Promise<Row>;
 };
 // classes: the application's native classes (their objects live in the application's own tables).
 export type Application={operations:Record<string,Operation>;workKinds:Record<string,WorkKind>;classes:Record<string,Kind>;jobs:OwnJob[];hooks:Hooks};
-type Slot={app:Application;boot:(()=>Promise<unknown>)|null;booted:Promise<unknown>|null};
+type Slot={own?:string[];app:Application;boot:(()=>Promise<unknown>)|null;booted:Promise<unknown>|null};
 // One per process, also when the server's bundles load this file more than once.
 const slot=((globalThis as {__adpApplication?:Slot}).__adpApplication??={app:{operations:{},workKinds:{},classes:{},jobs:[],hooks:{}},boot:null,booted:null});
 // An application adds what it has; installing the same name again replaces it.
 export function install(part:Partial<Application>):void{
- Object.assign(slot.app.operations,part.operations||{});Object.assign(slot.app.workKinds,part.workKinds||{});Object.assign(slot.app.classes,part.classes||{});Object.assign(slot.app.hooks,part.hooks||{});
+ for(const [k,op] of Object.entries(part.operations||{})){if(slot.own?.includes(k))throw new Error('"'+k+'" is one of the platform\'s own operations.');slot.app.operations[k]=op;}
+ Object.assign(slot.app.workKinds,part.workKinds||{});Object.assign(slot.app.classes,part.classes||{});Object.assign(slot.app.hooks,part.hooks||{});
  if(part.jobs){const ids=new Set(part.jobs.map(j=>j.id));slot.app.jobs=[...slot.app.jobs.filter(j=>!ids.has(j.id)),...part.jobs];}
 }
 // How the application is loaded: set once by the process's entry; the platform waits for it before it first reads
 // what is installed, so nothing depends on the order files happen to be loaded in.
 export function startWith(boot:()=>Promise<unknown>):void{if(!slot.boot)slot.boot=boot;}
 export async function installed():Promise<Application>{
+ // The platform's own operations are there before any application's (an application may not replace them).
+ if(!slot.own){const {PLATFORM_OPERATIONS}=await import('./operations');slot.own=Object.keys(PLATFORM_OPERATIONS);Object.assign(slot.app.operations,PLATFORM_OPERATIONS);}
  if(slot.boot)await (slot.booted??=slot.boot().catch(e=>{slot.booted=null;throw e;}));
  return slot.app;
 }
