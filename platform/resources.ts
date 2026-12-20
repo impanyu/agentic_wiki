@@ -37,7 +37,7 @@ async function databaseFacts(db:Db):Promise<{resource:Resource;reading:Reading}>
 async function filesFacts():Promise<{resource:Resource;reading:Reading}>{
  const s=await fileStore();let used:Record<string,number>|undefined,problem:string|undefined;
  try{const u=await s.usage();used={files:u.files,bytes:u.bytes};}catch(e){problem=(e as Error).message;}
- return {resource:{id:'files',kind:'files',provider:s.kind==='disk'?'a folder on a disk':s.kind==='memory'?'memory':s.kind,where:s.where,can:['files by the hash of their content']},reading:{reachable:!problem,used,...(problem?{problem}:{})}};
+ return {resource:{id:'files',kind:'files',provider:s.kind==='disk'?'a folder on a disk':s.kind==='memory'?'memory':s.kind==='object storage'?'a cloud\'s object storage':s.kind,where:s.where,can:['files by the hash of their content']},reading:{reachable:!problem,used,...(problem?{problem}:{})}};
 }
 export async function observe(db:Db):Promise<{resource:Resource;reading:Reading}[]>{return [await databaseFacts(db),await filesFacts()];}
 // Usage is written down in whole megabytes, so a reading that says the same is not a new version of the object.

@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 // The file store: where the platform keeps bytes that are not rows — a file someone sent, a raw download kept as
 // evidence, a picture. One interface, several places it can be (a folder on a disk, memory for trying things out;
 // a cloud's object storage is one more implementation of the same interface).
@@ -57,10 +57,52 @@ export async function diskStore(dir:string):Promise<FileStore>{
   has:async key=>!!(await stat(key)),remove:async key=>fs.unlink(at(key)).then(()=>true,()=>false),keys,
   usage:async()=>{let files=0,bytes=0;for await(const k of keys()){files++;bytes+=k.size;}return {files,bytes};}};
 }
-// The store this process uses, from how it was started: PLATFORM_FILES_DIR names a folder; without it files are kept
-// in memory (for trying the platform out and for tests).
+// A cloud's object storage, spoken to in the way most of them share (the S3 interface: Amazon S3, Google Cloud Storage,
+// Cloudflare R2, Backblaze B2, MinIO …). A bucket is named by its address, https://<endpoint>/<bucket>[/<folder>]; the
+// two halves of the key are kept where the platform is started and sign each request (AWS Signature Version 4), so
+// neither is ever sent.
+export function objectStore(o:{address:string;region?:string;keyId:string;secret:string}):FileStore{
+ const base=new URL(o.address.replace(/\/+$/,''));const region=o.region||'us-east-1';
+ const [bucket,...folder]=base.pathname.split('/').filter(Boolean);if(!bucket)throw new Error('The address of the object storage names the bucket: https://<endpoint>/<bucket>.');
+ const prefix=folder.length?folder.join('/')+'/':'';
+ const hex=(b:Uint8Array|string)=>createHash('sha256').update(b).digest('hex'),mac=(k:Uint8Array|string,s:string)=>createHmac('sha256',k).update(s).digest();
+ const enc=(s:string)=>encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+ async function send(method:string,path:string,query:Record<string,string>={},body?:Uint8Array):Promise<Response>{
+  const now=new Date().toISOString().replace(/[-:]|\.\d{3}/g,''),day=now.slice(0,8),payload=hex(body||'');
+  const uri='/'+[bucket,...path.split('/').filter(Boolean)].map(enc).join('/');
+  const qs=Object.keys(query).sort().map(k=>enc(k)+'='+enc(query[k])).join('&');
+  const headers:Record<string,string>={host:base.host,'x-amz-content-sha256':payload,'x-amz-date':now};const signed=Object.keys(headers).sort().join(';');
+  const canonical=[method,uri,qs,...Object.keys(headers).sort().map(k=>k+':'+headers[k]),'',signed,payload].join('\n');
+  const scope=day+'/'+region+'/s3/aws4_request';
+  const signature=mac(mac(mac(mac(mac('AWS4'+o.secret,day),region),'s3'),'aws4_request'),['AWS4-HMAC-SHA256',now,scope,hex(canonical)].join('\n')).toString('hex');
+  const r=await fetch(base.origin+uri+(qs?'?'+qs:''),{method,body:body as never,signal:AbortSignal.timeout(120_000),
+   headers:{...headers,authorization:'AWS4-HMAC-SHA256 Credential='+o.keyId+'/'+scope+', SignedHeaders='+signed+', Signature='+signature}});
+  if(r.status===403||r.status===401)throw new Error('The object storage refused the platform\'s key ('+r.status+').');
+  return r;
+ }
+ const at=(key:string)=>prefix+key.slice(0,2)+'/'+checked(key);
+ const head=async(key:string)=>{const r=await send('HEAD',at(key));return r.status===200?Number(r.headers.get('content-length')||0):r.status===404?-1:fail(r);};
+ const fail=(r:Response):never=>{throw new Error('The object storage answered '+r.status+'.');};
+ async function* keys():AsyncIterable<Stored>{let token='';
+  do{const r=await send('GET','',{'list-type':'2',...(prefix?{prefix}:{}),...(token?{'continuation-token':token}:{})});if(r.status!==200)fail(r);const xml=await r.text();
+   for(const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)){const key=/<Key>([^<]+)<\/Key>/.exec(m[1])?.[1].split('/').pop()||'';if(KEY.test(key))yield {key,size:Number(/<Size>(\d+)<\/Size>/.exec(m[1])?.[1]||0)};}
+   token=/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)?.[1]||'';}while(token);
+ }
+ return {kind:'object storage',where:'the bucket '+bucket+(prefix?' (folder '+prefix.slice(0,-1)+')':'')+' at '+base.host,
+  put:async bytes=>{const key=keyOf(sized(bytes));if(await head(key)<0){const r=await send('PUT',at(key),{},bytes);if(r.status!==200)fail(r);}return {key,size:bytes.byteLength};},
+  get:async key=>{const r=await send('GET',at(key));if(r.status===404)return null;if(r.status!==200)fail(r);const b=new Uint8Array(await r.arrayBuffer());
+   if(keyOf(b)!==key)throw new Error('The stored file '+key.slice(0,12)+'… does not match its key: the store is damaged there.');return b;},
+  has:async key=>await head(key)>=0,
+  remove:async key=>{if(await head(key)<0)return false;const r=await send('DELETE',at(key));if(r.status!==204&&r.status!==200)fail(r);return true;},keys,
+  usage:async()=>{let files=0,bytes=0;for await(const k of keys()){files++;bytes+=k.size;}return {files,bytes};}};
+}
+// The store this process uses, from how it was started: PLATFORM_FILES_BUCKET names a bucket of object storage (with
+// PLATFORM_FILES_KEY_ID and PLATFORM_FILES_KEY_SECRET, and PLATFORM_FILES_REGION where the storage has regions);
+// PLATFORM_FILES_DIR names a folder; without either files are kept in memory (for trying the platform out and tests).
 let opened:Promise<FileStore>|null=null;
-export function fileStore():Promise<FileStore>{return opened??=(process.env.PLATFORM_FILES_DIR?diskStore(process.env.PLATFORM_FILES_DIR):Promise.resolve(memoryStore()));}
+export function fileStore():Promise<FileStore>{return opened??=(process.env.PLATFORM_FILES_BUCKET?Promise.resolve().then(()=>{const keyId=process.env.PLATFORM_FILES_KEY_ID,secret=process.env.PLATFORM_FILES_KEY_SECRET;
+  if(!keyId||!secret)throw new Error('PLATFORM_FILES_BUCKET is set: the object storage also needs PLATFORM_FILES_KEY_ID and PLATFORM_FILES_KEY_SECRET.');
+  return objectStore({address:process.env.PLATFORM_FILES_BUCKET!,region:process.env.PLATFORM_FILES_REGION,keyId,secret});}):process.env.PLATFORM_FILES_DIR?diskStore(process.env.PLATFORM_FILES_DIR):Promise.resolve(memoryStore()));}
 export function useFileStore(s:FileStore):void{opened=Promise.resolve(s);}
 // Moving everything from one store to another (changing where files are kept is a move, checked file by file, not
 // a switch): what is already there is not sent again, so a move that stopped can be run again.
