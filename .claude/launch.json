@@ -26,7 +26,7 @@
         "PLATFORM_SECRET_KEY=local-preview-only-not-a-real-secret",
         "PLATFORM_LOCAL_SOURCES=on",
         "/Users/yp/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node",
-        "platform/dist/serve.mjs"
+        "framework/dist/serve.mjs"
       ],
       "port": 8080
     }
