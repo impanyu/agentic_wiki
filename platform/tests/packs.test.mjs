@@ -78,6 +78,6 @@ test('a class filled from a source asked per user: each connected account gets i
  await call(member('bob'),'connection.connect',{source:'till',secret:'tok-of-bob-5678',settings:{shop:'bobs'}});
  const due=await call(dana,'feed.due',{limit:50});assert.deepEqual(due.ran.filter(x=>String(x.feed).startsWith('sale-')).map(x=>[x.feed,x.created]).sort(),[['sale-list.amy',1],['sale-list.bob',2]]);
  const rows=(await db.query("select id, readers, data from objects where kind='sale' order by id")).rows;
- assert.deepEqual(rows.map(x=>[x.id,x.readers,x.data.sum,x.data.shop]),[['amy:7',['amy'],12,'amys'],['bob:7',['bob'],50,'bobs'],['bob:8',['bob'],5,'bobs']]);
+ assert.deepEqual(rows.map(x=>[x.id,x.readers,x.data.sum,x.data.shop]),[['amy:till:7',['amy'],12,'amys'],['bob:till:7',['bob'],50,'bobs'],['bob:till:8',['bob'],5,'bobs']]);
  assert.deepEqual((await call(boss,'class.install',{ids:['sale']})).installed[0].feeds,{created:0,updated:0,same:0});            // and bringing it in again makes none twice
 });

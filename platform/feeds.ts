@@ -39,7 +39,7 @@ export async function run(db:Db,c:Caller,a:{id?:unknown;dry?:unknown;reason?:unk
   const got=await ask(db,c,{id:f.source,operation:f.operation,params:f.params,limit:1,...(f.connection?{connection:f.connection}:{})});const owner=(got as Row).readers as string[]|undefined;
   const src=await o.get(db,c,{class:'source',id:String(f.source)}) as Row;const trial=String(src.status||'trial')==='trial';
   const table=trial&&got.table.rows.length>200?{...got.table,rows:got.table.rows.slice(0,200)}:got.table;
-  const taken=await takeRows(db,c,{class:String(f.class),table,key:f.key||undefined,map:f.map||undefined,match:f.match||undefined,refs:f.refs||undefined,...(f.create===false?{create:false}:{}),...(owner?{readers:owner,prefix:owner[0]+':'}:{}),reason:String(a.reason||'fed from the source'),dry:a.dry===true,
+  const taken=await takeRows(db,c,{class:String(f.class),table,key:f.key||undefined,map:f.map||undefined,match:f.match||undefined,refs:f.refs||undefined,...(f.create===false?{create:false}:{}),...(owner?{readers:owner,prefix:owner[0]+':'+String(f.source)+':'}:{}),reason:String(a.reason||'fed from the source'),dry:a.dry===true,
    origin:'from the source '+f.source+', '+f.operation+'; feed '+f.id+(got.licence?'; licence: '+got.licence:''),numbered:String(f.source)+'.'+String(f.operation)});
   result={ok:true,feed:f.id,source:f.source,operation:f.operation,url:got.url,fetched_at:got.fetched_at,licence:got.licence,...taken,...(trial&&got.table.rows.length>200?{trial:'The source is on trial: 200 of '+got.table.rows.length+' rows were taken. Turn the source on to take them all.'}:{})};
  }catch(e){result={ok:false,feed:f.id,source:f.source,operation:f.operation,problem:String((e as Error).message)};}

@@ -130,5 +130,80 @@ export const PACKS:ClassPack[]=[
   discovered: number, indexed "The year it was discovered"
 }`,
   feeds:[{id:'exoplanet-list',source:'exoplanets',operation:'planets',params:{order:'disc_year',desc:'yes',count:8000},key:'pl_name',map:{mass_earths:'pl_bmasse',radius_earths:'pl_rade',period_days:'pl_orbper',distance_parsec:'sy_dist',discovered:'disc_year'},every:'30d'}]},
+ // What belongs to a user: filled only through that user's own connected accounts (one feed per account), and theirs
+ // alone to read. Written from each platform's documentation; none has been run against a real account yet.
+ {id:'order',title:'Orders',means:'Orders of a user\'s own shops, from every shop platform they connected.',needs:['shopify','woocommerce'],
+  definition:`class order {
+  @layer data
+  @means "An order placed in a shop its user connected. It is named after the user, the platform and the order's id there."
+  number: text, indexed "The order's number as the shop shows it"
+  placed_at: date, indexed "When it was placed"
+  status: text, indexed "Where it stands, in the platform's own words (paid, processing, completed, refunded …)"
+  fulfillment: text "Whether it was sent, where the platform says so"
+  currency: text "The currency of the amounts"
+  total: number "What the buyer pays, all in"
+  subtotal: number "The goods, before tax and shipping"
+  tax: number "Tax charged"
+  shipping: number "Shipping"
+  discounts: number "Discounts taken off"
+  items: number "How many things were ordered"
+  customer_name: text, searchable "The buyer's name"
+  customer_email: text, indexed "The buyer's e-mail address"
+  city: text "City it goes to"
+  country: text, indexed "Country it goes to"
+  note: text "What the buyer wrote"
+}`,
+  feeds:[{id:'order-shopify',source:'shopify',operation:'orders',params:{count:10000},key:'id',map:{number:'name',placed_at:'created_at',status:'financial_status',fulfillment:'fulfillment_status'},every:'6h'},
+   {id:'order-woocommerce',source:'woocommerce',operation:'orders',params:{count:10000},key:'id',map:{placed_at:'created_at',discounts:'discount',note:'customer_note'},every:'6h'}]},
+ {id:'customer',title:'Customers',means:'Customers of a user\'s own shops and payment accounts.',needs:['shopify','woocommerce','stripe'],
+  definition:`class customer {
+  @layer data
+  @means "A customer of a business its user connected. Named after the user, the platform and the customer's id there."
+  name: text, searchable "Their name"
+  email: text, indexed "Their e-mail address"
+  phone: text "Their telephone number"
+  city: text "The city they live in"
+  country: text, indexed "Country"
+  orders: number "How many orders they placed, where the platform counts them"
+  spent: number "What they have spent, where the platform counts it"
+  currency: text "The currency of spent"
+  since: date "Since when they are a customer"
+}`,
+  feeds:[{id:'customer-shopify',source:'shopify',operation:'customers',params:{count:10000},key:'id',map:{spent:'amount_spent',since:'created_at'},every:'1d'},
+   {id:'customer-woocommerce',source:'woocommerce',operation:'customers',params:{count:10000},key:'id',map:{since:'created_at'},every:'1d'},
+   {id:'customer-stripe',source:'stripe',operation:'customers',params:{count:10000},key:'id',map:{since:'created'},every:'1d'}]},
+ {id:'product',title:'Products',means:'What a user\'s own shops sell.',needs:['shopify','woocommerce','stripe'],
+  definition:`class product {
+  @layer data
+  @means "A product a user's shop sells. Named after the user, the platform and the product's id there."
+  name: text, required, searchable "Its name"
+  status: text, indexed "Whether it is on sale, in the platform's own words"
+  kind: text, indexed "The kind of product, as the shop sorts it"
+  price: number "Its price (the lowest, where it has several)"
+  currency: text "The currency of the price"
+  stock: number "How many are in stock, where the platform counts them"
+  address: text "Its page in the shop"
+  listed_at: date "When it was added"
+}`,
+  feeds:[{id:'product-shopify',source:'shopify',operation:'products',params:{count:10000},key:'id',map:{name:'title',kind:'product_type',price:'price_min',stock:'total_inventory',address:'url',listed_at:'created_at'},every:'1d'},
+   {id:'product-woocommerce',source:'woocommerce',operation:'products',params:{count:10000},key:'id',map:{kind:'type',stock:'stock_quantity',address:'url',listed_at:'created_at'},every:'1d'},
+   {id:'product-stripe',source:'stripe',operation:'products',params:{count:10000},key:'id',map:{address:'url',listed_at:'created'},every:'1d'}]},
+ {id:'payment',title:'Payments',means:'Payments a user\'s own payment account took.',needs:['stripe'],
+  definition:`class payment {
+  @layer data
+  @means "A payment taken through a payment account its user connected. Named after the user, the platform and the payment's id there."
+  made_at: date, indexed "When it was made"
+  amount: number "What was charged"
+  refunded: number "What was given back"
+  currency: text "The currency of the amounts"
+  status: text, indexed "succeeded, pending or failed"
+  customer_name: text, searchable "Who paid"
+  customer_email: text, indexed "Their e-mail address"
+  country: text "The country of the card or account"
+  paid_by: text "How it was paid (card, bank transfer …)"
+  description: text, searchable "What it was for"
+  failure: text "Why it failed, when it did"
+}`,
+  feeds:[{id:'payment-stripe',source:'stripe',operation:'charges',params:{count:10000},key:'id',map:{made_at:'created',refunded:'amount_refunded',paid_by:'payment_method_type',failure:'failure_message'},every:'6h'}]},
 ];
 export function classLibrary():Record<string,ClassPack>{return Object.fromEntries(PACKS.map(p=>[p.id,p]));}

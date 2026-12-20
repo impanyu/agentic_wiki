@@ -34,7 +34,8 @@ test('every class of the library is brought in: defined, with its sources and it
   const d=await o.describe(db,dana,{name:p.id});assert.equal(d.layer,'data',p.id);
   // every field a feed fills is a field of the class, and every field has its meaning said
   for(const f of d.fields)if(f.key!=='id')assert.ok(String(f.means||'').length>3,p.id+'.'+f.key+' does not say what it means');
-  for(const f of p.feeds||[]){const feed=await call(dana,'feed.get',{id:f.id});assert.equal(feed.class,p.id);assert.equal(feed.status,'off');}}
+  for(const f of p.feeds||[]){if(sources[f.source].describe.per_user)continue;   // one per connected account, made when a user connects
+   const feed=await call(dana,'feed.get',{id:f.id});assert.equal(feed.class,p.id);assert.equal(feed.status,'off');}}
  // a class that points to another came with it
  assert.ok((await o.describe(db,dana,{name:'airport'})).fields.some(f=>f.key==='country'&&f.ref==='country'));
 });

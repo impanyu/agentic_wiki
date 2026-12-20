@@ -74,7 +74,7 @@ export async function takeRows(db:Db,c:Caller,a:{class?:string;table:Table;key?:
  let unmatched=0,absent=0,unresolved=0;
  for(const [i,row] of table.rows.entries()){
   try{
-   const pre=a.prefix||'';      // what belongs to a user is named after them: two users' order 1001 are two objects
+   const pre=a.prefix||'';      // what belongs to a user is named after them and the source: two users' order 1001, or one user's in two shops, are different objects
    const id=matched&&key?matched.get(norm(row[key]))||'':key?(idOf(row[key])?pre+idOf(row[key]):''):pre+a.numbered+':'+(i+1);
    if(!id){if(matched){unmatched++;continue;}throw new Error('the key column "'+key+'" is empty');}
    const data:Row={};for(const f of taken){
