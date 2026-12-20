@@ -55,6 +55,7 @@ return {id:'census',name:'US Census Bureau',description:'American Community Surv
   {variables:list('Variable codes (B01003_001E, B19013_001E median household income…).',40,30),geography:oneOf(['state','county','place','metropolitan statistical area/micropolitan statistical area','congressional district'],'Geography.'),
    within:opt(str('Parent filter, e.g. "state:31".',40,/^[a-z ]+:[0-9*]+$/)),year:int('Survey year.',2005,2100),survey:opt(oneOf(['acs1','acs5'],'1-year (areas ≥ 65,000 people) or 5-year (all areas); default acs1.'))},
   async(a,{http,env})=>{
+   if(!env('CENSUS_API_KEY'))throw Error('The Census API answers only with a key (CENSUS_API_KEY, free from api.census.gov/data/key_signup.html): without one every call is redirected to missing_key.html.');
    const p=new URLSearchParams({get:['NAME',...a.variables].join(','),for:a.geography+':*',key:env('CENSUS_API_KEY')||''});if(a.within)p.set('in',a.within);
    const r=await http.json('https://api.census.gov/data/'+a.year+'/acs/'+(a.survey||'acs1')+'?'+p,{cacheMs:7*24*3600_000}) as string[][];
    const [head,...body]=r||[];const rows=body.map(x=>Object.fromEntries(head.map((h,i)=>[h,/^-?\d+(\.\d+)?$/.test(x[i])?Number(x[i]):x[i]])));
