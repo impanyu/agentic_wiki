@@ -182,19 +182,23 @@ export const censusPopest:ProviderDef=(()=>{
 const {str,int,opt,oneOf}=A;
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 const B='https://www2.census.gov/programs-surveys/popest/datasets/';
-const vintage=(http:any)=>remembered<{v:string;last:number}>('census_popest:vintage',24*3600_000,async()=>{const h=await http.text(B,{cacheMs:24*3600_000}) as string;
- const l=[...h.matchAll(/href="2020-(20\d\d)\/"/g)].map(m=>Number(m[1])).sort((p,q)=>q-p);if(!l.length)throw Error('Census population estimates: no 2020-YYYY vintage folder found.');return {v:'2020-'+l[0],last:l[0]};});
+// Every vintage folder there is, newest first. A new one opens in December holding the state file alone: counties and
+// metros follow in March, cities in May, so each kind is read from the newest vintage that has its file.
+const vintages=(http:any)=>remembered<number[]>('census_popest:vintages',24*3600_000,async()=>{const h=await http.text(B,{cacheMs:24*3600_000}) as string;
+ const l=[...h.matchAll(/href="2020-(20\d\d)\/"/g)].map(m=>Number(m[1])).sort((p,q)=>q-p);if(!l.length)throw Error('Census population estimates: no 2020-YYYY vintage folder found.');return l;});
 const FILES:Record<string,(y:number)=>string>={state:y=>'state/totals/NST-EST'+y+'-ALLDATA.csv',county:y=>'counties/totals/co-est'+y+'-alldata.csv',metro:y=>'metro/totals/cbsa-est'+y+'-alldata.csv',city:y=>'cities/totals/sub-est'+y+'.csv'};
-const load=async(http:any,kind:string)=>{const v=await vintage(http);const k=kind+v.last;const rows=await remembered<any[]>('census_popest:'+k,12*3600_000,async()=>{const d=await import('../dump');
- const path=await d.dumpFile(B+v.v+'/'+FILES[kind](v.last),{maxAgeHours:30*24,maxMB:60,key:'popest-'+k+'.csv'});const rows:any[]=[];
- for await(const r of d.records(path)){const pop:Record<number,number>={};for(let y=2020;y<=v.last;y++)pop[y]=Number(r['POPESTIMATE'+y])||0;const L=(x:string)=>d.num(r[x+v.last]!)??null;
+const load=async(http:any,kind:string)=>{const vs=await vintages(http);return remembered<{rows:any[];last:number}>('census_popest:'+kind+vs[0],12*3600_000,async()=>{const d=await import('../dump');
+ let path='',last=0;
+ for(const y of vs.slice(0,3)){try{path=await d.dumpFile(B+'2020-'+y+'/'+FILES[kind](y),{maxAgeHours:30*24,maxMB:60,key:'popest-'+kind+y+'.csv'});last=y;break;}catch(e:any){if(y===vs[Math.min(2,vs.length-1)]||!/\b404\b/.test(String(e?.message)))throw e;}}
+ const rows:any[]=[];
+ for await(const r of d.records(path)){const pop:Record<number,number>={};for(let y=2020;y<=last;y++)pop[y]=Number(r['POPESTIMATE'+y])||0;const L=(x:string)=>d.num(r[x+last]!)??null;
   let name:string,state:string|null=null,code:string,level:string;
   if(kind==='state'){if(r.SUMLEV!=='040')continue;name=r.NAME!;code=r.STATE!;level='state';}
   else if(kind==='county'){if(r.SUMLEV!=='050')continue;name=r.CTYNAME!;state=r.STNAME!;code=r.STATE!+r.COUNTY!;level='county';}
   else if(kind==='metro'){if(r.LSAD!=='Metropolitan Statistical Area'&&r.LSAD!=='Micropolitan Statistical Area')continue;name=r.NAME!;code=r.CBSA!;level=r.LSAD!.startsWith('Metro')?'metropolitan':'micropolitan';}
   else{if(r.SUMLEV!=='162'&&r.SUMLEV!=='170')continue;if(r.SUMLEV==='170'&&r.FUNCSTAT!=='A')continue;name=r.NAME!;state=r.STNAME!;code=r.STATE!+r.PLACE!;level=r.SUMLEV==='170'?'consolidated city':'incorporated place';}
   rows.push({name,state,code,level,pop,births:L('BIRTHS'),deaths:L('DEATHS'),internationalMigration:L('INTERNATIONALMIG'),domesticMigration:L('DOMESTICMIG')});}
- return rows;});return {rows,last:v.last};};
+ return {rows,last};});};
 const BY=['population','change','growthPct','births','deaths','internationalMigration','domesticMigration'];
 const F={by:opt(oneOf(BY,'Rank by: population (default), change or growth % between from and year, or the latest year\'s births, deaths, international or domestic migration.')),year:opt(int('Estimate year (default the latest).',2020,2100)),from:opt(int('Start year for change and growth (default 2020).',2020,2100)),order:opt(oneOf(['high','low'],'Highest (default) or lowest first.')),minPopulation:opt(int('Only places with at least this population (default 0; 10,000 for growth among cities).',0,1e9)),count:opt(int('How many (default 100, up to 20000).',1,20000))};
 const rank=(rows:any[],a:any,last:number)=>{const y=Math.min(a.year||last,last),f=a.from||2020;const by=a.by||'population';
