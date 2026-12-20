@@ -45,7 +45,7 @@ export function parseToolArgs(source:string,t:ToolDef,args:unknown){
  if(!r.success)throw Error('Invalid arguments for '+source+'.'+t.name+': '+r.error.issues.map(i=>(i.path.join('.')||'arguments')+' '+i.message).join('; ')+'. Expected '+toolSignature(t)+'.');
  return r.data as Record<string,any>;
 }
-const qs=(params:Record<string,unknown>)=>new URLSearchParams(Object.entries(params).filter(([,v])=>v!==undefined&&v!==null&&v!=='').map(([k,v])=>[k,String(v)])).toString();
+const qs=(params:Record<string,unknown>)=>new URLSearchParams(Object.entries(params).filter(([,v])=>v!==undefined&&v!==null&&v!=='').map(([k,v])=>[k,String(v)] as [string,string])).toString();
 const tool=(name:string,description:string,args:Record<string,Arg>,run:ToolDef['run']):ToolDef=>({name,description,args,run});
 async function mapLimit<T,R>(items:T[],limit:number,fn:(x:T)=>Promise<R>):Promise<R[]>{
  const out:R[]=new Array(items.length);let next=0;

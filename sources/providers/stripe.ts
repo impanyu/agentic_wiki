@@ -36,7 +36,7 @@ async function list(c:ToolCtx,path:string,a:Obj,filters:Record<string,unknown>):
  const fixed=Object.entries(asked).filter(([,v])=>v!==undefined&&v!==null&&v!=='').map(([k,v])=>[k,String(v)]);
  const want=a.count||100,rows:Obj[]=[];let after='';
  while(rows.length<want){
-  const p=new URLSearchParams(fixed);p.set('limit',String(Math.min(100,want-rows.length)));if(after)p.set('starting_after',after);
+  const p=new URLSearchParams(fixed as [string,string][]);p.set('limit',String(Math.min(100,want-rows.length)));if(after)p.set('starting_after',after);
   // noCache: the answer is this user's alone and is not to be remembered for the next one who asks the same address
   const r=await c.http.json(BASE+path+'?'+p,{headers:{Authorization:'Bearer '+key,'Stripe-Version':VERSION},noCache:true}).catch((e:unknown)=>{
    if(e instanceof PublicHttpError&&e.status===401)throw Error('Stripe did not accept the key of this connection (HTTP 401): it is wrong, expired or was rolled. Its user connects again with a current key.');

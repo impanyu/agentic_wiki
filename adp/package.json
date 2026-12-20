@@ -1,0 +1,28 @@
+{
+ "name": "autonomous-data-platform",
+ "version": "0.1.0",
+ "description": "An agent-native data platform: layers of classes and objects, a language to work with them, sources and feeds, jobs and messages, users and keys — with a library of studied sources and of ready-made classes.",
+ "type": "module",
+ "private": true,
+ "scripts": {
+  "build": "esbuild adp/serve.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outfile=dist/serve.mjs",
+  "start": "node dist/serve.mjs",
+  "typecheck": "tsc --noEmit -p adp",
+  "test": "node --test platform/tests/*.test.mjs sources/tests/*.test.mjs classes/tests/*.test.mjs"
+ },
+ "dependencies": {
+  "pg": "8.23.1",
+  "@electric-sql/pglite": "0.5.17",
+  "zod": "^3.25.76",
+  "exceljs": "^4.4.0",
+  "jszip": "^3.10.2",
+  "yauzl": "^3.4.0"
+ },
+ "devDependencies": {
+  "esbuild": "^0.21.0",
+  "typescript": "5.9.3",
+  "@types/node": "22.19.19",
+  "@types/pg": "8.23.1",
+  "@types/yauzl": "^3.4.0"
+ }
+}

@@ -30,7 +30,7 @@ async function list(c:ToolCtx,path:string,a:Obj,filters:Record<string,unknown>):
  const fixed=Object.entries({...filters,...(a.from?{after:moment(a.from,false)}:{}),...(a.to?{before:moment(a.to,true)}:{}),...(a.from||a.to?{dates_are_gmt:'true'}:{})}).filter(([,v])=>v!==undefined&&v!==null&&v!=='').map(([k,v])=>[k,String(v)]);
  const want=a.count||100,size=Math.min(100,want),rows:Obj[]=[];
  for(let page=1;rows.length<want;page++){
-  const p=new URLSearchParams(fixed);p.set('per_page',String(size));p.set('page',String(page));
+  const p=new URLSearchParams(fixed as [string,string][]);p.set('per_page',String(size));p.set('page',String(page));
   const url='https://'+site+'/wp-json/wc/v3/'+path+'?'+p;
   // noCache: the answer is this user's alone and is not to be remembered for the next one who asks the same address
   const failed=(e:unknown):never=>{
